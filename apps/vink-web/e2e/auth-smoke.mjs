@@ -13,6 +13,7 @@
 // authentication (no production mail transport is exercised here).
 
 import { holdEditorDebounce } from './editor-autosave.mjs';
+import { saveDraft } from './editor-panel.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { randomUUID } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
@@ -539,7 +540,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await page.click('#create-draft');
   await page.waitFor(`location.pathname.startsWith('/desk/') && ${EDITOR_READY}`, 'new draft editor');
   await page.typeInBody(BODY_A);
-  await page.click('#save');
+  await saveDraft(page);
   await page.waitStatus('saved', 'first save');
   const workA = await page.eval(`location.pathname.split('/').pop()`);
   await page.reload();
@@ -571,7 +572,7 @@ export async function authWeb(page, { args, check, openPage }) {
   const answers = await signOut(other, base);
   check(answers.includes(204) && !(await cookies(other, base))['__Host-vink_session'] && (await account(other)).status === 401, `sign-out answers 204 without a body (${answers.join(',')}); the cookie is gone and the account read is 401`);
   check(other.errors.length === 0, `the 204 is not parsed as JSON${other.errors.length ? `: ${other.errors.join(' | ')}` : ''}`);
-  await page.click('#save');
+  await saveDraft(page);
   await page.waitStatus('failed', 'save after the session ended');
   check(await page.eval(`${q('#editor-save-details')}.textContent.includes('Phiên đăng nhập đã hết')`) && (await page.body()).endsWith(UNSAVED_LINE), 'the editor in the other tab keeps the unsaved stanza and says the session ended');
 
@@ -582,7 +583,7 @@ export async function authWeb(page, { args, check, openPage }) {
   check(returned.body.principal_id === principalA && returned.body.display_name === PEN_NAME_A && !(await other.eval(`Boolean(${q('#pen-name-form')})`)), 'a returning address gets the same principal and no second pen-name step');
   await sleep(500);
   check((await page.body()).endsWith(UNSAVED_LINE), 'the text typed before the session ended is still in the editor');
-  await page.click('#save');
+  await saveDraft(page);
   await page.waitStatus('saved', 'save after signing in again');
   check(storedText(await page.draft(workA)) === BODY_A + UNSAVED, 'and is saved once the same account is back');
 

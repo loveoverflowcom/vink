@@ -1,5 +1,6 @@
 import { checkHover } from '../../../packages/ui-system/leptos/e2e/pointer-feedback.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
+import { saveDraft } from './editor-panel.mjs';
 
 async function checkPresets() {
   const core = await import('/pkg/vink-editor.js');
@@ -145,7 +146,7 @@ export async function checkLongDraft(page, {base, check, ready}) {
   await page.typeInBody(source);
   await page.waitFor(`!document.querySelector('.cm-content').textContent.includes('Đầu bài') &&
     document.querySelector('#editor-paper').scrollTop > 0`, 'paper scrolls beyond the first paragraph');
-  await page.click('#save');
+  await saveDraft(page);
   await page.waitStatus('saved');
   for (const width of [1440, 390, 320]) {
     await page.viewport(width, 800);

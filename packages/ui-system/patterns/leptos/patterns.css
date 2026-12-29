@@ -515,12 +515,12 @@
 .vk-save-slot__action:not(:has(*)) { display: none; }
 .vk-save-slot__action > :is(.vk-ui-action, .vk-ui-plain-tooltip) { flex: 0 1 auto; min-width: 0; }
 
-/* TagSelector / TagChip (TAG-PR-05): two groups in flow, wrapping chips, candidates as a list.
+/* TagSelector / TagChip (TAG-PR-05): two groups in flow, one topic field with its list, wrapping chips.
    Keep chip paint and height here so applied filters can override them within the legacy layer. */
 .vk-tag-group__legend { color: var(--vk-on-surface); font-family: var(--vk-type-label-font); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-label-line-height); }
 .vk-tag-group__count { color: var(--vk-on-surface-variant); font-weight: var(--vk-type-body-weight); }
 .vk-tag-group__help { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
-.vk-tag-chip__body { min-block-size: var(--vk-density-control-height); background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+.vk-tag-chip__body { min-block-size: var(--vk-density-control-height); column-gap: var(--vk-space-2); border-radius: var(--vk-radius-sm); background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
 .vk-tag-chip__label { font-family: var(--vk-type-label-font); font-size: var(--vk-type-label-size); font-weight: var(--vk-type-label-weight); line-height: var(--vk-type-label-line-height); }
 .vk-tag-chip__badge { font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-tag-chip[data-status="retired"] .vk-tag-chip__body { background: var(--vk-warning-container); color: var(--vk-on-warning-container); }
@@ -529,64 +529,94 @@
 .vk-tag-chip__note { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
 .vk-tag-chip[data-status="problem"] .vk-tag-chip__note { color: var(--vk-error); }
 .vk-tag-chip__note .vk-ui-icon { flex: none; margin-block-start: 0.1em; }
-.vk-tag-query { display: grid; }
-.vk-tag-query__status { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
-.vk-tag-query__status:empty { display: none; }
-/* Browsing adds a logical start margin to the same options list. */
-.vk-tag-options { margin: 0; }
-.vk-tag-option .vk-ui-action { display: flex; min-inline-size: 0; }
-.vk-tag-option .vk-ui-button { justify-content: flex-start; inline-size: 100%; text-align: start; }
-.vk-tag-option .vk-ui-button__label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--vk-space-2); min-inline-size: 0; overflow-wrap: anywhere; }
-.vk-tag-option__alias { color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); font-weight: var(--vk-type-body-weight); }
-.vk-tag-option__description { padding: 0 var(--vk-space-4) var(--vk-space-3) calc(var(--vk-space-3) + var(--vk-size-icon-sm) + var(--vk-space-2)); color: var(--vk-on-surface-variant); font-size: var(--vk-type-caption-size); line-height: var(--vk-type-caption-line-height); }
-.vk-tag-browse .vk-tag-options { margin-block-start: var(--vk-space-2); }
 
-/* Compact Editor topics share one bounded list for the catalog and search results. */
-.vk-tag-selector[data-compact] > fieldset[hidden] { display: none; }
-.vk-tag-picker {
-  display: none;
-  position: fixed;
-  inset: 0;
+/* One topic field is its own search (#1435). The list is part of the flow, so on a phone it pushes
+   the rest of the sheet down and stays above the keyboard. A fine pointer with room gets it
+   floating over the panel. */
+.vk-tag-group__legend--count {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
   box-sizing: border-box;
-  inline-size: min(336px, calc(100% - 2 * var(--vk-space-3)));
-  max-inline-size: none;
-  max-block-size: min(30rem, calc(var(--vk-tag-picker-height, 100dvh) - 2 * var(--vk-space-3)));
-  padding: var(--vk-space-3);
-  border: 0;
+  inline-size: 100%;
+  margin-block-end: 6px;
+}
+.vk-tag-group__legend--count .vk-tag-group__count { font-variant-numeric: tabular-nums; }
+.vk-tag-selector > fieldset[hidden] { display: none; }
+.vk-tag-combobox { position: relative; min-inline-size: 0; }
+.vk-tag-combobox .vk-ui-field__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.vk-tag-combobox .vk-ui-input {
+  min-block-size: var(--vk-size-hit-target);
+  padding: var(--vk-space-2) var(--vk-space-3);
+  background-color: var(--vk-surface-container-high);
+}
+.vk-tag-combobox__list {
+  box-sizing: border-box;
+  display: grid;
+  gap: var(--vk-space-1);
+  margin-block-start: 6px;
+  padding: 6px;
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-high);
   color: var(--vk-on-surface);
-  box-shadow: var(--vk-shadow);
-  overflow: auto;
 }
-.vk-tag-picker:popover-open { display: flex; flex-direction: column; gap: var(--vk-space-2); }
-.vk-tag-picker > :not(.vk-tag-picker__scroll) { flex: none; }
-.vk-tag-picker__scroll { min-block-size: 0; overflow: auto; overscroll-behavior: contain; padding: 2px; }
-.vk-tag-picker__scroll:has(.vk-tag-options) { min-block-size: min(3rem, 35dvh); }
-.vk-tag-picker__item > .vk-ui-action { inline-size: 100%; }
-.vk-tag-picker__item .vk-ui-button { inline-size: 100%; justify-content: flex-start; text-align: start; }
-.vk-tag-picker__item[data-selected] .vk-ui-button { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
-.vk-tag-picker__label { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
-.vk-tag-picker__label > small { color: var(--vk-on-surface-variant); }
-
-@media (min-width: 760px) {
-  @supports (position-area: block-end span-inline-start) {
-    .vk-tag-picker {
-      inset: auto;
-      margin: var(--vk-space-1) 0;
-      max-block-size: min(30rem, 40dvh);
-      position-area: block-end span-inline-start;
-      position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-    }
-  }
+.vk-tag-combobox__list[hidden],
+.vk-tag-combobox__list > ul[hidden] { display: none; }
+.vk-tag-combobox__list > ul { min-inline-size: 0; margin: 0; padding: 0; list-style: none; }
+.vk-tag-combobox__note {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  overflow-wrap: anywhere;
 }
-@media (max-width: 759px) {
-  .vk-tag-picker {
-    padding: min(var(--vk-space-3), 12px);
-    inset-block-start: calc(var(--vk-tag-picker-top, 0px) + var(--vk-space-3));
-    inset-block-end: auto;
-    margin-block: 0;
+.vk-tag-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  box-sizing: border-box;
+  min-block-size: var(--vk-size-hit-target);
+  padding: 6px 10px;
+  border-radius: var(--vk-radius-md);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-label-line-height);
+  cursor: pointer;
+}
+.vk-tag-option:hover { background: var(--vk-surface-container-highest); }
+.vk-tag-option[aria-selected="true"] { background: var(--vk-primary-container); color: var(--vk-on-primary-container); }
+.vk-tag-option__label { display: grid; min-inline-size: 0; overflow-wrap: anywhere; }
+.vk-tag-option__label b { font-weight: var(--vk-type-section-weight); }
+.vk-tag-option__label > small { font-size: var(--vk-type-caption-size); }
+.vk-tag-option__key { display: none; flex: none; font-size: var(--vk-type-caption-size); }
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
+  .vk-tag-combobox__list {
+    position: absolute;
+    inset: calc(100% + 6px) 0 auto;
+    z-index: 2;
+    max-block-size: 18rem;
+    margin: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    box-shadow: var(--vk-shadow);
   }
+  .vk-tag-combobox .vk-ui-input,
+  .vk-tag-option { font-size: var(--vk-type-label-size); }
+  .vk-tag-option { min-block-size: 38px; }
+  .vk-tag-option[aria-selected="true"] .vk-tag-option__key { display: block; }
+}
+@media (forced-colors: active) {
+  .vk-tag-combobox__list { border: 1px solid CanvasText; }
+  .vk-tag-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 
 /* Reader composition: one tonal surface and one native field focus owner. */

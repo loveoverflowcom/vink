@@ -1,7 +1,7 @@
 import { replaceHeading, withHeading } from './document.mjs';
 // Real author session, provider-only mock. The browser, App, Identity, worker, relay
 // and receiver use the same scratch deployment throughout this journey.
-import { chooseAudience } from './editor-panel.mjs';
+import { chooseAudience, saveDraft, sendToReview } from './editor-panel.mjs';
 import { reviewContrast } from './overlay-contrast.mjs';
 import { openStaffSession } from './staff-session.mjs';
 import assert from 'node:assert/strict';
@@ -521,8 +521,7 @@ async function submittedWork(page, base, title, moderation = 'rejected') {
   await pickFormTag(page);
   await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'draft ready');
   await chooseAudience(page, 'public');
-  await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
-  await page.click('#publication-primary');
+  await sendToReview(page, 'submit available');
   return eventually(async () => {
     const state = (await get(page, `/api/v1/works/${work}/publication/state`)).body;
     const row = state.revisions?.find(r => r.moderation === moderation);
@@ -879,7 +878,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     const emptyBody = 'Nội dung riêng của bản chưa gửi.';
     const emptyWork = uuid(await newDraft(page, base, emptyTitle, emptyBody));
     await pickFormTag(page);
-    await page.click('#save');
+    await saveDraft(page);
     await page.waitStatus('saved');
     await unavailableReader(base, emptyWork, [emptyTitle, emptyBody], {
       status:404, state:'never-public', readers:[guest, authorReader, other, adminProduct],
@@ -931,8 +930,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
     await pickFormTag(page);
     await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'human review draft ready');
     await chooseAudience(page, 'public');
-    await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'human review submission available');
-    await page.click('#publication-primary');
+    await sendToReview(page, 'human review submission available');
     await returnedToDesk(page, humanWork, 'human review submission');
     worker = startWorker('needs_admin');
     const humanState = await eventually(async () => {
@@ -989,8 +987,7 @@ export async function evaluatorMessage(page, args, openPage, textContrast) {
       await pickFormTag(page);
       await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'private draft state');
       await chooseAudience(page, 'public');
-      await page.waitFor("document.querySelector('#publication-primary') && !document.querySelector('#publication-primary').disabled", 'submit available');
-      await page.click('#publication-primary');
+      await sendToReview(page, 'submit available');
       await returnedToDesk(page, work, 'submitted in Chrome');
       const statePath = `/api/v1/works/${work}/publication/state`;
       const pending = (await get(page, statePath)).body;

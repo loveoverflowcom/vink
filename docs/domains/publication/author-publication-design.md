@@ -1,6 +1,6 @@
-# Vùng công khai của Bàn viết — LayoutSpec r3
+# Vùng công khai của Bàn viết — LayoutSpec r4
 
-> [Editor R4](../writing/editor-layout.md) đặt vùng này trong Tùy chọn bài viết. RadioGroup `#audience-visibility` có “Chỉ mình tôi” và “Công khai”; lựa chọn đổi ý định, nút xác nhận vẫn gửi lệnh riêng. Các trạng thái và quy tắc snapshot bên dưới tiếp tục áp dụng; nút Xem trước đã bỏ theo delta 24/11 (#475).
+> [Editor R4](../writing/editor-layout.md) đặt vùng này trong Tùy chọn bài viết. RadioGroup `#audience-visibility` có “Chỉ mình tôi” và “Công khai”; lựa chọn chỉ đổi ý định. Lệnh gửi nằm ở nút duy nhất đầu trang. Các trạng thái và quy tắc snapshot bên dưới tiếp tục áp dụng; nút Xem trước đã bỏ theo delta 24/11 (#475).
 
 [Publication UX R7](publication-ux-r7.md) ghi delta 07/12/2026 cho heading Editor, trạng thái công khai và liên kết mở chi tiết kiểm duyệt.
 
@@ -30,29 +30,40 @@ viết mà không đổi domain, API, state machine hay quy tắc kiểm duyệt
   border, không container màu riêng; giữ `tabindex="-1"` làm đích trả focus trong vùng khi nút chính
   và lựa chọn đang ẩn/khóa.
 
-**Gửi bản rỗng (#533).** Nháp mới và lựa chọn chưa hiện lỗi. Khi bấm nút gửi, vùng
+**r4 (29/12/2026, [#1435](https://github.com/loveoverflowcom/vink/issues/1435))** bỏ nút gửi trong bảng. Nút `#save` ở đầu trang vừa
+lưu vừa gửi duyệt hoặc chuyển riêng tư ([bảng nhãn](../writing/writing-outline-layout.md#nút-duy-nhất-ở-đầu-trang-w1)). Vùng này
+giữ lựa chọn, trạng thái, câu giải thích và phần phục hồi. Chọn được quyền hiển thị cả trước lần lưu đầu. Khi lệnh dừng vì điều
+tác giả phải xử lý, bảng tự mở một lần và focus đến `#publication-recovery`, trừ khi đang ở chế độ Tập trung hoặc sự cố thuộc về
+thanh lưu. Reducer, API và quy tắc kiểm duyệt không đổi. Kiểu một nút đã được ký tại
+[VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) ([ACCEPTED](../../decisions/signoffs/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml)).
+
+**Gửi bản rỗng (#533).** Nháp mới và lựa chọn chưa hiện lỗi. Khi bấm “Lưu và gửi duyệt”, vùng
 `#submission-summary` trong Tùy chọn nêu các trường cần bổ sung. Lỗi hiện sát ô Tiêu đề
 và Nội dung theo thứ tự đọc. Với Markdown, hướng dẫn H1 nằm ở Nội dung. Trường đầu tiên
-nhận focus; bảng mở trên màn hẹp, editor giữ nguyên chữ, undo và vùng chọn. Tác giả có thể
-sửa từng trường, lưu riêng hoặc chọn “Chỉ mình tôi”. Sau khi sửa đủ, cần bấm gửi lần nữa.
+nhận focus; bảng mở trên màn hẹp, editor giữ nguyên chữ, undo và vùng chọn. Chữ đã có vẫn được lưu nháp, ví dụ
+“Đã lưu nháp. Thêm tên bài để gửi duyệt.”, và không có snapshot hay ca duyệt nào. Sau khi sửa đủ, cần bấm lần nữa.
 
 ```text
-LayoutSpec: Vùng công khai tại chỗ, r3 — proposed
+LayoutSpec: Vùng công khai tại chỗ, r4 — kiểu một nút theo #1435
 Context: tác giả đã đăng nhập, mở /desk/{id}. Nội dung thật của tác giả không đưa vào tài liệu;
   dữ liệu mẫu trong fixture/e2e mang nhãn [Mẫu].
-Intent: viết/duyệt trạng thái — vùng đọc trạng thái gọn kèm một hành động chính. Tác giả phải làm
+Intent: viết/duyệt trạng thái — vùng chọn quyền và đọc trạng thái, một nút ở đầu trang. Tác giả phải làm
   được: (1) biết ngay trạng thái công khai/kiểm duyệt hiện tại; (2) chọn “Công khai” và xác nhận gửi
-  đúng bản vừa lưu; (3) chọn “Chỉ mình tôi” → “Chuyển riêng tư” mà không phải lưu hay bỏ chữ đang viết;
+  đúng bản vừa lưu; (3) chọn “Chỉ mình tôi” → “Lưu và chuyển riêng tư”, việc rút bài không chờ lần lưu;
   (4) hiểu và xử lý mất phản hồi, xung đột, đổi phiên.
 
 Screen #draft-editor — /desk/{id}
+  Region #editor-toolbar — thanh đầu trang
+    Region #publication-live — role=status cho tiến trình/xác nhận, luôn có mặt kể cả khi bảng đóng (#975 XB-09)
+    Action #save — nút duy nhất: lưu, gửi duyệt hoặc chuyển riêng tư theo trạng thái
   Region #work-options — Tùy chọn bài viết (bg-content, cùng mặt nền với Bàn viết)
     Region #publication — section (tabindex=-1, nền trong suốt, không border, không container riêng)
       Region #audience-visibility — RadioGroup “Chỉ mình tôi” / “Công khai”
-      Text #publication-status — một dòng trạng thái ngắn gọn từ dữ kiện máy chủ (label, on-surface; đứng trước)
-      Region #publication-live — một dòng role=status cho tiến trình/xác nhận (caption, on-surface-variant; ẩn khi rỗng; #975 XB-09)
+      Text #publication-status — một dòng trạng thái ngắn gọn từ dữ kiện máy chủ (label, on-surface; ẩn khi chưa có bản gửi)
+      Text #publication-note — việc nút đầu trang sẽ làm với lựa chọn này
+      Text #publication-blocked — lý do chưa gửi được (chỉ khi có)
+      Region #submission-summary — trường còn thiếu, kèm lối đến từng trường (chỉ sau khi bấm)
       Region #publication-recovery — thông báo mất phản hồi/xung đột/lỗi kèm hành động phục hồi (chỉ khi có sự cố)
-      Region #publication-actions — đúng một hành động chính theo trạng thái (ẩn khi không có hành động)
       Link #editor-review-status — “Xem kết quả kiểm duyệt” → /desk?review={id} (chỉ hiện khi cần)
 ```
 
@@ -81,29 +92,29 @@ quyền hiện tại từ App. Không thêm action của nhân sự trong Produc
 | Quyết định | Chọn | Bỏ | Lý do |
 | --- | --- | --- | --- |
 | CHOICE-01 Lưu và gửi | **B**: “Lưu và gửi duyệt” gọi chính hàm lưu của editor (`DraftSession`) rồi chỉ **quan sát** kết quả; chụp snapshot đúng `draft_version` + `metadata_version` được máy chủ xác nhận | A: bắt tác giả bấm “Lưu” riêng rồi mới được gửi | Không sao chép logic lưu, không sửa editor. Nếu có chữ/thẻ mới sau khi bấm thì **dừng**, không chụp (xem Interaction). A vẫn là hành vi khi thẻ chưa tải hoặc lưu đang lỗi/xung đột: nút khóa kèm lý do |
-| CHOICE-02 Trình bày | **A**: vùng gọn, mở rộng tại chỗ sau thông tin tác phẩm | B: nút trạng thái + dialog | Trạng thái “chưa xác nhận”, “xung đột” phải còn thấy và thao tác được sau khi gửi; ở chữ 200% và 320 CSS px vùng tại chỗ chỉ xếp dọc trong luồng trang, không thêm vùng cuộn hay bẫy focus; dialog che trạng thái lưu của editor mà tác giả đang cần đọc |
+| CHOICE-02 Trình bày | **A**: vùng gọn, mở rộng tại chỗ sau thông tin tác phẩm. Từ r4, lệnh gửi ở nút đầu trang, phần phục hồi vẫn tại chỗ | B: nút trạng thái + dialog | Trạng thái “chưa xác nhận”, “xung đột” phải còn thấy và thao tác được sau khi gửi; ở chữ 200% và 320 CSS px vùng tại chỗ chỉ xếp dọc trong luồng trang, không thêm vùng cuộn hay bẫy focus; dialog che trạng thái lưu của editor mà tác giả đang cần đọc |
 | CHOICE-03 Làm mới | **A**: tự động đồng bộ khi mở, đổi phiên, quay lại tab/cửa sổ (`focus`/`visibilitychange`), có mạng trở lại (`online`) và sau mỗi lệnh (không có nút tải lại thủ công trên tiêu đề; chỉ giữ “Tải lại” trong khung phục hồi khi đọc lỗi) | B: A + polling hữu hạn | Kiểm duyệt không có SLA; polling thêm hẹn giờ, chồng request và rủi ro cướp focus/cuộn. Đảo được khi có số liệu |
 
 Các lựa chọn trên là triển khai, không phải quyết định sản phẩm.
 
 ## Hierarchy
 
-Thứ tự đọc/focus = thứ tự DOM: tiêu đề → tóm tắt → lựa chọn → hành động → phục hồi → liên kết kết
-quả. Mỗi trạng thái có **một** điểm nhấn: hành động chính (Filled) *hoặc*, khi có sự cố, thông báo
-phục hồi (vùng `.vk-editor-recovery`). Khi có sự cố thông báo đứng ngay dưới tóm tắt (trước lựa
-chọn) để không bị đẩy xuống dưới hai nút khi chữ 200%. Hành động chính theo trạng thái:
+Thứ tự đọc/focus trong vùng = thứ tự DOM: lựa chọn → trạng thái → câu giải thích → trường còn thiếu → phục hồi → liên kết kết
+quả. Trang có **một** nút đậm, ở đầu trang. Lựa chọn đang dùng có nền `primary-container` và dấu tích. Việc nút làm:
 
-| Điều kiện (từ dữ kiện máy chủ + editor) | Hành động chính |
+| Điều kiện (từ dữ kiện máy chủ + editor) | Nút đầu trang |
 | --- | --- |
-| Chọn “Công khai” (chọn sẵn khi nháp chưa từng gửi hoặc rút, 25/12/2026), editor sạch | “Gửi duyệt”; khi chưa có bản gửi, dòng trạng thái ghi “Chỉ mình bạn thấy cho đến khi bài được duyệt.” |
-| Chọn “Công khai”, editor còn chữ/thẻ chưa lưu | “Lưu và gửi duyệt” |
-| Chọn “Công khai”, đã có bản đang công khai/đang gửi | “Gửi bản mới” (cùng luồng) |
-| Chọn “Chỉ mình tôi”, máy chủ đang công khai | “Chuyển riêng tư” |
-| Chọn đúng trạng thái máy chủ đang áp dụng | không có hành động; chỉ giữ một dòng trạng thái ngắn gọn |
-| Đang chờ phản hồi | cùng nút ở trạng thái pending (`ActionState::pending`), các nút khác khóa |
-| Mất phản hồi | “Kiểm tra lại” |
+| Chọn “Công khai” (chọn sẵn khi nháp chưa từng gửi hoặc rút, 25/12/2026), chưa có bản gửi | “Lưu và gửi duyệt”; câu giải thích ghi “Người khác đọc được sau khi bài được duyệt.” |
+| Chọn “Công khai”, đã có bản đang công khai/đang gửi, có sửa thêm | “Lưu và gửi duyệt” (cùng luồng) |
+| Chọn “Công khai”, bản đã gửi đang chờ, chưa sửa thêm | “Đang chờ duyệt”, không bấm được |
+| Chọn “Công khai”, bản đang đăng, chưa sửa thêm | “Đang công khai”, không bấm được |
+| Chọn “Chỉ mình tôi”, máy chủ đang công khai hoặc đang chờ | “Lưu và chuyển riêng tư” |
+| Chọn “Chỉ mình tôi”, máy chủ đang riêng tư | “Lưu” |
+| Đang chờ phản hồi | cùng nút ở trạng thái pending (`ActionState::pending`) |
+| Mất phản hồi, đọc trạng thái chưa xong hoặc lỗi | “Lưu”, chỉ lưu nháp; `#publication-blocked` nêu lý do, “Kiểm tra lại” nằm ở phần phục hồi |
 
 Chọn radio **không gửi request**. Nút nói đúng việc sẽ làm; không dùng “Đăng”, “Xuất bản”.
+Chưa đọc được bản đã gửi thì nút không đoán là bài có sửa: chỉ mời gửi khi trang còn thay đổi chưa lưu.
 
 ## Sizing
 
@@ -148,8 +159,8 @@ Focus dùng viền của primitive. Không thêm token mới.
 | `reading` (chưa có dữ kiện) | “Đang đọc trạng thái công khai…” (`role=status`); editor không bị che |
 | `unavailable` | thông báo + “Tải lại”; mất quyền/không tìm thấy xóa dữ kiện riêng cũ, mất mạng giữ dữ kiện gần nhất |
 | `unreadable` | “Chưa hiểu trạng thái máy chủ trả về. Không gửi gì. Hãy tải lại.” — khóa mọi lệnh |
-| `ready` | tóm tắt + lựa chọn + hành động |
-| `saving` / `capturing` / `requesting_public` | nút pending “Đang gửi duyệt…” là chỗ báo tiến trình duy nhất, giữ một nhãn đến khi xong; mọi nút khác khóa. `role=status` đọc cùng câu nhưng ẩn khỏi màn hình; thanh lưu yên lặng, chỉ hiện lại khi lưu lỗi |
+| `ready` | lựa chọn + tóm tắt + câu giải thích |
+| `saving` / `capturing` / `requesting_public` | nút pending “Đang gửi duyệt…” là chỗ báo tiến trình duy nhất, giữ một nhãn đến khi xong; lựa chọn quyền khóa. `role=status` đọc cùng câu nhưng ẩn khỏi màn hình; readout yên lặng, chỉ hiện lại khi lưu lỗi |
 | `making_private` | nút pending “Đang chuyển riêng tư…” |
 | `uncertain(stage)` | thông báo cảnh báo: chưa rõ lệnh đã được ghi hay chưa; “Kiểm tra lại” |
 | `conflict` | nêu đúng loại: nháp / thông tin tác phẩm (thẻ) / trạng thái công khai; “Đã hiểu”; khi đã chụp bản và xung đột là của trạng thái công khai: thêm “Gửi lại bản đã chụp” |
@@ -165,14 +176,14 @@ duyệt” hay “bị từ chối”. Giá trị lạ → `unreadable`, không 
 
 ## Interaction
 
-- **Chọn → xác nhận:** chọn radio chỉ đổi lựa chọn cục bộ (không request, không announce). Bấm nút
-  hành động là xác nhận. Chuyển riêng tư không xóa bài; câu giải thích một dòng nằm cạnh nút.
+- **Chọn → xác nhận:** chọn radio chỉ đổi lựa chọn cục bộ, nhãn nút đầu trang và câu giải thích (không request). Bấm nút
+  là xác nhận. Ctrl+S hoặc ⌘S chỉ lưu nháp. Chuyển riêng tư không xóa bài.
 - **Bấm “Lưu và gửi duyệt”:** (1) ghim thế hệ (`generation`) đang hiển thị và dấu “đã bấm” của
   editor (đếm sửa + lựa chọn thẻ); (2) nếu còn chữ chưa lưu, gọi đúng hàm “Lưu” của editor;
   (3) chờ máy chủ xác nhận **đúng** chữ + thẻ đó; (4) chụp snapshot ở đúng phiên bản được xác nhận;
   (5) gửi `request-public` với đúng `revision_id` vừa chụp; (6) đọc lại trạng thái. Bất kỳ chữ/thẻ
   nào phát sinh sau bước 1 **dừng** việc gửi với câu “Bạn đã gõ thêm khi đang lưu. Chưa gửi bản
-  nào; lưu rồi bấm gửi lại.” — không chụp, không gửi bản khác.
+  nào.” — không chụp, không gửi bản khác.
 - **IME:** chọn radio không đọc thân bài; bấm nút khi body đang tổ hợp **không bắt đầu gì** (vùng nhận
   `is_composing` từ editor, như phím tắt lưu chờ commit); sau commit cùng nút lưu và chụp đúng chữ đã
   commit. Enter không kích hoạt nút vùng này (vùng nằm trong khung `.vk-editor` nhưng mọi nút là
@@ -180,11 +191,11 @@ duyệt” hay “bị từ chối”. Giá trị lạ → `unreadable`, không 
 - **Chống gửi trùng:** nút khóa ngay khi bắt đầu (không chờ response); Enter/chạm lặp bị bỏ.
 - **Mất phản hồi:** “Kiểm tra lại” giữ nguyên key + payload; sau mất phản hồi của `request-public`/
   `set-private` trang đọc trạng thái trước, chỉ phát lại nếu thế hệ đã ghim vẫn còn hiệu lực.
-- **Rút bài:** không chờ editor, không lưu, không chụp; ngăn gửi tiếp của lần gửi đang chờ.
+- **Rút bài:** “Lưu và chuyển riêng tư” rút trước, không chờ editor và không chụp; chữ còn thay đổi được lưu nháp ngay sau đó.
+  Ngăn gửi tiếp của lần gửi đang chờ.
 - **Focus:** không tự chuyển focus khi làm mới. Khi control vừa bấm biến mất sau khi vùng dựng lại
-  (“Đã hiểu”, “Kiểm tra lại”, “Gửi lại bản đã chụp”, hay hành động chính khi rút bài xong và không còn
-  gì để bấm) focus **không** rơi về `<body>`: về hành động chính nếu còn, nếu không về lựa chọn Công khai rồi Riêng tư,
-  rồi vùng `#publication` (`tabindex=-1`, không cuộn). Focus đang ở nơi khác không bị lấy. Khi nút còn
+  (“Đã hiểu”, “Kiểm tra lại”, “Gửi lại bản đã chụp”) focus **không** rơi về `<body>`: về lựa chọn Công khai rồi Riêng tư,
+  rồi vùng `#publication` (`tabindex=-1`, không cuộn). Nút đầu trang giữ nguyên node khi đổi nhãn. Focus đang ở nơi khác không bị lấy. Khi nút còn
   trong DOM (đổi nhãn/trạng thái) focus ở nguyên tại nút.
   Escape/Back thuộc editor/NavigationGuard; vùng này không có overlay.
 - **Reduced motion:** không có chuyển động mới; indicator pending của primitive dùng cơ chế sẵn có.

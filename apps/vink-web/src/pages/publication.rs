@@ -1,11 +1,14 @@
-//! The publication region of Bàn viết (PUB-AUTHOR-WEB-01): the adapter between the editor, the
-//! author's publication API and [`crate::publication_state`]. Layout:
+//! Publication in Bàn viết (PUB-AUTHOR-WEB-01): the adapter between the editor, the author's
+//! publication API and [`crate::publication_state`]. Layout:
 //! [LayoutSpec](../../../../docs/domains/publication/author-publication-design.md).
 //!
-//! - It owns no save logic. "Lưu và gửi duyệt" calls the editor's own save and only *watches* the
+//! - [`Publication`] lives as long as the editor, also before the first save. It says what the
+//!   one button at the top of the page does ([`Action`]) and runs it; [`PublicationPanel`] only
+//!   shows the audience, the state of the work and its recovery (#1435).
+//! - It owns no save logic. “Lưu và gửi duyệt” calls the editor's own save and only *watches* the
 //!   editor's [`DraftSession`]; the snapshot is taken for exactly what the server acknowledged.
 //! - It owns no authority. What it says about the work comes from `GET …/publication/state`; the
-//!   switch selection is the author's intent, never the work's state.
+//!   audience selection is the author's intent, never the work's state, and sends nothing.
 //! - Private data is read in the browser only (never in the server-rendered HTML), is bound to the
 //!   tab's session scope and the route, and is never stored: not the manuscript, not a token.
 
@@ -15,12 +18,13 @@ use vink_ui::{
     RadioVariant, Tone,
 };
 
-use crate::contract::publication::{Audience, AuthorPublicationState, Decision};
+use crate::contract::publication::{Audience, AuthorPublicationState, Decision, SubmittedRevision};
 use crate::desk_state::DraftSession;
 use crate::publication_state::{
-    Blocked, Conflict, Controller, Done, EditorFacts, Phase, ReadFailure, Refusal, Scope, Step,
-    Summary, UncertainStage,
+    Blocked, Conflict, Controller, Done, EditorFacts, Phase, ReadFailure, Refusal, Scope, Sent,
+    Step, Summary, TagFacts, TextFacts, UncertainStage, never_requested,
 };
+use crate::tag_state::Selection;
 
 use vink_markdown_text::submission::SubmissionIssues;
 
@@ -53,53 +57,176 @@ fn show_visible_status(summary: &Summary) -> bool {
         && summary.unsent == 0)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RevisionTarget {
-    Confirm,
-    ChoosePublic,
+/// What the one button at the top of the page does with the audience the author chose (#1435).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Action {
+    /// The draft only. Also while nothing can be sent yet: the panel then says why.
+    Draft,
+    Submit,
+    Withdraw,
+    /// The review queue holds exactly the words and tags on the page.
+    Waiting,
+    /// Readers read exactly the words and tags on the page.
+    Live,
 }
 
-#[cfg(feature = "browser")]
-impl RevisionTarget {
-    pub(super) fn focus(self) {
-        // Reveal the whole action, including any blocked reason below the button.
-        let (id, region, align_top) = match self {
-            Self::Confirm => ("publication-primary", "publication-actions", false),
-            Self::ChoosePublic => ("audience-visibility-public", "audience-choice", true),
-        };
-        if let Some(target) = document().get_element_by_id(id)
-            && target.get_bounding_client_rect().height() > 0.0
-        {
-            if let Some(section) = document().get_element_by_id(region) {
-                section.scroll_into_view_with_bool(align_top);
-            }
-            crate::shell::focus_without_scroll(Some(target));
+impl Action {
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::Draft => "Lưu",
+            Self::Submit => "Lưu và gửi duyệt",
+            Self::Withdraw => "Lưu và chuyển riêng tư",
+            Self::Waiting => "Đang chờ duyệt",
+            Self::Live => "Đang công khai",
         }
     }
+
+    /// Stable token for `data-action` (styles and browser checks).
+    pub(super) const fn token(self) -> &'static str {
+        match self {
+            Self::Draft => "draft",
+            Self::Submit => "submit",
+            Self::Withdraw => "withdraw",
+            Self::Waiting => "waiting",
+            Self::Live => "live",
+        }
+    }
+
+    /// A press asks the server to change who can read the work.
+    pub(super) const fn sends(self) -> bool {
+        matches!(self, Self::Submit | Self::Withdraw)
+    }
+
+    /// There is nothing to send until the author edits.
+    pub(super) const fn settled(self) -> bool {
+        matches!(self, Self::Waiting | Self::Live)
+    }
 }
 
-/// The toolbar only navigates. A pending first publication has no public pointer,
-/// and a local private choice must never lead straight to the withdrawal button.
-fn revision_target(summary: Option<&Summary>, choice: &str) -> Option<RevisionTarget> {
-    let summary = summary?;
-    if summary.public.is_none() || summary.audience != Audience::Public {
-        return None;
+/// `edited`: the page no longer holds exactly the revision `sent` stands on.
+fn action_for(
+    choice: &str,
+    audience: Option<Audience>,
+    sent: Option<&Sent>,
+    edited: bool,
+) -> Action {
+    match (choice, audience) {
+        (PRIVATE, Some(Audience::Public)) => Action::Withdraw,
+        (PUBLIC, _) => match sent {
+            Some(Sent::Waiting(_)) if !edited => Action::Waiting,
+            Some(Sent::Live(_)) if !edited => Action::Live,
+            _ => Action::Submit,
+        },
+        _ => Action::Draft,
     }
-    Some(if choice == PUBLIC {
-        RevisionTarget::Confirm
+}
+
+/// A blocked submission keeps its label when the editor itself shows the way out (the save slot
+/// or the waiting picture). Any other block leaves the button to the draft.
+fn effective_action(wanted: Action, blocked: Option<Blocked>) -> Action {
+    match blocked {
+        None
+        | Some(
+            Blocked::PicturesWaiting
+            | Blocked::TextConflict
+            | Blocked::TagsBlocked
+            | Blocked::SaveFailing,
+        ) => wanted,
+        Some(_) => Action::Draft,
+    }
+}
+
+/// The words and tags of a revision the author sent, to compare with the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SentContent {
+    source: String,
+    tags: Selection,
+}
+
+impl SentContent {
+    #[cfg_attr(not(any(feature = "browser", test)), allow(dead_code))]
+    fn of(revision: SubmittedRevision) -> Self {
+        let of = |facet: &str| {
+            revision
+                .tags
+                .iter()
+                .filter(|tag| tag.facet == facet)
+                .map(|tag| tag.tag_id.clone())
+                .collect::<Vec<_>>()
+        };
+        Self {
+            tags: Selection::new(of("form").pop(), of("theme")),
+            source: revision.document.source,
+        }
+    }
+
+    /// The order of themes is presentation; the same set is the same request.
+    fn same(&self, source: &str, tags: Option<&Selection>) -> bool {
+        self.source == source
+            && tags.is_none_or(|tags| {
+                tags.form == self.tags.form
+                    && tags.themes.len() == self.tags.themes.len()
+                    && tags.themes.iter().all(|theme| self.tags.contains(theme))
+            })
+    }
+}
+
+/// Something on the page has not reached the server, or cannot.
+fn unsaved_on_page(editor: &EditorFacts) -> bool {
+    !matches!(
+        (editor.text, editor.tags),
+        (
+            TextFacts::Confirmed { .. },
+            TagFacts::Confirmed { .. } | TagFacts::NotLoaded
+        )
+    ) || editor.waiting_pictures > 0
+        || editor.unlinked_pictures > 0
+}
+
+/// The server holds the words on the page, as a real draft.
+fn saved_on_server(editor: &EditorFacts) -> bool {
+    matches!(editor.text, TextFacts::Confirmed { version } if version > 0)
+}
+
+/// Who can read the work, or what the next press changes about it. `None`: the status says it all.
+fn audience_note(choice: &str, summary: Option<&Summary>, action: Action) -> Option<&'static str> {
+    let live = summary.is_some_and(|s| s.audience == Audience::Public && s.public.is_some());
+    let waiting = summary.is_some_and(|s| matches!(s.sent(), Some(Sent::Waiting(_))));
+    match choice {
+        PRIVATE if live => Some("Khi lưu, người khác sẽ không đọc được bài nữa."),
+        PRIVATE if waiting => Some("Khi lưu, bài sẽ rời hàng chờ duyệt."),
+        PRIVATE => Some("Chỉ mình bạn đọc được."),
+        PUBLIC if live && (waiting || action == Action::Submit) => {
+            Some("Người đọc vẫn thấy bản đang đăng cho đến khi bản sửa được duyệt.")
+        }
+        PUBLIC if live => None,
+        PUBLIC => Some("Người khác đọc được sau khi bài được duyệt."),
+        _ => None,
+    }
+}
+
+/// What a press could not send, and only once the server confirmed it: that the draft is safe.
+pub(super) fn missing_text(issues: SubmissionIssues, saved: bool) -> Option<String> {
+    let needed = match issues {
+        SubmissionIssues {
+            title_missing: true,
+            body_missing: true,
+        } => "Thêm tên bài và nội dung để gửi duyệt.",
+        SubmissionIssues {
+            title_missing: true,
+            ..
+        } => "Thêm tên bài để gửi duyệt.",
+        SubmissionIssues {
+            body_missing: true, ..
+        } => "Viết thêm nội dung để gửi duyệt.",
+        _ => return None,
+    };
+    Some(if saved {
+        format!("Đã lưu nháp. {needed}")
     } else {
-        RevisionTarget::ChoosePublic
+        needed.to_owned()
     })
 }
-
-/// The author has never asked to publish this work nor withdrawn it: each of those commands
-/// raises the generation. Such a draft starts on “Công khai” (owner, 25/12/2026). It is only the
-/// preselected intent: the work stays private until the author submits it.
-fn never_requested(facts: &AuthorPublicationState) -> bool {
-    facts.audience == Audience::Private && facts.generation <= 1
-}
-
-const STILL_PRIVATE: &str = "Chỉ mình bạn thấy cho đến khi bài được duyệt.";
 
 /// One concise status line from server facts only.
 fn status_line(summary: &Summary) -> String {
@@ -192,7 +319,8 @@ fn live_text(phase: Phase) -> &'static str {
         }
         Phase::Reconciled(Done::Requested) => "Đã ghi nhận yêu cầu công khai.",
         Phase::Reconciled(Done::MadePrivate) => "Đã chuyển riêng tư.",
-        Phase::Ready
+        Phase::Local
+        | Phase::Ready
         | Phase::Acknowledged(_)
         | Phase::Unavailable(_)
         | Phase::Unreadable
@@ -204,6 +332,7 @@ fn live_text(phase: Phase) -> &'static str {
 
 fn phase_token(phase: Phase) -> &'static str {
     match phase {
+        Phase::Local => "local",
         Phase::Reading => "reading",
         Phase::Unavailable(_) => "unavailable",
         Phase::Unreadable => "unreadable",
@@ -261,7 +390,7 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
         )),
         Phase::Failed(Refusal::EditedWhileSaving) => warn(
             "Bạn đã gõ thêm khi đang lưu.",
-            "Chưa gửi bản nào. Lưu rồi bấm gửi lại để gửi đúng bản bạn muốn.",
+            "Chưa gửi bản nào. Bấm “Lưu và gửi duyệt” lần nữa để gửi đúng bản bạn muốn.",
         ),
         Phase::Failed(Refusal::SaveNotConfirmed) => warn(
             "Chưa lưu được nên chưa gửi duyệt.",
@@ -324,48 +453,14 @@ fn notice_text(phase: Phase, captured: bool) -> Option<(Tone, String, String)> {
             "Chưa đọc được trạng thái công khai.",
             "Chưa kết nối được máy chủ. Chữ đang viết vẫn được giữ.",
         ),
-        Phase::Reading
+        Phase::Local
+        | Phase::Reading
         | Phase::Ready
         | Phase::Saving
         | Phase::Capturing
         | Phase::RequestingPublic
         | Phase::MakingPrivate
         | Phase::Reconciled(_) => None,
-    }
-}
-
-/// The primary action for what the author chose against what the server confirmed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Primary {
-    Submit {
-        /// Text or tags the editor has not saved yet: the save comes first.
-        saves_first: bool,
-        replaces: bool,
-    },
-    Withdraw,
-    Nothing,
-}
-
-fn primary_for(choice: &str, audience: Option<Audience>, saves_first: bool) -> Primary {
-    match (choice, audience) {
-        (PUBLIC, Some(audience)) => Primary::Submit {
-            saves_first,
-            replaces: audience == Audience::Public,
-        },
-        (PRIVATE, Some(Audience::Public)) => Primary::Withdraw,
-        _ => Primary::Nothing,
-    }
-}
-
-fn primary_label(primary: Primary) -> &'static str {
-    match primary {
-        Primary::Submit {
-            saves_first: true, ..
-        } => "Lưu và gửi duyệt",
-        Primary::Submit { replaces: true, .. } => "Gửi bản mới",
-        Primary::Submit { .. } => "Gửi duyệt",
-        Primary::Withdraw => "Chuyển riêng tư",
-        Primary::Nothing => "",
     }
 }
 
@@ -400,6 +495,7 @@ pub(super) fn entropy() -> Option<[u8; 16]> {
 #[derive(Clone, Copy)]
 struct Runner {
     controller: RwSignal<Controller>,
+    session: RwSignal<DraftSession>,
     work_id: StoredValue<String>,
     #[cfg(feature = "browser")]
     last_read: StoredValue<f64>,
@@ -416,6 +512,12 @@ impl Runner {
             Step::None => {}
             Step::Save => self.on_save.run(()),
             Step::Read(ticket) => self.read(ticket),
+            Step::ResumeSubmission => {
+                let facts = self.session.with_untracked(EditorFacts::of);
+                if let Some(step) = self.controller.try_update(|c| c.editor_changed(&facts)) {
+                    self.run(step);
+                }
+            }
             Step::WithdrawalCommitted(ticket) => {
                 // Shared copies of this work are stale the moment the server confirmed it: cached
                 // publication, and its card in cached lists. A late older read cannot put them back.
@@ -519,11 +621,10 @@ impl Runner {
     }
 }
 
-/// A control that held focus can be gone after the region re-rendered: the primary action once a
-/// withdrawal left nothing to press, "Đã hiểu" once it was dismissed. Focus then falls to the
-/// document body, which a keyboard user cannot tell from the page's start. Return it to the action
-/// when there still is one, else to the audience switch, else to the region itself (the switch is
-/// disabled while a command runs), and to the options disclosure only when the folded panel hides
+/// A recovery action that held focus is gone once it was used: “Kiểm tra lại” settled, “Đã hiểu”
+/// was dismissed. Focus then falls to the document body, which a keyboard user cannot tell from
+/// the page's start. Return it to the audience choice, else to the region itself (the choice is
+/// disabled while a command runs), and to the button at the top only when the folded panel hides
 /// the region. Focus that is anywhere else is never taken, and the page does not scroll.
 fn restore_lost_focus() {
     #[cfg(feature = "browser")]
@@ -535,12 +636,10 @@ fn restore_lost_focus() {
             return;
         }
         let target = [
-            "publication-primary",
             "audience-visibility-public",
             "audience-visibility-private",
             "publication",
-            "work-options-toggle",
-            "editor-rail-expand",
+            "save",
         ]
         .into_iter()
         .filter_map(|id| document().get_element_by_id(id))
@@ -551,269 +650,485 @@ fn restore_lost_focus() {
     });
 }
 
-#[component]
-pub fn PublicationPanel(
-    work_id: String,
-    session: RwSignal<DraftSession>,
-    revision_focus: RwSignal<Option<RevisionTarget>>,
-    /// Whether the editor's running save belongs to a submission reported here.
-    submission_saving: RwSignal<bool>,
+/// What the editor owner lends to [`Publication`].
+pub(super) struct Host {
+    pub work_id: String,
+    pub session: RwSignal<DraftSession>,
+    /// The text the server confirmed last.
+    pub confirmed: StoredValue<String>,
+    /// The server has this draft. Until then there is no publication state to read.
+    pub persisted: Memo<bool>,
+    /// What the last press could not send; the editor marks the fields.
+    pub issues: RwSignal<SubmissionIssues>,
+    pub on_save: Callback<()>,
+    /// Whether an input method is composing in the body: half a syllable never leaves the page.
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    pub is_composing: Callback<(), bool>,
+}
+
+/// The publication owner of one open editor. Copy: the toolbar and the panel share its signals.
+#[derive(Clone, Copy)]
+pub(crate) struct Publication {
+    controller: RwSignal<Controller>,
+    runner: Runner,
+    work: StoredValue<String>,
     issues: RwSignal<SubmissionIssues>,
-    validate: Callback<(), SubmissionIssues>,
-    show_issues: Callback<SubmissionIssues>,
-    #[prop(into)] on_save: Callback<()>,
-    /// Whether an input method is composing in the body. A press then waits for the commit, like
-    /// the save shortcut: half a syllable is never the text that gets frozen and sent.
-    #[prop(into)]
-    is_composing: Callback<(), bool>,
+    /// The server confirmed the words of the press `issues` describes.
+    issues_saved: RwSignal<bool>,
+    keys: bool,
+    tab: crate::account::Session,
+    editor: Memo<EditorFacts>,
+    choice: RwSignal<String>,
+    /// The author chose before the server had a state to show.
+    chosen_first: StoredValue<bool>,
+    audience: Memo<Option<Audience>>,
+    summary: Memo<Option<Summary>>,
+    blocked: Memo<Option<Blocked>>,
+    pub action: Memo<Action>,
+    pub phase: Memo<Phase>,
+    /// A command is waiting for its answer, or for the read that confirms it.
+    pub working: Memo<bool>,
+    /// A command of this tab ran and its outcome has not been brought to the author yet.
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
+    pressed: StoredValue<bool>,
+}
+
+impl Publication {
+    pub(super) fn new(host: Host) -> Self {
+        let Host {
+            work_id,
+            session,
+            confirmed,
+            persisted,
+            issues,
+            on_save,
+            is_composing,
+        } = host;
+        let tab = crate::account::Session::current();
+        let keys = entropy();
+        let work = StoredValue::new(work_id.clone());
+        let fresh = !persisted.get_untracked();
+        let scope = Scope {
+            work_id,
+            session: tab.profile_scope.get_untracked(),
+        };
+        let bytes = keys.unwrap_or([0; 16]);
+        let controller = RwSignal::new(if fresh {
+            Controller::fresh(scope, bytes)
+        } else {
+            Controller::new(scope, bytes)
+        });
+        // #1153 AC-01: a submission the server acknowledged returns the author to Bàn viết, once.
+        // Text typed after the press is never left behind: the region then keeps its success note
+        // and the author leaves (or keeps writing) through the editor's own guard.
+        #[cfg(feature = "browser")]
+        let navigate = leptos_router::hooks::use_navigate();
+        #[cfg(feature = "browser")]
+        let desk_return = crate::pages::DeskReturn::current();
+        let on_submitted = Callback::new(move |()| {
+            #[cfg(feature = "browser")]
+            {
+                let here = crate::routes::desk_draft_href(&work.get_value());
+                let on_this_editor = window().location().pathname().ok().as_deref() == Some(&here);
+                let unchanged = session.try_with_untracked(|s| {
+                    controller.with_untracked(|c| {
+                        c.scope().session == tab.profile_scope.get_untracked()
+                            && c.submission_unchanged(&EditorFacts::of(s))
+                    })
+                });
+                if on_this_editor && unchanged == Some(true) && !is_composing.run(()) {
+                    navigate(&desk_return.href(), Default::default());
+                    return true;
+                }
+            }
+            #[cfg(not(feature = "browser"))]
+            let _ = is_composing;
+            false
+        });
+        let runner = Runner {
+            controller,
+            session,
+            work_id: work,
+            #[cfg(feature = "browser")]
+            last_read: StoredValue::new(0.0),
+            on_save,
+            on_submitted,
+        };
+        // A draft nobody ever sent starts on “Công khai”, also before its first save (#1435).
+        let choice = RwSignal::new(if fresh { PUBLIC } else { "" }.to_owned());
+        let chosen_first = StoredValue::new(false);
+        let sent_content = RwSignal::new(None::<(String, Option<SentContent>)>);
+
+        // What the editor owner says, read only. The memo notifies on each edit (the counters
+        // move); what the page shows depends on the coarser memos below.
+        let editor = Memo::new(move |_| session.with(EditorFacts::of));
+
+        // A submission waiting for the editor moves on only through this effect. The controller is
+        // touched only while one waits, so typing does not re-render the region.
+        Effect::new(move |_| {
+            let facts = editor.get();
+            if !controller.with_untracked(Controller::waiting_for_editor) {
+                return;
+            }
+            if let Some(step) = controller.try_update(|c| c.editor_changed(&facts)) {
+                runner.run(step);
+            }
+        });
+
+        // The first read waits until the server has the draft and the tab knows who is acting. A
+        // read made while the session check is still out would show as ready and then be dropped by
+        // the first confirmation (a new scope): the region would fall back to reading under the
+        // author's press. After that, a new read for every other session of the tab: nothing
+        // private carries over (`change_scope`).
+        let started = StoredValue::new(false);
+        Effect::new(move |_| {
+            let scope = tab.profile_scope.get();
+            let saved = persisted.get();
+            let known = tab.standing.get() != crate::session::Standing::Unknown
+                && !tab.private_scope_fenced();
+            let first = !started.get_value();
+            if first && !known {
+                return;
+            }
+            started.set_value(known && saved);
+            if controller.with_untracked(|c| c.scope().session == scope) {
+                if first && saved {
+                    runner.refresh();
+                }
+                return;
+            }
+            controller.update(|c| {
+                let work_id = c.scope().work_id.clone();
+                c.change_scope(
+                    Scope {
+                        work_id,
+                        session: scope.clone(),
+                    },
+                    !saved,
+                );
+            });
+            issues.set(SubmissionIssues::default());
+            sent_content.set(None);
+            if saved {
+                // A choice about a draft the server never had belongs to this page, not to the
+                // earlier session: only a saved work's choice starts again.
+                chosen_first.set_value(false);
+                choice.set(String::new());
+            }
+            if known && saved {
+                runner.refresh();
+            }
+        });
+
+        // Share the startup and post-command read with the same burst of hints.
+        // A new visit or persisted restore supersedes a pre-hide GET, never a command.
+        #[cfg(feature = "browser")]
+        crate::read_events::observe_projection(move |force| {
+            if !started.get_value() || tab.private_scope_fenced() {
+                return;
+            }
+            if !force && crate::read_events::now() - runner.last_read.get_value() < 2_000.0 {
+                return;
+            }
+            if let Some(Some(ticket)) = controller.try_update(|c| c.wake(force)) {
+                runner.read(ticket);
+            }
+        });
+
+        let phase = Memo::new(move |_| controller.with(Controller::phase));
+        let audience = Memo::new(move |_| controller.with(|c| c.facts().map(|f| f.audience)));
+        let summary = Memo::new(move |_| controller.with(|c| c.facts().map(Summary::of)));
+        let working = Memo::new(move |_| controller.with(Controller::working));
+        let pointer = Memo::new(move |_| {
+            controller.with(|c| {
+                c.facts()
+                    .map(|f| f.pointer.as_ref().map(|p| p.revision_id.clone()))
+            })
+        });
+
+        // The switch follows the server when the server's audience changes (another tab, a
+        // command), and starts at it; the author's own pending selection is never reset by a plain
+        // refresh, nor by the first state of a draft they chose for before saving it.
+        Effect::new(move |previous: Option<Option<Audience>>| {
+            let now = audience.get();
+            if previous.is_none_or(|before| before != now) {
+                let first_choice = now.is_some()
+                    && chosen_first
+                        .try_update_value(std::mem::take)
+                        .unwrap_or_default();
+                let new = controller.with_untracked(|c| c.facts().is_some_and(never_requested));
+                match now {
+                    Some(Audience::Public) => choice.set(PUBLIC.into()),
+                    Some(Audience::Private) if first_choice && new => {}
+                    Some(Audience::Private) => {
+                        choice.set(if new { PUBLIC } else { PRIVATE }.into())
+                    }
+                    _ => {}
+                }
+            }
+            now
+        });
+
+        // A public revision appearing or changing (an approval seen on a read) makes cached lists
+        // and the cached publication of this work stale in this tab.
+        Effect::new(move |previous: Option<Option<Option<String>>>| {
+            let now = pointer.get();
+            if let (Some(Some(before)), Some(after)) = (previous.as_ref(), now.as_ref())
+                && before != after
+            {
+                crate::public_reads::invalidate_publication(&work.get_value());
+            }
+            now
+        });
+
+        // “Đang chờ duyệt” and “Đang công khai” hold only for the exact words and tags that were
+        // sent. Read that revision once; the author's own confirmed draft is compared with it.
+        let sent = Memo::new(move |_| summary.with(|s| s.as_ref().and_then(Summary::sent)));
+        #[cfg(feature = "browser")]
+        Effect::new(move |_| {
+            let Some(revision) = sent.with(|s| s.as_ref().map(|s| s.revision_id().to_owned()))
+            else {
+                return;
+            };
+            if sent_content.with_untracked(|known| {
+                known
+                    .as_ref()
+                    .is_some_and(|(id, read)| *id == revision && read.is_some())
+            }) {
+                return;
+            }
+            let scope = tab.profile_scope.get_untracked();
+            let id = work.get_value();
+            leptos::task::spawn_local(async move {
+                let read = crate::api::load_submitted_revision(&id, &revision)
+                    .await
+                    .ok()
+                    .filter(|read| read.revision_id == revision && read.work_id == id)
+                    .map(SentContent::of);
+                let current = tab.profile_scope.try_get_untracked() == Some(scope)
+                    && sent.try_with_untracked(|s| {
+                        s.as_ref().is_some_and(|s| s.revision_id() == revision)
+                    }) == Some(true);
+                if current {
+                    sent_content.try_set(Some((revision, read)));
+                }
+            });
+        });
+        let edited = Memo::new(move |_| {
+            let differs = sent_content.with(|known| {
+                sent.with(|sent| match (sent, known) {
+                    (Some(sent), Some((id, read))) if id == sent.revision_id() => {
+                        editor.with(|facts| {
+                            read.as_ref().is_none_or(|read| {
+                                confirmed.with_value(|source| {
+                                    !read.same(source, facts.selection.as_ref())
+                                })
+                            })
+                        })
+                    }
+                    // Not read yet. Offering to send again what may already wait would be wrong.
+                    _ => false,
+                })
+            });
+            editor.with(unsaved_on_page) || differs
+        });
+
+        let issues_saved = RwSignal::new(false);
+        let draft_saved = Memo::new(move |_| editor.with(saved_on_server));
+        Effect::new(move |_| {
+            if draft_saved.get() && !issues.get().is_empty() {
+                issues_saved.set(true);
+            }
+        });
+
+        let wanted = Memo::new(move |_| {
+            sent.with(|sent| {
+                choice
+                    .with(|choice| action_for(choice, audience.get(), sent.as_ref(), edited.get()))
+            })
+        });
+        let blocked = Memo::new(move |_| match wanted.get() {
+            Action::Submit => editor.with(|facts| controller.with(|c| c.can_submit(facts)).err()),
+            Action::Withdraw => controller.with(Controller::can_withdraw).err(),
+            _ => None,
+        });
+        let action = Memo::new(move |_| {
+            let wanted = wanted.get();
+            if wanted.sends() && keys.is_none() {
+                Action::Draft
+            } else if working.get() {
+                wanted
+            } else {
+                effective_action(wanted, blocked.get())
+            }
+        });
+
+        Self {
+            controller,
+            runner,
+            work,
+            issues,
+            issues_saved,
+            keys: keys.is_some(),
+            tab,
+            editor,
+            choice,
+            chosen_first,
+            audience,
+            summary,
+            blocked,
+            action,
+            phase,
+            working,
+            pressed: StoredValue::new(false),
+        }
+    }
+
+    /// The session is being checked again, or is not this tab's to act with.
+    pub(super) fn held(self) -> bool {
+        self.tab.checking() || self.tab.private_scope_fenced()
+    }
+
+    /// The words the button and the status line share while a command runs.
+    pub(super) fn progress(self) -> Option<&'static str> {
+        self.working.get().then(|| pending_label(self.phase.get()))
+    }
+
+    /// Sends what is on the page to review: the save first, then exactly the saved version. After
+    /// another tab moved the work first, the revision already captured is sent again when the page
+    /// still holds the same words, so a second press never freezes a second copy.
+    pub(super) fn submit(self) {
+        if self.held() {
+            return;
+        }
+        let facts = self.editor.get_untracked();
+        let step = self.controller.try_update(|c| {
+            if c.can_resume_captured() && c.submission_unchanged(&facts) {
+                c.resume_captured()
+            } else {
+                c.start_submit(&facts)
+            }
+        });
+        self.start(step);
+    }
+
+    /// Takes the work back from readers and from the review queue. It never waits for the draft.
+    pub(super) fn withdraw(self) {
+        if self.held() {
+            return;
+        }
+        let step = self.controller.try_update(Controller::start_private);
+        self.start(step);
+    }
+
+    /// A press the controller refuses (a double press, a blocked editor) starts nothing.
+    fn start(self, step: Option<Result<Step, Blocked>>) {
+        if let Some(Ok(step)) = step {
+            self.pressed.set_value(true);
+            self.runner.run(step);
+        }
+    }
+
+    /// True once for each command that ended in something the author must act on. The editor then
+    /// makes sure the recovery is on screen. An unconfirmed save is not one of them: its own action
+    /// is already in the save slot, and takes the focus there.
+    #[cfg(feature = "browser")]
+    pub(super) fn take_recovery(self) -> bool {
+        let phase = self.phase.get();
+        if self.working.get() {
+            return false;
+        }
+        self.pressed
+            .try_update_value(std::mem::take)
+            .unwrap_or_default()
+            && phase != Phase::Failed(Refusal::SaveNotConfirmed)
+            && notice_text(phase, false).is_some()
+    }
+
+    /// A press found something missing. The draft is saved all the same; whether that save has been
+    /// confirmed belongs to this press, not to an earlier one.
+    pub(super) fn missing_pressed(self) {
+        self.issues_saved
+            .set(self.editor.with_untracked(saved_on_server));
+    }
+
+    /// What the author still has to write before this work can be sent.
+    pub(super) fn missing(self) -> Option<String> {
+        missing_text(self.issues.get(), self.issues_saved.get())
+    }
+
+    /// What a stopped command left undone, for the readout beside the button while the panel, and
+    /// the full explanation in it, is closed.
+    pub(super) fn stopped_text(self) -> Option<&'static str> {
+        let taking_back = self.controller.with(Controller::withdrawing);
+        match self.phase.get() {
+            Phase::Uncertain(_) if taking_back => Some("Chưa rõ đã chuyển riêng tư"),
+            Phase::Uncertain(_) => Some("Chưa rõ đã gửi duyệt"),
+            Phase::Failed(Refusal::InvalidSubmission(_)) => None,
+            Phase::Conflict(_) | Phase::Failed(_) if taking_back => Some("Chưa chuyển riêng tư"),
+            Phase::Conflict(_) | Phase::Failed(_) => Some("Chưa gửi duyệt"),
+            _ => None,
+        }
+    }
+
+    /// Issues the server found in the captured revision. The page may already have corrected them.
+    pub(super) fn reported_issues(self) -> Option<SubmissionIssues> {
+        match self.phase.get() {
+            Phase::Failed(Refusal::InvalidSubmission(reported)) => Some(reported),
+            _ => None,
+        }
+    }
+
+    /// The single polite sentence about publication: progress, confirmed outcomes and what the
+    /// last press still misses. It waits for a running save, so it is said once.
+    pub(super) fn announcement(self) -> String {
+        match self.missing() {
+            Some(_) if self.editor.with(|e| e.text == TextFacts::Saving) => String::new(),
+            Some(missing) => missing,
+            None => live_text(self.phase.get()).to_owned(),
+        }
+    }
+}
+
+#[component]
+pub(super) fn PublicationPanel(
+    publication: Publication,
     /// Moves to the first picture that keeps the work from being sent. Only on the author's press.
     #[prop(into)]
     on_show_pictures: Callback<()>,
 ) -> impl IntoView {
-    let tab = crate::account::Session::current();
-    let keys = entropy();
-    let work = StoredValue::new(work_id.clone());
-    let controller = RwSignal::new(Controller::new(
-        Scope {
-            work_id,
-            session: tab.profile_scope.get_untracked(),
-        },
-        keys.unwrap_or([0; 16]),
-    ));
-    // #1153 AC-01: a submission the server acknowledged returns the author to Bàn viết, once.
-    // Text typed after the press is never left behind: the region then keeps its success note
-    // and the author leaves (or keeps writing) through the editor's own guard.
-    #[cfg(feature = "browser")]
-    let navigate = leptos_router::hooks::use_navigate();
-    #[cfg(feature = "browser")]
-    let desk_return = crate::pages::DeskReturn::current();
-    let on_submitted = Callback::new(move |()| {
-        #[cfg(feature = "browser")]
-        {
-            let here = crate::routes::desk_draft_href(&work.get_value());
-            let on_this_editor = window().location().pathname().ok().as_deref() == Some(&here);
-            let unchanged = session.try_with_untracked(|s| {
-                controller.with_untracked(|c| {
-                    c.scope().session == tab.profile_scope.get_untracked()
-                        && c.submission_unchanged(&EditorFacts::of(s))
-                })
-            });
-            if on_this_editor && unchanged == Some(true) && !is_composing.run(()) {
-                navigate(&desk_return.href(), Default::default());
-                return true;
-            }
-        }
-        false
-    });
-    let runner = Runner {
+    let Publication {
         controller,
-        work_id: work,
-        #[cfg(feature = "browser")]
-        last_read: StoredValue::new(0.0),
-        on_save,
-        on_submitted,
-    };
-    let choice = RwSignal::new(String::new());
-
-    // What the editor owner says, read only. The memo notifies on each edit (the counters move);
-    // the labels below depend on the coarser `unsaved` memo.
-    let editor = Memo::new(move |_| session.with(EditorFacts::of));
-    let unsaved = Memo::new(move |_| editor.with(EditorFacts::has_unsaved));
-
-    // A submission waiting for the editor moves on only through this effect. The controller is
-    // touched only while one waits, so typing does not re-render the region.
-    Effect::new(move |_| {
-        let facts = editor.get();
-        if !controller.with_untracked(Controller::waiting_for_editor) {
-            return;
-        }
-        if let Some(step) = controller.try_update(|c| c.editor_changed(&facts)) {
-            runner.run(step);
-        }
-    });
-
-    // The first read waits until the tab knows who is acting. A read made while the session check
-    // is still out would show as ready and then be dropped by the first confirmation (a new
-    // scope): the region would fall back to reading under the author's press. After that, a new
-    // read for every other session of the tab: nothing private carries over (`change_scope`).
-    let started = StoredValue::new(false);
-    Effect::new(move |_| {
-        let scope = tab.profile_scope.get();
-        let known =
-            tab.standing.get() != crate::session::Standing::Unknown && !tab.private_scope_fenced();
-        let first = !started.get_value();
-        if first && !known {
-            return;
-        }
-        started.set_value(known);
-        if controller.with_untracked(|c| c.scope().session == scope) {
-            if first {
-                runner.refresh();
-            }
-            return;
-        }
-        controller.update(|c| {
-            let work_id = c.scope().work_id.clone();
-            c.change_scope(Scope {
-                work_id,
-                session: scope.clone(),
-            });
-        });
-        issues.set(SubmissionIssues::default());
-        choice.set(String::new());
-        if known {
-            runner.refresh();
-        }
-    });
-
-    // Share the startup and post-command read with the same burst of hints.
-    // A new visit or persisted restore supersedes a pre-hide GET, never a command.
-    #[cfg(feature = "browser")]
-    crate::read_events::observe_projection(move |force| {
-        if !started.get_value() || tab.private_scope_fenced() {
-            return;
-        }
-        if !force && crate::read_events::now() - runner.last_read.get_value() < 2_000.0 {
-            return;
-        }
-        if let Some(Some(ticket)) = controller.try_update(|c| c.wake(force)) {
-            runner.read(ticket);
-        }
-    });
-
-    let phase = Memo::new(move |_| controller.with(Controller::phase));
-    let facts_audience = Memo::new(move |_| controller.with(|c| c.facts().map(|f| f.audience)));
-    let summary = Memo::new(move |_| controller.with(|c| c.facts().map(Summary::of)));
-    Effect::new(move |_| {
-        revision_focus.set(summary.with(|s| choice.with(|c| revision_target(s.as_ref(), c))));
-    });
-    let pointer = Memo::new(move |_| {
-        controller.with(|c| {
-            c.facts()
-                .map(|f| f.pointer.as_ref().map(|p| p.revision_id.clone()))
-        })
-    });
-
-    // The switch follows the server when the server's audience changes (another tab, a command),
-    // and starts at it; the author's own pending selection is never reset by a plain refresh.
-    Effect::new(move |previous: Option<Option<Audience>>| {
-        let now = facts_audience.get();
-        if previous.is_none_or(|before| before != now) {
-            match now {
-                Some(Audience::Public) => choice.set(PUBLIC.into()),
-                Some(Audience::Private) => {
-                    let new = controller.with_untracked(|c| c.facts().is_some_and(never_requested));
-                    choice.set(if new { PUBLIC } else { PRIVATE }.into());
-                }
-                _ => {}
-            }
-        }
-        now
-    });
-
-    // A public revision appearing or changing (an approval seen on a read) makes cached lists and
-    // the cached publication of this work stale in this tab.
-    Effect::new(move |previous: Option<Option<Option<String>>>| {
-        let now = pointer.get();
-        if let (Some(Some(before)), Some(after)) = (previous.as_ref(), now.as_ref())
-            && before != after
-        {
-            crate::public_reads::invalidate_publication(&work.get_value());
-        }
-        now
-    });
-
-    let primary =
-        Memo::new(move |_| primary_for(&choice.get(), facts_audience.get(), unsaved.get()));
-    let gate = Memo::new(move |_| match primary.get() {
-        Primary::Submit { .. } => {
-            let facts = editor.get();
-            controller.with(|c| c.can_submit(&facts))
-        }
-        Primary::Withdraw => controller.with(Controller::can_withdraw),
-        Primary::Nothing => Ok(()),
-    });
-    Effect::new(move |_| {
-        submission_saving.set(phase.get() == Phase::Saving);
-    });
-    let has_issues = Memo::new(move |_| !issues.get().is_empty());
-    let working = Memo::new(move |_| controller.with(Controller::working));
-    let primary_state = Signal::derive(move || {
-        if working.get() {
-            // The button's own label carries the progress; a note would repeat it.
-            return ActionState::pending("");
-        }
-        if tab.checking() || tab.private_scope_fenced() {
-            return ActionState::Disabled { reason: None };
-        }
-        match gate.get() {
-            Ok(()) if keys.is_some() => ActionState::Enabled,
-            Ok(()) => ActionState::disabled("Trình duyệt chưa tạo được mã lệnh an toàn."),
-            Err(blocked) => match blocked_note(blocked, phase.get()) {
-                Some(note) => ActionState::disabled(note),
-                None => ActionState::Disabled { reason: None },
-            },
-        }
-    });
-    // A response refers to the captured revision. New text in the editor may already
-    // correct it; attach field errors only where they still apply.
-    Effect::new(move |_| {
-        if let Phase::Failed(Refusal::InvalidSubmission(reported)) = phase.get() {
-            let current = validate.run(());
-            show_issues.run(SubmissionIssues {
-                title_missing: reported.title_missing && current.title_missing,
-                body_missing: reported.body_missing && current.body_missing,
-            });
-        }
-    });
-    // Set by a press: the pressed control may be gone when the command settles (nothing left to
-    // press after a withdrawal). Cleared once the settled region has been checked for lost focus.
+        runner,
+        work,
+        issues,
+        keys,
+        choice,
+        chosen_first,
+        audience,
+        summary,
+        blocked,
+        action,
+        phase,
+        working,
+        ..
+    } = publication;
+    // Set by a recovery press: the pressed control is gone when the command settles. Cleared once
+    // the settled region has been checked for lost focus.
     let refocus = StoredValue::new(false);
     Effect::new(move |_| {
-        let (_, phase) = (primary.get(), phase.get());
+        let _ = phase.get();
+        let running = working.get();
         if !refocus.get_value() {
             return;
         }
         restore_lost_focus();
-        if !matches!(
-            phase,
-            Phase::Saving | Phase::Capturing | Phase::RequestingPublic | Phase::MakingPrivate
-        ) {
+        if !running {
             refocus.set_value(false);
         }
     });
-    let press_primary = Callback::new(move |()| {
-        if tab.checking() || tab.private_scope_fenced() || is_composing.run(()) {
-            return;
-        }
-        refocus.set_value(true);
-        let step = match primary.get_untracked() {
-            Primary::Submit { .. } => {
-                if gate.get_untracked().is_err() {
-                    return;
-                }
-                let missing = validate.run(());
-                if !missing.is_empty() {
-                    refocus.set_value(false);
-                    show_issues.run(missing);
-                    return;
-                }
-                let facts = editor.get_untracked();
-                let step = controller.try_update(|c| c.start_submit(&facts));
-                // Before the save starts, so the toolbar never flashes its own progress.
-                submission_saving.set(controller.with_untracked(Controller::waiting_for_editor));
-                step
-            }
-            Primary::Withdraw => controller.try_update(Controller::start_private),
-            Primary::Nothing => return,
-        };
-        // A press the controller refuses (double press, a blocked editor) starts nothing.
-        if let Some(Ok(step)) = step {
-            runner.run(step);
-        }
-    });
     let retry = Callback::new(move |()| {
-        if tab.checking() || tab.private_scope_fenced() {
+        if publication.held() {
             return;
         }
         refocus.set_value(true);
@@ -825,15 +1140,6 @@ pub fn PublicationPanel(
         controller.update(Controller::dismiss);
         restore_lost_focus();
     });
-    let resume = Callback::new(move |()| {
-        if tab.checking() || tab.private_scope_fenced() {
-            return;
-        }
-        refocus.set_value(true);
-        if let Some(Ok(step)) = controller.try_update(Controller::resume_captured) {
-            runner.run(step);
-        }
-    });
     let reload = Callback::new(move |()| {
         refocus.set_value(true);
         runner.refresh();
@@ -844,7 +1150,6 @@ pub fn PublicationPanel(
         let captured = controller.with(|c| c.captured().is_some());
         let (tone, title, message) = notice_text(phase, captured)?;
         let uncertain = matches!(phase, Phase::Uncertain(_));
-        let conflict = matches!(phase, Phase::Conflict(_));
         let reads = matches!(
             phase,
             Phase::Unreadable
@@ -852,10 +1157,9 @@ pub fn PublicationPanel(
                 | Phase::Acknowledged(_)
         );
         let checking = controller.with(Controller::checking);
-        let can_resume = controller.with(Controller::can_resume_captured);
         let dismissible = !uncertain && !reads && !matches!(phase, Phase::Unavailable(_));
         Some(view! {
-            <section class=super::work_info::RECOVERY_CLASS id="publication-recovery" data-testid="publication-recovery"
+            <section class=super::work_info::RECOVERY_CLASS id="publication-recovery" tabindex="-1" data-testid="publication-recovery"
                 data-tone=if tone == Tone::Error { "error" } else { "warning" } aria-label="Phục hồi công khai">
                 <InlineNotice tone announce=Announce::Polite title message />
                 <div class="vk-notice__actions empty:hidden">
@@ -863,10 +1167,6 @@ pub fn PublicationPanel(
                         <Button variant=ButtonVariant::Text id="publication-retry"
                             state=Signal::derive(move || if checking { ActionState::pending("Đang kiểm tra…") } else { ActionState::Enabled })
                             on_press=move |_| retry.run(())>"Kiểm tra lại"</Button>
-                    })}
-                    {(conflict && can_resume).then(|| view! {
-                        <Button variant=ButtonVariant::Text id="publication-resume"
-                            on_press=move |_| resume.run(())>"Gửi lại bản đã chụp"</Button>
                     })}
                     {reads.then(|| view! {
                         <Button variant=ButtonVariant::Text id="publication-reload"
@@ -896,14 +1196,31 @@ pub fn PublicationPanel(
 
     let status = Memo::new(move |_| {
         summary.with(|s| {
-            let summary = s.as_ref()?;
-            if show_visible_status(summary) {
-                Some(status_line(summary))
-            } else {
-                // “Công khai” is selected but nothing was submitted: say who can read it now.
-                (choice.get() == PUBLIC).then(|| STILL_PRIVATE.to_string())
-            }
+            s.as_ref()
+                .filter(|s| show_visible_status(s))
+                .map(status_line)
         })
+    });
+    let missing = Memo::new(move |_| publication.missing());
+    let refused_snapshot = Memo::new(move |_| {
+        missing.with(Option::is_none)
+            && matches!(phase.get(), Phase::Failed(Refusal::InvalidSubmission(_)))
+    });
+    let note = Memo::new(move |_| {
+        if missing.with(Option::is_some) {
+            return None;
+        }
+        summary.with(|s| choice.with(|c| audience_note(c, s.as_ref(), action.get())))
+    });
+    // Why the button at the top only saves, or what has to be finished first.
+    let blocked_text = Memo::new(move |_| {
+        if working.get() {
+            return None;
+        }
+        if !keys && choice.with(|c| c == PUBLIC) {
+            return Some("Trình duyệt chưa tạo được mã lệnh an toàn.");
+        }
+        blocked.get().and_then(|b| blocked_note(b, phase.get()))
     });
     let review_link_visible = Memo::new(move |_| {
         let phase = phase.get();
@@ -929,70 +1246,45 @@ pub fn PublicationPanel(
                         ChoiceOption::new(PUBLIC, "Công khai"),
                     ]
                     value=Signal::derive(move || (!choice.get().is_empty()).then(|| choice.get()))
-                    disabled=Signal::derive(move || working.get() || facts_audience.get().is_none())
+                    disabled=Signal::derive(move || working.get() || choice.with(String::is_empty))
                     on_change=Callback::new(move |picked: String| {
                         if picked == PRIVATE {
                             issues.set(SubmissionIssues::default());
+                        }
+                        if audience.get_untracked().is_none() {
+                            chosen_first.set_value(true);
                         }
                         choice.set(picked);
                     })
                 />
             </div>
-            // #975 XB-09: the durable status leads; the polite live sentence follows it as a
-            // quieter caption and is still announced once.
-            <Show when=move || status.with(Option::is_some)>
+            <Show when=move || missing.with(Option::is_none) && status.with(Option::is_some)>
                 <p class="vk-publication__status" id="publication-status" data-testid="publication-status">
                     {move || status.get().unwrap_or_default()}
                 </p>
             </Show>
-            <p
-                class="vk-publication__live"
-                // While a command runs the button shows the same words; only announce them here.
-                class:vk-ui-visually-hidden=move || has_issues.get() || working.get() || matches!(phase.get(), Phase::Reconciled(_))
-                id="publication-live"
-                role="status"
-                aria-atomic="true"
-                data-testid="publication-live"
-            >
-                {move || if has_issues.get() { "Bài còn thiếu thông tin để gửi duyệt." } else { live_text(phase.get()) }}
+            <p id="submission-summary" class="vk-publication__status vk-publication__status--error"
+                hidden=move || missing.with(Option::is_none) && !refused_snapshot.get()>
+                {move || missing.get().unwrap_or_else(|| if refused_snapshot.get() {
+                    "Bản đã chụp thiếu nội dung cần thiết. Hãy gửi lại từ bản đã sửa.".to_owned()
+                } else {
+                    String::new()
+                })}
             </p>
-            <p id="submission-summary" class="vk-ui-field__error" hidden=move || !has_issues.get() && !matches!(phase.get(), Phase::Failed(Refusal::InvalidSubmission(_)))>
-                {move || match issues.get() {
-                    SubmissionIssues { title_missing: true, body_missing: true } => "Trước khi gửi duyệt, hãy bổ sung tiêu đề và nội dung.",
-                    SubmissionIssues { title_missing: true, .. } => "Trước khi gửi duyệt, hãy bổ sung tiêu đề.",
-                    SubmissionIssues { body_missing: true, .. } => "Trước khi gửi duyệt, hãy bổ sung nội dung.",
-                    _ if matches!(phase.get(), Phase::Failed(Refusal::InvalidSubmission(_))) => "Bản đã chụp thiếu nội dung cần thiết. Hãy gửi lại từ bản đã sửa.",
-                    _ => "",
-                }}
-            </p>
-            <Show when=move || revision_focus.get().is_some()>
-                <p class=PUBLICATION_NOTE_CLASS id="revision-context">
-                    {move || if choice.get() == PUBLIC {
-                        "Người đọc vẫn thấy bản đang đăng cho đến khi bản mới được duyệt và đăng."
-                    } else {
-                        "Chọn Công khai để gửi bản mới đi duyệt."
-                    }}
-                </p>
+            <Show when=move || note.with(Option::is_some)>
+                <p class="vk-publication__note" id="publication-note">{move || note.get()}</p>
+            </Show>
+            <Show when=move || blocked_text.with(Option::is_some)>
+                <p class=PUBLICATION_NOTE_CLASS id="publication-blocked">{move || blocked_text.get()}</p>
             </Show>
             {stale_note}
             {notice}
-            <div class="vk-publication__actions flex flex-wrap items-center gap-vk-2 [min-inline-size:0] empty:hidden" id="publication-actions">
-                <Show when=move || primary.get() != Primary::Nothing>
-                    <Button variant=ButtonVariant::Filled id="publication-primary" state=primary_state
-                        described_by="revision-context"
-                        describe_when=Signal::derive(move || revision_focus.get().is_some())
-                        on_press=move |_| press_primary.run(())>
-                        {move || if working.get() { pending_label(phase.get()) } else { primary_label(primary.get()) }}
-                    </Button>
-                </Show>
-                <Show when=move || matches!(primary.get(), Primary::Submit { .. })
-                    && gate.get() == Err(Blocked::PicturesWaiting)>
-                    <Button variant=ButtonVariant::Text id="publication-pictures"
-                        on_press=move |_| on_show_pictures.run(())>
-                        "Đến ảnh cần xử lý"
-                    </Button>
-                </Show>
-            </div>
+            <Show when=move || blocked.get() == Some(Blocked::PicturesWaiting)>
+                <Button variant=ButtonVariant::Text id="publication-pictures"
+                    on_press=move |_| on_show_pictures.run(())>
+                    "Đến ảnh cần xử lý"
+                </Button>
+            </Show>
             <Show when=move || review_link_visible.get()>
                 <vink_ui::Link
                     variant=vink_ui::LinkVariant::Standalone
@@ -1064,24 +1356,6 @@ mod tests {
             status_line(&Summary::of(&with_unsent)),
             "Chỉ mình tôi · 1 bản chưa gửi"
         );
-    }
-
-    #[test]
-    fn revision_shortcut_requires_a_live_publication_and_never_targets_withdrawal() {
-        assert_eq!(revision_target(None, PUBLIC), None);
-        let mut facts = state(Audience::Public);
-        let target = |facts: &AuthorPublicationState, choice| {
-            revision_target(Some(&Summary::of(facts)), choice)
-        };
-        assert_eq!(target(&facts, PUBLIC), None);
-        facts.pointer = Some(PublicPointer {
-            revision_id: "r1".into(),
-            intent_generation: 2,
-        });
-        assert_eq!(target(&facts, PUBLIC), Some(RevisionTarget::Confirm));
-        assert_eq!(target(&facts, PRIVATE), Some(RevisionTarget::ChoosePublic));
-        facts.audience = Audience::Private;
-        assert_eq!(target(&facts, PUBLIC), None);
     }
 
     #[test]
@@ -1188,33 +1462,235 @@ mod tests {
     }
 
     #[test]
-    fn the_primary_action_follows_the_choice_against_what_the_server_confirmed() {
+    fn the_button_follows_the_choice_against_what_the_server_confirmed() {
+        // The table of #1435, row by row.
         use Audience::{Private, Public};
+        let waiting = Sent::Waiting("r2".into());
+        let live = Sent::Live("r1".into());
+        for (choice, audience, sent, edited, action, label) in [
+            (PRIVATE, Some(Private), None, true, Action::Draft, "Lưu"),
+            (
+                PUBLIC,
+                Some(Private),
+                None,
+                true,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+            ),
+            // A saved draft that was never sent still has something to send.
+            (
+                PUBLIC,
+                Some(Private),
+                None,
+                false,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+            ),
+            // Before the first save there is no server state at all.
+            (PUBLIC, None, None, true, Action::Submit, "Lưu và gửi duyệt"),
+            (PRIVATE, None, None, true, Action::Draft, "Lưu"),
+            (
+                PUBLIC,
+                Some(Public),
+                Some(&waiting),
+                false,
+                Action::Waiting,
+                "Đang chờ duyệt",
+            ),
+            (
+                PUBLIC,
+                Some(Public),
+                Some(&waiting),
+                true,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+            ),
+            (
+                PUBLIC,
+                Some(Public),
+                Some(&live),
+                true,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+            ),
+            (
+                PUBLIC,
+                Some(Public),
+                Some(&live),
+                false,
+                Action::Live,
+                "Đang công khai",
+            ),
+            // The last request was rejected: the same words may be sent again.
+            (
+                PUBLIC,
+                Some(Public),
+                None,
+                false,
+                Action::Submit,
+                "Lưu và gửi duyệt",
+            ),
+            (
+                PRIVATE,
+                Some(Public),
+                Some(&live),
+                false,
+                Action::Withdraw,
+                "Lưu và chuyển riêng tư",
+            ),
+            (
+                PRIVATE,
+                Some(Public),
+                Some(&waiting),
+                true,
+                Action::Withdraw,
+                "Lưu và chuyển riêng tư",
+            ),
+            // Nothing chosen yet: only the draft can be saved.
+            ("", Some(Public), Some(&live), false, Action::Draft, "Lưu"),
+        ] {
+            let found = action_for(choice, audience, sent, edited);
+            assert_eq!(found, action, "{choice} {audience:?} {sent:?} {edited}");
+            assert_eq!(found.label(), label);
+        }
+    }
+
+    #[test]
+    fn a_blocked_submission_saves_the_draft_unless_the_editor_shows_the_way_out() {
+        for blocked in [
+            Blocked::PicturesWaiting,
+            Blocked::TextConflict,
+            Blocked::TagsBlocked,
+            Blocked::SaveFailing,
+        ] {
+            assert_eq!(
+                effective_action(Action::Submit, Some(blocked)),
+                Action::Submit
+            );
+        }
+        for blocked in [
+            Blocked::NotRead,
+            Blocked::Unreadable,
+            Blocked::NotActive,
+            Blocked::Busy,
+            Blocked::TagsNotLoaded,
+        ] {
+            assert_eq!(
+                effective_action(Action::Submit, Some(blocked)),
+                Action::Draft
+            );
+            assert_eq!(
+                effective_action(Action::Withdraw, Some(blocked)),
+                Action::Draft
+            );
+        }
+        assert_eq!(effective_action(Action::Waiting, None), Action::Waiting);
+    }
+
+    #[test]
+    fn a_draft_is_compared_with_the_words_and_tags_that_were_sent() {
+        let sent: SubmittedRevision = serde_json::from_str(include_str!(
+            "../../../../services/vink-app/contracts/http/v1/fixtures/publication.submitted_revision.json"
+        ))
+        .unwrap();
+        let source = sent.document.source.clone();
+        let tags = sent.tags.clone();
+        let content = SentContent::of(sent);
+        let mut mine = Selection::new(
+            tags.iter()
+                .find(|t| t.facet == "form")
+                .map(|t| t.tag_id.clone()),
+            tags.iter()
+                .rev()
+                .filter(|t| t.facet == "theme")
+                .map(|t| t.tag_id.clone()),
+        );
+        assert!(content.same(&source, Some(&mine)));
+        // Tags that have not loaded say nothing about a difference.
+        assert!(content.same(&source, None));
+        assert!(!content.same(&format!("{source}."), Some(&mine)));
+        mine.themes.push("another".into());
+        assert!(!content.same(&source, Some(&mine)));
+    }
+
+    #[test]
+    fn the_note_says_who_reads_the_work_and_what_the_press_changes() {
+        let draft = Summary::of(&state(Audience::Private));
+        let mut public = state(Audience::Public);
+        public.pointer = Some(PublicPointer {
+            revision_id: "r1".into(),
+            intent_generation: 2,
+        });
+        public.revisions = vec![revision("r1", "Bản một", Decision::Approved, None)];
+        let live = Summary::of(&public);
+        public.intent = Some(PublishIntent {
+            revision_id: "r2".into(),
+            generation: 3,
+        });
+        public
+            .revisions
+            .insert(0, revision("r2", "Bản hai", Decision::Pending, None));
+        let updating = Summary::of(&public);
+        public.pointer = None;
+        let pending = Summary::of(&public);
+        let still = Some("Người đọc vẫn thấy bản đang đăng cho đến khi bản sửa được duyệt.");
+        let later = Some("Người khác đọc được sau khi bài được duyệt.");
+        for (choice, summary, action, note) in [
+            (PUBLIC, None, Action::Submit, later),
+            (PRIVATE, None, Action::Draft, Some("Chỉ mình bạn đọc được.")),
+            (PUBLIC, Some(&draft), Action::Submit, later),
+            (
+                PRIVATE,
+                Some(&draft),
+                Action::Draft,
+                Some("Chỉ mình bạn đọc được."),
+            ),
+            (PUBLIC, Some(&pending), Action::Waiting, later),
+            (
+                PRIVATE,
+                Some(&pending),
+                Action::Withdraw,
+                Some("Khi lưu, bài sẽ rời hàng chờ duyệt."),
+            ),
+            (PUBLIC, Some(&live), Action::Live, None),
+            (PUBLIC, Some(&live), Action::Submit, still),
+            (PUBLIC, Some(&updating), Action::Waiting, still),
+            (
+                PRIVATE,
+                Some(&live),
+                Action::Withdraw,
+                Some("Khi lưu, người khác sẽ không đọc được bài nữa."),
+            ),
+            ("", None, Action::Draft, None),
+        ] {
+            assert_eq!(
+                audience_note(choice, summary, action),
+                note,
+                "{choice} {action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_missing_name_is_reported_with_the_draft_only_once_the_server_has_it() {
+        let title = SubmissionIssues {
+            title_missing: true,
+            body_missing: false,
+        };
         assert_eq!(
-            primary_for(PUBLIC, Some(Private), false),
-            Primary::Submit {
-                saves_first: false,
-                replaces: false
-            }
+            missing_text(title, true).as_deref(),
+            Some("Đã lưu nháp. Thêm tên bài để gửi duyệt.")
         );
         assert_eq!(
-            primary_label(primary_for(PUBLIC, Some(Private), false)),
-            "Gửi duyệt"
+            missing_text(title, false).as_deref(),
+            Some("Thêm tên bài để gửi duyệt.")
         );
-        assert_eq!(
-            primary_label(primary_for(PUBLIC, Some(Private), true)),
-            "Lưu và gửi duyệt"
-        );
-        assert_eq!(
-            primary_label(primary_for(PUBLIC, Some(Public), false)),
-            "Gửi bản mới"
-        );
-        assert_eq!(primary_for(PRIVATE, Some(Public), true), Primary::Withdraw);
-        assert_eq!(primary_label(Primary::Withdraw), "Chuyển riêng tư");
-        // Choosing what the server already applies, or nothing yet, offers no action.
-        assert_eq!(primary_for(PRIVATE, Some(Private), false), Primary::Nothing);
-        assert_eq!(primary_for(PUBLIC, None, false), Primary::Nothing);
-        assert_eq!(primary_for("", Some(Public), false), Primary::Nothing);
+        let body = SubmissionIssues {
+            title_missing: false,
+            body_missing: true,
+        };
+        assert!(missing_text(body, true).unwrap().contains("nội dung"));
+        assert_eq!(missing_text(SubmissionIssues::default(), true), None);
     }
 
     #[test]
@@ -1251,6 +1727,7 @@ mod tests {
             assert!(!title.is_empty() && !message.is_empty(), "{phase:?}");
         }
         for phase in [
+            Phase::Local,
             Phase::Reading,
             Phase::Ready,
             Phase::Saving,
@@ -1344,7 +1821,6 @@ mod tests {
         facts.generation = 1;
         facts.audience = Audience::Public;
         assert!(!never_requested(&facts));
-        assert!(!STILL_PRIVATE.contains("Đang công khai"));
     }
 
     #[test]

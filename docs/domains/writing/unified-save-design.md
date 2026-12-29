@@ -35,9 +35,9 @@ Proposal kỹ thuật [VDR-EDITOR-SAVE-PROJECTION@r1](../../decisions/proposals/
 
 [Lựa chọn trước khi gõ](writing-outline-layout.md#a-tùy-chọn-trước-khi-gõ-w32) được giữ trong `DraftSession`.
 Không tạo nháp nếu chỉ còn lựa chọn hoặc nguồn trắng. Có tên hoặc thân bài thì lần lưu đầu dùng
-cùng đường ghi cho nút Lưu nháp và tự lưu. Khi đã có ID, ghi thẻ riêng với phiên bản kỳ vọng.
+cùng đường ghi cho nút đầu trang và tự lưu. Khi đã có ID, ghi thẻ riêng với phiên bản kỳ vọng.
 Nếu thẻ lỗi, giữ chữ đã xác nhận và lựa chọn tại chỗ để thử lại. Trạng thái chung chưa báo đã lưu
-hết. Gửi duyệt vẫn cần bản hợp lệ đã xác nhận và hành động riêng của tác giả.
+hết. Gửi duyệt vẫn cần bản hợp lệ đã xác nhận và cú bấm “Lưu và gửi duyệt” của tác giả. Tự lưu và ⌘S không gửi.
 
 ## Trạng thái trên bốn trục độc lập
 

@@ -406,8 +406,9 @@ impl TagSession {
 
 /// Suggestions for the raw query typed in the theme field.
 ///
-/// The raw text is kept as typed, through IME composition; a request starts only for a settled,
-/// non-blank value. Every request has a generation and the answer must also echo the same query,
+/// The raw text is kept as typed. A syllable still being composed is looked up like any other
+/// (#1435): some input methods keep one composition open for a whole word, and the list would
+/// otherwise never appear for them. Looking up chooses nothing. Every request has a generation and the answer must also echo the same query,
 /// so an older answer can never replace the suggestions of newer input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryState<T = String> {
@@ -430,8 +431,6 @@ impl<T> Default for QueryState<T> {
 pub enum QueryPhase<T = String> {
     /// Nothing to look up: the field is blank.
     Idle,
-    /// The typed text is still composing; the last settled answer is not shown for it.
-    Composing,
     Loading,
     Ready(Vec<T>),
     /// The server refused the query (`422`), e.g. no letter or digit.
@@ -455,13 +454,14 @@ impl<T> QueryState<T> {
     }
 
     /// One edit of the field. Returns the request to send, if any.
-    pub fn input(&mut self, raw: &str, composing: bool) -> Option<QueryRequest> {
-        self.raw = raw.to_string();
-        self.generation += 1;
-        if composing {
-            self.phase = QueryPhase::Composing;
+    pub fn input(&mut self, raw: &str) -> Option<QueryRequest> {
+        // The end of a composition repeats the text of its last edit. It is the same question,
+        // unless the earlier one could not be answered.
+        if self.raw == raw && matches!(self.phase, QueryPhase::Loading | QueryPhase::Ready(_)) {
             return None;
         }
+        self.raw = raw.to_string();
+        self.generation += 1;
         let q = raw.trim();
         if q.is_empty() {
             self.phase = QueryPhase::Idle;
@@ -835,16 +835,20 @@ mod tests {
     }
 
     #[test]
-    fn composition_keeps_the_raw_query_and_requests_only_settled_text() {
+    fn every_syllable_is_looked_up_once_and_the_raw_query_is_kept() {
+        // #1435: a word that stays in one composition is looked up while it grows.
         let mut q = QueryState::<String>::default();
-        assert_eq!(q.input("h", true), None);
-        assert_eq!(q.input("hô", true), None);
-        assert_eq!(q.phase(), &QueryPhase::Composing);
+        assert_eq!(q.input("h").unwrap().q, "h");
+        assert_eq!(q.input("hô").unwrap().q, "hô");
         assert_eq!(q.raw(), "hô");
-        let request = q.input("hồi", false).unwrap();
-        assert_eq!(request.q, "hồi");
+        let request = q.input("hồi").unwrap();
         assert_eq!(q.phase(), &QueryPhase::Loading);
-        assert_eq!(q.input("   ", false), None);
+        // Ending the composition repeats its last text and asks nothing new.
+        assert_eq!(q.input("hồi"), None);
+        assert!(q.settle(&request, Ok(("hồi".into(), vec!["ky-uc".into()]))));
+        assert_eq!(q.input("hồi"), None);
+        assert_eq!(q.phase(), &QueryPhase::Ready(vec!["ky-uc".into()]));
+        assert_eq!(q.input("   "), None);
         assert_eq!(q.phase(), &QueryPhase::Idle);
         assert_eq!(q.raw(), "   ", "raw text is never rewritten");
     }
@@ -852,20 +856,24 @@ mod tests {
     #[test]
     fn an_older_answer_never_replaces_newer_suggestions() {
         let mut q = QueryState::<String>::default();
-        let old = q.input("h", false).unwrap();
-        let new = q.input("hồi", false).unwrap();
+        let old = q.input("h").unwrap();
+        let new = q.input("hồi").unwrap();
         assert!(!q.settle(&old, Ok(("h".into(), vec!["hoi-hoa".into()]))));
         assert_eq!(q.phase(), &QueryPhase::Loading);
         // An answer that echoes another query is not this request's answer.
         assert!(!q.settle(&new, Ok(("h".into(), vec!["x".into()]))));
         assert!(q.settle(&new, Ok(("hồi".into(), vec!["ky-uc".into()]))));
         assert_eq!(q.phase(), &QueryPhase::Ready(vec!["ky-uc".into()]));
-        let again = q.input("hồi ", false).unwrap();
+        let again = q.input("hồi ").unwrap();
         q.clear();
         assert!(!q.settle(&again, Err(QueryFailure::Unavailable)));
         assert_eq!(q.phase(), &QueryPhase::Idle);
-        let bad = q.input("!!", false).unwrap();
+        let bad = q.input("!!").unwrap();
         assert!(q.settle(&bad, Err(QueryFailure::Invalid)));
         assert_eq!(q.phase(), &QueryPhase::Invalid);
+        // “Tìm lại” asks the same words again after a failure.
+        let lost = q.input("mưa").unwrap();
+        assert!(q.settle(&lost, Err(QueryFailure::Unavailable)));
+        assert_eq!(q.input("mưa").unwrap().q, "mưa");
     }
 }

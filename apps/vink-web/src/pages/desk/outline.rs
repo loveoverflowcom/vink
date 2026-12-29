@@ -349,6 +349,7 @@ pub(super) fn OutlinePanel(
                 ev.stop_propagation(); ev.prevent_default(); c.menu.set(None);
                 request_animation_frame(move || reveal_control(&format!("outline-more-{from}")));
             }>
+            <div class="vk-editor-outline__scroll">
             <Show when=empty_title>
                 <div class="outline-title">
                     <small>"Bài chưa có tên"</small>
@@ -384,14 +385,21 @@ pub(super) fn OutlinePanel(
                     {(status==OutlineStatus::Partial).then(||view!{<p class="vk-editor-outline__empty">"Đang cập nhật phần còn lại…"</p>})}
                 }.into_any()
             }}
-            <Show when=adding fallback=move || view!{
-                <Button variant=ButtonVariant::Text id="outline-append" on_press=move |_| c.begin(generation(),0,"append")>"+ Thêm chương"</Button>
-            }>
-                <NameField controls=c current=String::new() hint="Tên chương" />
-                <small>"Enter để thêm tiếp, Esc để dừng"</small>
-            </Show>
-            <p class="outline-total"><span>"Cả bài"</span><span>{move || body.outline.with(|s| format!("{} từ",s.words))}</span></p>
-            <span role="status">{move || c.message.get()}</span>
+            </div>
+            // Always in reach, however long the outline is (#1435).
+            <div class="vk-editor-outline__footer">
+                <Show when=adding fallback=move || view!{
+                    <Button variant=ButtonVariant::Text id="outline-append" leading=IconName::Add
+                        on_press=move |_| c.begin(generation(),0,"append")>"Thêm chương"</Button>
+                }>
+                    <div class="vk-editor-outline__naming">
+                        <NameField controls=c current=String::new() hint="Tên chương" />
+                        <small>"Enter để thêm tiếp, Esc để dừng"</small>
+                    </div>
+                </Show>
+                <p class="outline-total"><span class="vk-ui-visually-hidden">"Cả bài "</span>{move || body.outline.with(|s| format!("{} từ",s.words))}</p>
+                <span role="status">{move || c.message.get()}</span>
+            </div>
         </nav>
     }
 }
@@ -477,7 +485,6 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
     let mouse = StoredValue::new(false);
     view!{
         <div class="vk-editor-outline__entry" class:outline-title=is_title style=format!("--outline-indent:{indent}")>
-            {is_title.then(|| view!{<small>"Tên tác phẩm"</small>})}
             <div class="outline-row" draggable=editable.to_string()
                 class=("before",move || c.target.get()==Some((from,false)))
                 class=("after",move || c.target.get()==Some((from,true)))
@@ -531,6 +538,8 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                         c.menu.set(None);
                         if c.body.jump_to_heading(from,generation){c.on_jump.run(());}
                     }>
+                    // The first row looks like a name; say so for a reader who cannot see that.
+                    {is_title.then(|| view!{<span class="vk-ui-visually-hidden">"Tên tác phẩm: "</span>})}
                     <span class=tier data-heading-level=level.to_string() data-heading-from=from.to_string()>{text.clone()}</span>
                 </Button>
                 {(level==2 && root).then(||view!{<small class="outline-count" aria-label=format!("{words} từ")>{words}</small>})}
@@ -539,11 +548,11 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
                         {if is_title {
                             view! { <Button variant=ButtonVariant::Text id=format!("outline-more-{from}")
                                 accessible_label=Signal::stored(more)
-                                on_press=move |_| c.begin(generation,from,"rename")>"✎"</Button> }
+                                on_press=move |_| c.begin(generation,from,"rename")><Icon name=IconName::Edit size=IconSize::Small /></Button> }
                         } else {
                             view! { <Button variant=ButtonVariant::Text id=format!("outline-more-{from}")
                                 accessible_label=Signal::stored(more) expanded=Signal::derive(menu)
-                                on_press=move |_| c.menu.update(|m|*m=(*m!=Some(from)).then_some(from))>"…"</Button> }
+                                on_press=move |_| c.menu.update(|m|*m=(*m!=Some(from)).then_some(from))><Icon name=IconName::MoreHoriz size=IconSize::Small /></Button> }
                         }}
                     </span>
                 })}

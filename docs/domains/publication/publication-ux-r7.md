@@ -83,15 +83,14 @@ có thể xuống hàng.
 
 ### Gửi bản sửa từ Editor Web · [#1256](https://github.com/loveoverflowcom/vink/issues/1256)
 
-Thanh đầu dùng bản công khai hiện tại do máy chủ trả về (`pointer`) cùng quyền Công khai.
-Chỉ chọn Công khai, chờ duyệt lần đầu hoặc lưu nháp chưa đủ để hiện **Gửi bản mới**.
-Nút mở thẳng phần xác nhận, đưa focus đến **Lưu và gửi duyệt** hoặc **Gửi bản mới**.
-Nếu tác giả đã chọn Chỉ mình tôi, giữ lựa chọn đó và đưa focus đến lựa chọn Công khai.
-Mở và đóng bảng không ghi dữ liệu. Đóng bảng trên điện thoại trả focus về nút đã mở bảng.
+Từ [#1435](https://github.com/loveoverflowcom/vink/issues/1435), lối gửi bản sửa là chính nút ở đầu trang: bài đang đăng và có sửa thì
+nút ghi **Lưu và gửi duyệt**, chưa sửa thêm thì ghi **Đang công khai**. Bảng Tùy chọn không có nút gửi.
+Nếu tác giả đã chọn Chỉ mình tôi, nút ghi **Lưu và chuyển riêng tư**. Mở, đóng bảng và đổi lựa chọn không ghi dữ liệu.
+Đóng bảng trên điện thoại trả focus về nút đã mở bảng.
 
-Chỉ xác nhận gửi mới khởi động luồng gửi duyệt hiện có. Chờ lưu xong cả chữ và thẻ,
+Chỉ cú bấm này mới khởi động luồng gửi duyệt hiện có. Chờ lưu xong cả chữ và thẻ,
 dừng nếu tác giả sửa thêm trong khi chờ. Khi bản sửa chờ duyệt hoặc bị từ chối, độc giả
-vẫn đọc bản đang đăng. Hiện lý do chặn và cách xử lý tại phần xác nhận hoặc thanh lưu.
+vẫn đọc bản đang đăng. Hiện lý do chặn và cách xử lý trong bảng hoặc thanh lưu.
 
 So sánh ảnh scratch Before/After cùng fixture, viewport và theme theo #894. Ảnh
 người dùng trong issue là mốc quan sát dark theme, chưa rõ build, không dùng làm

@@ -2137,10 +2137,6 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 .vk-editor-heading__back .vk-ui-icon { margin: 0; flex-shrink: 0; }
 
 /* Keep the revision shortcut beside Back, outside the changing save/recovery slot. */
-.vk-editor-topbar #editor-submit-revision {
-  padding-inline: var(--vk-space-4);
-}
-
 .vk-editor-topbar #save {
   min-block-size: var(--vk-density-control-height);
   padding-inline: var(--vk-space-4);
@@ -2467,12 +2463,21 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   padding-block: var(--vk-space-1);
 }
 @container vk-editor-page (max-width: 52rem) {
-  .vk-editor-topbar :is(.vk-save-slot, .vk-save-slot__action) { inline-size: 10rem; }
+  .vk-editor-topbar .vk-save-slot { inline-size: 10rem; }
+  /* The slot asks for the same room whatever its label, so a save in progress never moves the row
+     (#1007). A longer label grows into what the row has left, then takes a second line. */
+  .vk-editor-topbar .vk-save-slot__action { inline-size: 10rem; flex: 1 1 10rem; }
   .vk-editor-topbar .vk-save-slot__readout { inline-size: 100%; }
-  .vk-editor-topbar__left:has(#editor-submit-revision) .vk-save-slot[data-quiet] {
-    inline-size: 0;
-  }
-  .vk-editor-topbar__right { margin-inline-start: auto; }
+  .vk-editor-topbar__right { flex: 1 0 auto; margin-inline-start: auto; }
+}
+/* On the narrowest phones the label alone says what the button does, so “…” keeps its row. With
+   larger text the slot keeps its full width and the row wraps the same way for every label. */
+@container vk-editor-page (max-width: 23rem) {
+  .vk-editor-topbar #save { min-inline-size: 4.5rem; padding-inline: var(--vk-space-3); }
+  .vk-editor-topbar #save .vk-draft-action-icon { display: none; }
+}
+@container vk-editor-page (min-width: 18rem) and (max-width: 23rem) {
+  .vk-editor-topbar .vk-save-slot__action { flex-basis: 6.5rem; }
 }
 @container vk-editor-page (max-width: 15rem) {
   .vk-editor-topbar .vk-save-slot__readout {
@@ -2791,8 +2796,9 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 
 .vk-editor-tabs {
+  flex: 1 1 0;
   min-inline-size: 0;
-  display: inline-flex;
+  display: flex;
   flex-wrap: nowrap;
   align-items: center;
   padding: 3px;
@@ -2800,9 +2806,11 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   background: var(--vk-surface-container-low);
   gap: 2px;
 }
+.vk-editor-tabs > * { flex: 1 1 0; min-inline-size: 0; }
 
 .vk-editor-tabs .vk-ui-button {
-  min-block-size: 32px;
+  inline-size: 100%;
+  min-block-size: 34px;
   min-inline-size: 0;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2848,10 +2856,10 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 
 #work-options-toggle {
-  inline-size: 36px;
-  block-size: 36px;
-  min-inline-size: 36px;
-  min-block-size: 36px;
+  inline-size: 40px;
+  block-size: 40px;
+  min-inline-size: 40px;
+  min-block-size: 40px;
   padding: 0;
   border: 0;
   border-radius: var(--vk-radius-full);
@@ -2873,6 +2881,12 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 .vk-work-options__body[hidden],
 .vk-editor-outline[hidden] { display: none; }
+/* The outline scrolls inside its own footer. */
+.vk-editor-panel__body:has(> .vk-editor-outline:not([hidden])) {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
 
 /* Connected Button Group inside the Right Panel (Format & Audience Visibility) */
 .vk-editor-panel .vk-ui-group--segmented {
@@ -2887,11 +2901,11 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .vk-editor-panel .vk-ui-group--segmented > legend {
   grid-column: 1;
   grid-row: 1;
-  color: var(--vk-on-surface-variant);
-  font-family: var(--vk-type-caption-font);
-  font-size: var(--vk-type-caption-size);
+  color: var(--vk-on-surface);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
   font-weight: var(--vk-type-label-weight);
-  line-height: var(--vk-type-caption-line-height);
+  line-height: var(--vk-type-label-line-height);
 }
 
 .vk-editor-panel .vk-ui-group--segmented > .vk-ui-segmented {
@@ -2902,12 +2916,15 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   gap: var(--vk-size-notification-segment-gap);
 }
 
-.vk-editor-panel .vk-ui-segmented__check { display: none; }
+/* The check leads the chosen word, and the other one keeps its full measure. */
+.vk-editor-panel .vk-ui-segmented__check { order: -1; }
+.vk-editor-panel .vk-ui-segmented__target:not(:has(:checked)) > .vk-ui-segmented__check { display: none; }
 
 .vk-editor-panel .vk-ui-segmented__target {
   min-block-size: 40px;
   min-inline-size: 0;
-  padding: var(--vk-space-2) var(--vk-space-3);
+  padding: var(--vk-space-2);
+  font-size: var(--vk-type-label-size);
   border: 0;
   border-radius: var(--vk-radius-sm);
   background: var(--vk-surface-container-high);
@@ -2934,8 +2951,8 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 
 .vk-editor-panel .vk-ui-segmented__target:has(:checked) {
   border-radius: var(--vk-radius-full);
-  background: var(--vk-primary);
-  color: var(--vk-on-primary);
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
 }
 
 .vk-editor-panel .vk-ui-segmented__target:hover:not(:has(:checked, :disabled)) {
@@ -2959,14 +2976,6 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   }
 }
 
-.vk-options-preview {
-  display: grid;
-  gap: var(--vk-space-4);
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-label-size);
-  overflow-wrap: anywhere;
-}
-.vk-options-preview strong { color: var(--vk-on-surface); }
 .vk-local-tags {
   margin: 0;
   padding: 12px;
@@ -2977,15 +2986,9 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 
 /* Tags & Publication inside Panel */
-.vk-editor-panel .vk-tag-themes__controls {
-  display: flex;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: var(--vk-space-2);
-}
-.vk-editor-panel .vk-tag-themes__controls > ul { margin: 0; }
-.vk-editor-panel .vk-tag-themes__controls > .vk-ui-action { inline-size: 100%; }
-.vk-editor-panel :is(#work-tags-query-toggle, select[id$="-form-select"]) {
+.vk-editor-panel .vk-tag-selector { gap: var(--vk-space-6); }
+.vk-editor-panel .vk-tag-selector fieldset { gap: var(--vk-space-2); }
+.vk-editor-panel :is(.vk-tag-combobox .vk-ui-input, select[id$="-form-select"]) {
   min-block-size: 44px;
   inline-size: 100%;
   padding-inline-start: 12px;
@@ -2993,40 +2996,41 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   border: 0;
   background-color: var(--vk-surface-container-high);
   color: var(--vk-on-surface);
-  justify-content: space-between;
-}
-#work-tags-query-toggle .vk-ui-button__label {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  text-align: start;
-}
-@media (min-width: 760px) {
-  @supports (inline-size: anchor-size(width)) {
-    #work-tags-picker { inline-size: anchor-size(width); }
-  }
 }
 .vk-editor-panel .vk-tag-chip__body {
+  min-block-size: 34px;
+  column-gap: 0;
   border-radius: var(--vk-radius-full);
 }
-.vk-editor-panel .vk-publication__actions > .vk-ui-action { flex: 1 1 100%; align-items: stretch; }
-.vk-editor-panel .vk-publication__actions .vk-ui-button {
-  inline-size: 100%;
-  justify-content: center;
-  border-radius: var(--vk-radius-full);
+.vk-editor-panel .vk-tag-chip[data-status="active"] .vk-tag-chip__body {
+  background: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
 }
-/* Full width leaves the reserved edge slot far from the words: keep progress beside them. */
-.vk-editor-panel .vk-publication__actions .vk-ui-button__status {
-  position: static;
-  order: -1;
-  translate: none;
+.vk-editor-panel .vk-tag-chip__body .vk-ui-icon-button {
+  inline-size: 34px;
+  block-size: 34px;
+  min-inline-size: 34px;
+  min-block-size: 34px;
 }
+.vk-editor-panel .vk-tag-chip__body .vk-ui-icon-button .vk-ui-icon { inline-size: 16px; block-size: 16px; }
 
 /* Writing outline, r5 */
-.vk-editor-outline { --row-height: 34px; --fold: 22px; min-inline-size: 0; }
-.vk-editor-outline__nav { font: var(--vk-type-body-weight) var(--vk-type-label-size)/1.45 var(--vk-font-ui); overflow-wrap: anywhere; }
+.vk-editor-outline { --row-height: 34px; --fold: 22px; display: flex; flex: 1 1 auto; min-inline-size: 0; min-block-size: 0; }
+.vk-editor-outline__nav { display: flex; flex: 1; flex-direction: column; min-inline-size: 0; min-block-size: 0; font: var(--vk-type-body-weight) var(--vk-type-label-size)/1.45 var(--vk-font-ui); overflow-wrap: anywhere; }
+.vk-editor-outline__scroll { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior: contain; }
+.vk-editor-outline__footer {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-1) var(--vk-space-2);
+  margin-block-start: var(--vk-space-2);
+  padding-block-start: var(--vk-space-2);
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+.vk-editor-outline__naming { flex: 1 1 12rem; min-inline-size: 0; }
+.vk-editor-outline__footer > [role="status"]:not(:empty) { flex: 1 1 100%; }
 .vk-editor-outline__list { padding: 0; list-style: none; margin: 0; }
 .vk-editor-outline__entry { min-inline-size: 0; margin-block: 2px; }
 .vk-editor-outline__nav button { min-block-size: var(--row-height); text-align: start; border-radius: 12px; }
@@ -3040,7 +3044,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 .outline-row[draggable=true] { cursor: grab; }
 .outline-row.before { box-shadow: 0 -3px var(--vk-primary); }
 .outline-row.after { box-shadow: 0 3px var(--vk-primary); }
-.outline-row > .vk-ui-action { flex: 1; display: flex; min-inline-size: 0; }
+.outline-row > .vk-ui-action { flex: 1; display: flex; align-items: stretch; min-inline-size: 0; }
 .outline-row > .vk-ui-action:first-child { margin-inline-start: var(--fold); }
 .outline-row > .vk-ui-action .vk-ui-button {
   flex: 1;
@@ -3056,9 +3060,9 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   background: var(--vk-primary-container);
   color: var(--vk-on-primary-container);
 }
-.outline-title { padding-block-end: 12px; margin-block-end: 12px; border-bottom: 1px solid var(--vk-outline-variant); }
+.outline-title { padding-block-end: 10px; margin-block-end: 10px; border-bottom: 1px solid var(--vk-outline-variant); }
 .outline-title .outline-row > .vk-ui-action { margin-inline-start: 0; }
-.outline-title .outline-row > .vk-ui-action .vk-ui-button { font: var(--vk-type-page-title-weight) var(--vk-type-title-size)/1.35 var(--vk-font-reading); color: var(--vk-on-surface); }
+.outline-title .outline-row > .vk-ui-action .vk-ui-button { min-block-size: max(38px, var(--row-height)); padding: 5px 8px; font: var(--vk-type-page-title-weight) var(--vk-type-section-size)/1.35 var(--vk-font-reading); color: var(--vk-on-surface); }
 .outline-title > .vk-ui-action button { display: block; color: var(--vk-primary); }
 .outline-fold { display: grid; place-items: center; flex: 0 0 var(--fold); }
 .outline-row :is(.outline-more, .outline-fold) .vk-ui-button {
@@ -3070,35 +3074,56 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 }
 .outline-row :is(.outline-more, .outline-fold) .vk-ui-action { inline-size: 100%; }
 .outline-fold [aria-expanded=false] .vk-ui-icon { rotate: -90deg; }
-.vk-editor-outline__nav small, .outline-total { font-size: calc(0.75 * var(--vk-type-body-size)); color: var(--vk-on-surface-variant); }
-.outline-total, .outline-actions button { display: flex; justify-content: space-between; }
-.outline-total { margin-block: 8px; }
+.vk-editor-outline__nav small { font-size: calc(0.75 * var(--vk-type-body-size)); color: var(--vk-on-surface-variant); }
+.outline-actions button { display: flex; justify-content: space-between; }
+.outline-total {
+  margin: 0;
+  margin-inline-start: auto;
+  padding-inline-end: 8px;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  font-variant-numeric: tabular-nums;
+}
 .vk-editor-outline__nav .outline-more { display: grid; place-items: center; inline-size: 34px; flex-shrink: 0; }
 .vk-editor-outline__nav :is(.outline-more,#outline-append,.outline-title > .vk-ui-action button):hover {
   background: var(--vk-surface-container-high);
 }
 .vk-editor-outline__nav #outline-append {
-  padding: 6px 8px;
+  min-block-size: 38px;
+  padding: 6px 12px 6px 0;
   color: var(--vk-primary);
+  font: inherit;
   font-weight: var(--vk-type-label-weight);
-  min-block-size: 44px;
 }
-.outline-count { inline-size: 34px; margin-inline-end: -34px; text-align: center; }
+/* Counts share one right edge. With a mouse the row's tool takes their place while it is used. */
+.outline-row { position: relative; }
+.outline-count {
+  flex: none;
+  min-inline-size: 34px;
+  padding-inline-end: 8px;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
 @media (hover: hover) and (pointer: fine) and (min-width: 1024px) {
-  .outline-row[draggable=true]:not(:hover,:focus-within) .outline-more { opacity: 0; }
-  .outline-row:is(:hover,:focus-within) .outline-count { visibility: hidden; }
+  .vk-editor-outline__nav .outline-more {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    align-self: center;
+    block-size: 34px;
+    margin-block: auto;
+    border-radius: 12px;
+    background: var(--vk-surface-container);
+  }
+  .outline-row:not(:hover, :focus-within) .outline-more { opacity: 0; }
+  .outline-row:is(:hover, :focus-within) .outline-count { visibility: hidden; }
 }
 @media (hover: none), (pointer: coarse), (max-width: 1023px) {
   .vk-editor-outline { --row-height: 44px; --fold: 32px; }
   .vk-editor-outline__nav .outline-more { inline-size: 44px; }
-  .outline-count { margin-inline-end: 0; }
-}
-#outline-append {
-  margin-block-start: 6px;
-  min-block-size: 44px;
-  padding: 8px 12px;
-  background: var(--vk-surface-container-high);
-  border-radius: 14px;
+  .outline-count { padding-inline-end: 0; }
+  .outline-total { padding-inline-end: 0; }
+  .vk-editor-outline__nav #outline-append { min-block-size: 44px; }
 }
 #outline-name { inline-size: 100%; min-inline-size: 0; }
 .outline-actions kbd { font-size: calc(0.75 * var(--vk-type-body-size)); }
@@ -3122,6 +3147,27 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   .vk-editor-paper { overflow: visible; }
 }
 
+/* Sheets over the page: every target is a finger wide, and the sheet follows the visible area when
+   an on-screen keyboard covers part of it (see keep_sheet_above_keyboard). */
+@media (max-width: 1023px) {
+  .vk-editor-tabs .vk-ui-button,
+  .vk-editor-panel .vk-ui-segmented__target { min-block-size: 44px; }
+  #work-options-toggle {
+    inline-size: 48px;
+    block-size: 48px;
+    min-inline-size: 48px;
+    min-block-size: 48px;
+  }
+  .vk-editor-panel :is(.vk-tag-combobox .vk-ui-input, select[id$="-form-select"]) { font-size: var(--vk-type-body-size); }
+  .vk-editor-panel .vk-tag-chip__body { min-block-size: 44px; }
+  .vk-editor-panel .vk-tag-chip__body .vk-ui-icon-button {
+    inline-size: 44px;
+    block-size: 44px;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+}
+
 /* Tablet (768px - 1023px): Rail by default, expanded becomes floating right sheet */
 @media (min-width: 768px) and (max-width: 1023px) {
   .vk-editor-topbar {
@@ -3135,7 +3181,7 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
     inset: auto;
     border-radius: var(--vk-radius-xl);
     inset-block: var(--vk-space-4);
-    block-size: calc(100dvh - 2 * var(--vk-space-4));
+    block-size: calc(100dvh - 2 * var(--vk-space-4) - var(--vk-sheet-bottom, 0px));
     inset-inline-end: var(--vk-space-4);
     inline-size: min(320px, calc(100vw - 2 * var(--vk-space-4)));
     padding: var(--vk-space-4);
@@ -3170,9 +3216,9 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
     background: var(--vk-surface-container);
     inset: auto;
     inset-inline: 0;
-    inset-block-end: 0;
+    inset-block-end: var(--vk-sheet-bottom, 0);
     inline-size: 100%;
-    max-block-size: 82dvh;
+    max-block-size: min(82dvh, var(--vk-sheet-height, 82dvh));
     border-radius: var(--vk-radius-xl) var(--vk-radius-xl) 0 0;
     padding: 20px var(--vk-space-4) calc(var(--vk-space-4) + env(safe-area-inset-bottom, 0px));
     container: vk-editor-panel / inline-size;
@@ -3232,17 +3278,17 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   border: 0;
 }
 .vk-publication p { margin: 0; overflow-wrap: anywhere; }
-.vk-publication__live:empty { display: none; }
 .vk-publication__status {
   color: var(--vk-on-surface);
   font-size: var(--vk-type-label-size);
   font-weight: var(--vk-type-label-weight);
   line-height: var(--vk-type-label-line-height);
 }
-.vk-publication__live {
+.vk-publication__status--error { color: var(--vk-error); }
+.vk-publication__note {
   color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
 }
 .vk-publication > .vk-editor-recovery { padding: var(--vk-space-3); }
 @container vk-publication (max-width: 16rem) {
@@ -3285,6 +3331,14 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
   padding: var(--vk-space-6);
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-low);
+}
+
+/* “Đang chờ duyệt”, “Đang công khai”: a state worth reading, so it keeps full contrast even though
+   there is nothing to press. */
+#save[aria-disabled]:has([data-action="waiting"], [data-action="live"]) {
+  background-color: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
+  cursor: default;
 }
 
 /* Draft save action: 18px stroke icon + 8px gap. */

@@ -20,8 +20,6 @@ pub(crate) const RECOVERY_CLASS: &str = "vk-editor-recovery [&>.vk-ui-notice]:p-
 /// The theme query field; “Ở lại” returns focus here when the author was choosing tags.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub const QUERY_ID: &str = "work-tags-query";
-#[cfg(feature = "browser")]
-pub const PICKER_ID: &str = "work-tags-picker";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
@@ -43,12 +41,6 @@ pub fn WorkInfo(
     let work_id = StoredValue::new(work_id);
     let catalog = RwSignal::new(CatalogFacts::Loading);
     let query = RwSignal::new(QueryState::<TagSuggestion>::default());
-    #[cfg(feature = "browser")]
-    if let Some(navigation) = use_context::<crate::navigation::NavigationGuard>() {
-        let registration =
-            navigation.set_overlay(move |_| super::desk::close_editor_popover(PICKER_ID));
-        on_cleanup(move || navigation.clear_overlay(registration));
-    }
 
     // Never replaces a loaded session: retrying is offered only while no tags are loaded.
     let load_tags = move || {
@@ -96,9 +88,7 @@ pub fn WorkInfo(
     load_catalog();
 
     let on_query = Callback::new(move |input: TextInput| {
-        let request = query
-            .try_update(|q| q.input(&input.value, input.composing))
-            .flatten();
+        let request = query.try_update(|q| q.input(&input.value)).flatten();
         #[cfg(feature = "browser")]
         if let Some(request) = request {
             leptos::task::spawn_local(async move {
@@ -153,7 +143,7 @@ pub fn WorkInfo(
             .map(|id| labels.with(|l| l.facts(id, refusal.as_ref())))
             .collect::<Vec<_>>()
     });
-    let options = Signal::derive(move || query.with(|q| adapters::tag_options(q.phase())));
+    let options = Signal::derive(move || query.with(|q| adapters::tag_options(q.phase(), q.raw())));
     let raw = Signal::derive(move || query.with(|q| q.raw().to_string()));
     let local = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() == 0));
     let status = Memo::new(move |_| session.with(DraftSession::tag_status));
@@ -215,18 +205,6 @@ pub fn WorkInfo(
             // The truthful tag state for the save owner and tests, also when nothing is shown.
             data-tag-status=move || status.get().map(|status| status.token())
         >
-            // Confirmed tags are silent (#593 AC-12); unsaved, pending and problems stay visible.
-            {move || status.get().filter(|_| !local.get()).and_then(|status| {
-                super::desk::tag_status_label(&status).map(|label| view! {
-                    <p
-                        class="vk-work-info__status m-0 text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
-                        data-testid="tag-status"
-                        data-status=status.token()
-                    >
-                        {label}
-                    </p>
-                })
-            })}
             <Show when=loaded fallback=move || match tag_load.get() {
                 TagLoad::Failed(failure) => view! {
                     <section class=RECOVERY_CLASS data-tone="error" data-testid="tags-unavailable" aria-label="Không tải được thẻ">
@@ -257,6 +235,19 @@ pub fn WorkInfo(
                 </Show>
                 {notice}
             </Show>
+            // Confirmed tags are silent (#593 AC-12); unsaved, pending and problems stay visible.
+            // Under the choices, so the field being typed in keeps its place (#1435).
+            {move || status.get().filter(|_| !local.get()).and_then(|status| {
+                super::desk::tag_status_label(&status).map(|label| view! {
+                    <p
+                        class="vk-work-info__status m-0 text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
+                        data-testid="tag-status"
+                        data-status=status.token()
+                    >
+                        {label}
+                    </p>
+                })
+            })}
         </section>
     }
 }

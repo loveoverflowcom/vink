@@ -1,0 +1,39 @@
+version = 1
+id = "VDR-EDITOR-SAVE-PROJECTION"
+revision = 6
+
+[base]
+revision = 5
+sha256 = "6252899a3fd67eae521933fdc9378ef1ad83d4aa17cad1b8487dad9c9376921e"
+
+[content]
+kind = "architecture"
+domain = "editor"
+title = "Một nút ở đầu trang vừa lưu vừa gửi duyệt, chữ và thẻ chung một projection lưu"
+resolution = """
+Giữ r1 đến r5: một save-slot tổng hợp chữ/thẻ và TagLoad; readout yên lặng khi máy chủ đã xác nhận; tự lưu sau 3 giây, đối chiếu khi có mạng và lưu trước khi về Bàn viết; bộ nhãn lỗi ngắn; recovery ngoài disclosure; nút “Lưu” ở nguyên chỗ, nền nhạt khi không còn gì để gửi và đáp “Đã lưu” 2 giây; không thêm lưu cục bộ hoặc offline.
+Thay việc có nút Lưu ở đầu trang và một nút gửi riêng trong bảng. Trang viết có đúng một nút, ở đầu trang, nhãn theo quyền hiển thị đang chọn và tình trạng máy chủ xác nhận:
+- Chỉ mình tôi: “Lưu”, chỉ lưu nháp.
+- Công khai, chưa gửi hoặc có sửa sau bản đã gửi/đang đăng: “Lưu và gửi duyệt”, lưu rồi đưa đúng bản đó vào hàng chờ duyệt. Bản đang đăng vẫn được đọc.
+- Công khai, bản đã gửi đang chờ và chưa sửa thêm: “Đang chờ duyệt”, không bấm được. Bản đang đăng và chưa sửa thêm: “Đang công khai”, không bấm được.
+- Đang công khai hoặc đang chờ, đổi sang Chỉ mình tôi: “Lưu và chuyển riêng tư”. Việc rút bài đi trước và không chờ lần lưu.
+- Công khai nhưng thiếu tên bài: nhãn không đổi, bấm thì lưu nháp, không mở ca duyệt và báo “Đã lưu nháp. Thêm tên bài để gửi duyệt.”
+Chọn quyền hiển thị không gửi request và chọn được trước lần lưu đầu; nháp chưa từng gửi chọn sẵn “Công khai”. Chỉ cú bấm nút mới gửi: tự lưu, Ctrl+S, ⌘S và về Bàn viết chỉ lưu nháp. Khi chưa đọc được tình trạng hoặc lệnh trước chưa rõ kết quả, nút trở về “Lưu” và bảng nêu lý do.
+Không đổi API, chính sách autosave, DraftSession, retry, hợp đồng HTTP hay quy tắc kiểm duyệt.
+"""
+rationale = """
+Ngày 29/12/2026, chủ sản phẩm yêu cầu, ghi trong issue #1435: “Giờ chỉ cần 1 nút lưu và chờ duyệt thôi, không cần 1 lúc 2 nút. Nếu công khai, thì tự thêm vào đợi duyệt” và “Chốt design style như hiện tại”. Bảng nhãn lấy từ issue đó. Ba điểm là lựa chọn triển khai: nhãn “Đang công khai” cho bản đang đăng chưa sửa thêm (bảng của issue không nêu), phím tắt chỉ lưu nháp để không gửi nhầm, và nút trở về “Lưu” khi chưa rõ tình trạng. Revision này giữ PENDING cho đến khi chủ sản phẩm ký đúng revision và mã; không coi merge là signoff.
+"""
+requires = [
+    "D-04@r1",
+    "TAG-PR-03-CHOICE-01@r1",
+    "TAG-PR-03-CHOICE-03@r1",
+]
+related_ids = [
+    "INV-08",
+    "PUB-06",
+    "UX-01",
+    "WR-01",
+    "WR-02",
+    "WR-05",
+]

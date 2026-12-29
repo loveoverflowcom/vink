@@ -1,6 +1,6 @@
 # Vùng công khai của Bàn viết — PUB-AUTHOR-WEB-01
 
-> [Editor R4](../writing/editor-layout.md) đặt RadioGroup `#audience-visibility` (“Chỉ mình tôi”/“Công khai”) trong bảng tùy chọn. Lựa chọn biểu thị ý định; chỉ nút xác nhận gửi duyệt hoặc chuyển riêng tư.
+> [Editor R4](../writing/editor-layout.md) đặt RadioGroup `#audience-visibility` (“Chỉ mình tôi”/“Công khai”) trong bảng tùy chọn. Lựa chọn biểu thị ý định; chỉ [nút duy nhất ở đầu trang](../writing/writing-outline-layout.md#nút-duy-nhất-ở-đầu-trang-w1) lưu, gửi duyệt hoặc chuyển riêng tư ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)).
 
 **Phạm vi:** consumer Web của API publication tác giả ([publication-runtime](implementation.md),
 #158) và của chi tiết kiểm duyệt trong Bàn viết ([moderation-runtime](../moderation/implementation.md), #159/#170):
@@ -33,11 +33,11 @@ nhãn “Có bản sửa”; số lần lưu nháp không xác định trạng t
 
 ## Tác giả làm được gì (và chưa)
 
-Đăng nhập (mã email) → Bàn viết → viết, lưu, chọn thẻ → vùng “Công khai” trong Tùy chọn bài viết:
-chọn **Công khai** → “Lưu và gửi duyệt” (hoặc “Gửi duyệt” khi đã lưu) → một dòng trạng thái
+Đăng nhập → Bàn viết → viết, chọn thẻ, chọn **Công khai** trong Tùy chọn (chọn sẵn với nháp chưa từng gửi, đổi được
+trước lần lưu đầu) → bấm “Lưu và gửi duyệt” ở đầu trang → nút thành “Đang chờ duyệt”, một dòng trạng thái
 ngắn gọn phản ánh dữ kiện máy chủ → người duyệt có grant kết luận bằng trang hiện hữu → tác phẩm
-hiện ở Khám phá/reader đúng revision và thẻ → tác giả chọn **Chỉ mình tôi** → “Chuyển riêng tư” (không
-cần lưu, không mất chữ đang viết) → trang công khai ngừng phục vụ nội dung. Liên kết “Xem kết quả
+hiện ở Khám phá/reader đúng revision và thẻ → tác giả chọn **Chỉ mình tôi** → “Lưu và chuyển riêng tư”
+(rút bài trước, không chờ lần lưu, không mất chữ đang viết) → trang công khai ngừng phục vụ nội dung. Liên kết “Xem kết quả
 kiểm duyệt” chỉ hiện khi tác phẩm có ngữ cảnh kiểm duyệt.
 
 Bàn viết và Editor dùng chung xác nhận xóa theo hợp đồng [#707](https://github.com/loveoverflowcom/vink/pull/707).
@@ -54,8 +54,8 @@ thuộc phạm vi riêng.
 | DTO và phân loại lỗi | [contract/publication.rs](../../../apps/vink-web/src/contract/publication.rs), `ApiError` trong [contract.rs](../../../apps/vink-web/src/contract.rs) | Một DTO `AuthorPublicationState` duy nhất (chi tiết Bàn viết dùng lại; DTO cũ chỉ đọc một phần đã bỏ). `audience`/`lifecycle`/`moderation` có `Unknown`: giá trị lạ khóa mọi lệnh và hiện câu an toàn, không suy ra “riêng tư/đã duyệt/rỗng” |
 | Transport | [api.rs](../../../apps/vink-web/src/api.rs) | `publication_state_path`, `snapshots_path`, `request_public_path`, `set_private_path` (work id là một segment mã hóa); `bounded()` nay phủ cả ba lệnh |
 | State owner (thuần) | [publication_state.rs](../../../apps/vink-web/src/publication_state.rs) | Reducer `Controller`: pha client, ticket, key, fence; trả `Step`, không I/O |
-| Adapter + view | [pages/publication.rs](../../../apps/vink-web/src/pages/publication.rs) | `PublicationPanel`, `Runner` thực thi `Step`; câu chữ (`notice_text`, `status_line`, `show_review_link`, `decision_label`) |
-| Editor | [pages/desk.rs](../../../apps/vink-web/src/pages/desk.rs) | Chỉ gắn vùng vào khung `.vk-editor`, truyền `save` và `is_composing`. `DraftSession`/`TagSession`/`NavigationGuard` giữ nguyên chủ sở hữu việc lưu, conflict, chữ chưa lưu và rời trang |
+| Adapter + view | [pages/publication.rs](../../../apps/vink-web/src/pages/publication.rs) | `Publication` giữ lựa chọn và lệnh, `Action` là việc nút đầu trang làm; `PublicationPanel` trình bày trong bảng, `Runner` thực thi `Step`; câu chữ (`notice_text`, `status_line`, `show_review_link`, `decision_label`) |
+| Editor | [pages/desk.rs](../../../apps/vink-web/src/pages/desk.rs) | Giữ nút `#save` duy nhất (`project_top_button`, `press_save`), gắn vùng vào khung `.vk-editor`, truyền `save` và `is_composing`. `DraftSession`/`TagSession`/`NavigationGuard` giữ nguyên chủ sở hữu việc lưu, conflict, chữ chưa lưu và rời trang |
 | Cache công khai | [public_reads.rs](../../../apps/vink-web/src/public_reads.rs) | `invalidate_withdrawn` (đã có) sau rút bài; `invalidate_publication` (mới, không xóa thẻ) khi con trỏ công khai đổi |
 
 ## Pha client (không phải trạng thái kiểm duyệt)
@@ -117,7 +117,7 @@ HTML do server render không có trạng thái publication hay chữ riêng (pha
 điều này). Dữ liệu chỉ đọc ở trình duyệt, gắn phiên + route; mọi response `no-store`; không URL query, không browser storage mới,
 không telemetry. Không lưu chữ, token hay mật khẩu để phục vụ khôi phục — chữ chưa lưu ở lại trong
 editor (thuộc `DraftSession`), không ở đâu khác. Key lệnh sinh từ 16 byte `crypto.getRandomValues` của
-trình duyệt; không có nguồn ngẫu nhiên thì nút khóa kèm lý do.
+trình duyệt; không có nguồn ngẫu nhiên thì lệnh gửi khóa kèm lý do, nút đầu trang chỉ còn lưu nháp.
 
 ## Bằng chứng
 

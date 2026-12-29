@@ -9,7 +9,7 @@
 // Input.dispatchKeyEvent, which is programmatic input, not a real OS IME or keyboard layout. One
 // headless Chrome is used at desktop/tablet/mobile CSS viewport sizes. Save responses are held or failed with the Fetch domain.
 
-import { openPanel } from './editor-panel.mjs';
+import { onlyForMe, openPanel } from './editor-panel.mjs';
 import { appearanceRows, appearanceValue, chooseAppearance } from './appearance-menu.mjs';
 import { layoutDrift, layoutShifts, measureLayout, observeLayoutShifts, traceDiscussionRefresh } from './reader-layout.mjs';
 import { DIRECT_WRITE, wakeDesk } from './desk-lifecycle.mjs';
@@ -4260,6 +4260,7 @@ async function draftDashboard(page) {
   await page.key('Enter');
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && location.pathname === '/desk/${created[0]}'`, 'Sửa opens the real draft and its tags');
   check((await page.status()) === 'saved', 'reconciled draft opens at its real saved version');
+  await onlyForMe(page);
   const renamed = '[Fixture] Tiêu đề vừa sửa — tiếng Việt ỹ ỷ ữ ợ';
   const paragraph = 'Một đoạn văn dưới tiêu đề.';
   await page.typeInBody(''); await page.key('a', page.mod); await page.send('Input.insertText',{text:'# '+renamed+'\n\n'+paragraph});
@@ -4702,6 +4703,7 @@ async function editorChrome(page) {
   await page.waitFor(`document.querySelector('#create-draft') && document.documentElement.dataset.hydrated === 'true'`, 'desk for editor chrome');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'chrome draft');
+  await onlyForMe(page);
   const wasExpanded = await page.eval("document.querySelector('#editor-panel-content').open");
   await openPanel(page);
   await checkTabs(page, check, '.vk-editor-tabs', [
@@ -5220,6 +5222,7 @@ async function editorChrome(page) {
   await page.waitFor(`location.pathname === '/desk' && document.querySelector('#create-draft')`, 'clean editor leaves before Forward scenario');
   await page.eval(`history.back()`);
   await page.waitFor(`location.pathname === '/desk/${workId}' && ${EDITOR_READY}`, 'Back reopens the clean editor');
+  await onlyForMe(page);
   await page.typeInBody(' Chữ mới trước nút Tiến.');
   await page.eval(`history.forward()`);
   await page.waitFor(`document.querySelector('#leave-editor').open`, 'Forward is held while dirty');
@@ -5349,6 +5352,7 @@ async function editorChrome(page) {
   await gate.disable();
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'draft for the disposal check');
+  await onlyForMe(page);
   // A committed response delivered after disposal cannot move focus in a new draft.
   await page.typeInBody('Trước khi rời'); await page.waitStatus('saved');
   const disposedGate = new SaveGate(page, 'Response');
@@ -5553,6 +5557,7 @@ async function editorPhase(page) {
   await page.waitFor(TAGS_READY, 'tags after creation');
   const workId = await page.eval(`location.pathname.split('/').pop()`);
   check((await page.status()) === 'saved', 'new draft starts saved at version 1');
+  await onlyForMe(page);
 
   await page.eval(`document.querySelector('.cm-content').cmTile.root.view.dispatch({changes:{from:0,to:3}})`);
   console.log('CodeMirror 6 body editor:');
@@ -5601,6 +5606,7 @@ async function editorPhase(page) {
     'new editor after reload',
   );
   check((await page.body()) === BODY, 'text restored after reload');
+  await onlyForMe(page);
 
   console.log('version conflict with another tab:');
   const other = await page.eval(`fetch('/api/v1/drafts/${workId}', {
@@ -5900,6 +5906,7 @@ async function markdownLivePreview(page) {
   await page.waitFor(`document.querySelector('#create-draft') && !document.querySelector('#create-draft-format') && document.documentElement.dataset.hydrated === 'true'`, 'direct write on Desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'created markdown draft editor');
+  await onlyForMe(page);
   await holdEditorDebounce(page);
   let workId;
   check(await page.eval(`document.querySelector('.vk-editor')?.dataset.format === 'markdown' && Boolean(document.querySelector('#editor-markdown-toolbar')) && !document.querySelector('#draft-title')`), 'created Markdown draft opens directly in Markdown Live Preview');
@@ -5912,7 +5919,7 @@ async function markdownLivePreview(page) {
 
   await writingFocusLayout(page);
 
-  // Verify first save button (nut-gui-luu): 18px save icon + 8px gap + label "Lưu nháp".
+  // Verify first save button (nut-gui-luu): 18px save icon + 8px gap + label "Lưu".
   const v1Metrics = await page.eval(`(() => {
     const btn = document.querySelector('#save');
     const content = btn.querySelector('.vk-draft-action-content');
@@ -5930,8 +5937,8 @@ async function markdownLivePreview(page) {
       else root.dataset.text = saved;
     }
   })()`);
-  check(v1Metrics.every(m => m.text === 'Lưu nháp' && m.icon === 'save' && m.gap === '8px' && m.width === 18 && m.height === 18),
-    `v1 primary action renders Lưu nháp with 18px save icon and 8px gap at both text scales (${JSON.stringify(v1Metrics)})`);
+  check(v1Metrics.every(m => m.text === 'Lưu' && m.icon === 'save' && m.gap === '8px' && m.width === 18 && m.height === 18),
+    `v1 primary action renders Lưu with 18px save icon and 8px gap at both text scales (${JSON.stringify(v1Metrics)})`);
 
   const gate = new SaveGate(page);
   try {
@@ -6250,27 +6257,29 @@ function chipLabels(page) {
   return page.eval(`[...document.querySelectorAll('#work-tags-themes .vk-tag-chip__label')].map((l) => l.textContent)`);
 }
 
-const TOPIC_PICKER_OPEN = "document.querySelector('#work-tags-picker')?.matches(':popover-open')";
+// #1435: the topic field is its own search. The list opens under it only while something is typed,
+// focus never leaves the field, and aria-activedescendant names the row Enter would add.
 const TOPIC_QUERY_FOCUSED = "document.activeElement?.id === 'work-tags-query'";
-const TOPIC_ROWS = '#work-tags-options button:not([aria-disabled])';
+const TOPIC_LIST = ".vk-tag-combobox__list";
+const TOPIC_LIST_OPEN = `(document.querySelector('#work-tags-query').getAttribute('aria-expanded') === 'true' && document.querySelector('${TOPIC_LIST}').checkVisibility())`;
+const TOPIC_ROWS = '#work-tags-options [role=option]';
+const TOPIC_ACTIVE = "document.getElementById(document.querySelector('#work-tags-query').getAttribute('aria-activedescendant') ?? '')";
+const topicRows = (page) => page.eval(`[...document.querySelectorAll('${TOPIC_ROWS}')].map(row => row.querySelector('.vk-tag-option__label > span').textContent)`);
 
-async function openTopicPicker(page) {
-  await page.click('#work-tags-query-toggle');
-  await page.waitFor(`${TOPIC_PICKER_OPEN} && ${TOPIC_QUERY_FOCUSED} &&
-    document.querySelector('#work-tags-query-toggle').getAttribute('aria-expanded') === 'true'`, 'topic picker opens and focuses search');
+async function typeTopic(page, text) {
+  if (!await page.eval(TOPIC_QUERY_FOCUSED)) await page.click('#work-tags-query');
+  await page.eval("document.querySelector('#work-tags-query').select()");
+  await page.send('Input.insertText', { text });
 }
 
 async function chooseTopicByKeyboard(page, name) {
-  await page.send('Input.insertText', { text: name });
-  await page.waitFor(`[...document.querySelectorAll(${JSON.stringify(TOPIC_ROWS)})]
-    .some(row => row.innerText.trim() === ${JSON.stringify(name)})`, `suggestions ready for ${name}`);
-  await page.key('ArrowDown');
-  check((await page.eval('document.activeElement.innerText.trim()')) === name, 'ArrowDown focuses the available exact row');
+  await typeTopic(page, name);
+  await page.waitFor(`${TOPIC_ACTIVE}?.querySelector('.vk-tag-option__label > span').textContent === ${JSON.stringify(name)}`, `the first match for ${name} is ready for Enter`);
   await page.key('Enter');
-  await page.waitFor(TOPIC_QUERY_FOCUSED, 'adding a topic keeps focus in search');
+  await page.waitFor(`${TOPIC_QUERY_FOCUSED} && document.activeElement.value === '' && !${TOPIC_LIST_OPEN}`, 'adding a topic empties the field and keeps the caret in it');
 }
 
-async function checkTopicPickerLayout(page) {
+async function checkTopicFieldLayout(page) {
   const original = await page.eval(`({width:innerWidth, height:innerHeight,
     font:document.documentElement.style.fontSize, theme:document.documentElement.dataset.theme ?? null})`);
   for (const width of [320, 390, 834, 1280, 1440]) {
@@ -6279,40 +6288,37 @@ async function checkTopicPickerLayout(page) {
         const scene = { width, height: 900, scale, theme };
         await setEditorScene(page, scene);
         await openPanel(page);
-        await page.eval("document.querySelector('#work-tags-query-toggle').scrollIntoView({block:'center'})");
         const paper = await page.eval("document.querySelector('.vk-editor-paper').getBoundingClientRect().toJSON()");
-        await openTopicPicker(page);
+        await typeTopic(page, 'm');
+        await page.waitFor(`${TOPIC_LIST_OPEN} && ${TOPIC_ACTIVE}?.textContent.startsWith('Mùa')`, 'the list opens under the field');
+        await page.eval("document.querySelector('#work-tags-themes').scrollIntoView({block:'nearest'})");
         const geometry = await page.eval(`(() => {
-          const panel = document.querySelector('#work-tags-picker');
-          const bounds = panel.getBoundingClientRect();
-          const query = document.querySelector('#work-tags-query');
-          const label = query.labels[0];
-          const queryRect = query.getBoundingClientRect();
-          const labelRect = label.getBoundingClientRect();
-          const paper = document.querySelector('.vk-editor-paper').getBoundingClientRect();
-          const before = ${JSON.stringify(paper)};
+          const list = document.querySelector('${TOPIC_LIST}'), drawer = document.querySelector('#editor-panel-content');
+          const box = list.getBoundingClientRect(), panel = drawer.getBoundingClientRect();
+          const field = document.querySelector('#work-tags-query').getBoundingClientRect();
+          const row = ${TOPIC_ACTIVE}.getBoundingClientRect(), close = document.querySelector('#work-options-toggle').getBoundingClientRect();
+          const paper = document.querySelector('.vk-editor-paper').getBoundingClientRect(), before = ${JSON.stringify(paper)};
           return {
-            pageFits: document.documentElement.scrollWidth <= innerWidth + 1,
-            contentsFit: panel.scrollWidth <= panel.clientWidth + 1,
-            panelFits: bounds.top >= -1 && bounds.left >= -1 && bounds.right <= innerWidth + 1 && bounds.bottom <= innerHeight + 1,
+            pageFits: document.documentElement.scrollWidth <= innerWidth + 1 && drawer.scrollWidth <= drawer.clientWidth + 1,
+            listFits: list.scrollWidth <= list.clientWidth + 1 && box.left >= panel.left && box.right <= panel.right + 1 && box.top >= field.bottom,
+            rowInReach: row.top >= panel.top && row.bottom <= Math.min(panel.bottom, innerHeight) + 1,
             paperStable: Math.abs(paper.width - before.width) <= 1 && Math.abs(paper.height - before.height) <= 1,
-            labelVisible: label.textContent.trim() === 'Tìm chủ đề' && labelRect.width > 1 &&
-              labelRect.height > 1 && labelRect.top >= bounds.top && labelRect.bottom <= queryRect.top + 1,
-            inputHeight: queryRect.height,
-            bounds: bounds.toJSON(),
+            field: field.height, row: row.height, close: Math.min(close.width, close.height),
           };
         })()`);
-        check(geometry.pageFits && geometry.contentsFit && geometry.panelFits && geometry.paperStable &&
-          geometry.labelVisible && geometry.inputHeight >= 44,
-          `topic picker fits without reflowing the paper at ${width}px, ${theme}, ${scale}% text ${JSON.stringify(geometry)}`);
+        const finger = width < 1024 ? 44 : 38;
+        check(geometry.pageFits && geometry.listFits && geometry.rowInReach && geometry.paperStable &&
+          geometry.field >= 44 && geometry.row >= finger && geometry.close >= (width < 1024 ? 44 : 40),
+          `#1435 AC-09 topic field and its first row fit at ${width}px, ${theme}, ${scale}% text ${JSON.stringify(geometry)}`);
         if ((theme === 'dark' && scale === 200) || (theme === 'light' && scale === 100)) {
-          await page.capture(`869-editor-catalog-${width}-${theme}-${scale}`, {
+          await page.capture(`1435-topic-field-${width}-${theme}-${scale}`, {
             requestedScene: scene, textScaleLane: 'dom-override-geometry-only',
-            requiredTargets: ['#work-tags-picker', '#work-tags-query', TOPIC_ROWS],
+            requiredTargets: ['#work-tags-query', TOPIC_ROWS],
           });
         }
         await page.key('Escape');
-        await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'picker closed before the next viewport');
+        check(await page.eval(`document.querySelector('#editor-panel-content').open && document.querySelector('#work-tags-query').value === '' && !${TOPIC_LIST_OPEN}`),
+          'the first Escape only clears the words being looked up');
       }
     }
   }
@@ -6320,6 +6326,35 @@ async function checkTopicPickerLayout(page) {
   await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(original.font)};
     ${original.theme ? 'document.documentElement.dataset.theme = ' + JSON.stringify(original.theme) : 'delete document.documentElement.dataset.theme'}`);
   await page.waitFor("document.querySelector('#editor-panel-content').open", 'restore docked writing options');
+}
+
+/** #1435 AC-08. CDP has no on-screen keyboard: shrink what the page reads as the visual viewport and
+ * send its real resize event. Real phones stay a manual check. */
+async function topicAboveKeyboard(page) {
+  await setEditorScene(page, { width: 390, height: 844, scale: 100, theme: 'light' });
+  await openPanel(page);
+  await page.click('#work-tags-query');
+  await page.eval(`Object.defineProperty(visualViewport, 'height', { configurable: true, get: () => 508 }); visualViewport.dispatchEvent(new Event('resize'))`);
+  await typeTopic(page, 'ky');
+  await page.waitFor(`${TOPIC_ACTIVE}?.textContent.startsWith('Ký ức')`, 'a suggestion while the keyboard is open');
+  await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+  const seen = await page.eval(`(() => {
+    const at = el => { const r = el.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom)]; };
+    const sheet = document.querySelector('#editor-panel-content'), close = document.querySelector('#work-options-toggle');
+    return { modal: sheet.matches(':modal'), sheet: at(sheet), field: at(document.querySelector('#work-tags-query')), row: at(${TOPIC_ACTIVE}),
+      close: [close.getAttribute('aria-label'), close.offsetWidth, close.offsetHeight, Boolean(close.querySelector('[data-icon=close]'))] };
+  })()`);
+  check(seen.modal && seen.sheet[1] <= 508 && seen.field[0] >= seen.sheet[0] && seen.field[1] < seen.row[0] && seen.row[1] <= 508 &&
+    seen.close[0] === 'Đóng bảng' && seen.close[1] >= 44 && seen.close[2] >= 44 && seen.close[3],
+    '#1435 AC-08 the field and its first suggestion stay above a simulated keyboard inside the sheet ' + JSON.stringify(seen));
+  await page.capture('1435-topic-keyboard-390-light');
+  await page.eval(`delete visualViewport.height; visualViewport.dispatchEvent(new Event('resize'))`);
+  await page.key('Escape');
+  await page.key('Escape');
+  await page.waitFor("!document.querySelector('#editor-panel-content').open && document.activeElement.id === 'editor-mobile-panel-toggle'", 'the next Escape closes the sheet');
+  await page.viewport(1440, 900);
+  await page.eval("document.documentElement.style.fontSize = ''; delete document.documentElement.dataset.theme");
+  await page.waitFor("document.querySelector('#editor-panel-content').open", 'docked options again');
 }
 
 async function checkTopicSearchRecovery(page) {
@@ -6341,21 +6376,26 @@ async function checkTopicSearchRecovery(page) {
   page.cdp.listeners.push(intercept);
   await page.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/tags/suggestions?*', requestStage: 'Response' }] });
   try {
-    await page.send('Input.insertText', { text: 'ky uc' });
+    await typeTopic(page, 'ky uc');
     for (let tries = 0; !delayed && tries < 100; tries++) await sleep(50);
     check(Boolean(delayed), 'the unaccented search response was held');
-    await page.eval("document.querySelector('#work-tags-query').select()");
-    await page.send('Input.insertText', { text: 'zzzzkhongkhop869' });
-    const error = "document.querySelector('#work-tags-status').textContent.includes('Chưa tìm được chủ đề')";
+    await typeTopic(page, 'zzzzkhongkhop869');
+    const error = "document.querySelector('.vk-tag-combobox__note')?.textContent.startsWith('Chưa tìm được chủ đề.')";
     await page.waitFor(error, 'network error is shown for the current query');
     await page.capture('869-editor-search-error');
-    await page.eval(`document.querySelector('#work-tags-picker button.vk-ui-button--text').id='topic-search-retry'`);
+    await page.eval(`document.querySelector('${TOPIC_LIST} button').id='topic-search-retry'`);
     await page.click('#topic-search-retry');
-    const empty = "document.querySelector('#work-tags-status').textContent.includes('Không tìm thấy chủ đề')";
-    await page.waitFor(empty, 'retry reaches the real server and shows an empty result');
+    const empty = "document.querySelector('.vk-tag-combobox__note')?.textContent === 'Không có “zzzzkhongkhop869”. Các chủ đề đang có:'";
+    await page.waitFor(empty, 'retry reaches the real server; nothing matches, so the catalog is shown');
     await page.send('Fetch.continueResponse', { requestId: delayed });
     await sleep(150);
-    check(await page.eval(`${empty} && document.querySelector('#work-tags-options') === null`), 'the late response does not replace the current result');
+    const known = await topicRows(page);
+    check(await page.eval(empty) && known.length >= 3 && !known.includes('Ký ức'), `the late response does not replace the current result, and chosen topics are not offered (${known})`);
+    const chosen = (await chipLabels(page)).join();
+    await page.key('Enter');
+    check(await page.eval(`${TOPIC_ACTIVE} === null && ${TOPIC_QUERY_FOCUSED}`) && (await chipLabels(page)).join() === chosen, '#1435 AC-06 Enter never guesses when nothing matches');
+    await page.key('ArrowDown');
+    check(await page.eval(`${TOPIC_ACTIVE}?.id === 'work-tags-option-0' && ${TOPIC_QUERY_FOCUSED}`), 'the arrows reach the catalog rows without leaving the field');
     await page.capture('869-editor-no-results');
   } finally {
     await page.send('Fetch.disable');
@@ -6382,6 +6422,7 @@ async function draftTags(page, workId) {
   await page.waitFor(`${EDITOR_READY} && ${TAGS_READY} && document.documentElement.dataset.hydrated === 'true'`, 'editor with tags');
   await holdEditorDebounce(page);
   const textVersion = (await page.draft(workId)).version;
+  await onlyForMe(page);
   check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved' && await page.eval(SAVE_SILENT), 'a draft without tags starts saved and silent');
   const html = await (await fetch(`${args.base}${editorPath}`)).text();
   check(!html.includes('Thông tin tác phẩm') && !html.includes('work-tags'), 'SSR never renders the private tag section or its data');
@@ -6449,40 +6490,39 @@ async function draftTags(page, workId) {
   await page.capture('869-editor-cancel-delete', { requiredTargets: ['#delete-work-dialog-title', '#cancel-work-deletion'] });
   await page.click('#cancel-work-deletion');
   await page.waitFor("!document.querySelector('#delete-work-dialog').open && document.activeElement.id === 'editor-work-actions-toggle'", 'cancel keeps the draft and restores work management focus');
-  await openTopicPicker(page);
-  await page.waitFor(`document.querySelectorAll('#work-tags-options button').length >= 4`, 'blank query offers the real catalog');
-  check(await page.eval(`document.querySelector('#work-tags-query-toggle').getAttribute('aria-expanded') === 'true'
-    && document.querySelectorAll('#work-tags-picker ul').length === 1
-    && !document.querySelector('#work-tags-picker details')`), 'blank picker has one accessible list and no browse disclosure');
+  await page.click('#work-tags-query');
+  check(await page.eval(`${TOPIC_QUERY_FOCUSED} && !${TOPIC_LIST_OPEN} && document.querySelectorAll('${TOPIC_ROWS}').length === 0 &&
+    document.activeElement.placeholder === 'Thêm chủ đề' && document.querySelectorAll('#work-tags-themes input, #work-tags-themes button').length === 1`),
+    '#1435 AC-04 one empty field and nothing listed under it');
   const { nodes: topicAX } = await page.send('Accessibility.getFullAXTree');
-  check(topicAX.some(node => node.role?.value === 'searchbox' && node.name?.value === 'Tìm chủ đề')
-    && topicAX.some(node => node.role?.value === 'button' && node.name?.value === 'Chọn chủ đề'
-      && node.properties?.some(prop => prop.name === 'expanded' && prop.value.value === true)),
-  'Chrome accessibility tree names topic search and reports its trigger expanded');
-  await page.capture('869-editor-catalog');
+  check(topicAX.some(node => node.role?.value === 'combobox' && node.name?.value === 'Thêm chủ đề'
+      && node.properties?.some(prop => prop.name === 'expanded' && prop.value.value === false)),
+  'Chrome accessibility tree names the topic field and reports it closed');
+  await page.capture('1435-topic-empty');
+  await checkTopicFieldLayout(page);
+  await topicAboveKeyboard(page);
+  // Unaccented words find the accented name. The match is bold and the first row is marked.
+  await typeTopic(page, 'do');
+  await page.waitFor(`${TOPIC_ACTIVE}?.textContent.startsWith('Đô thị')`, 'suggestions for unaccented words');
+  check(await page.eval(`(() => {
+    const row = ${TOPIC_ACTIVE};
+    return row.id === 'work-tags-option-0' && row.getAttribute('aria-selected') === 'true' && row.querySelector('b').textContent === 'Đô' &&
+      Number(getComputedStyle(row.querySelector('b')).fontWeight) >= 600 && row.querySelector('.vk-tag-option__key').checkVisibility() &&
+      document.querySelector('#work-tags-status').textContent === '1 gợi ý.';
+  })()`), '#1435 AC-04 the match is bold, the first row is marked and the count is announced');
+  await page.capture('1435-topic-suggestions');
   await page.key('Escape');
-  await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'closed before the responsive check');
-  await checkTopicPickerLayout(page);
-  await openTopicPicker(page);
-  await page.key('ArrowDown');
-  check(await page.eval(`document.activeElement.matches('#work-tags-options button:not([aria-disabled])')`), 'ArrowDown reaches a catalog topic');
-  await page.key('ArrowUp');
-  check(await page.eval(TOPIC_QUERY_FOCUSED), 'ArrowUp returns to search');
-  await page.key('Escape');
-  await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement.id === 'work-tags-query-toggle'`, 'Escape closes and restores focus');
-  await openTopicPicker(page);
-  await page.eval(`[...document.querySelectorAll(${JSON.stringify(TOPIC_ROWS)})].at(-1).focus()`);
+  check(await page.eval(`${TOPIC_QUERY_FOCUSED} && document.activeElement.value === '' && !${TOPIC_LIST_OPEN}`), '#1435 AC-05 Escape clears the words and stays in the field');
+  await typeTopic(page, 'do');
+  await page.waitFor(TOPIC_LIST_OPEN, 'list before Tab');
   await page.key('Tab');
-  await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement?.tagName !== 'BODY'`, 'Tab leaves the picker and keeps focus on the next control');
-  await openTopicPicker(page);
+  await page.waitFor(`!${TOPIC_LIST_OPEN} && !(${TOPIC_QUERY_FOCUSED}) && document.activeElement?.tagName !== 'BODY'`, 'Tab leaves the field, closes its list and keeps focus on the next control');
+  await page.click('#work-tags-query');
+  await page.waitFor(TOPIC_LIST_OPEN, 'the words are still there on return');
   await page.click('.cm-content');
-  await page.waitFor(`!(${TOPIC_PICKER_OPEN})`, 'outside click dismisses the picker');
-  await page.eval("location.hash = '869-topic-picker'");
-  await page.waitFor("location.hash === '#869-topic-picker'", 'fragment for Back while choosing a topic');
-  await openTopicPicker(page);
-  await page.eval('history.back()');
-  await page.waitFor(`!(${TOPIC_PICKER_OPEN}) && document.activeElement.id === 'work-tags-query-toggle'`, 'Back closes the picker on the same draft');
-  await openTopicPicker(page);
+  await page.waitFor(`!${TOPIC_LIST_OPEN}`, 'a press outside closes the list');
+  await page.click('#work-tags-query');
+  await page.key('Escape');
   await page.send('Input.imeSetComposition', { text: 'hồ', selectionStart: 2, selectionEnd: 2 });
   await page.key('Enter');
   check(puts === 0 && (await chipLabels(page)).length === 0, 'Enter during composition chose nothing and saved nothing');
@@ -6494,22 +6534,22 @@ async function draftTags(page, workId) {
   await page.waitFor("document.querySelector('#editor-panel-content').open", 'wide options reopen');
   check(await page.eval(`window.__tagQuery === document.querySelector('#work-tags-query') && window.__tagQuery.value === 'hồi' && ${view}`)
     && puts === 0, 'resize retains the live tag search, editor and zero mutations');
-  check(await page.eval(`!(${TOPIC_PICKER_OPEN})`), 'folding the options dismisses their picker');
-  await openTopicPicker(page);
-  const alias = await page.eval(`[...document.querySelectorAll('#work-tags-options button')].find((b) => b.textContent.includes('Ký ức'))?.textContent ?? ''`);
-  check(alias.includes('qua tên “Hồi ức”'), `the alias that matched is named (${alias})`);
+  check(await page.eval(`!${TOPIC_LIST_OPEN}`), 'folding the options closes the list');
+  await page.click('#work-tags-query');
+  await page.waitFor(TOPIC_LIST_OPEN, 'the list opens again with the field');
+  const alias = await page.eval(`${TOPIC_ACTIVE}?.textContent ?? ''`);
+  check(alias.includes('Ký ức') && alias.includes('qua tên “Hồi ức”'), `the alias that matched is named (${alias})`);
   await page.capture('869-editor-alias');
-  await page.key('Enter');
-  check((await chipLabels(page)).length === 0, 'Enter in the search field does not choose an unhighlighted result');
-  await page.eval(`[...document.querySelectorAll('#work-tags-options button')].find((b) => b.textContent.includes('Ký ức')).id = 'tag-pick-ky-uc'`);
-  await page.click('#tag-pick-ky-uc');
+  await page.click('#work-tags-option-0');
   await page.waitFor(`document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'`, 'theme chosen from a suggestion');
-  await page.waitFor(`document.getElementById('work-tags-query').value === '' && ${TOPIC_QUERY_FOCUSED} && ${TOPIC_PICKER_OPEN}`, 'the field clears and keeps focus after choosing');
+  await page.waitFor(`document.getElementById('work-tags-query').value === '' && ${TOPIC_QUERY_FOCUSED} && !${TOPIC_LIST_OPEN}`, 'the field clears and keeps focus after choosing');
+  check(await page.eval("document.querySelector('#work-tags-status').textContent === 'Đã thêm Ký ức. 1/3 chủ đề.'"), '#1435 AC-09 the added topic is announced');
+  await page.key('Backspace');
+  check((await chipLabels(page)).join() === 'Ký ức', '#1435 AC-05 Backspace in an empty field removes nothing');
   await page.capture('869-editor-one-of-three');
   await checkTopicSearchRecovery(page);
-  await page.eval("document.querySelector('#work-tags-query').select()");
   await chooseTopicByKeyboard(page, 'Đô thị');
-  await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'Enter chose the focused match');
+  await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'Enter chose the marked match');
   check(puts === 0, 'choosing tags does not write before the idle deadline');
   check(await page.eval(view) && (await page.body()) === bodyBefore, 'tag edits kept the same EditorView and text');
 
@@ -6519,13 +6559,18 @@ async function draftTags(page, workId) {
   await pendingTags.enable();
   await chooseTopicByKeyboard(page, 'Gia đình');
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 3`, 'third theme selected');
-  check(await page.eval(`!document.querySelector(${JSON.stringify(TOPIC_ROWS)}) &&
-    document.querySelector('#work-tags-status').textContent.includes('Đã đủ 3 chủ đề')`), 'a fourth topic is unavailable');
+  await page.send('Input.insertText', { text: 'mùa' });
+  check(await page.eval(`(() => {
+    const field = document.querySelector('#work-tags-query');
+    return field.readOnly && field.getAttribute('aria-disabled') === 'true' && field.value === '' && field.placeholder === 'Đã đủ 3 chủ đề' &&
+      document.querySelector('#work-tags-limit').textContent.includes('Đã đủ 3 chủ đề') && !${TOPIC_LIST_OPEN};
+  })()`), '#1435 AC-06 a fourth topic cannot be typed and the field says why');
   await page.capture('869-editor-three-of-three');
   const familyTag = (await page.eval(`fetch('/api/v1/tags?facet=theme').then((r) => r.json())`)).tags.find((tag) => tag.label === 'Gia đình');
   await page.click('#save');
   const refusedTagPut = await pendingTags.next();
   await page.click('#work-tags-theme-2-remove');
+  await page.waitFor("!document.querySelector('#work-tags-query').readOnly && document.querySelector('#work-tags-query').placeholder === 'Thêm chủ đề'", 'removing one opens the field again');
   await page.waitFor(`document.querySelector('#editor-save-details').textContent.includes('lựa chọn mới nhất vẫn cần được lưu tiếp')`, 'toolbar records the selection made while saving');
   const refusal = JSON.parse(readFileSync(new URL('../../../services/vink-app/contracts/http/v1/fixtures/error.tag_retired.json', import.meta.url), 'utf8'));
   refusal.error.tag_id = familyTag.tag_id;
@@ -6598,6 +6643,7 @@ async function draftTags(page, workId) {
   await page.click('#work-options-toggle');
   await page.click('#editor-rail-expand');
   check(await page.eval(`document.querySelector('#editor-panel-content').open && ${OPTIONS_FLAG}.length === 0`), '1012: reopening while docked clears the flag');
+  await onlyForMe(page);
 
   // Another tab saves first: the stale save writes nothing; the author chooses.
   const mua = (await page.eval(`fetch('/api/v1/tags?facet=theme').then((r) => r.json())`)).tags.find((t) => t.label === 'Mùa');
@@ -6670,7 +6716,6 @@ async function draftTags(page, workId) {
   // While the acknowledgement is held, undo the selection that the server already committed.
   const responses = new SaveGate(page, 'Response');
   await responses.enable();
-  await openTopicPicker(page);
   await chooseTopicByKeyboard(page, 'Gia đình');
   await page.waitFor(`document.querySelectorAll('#work-tags-themes .vk-tag-chip').length === 2`, 'second theme');
   await page.click('#save');
@@ -6719,6 +6764,7 @@ async function retiredTagAfterRestart(page, workId) {
   await page.waitFor(`${TAGS_READY} && document.querySelector('#work-tags-theme-0')`, 'tags after restart');
   check(await page.eval(`(() => { const chip = document.getElementById('work-tags-theme-0'); return chip.dataset.status === 'retired' && chip.textContent.includes('Đô thị') && chip.textContent.includes('Đã ngừng dùng'); })()`), 'the retired tag is kept and written as retired');
   check((await tagStatus(page)) === 'saved' && (await page.status()) === 'saved', 'a kept retired tag is not an unsaved change');
+  await onlyForMe(page);
   await openPanel(page);
   await page.click('#work-tags-theme-0-replace');
   await waitTagStatus(page, 'unsaved');
@@ -7983,12 +8029,12 @@ async function prepareRestartPhase(page) {
   await page.waitFor("document.documentElement.dataset.hydrated === 'true' && document.querySelector('#create-draft')", 'restart fixture Desk');
   await page.click('#create-draft');
   await page.waitFor(EDITOR_READY, 'new restart fixture draft');
+  await onlyForMe(page);
   await page.typeInBody(BODY);
   await page.waitStatus('saved');
   const workId = await page.eval("location.pathname.split('/').pop()");
   await page.waitFor(TAGS_READY, 'restart fixture tags');
   await page.waitFor("document.querySelector('#editor-panel-content').open", 'restart fixture options');
-  await openTopicPicker(page);
   await chooseTopicByKeyboard(page, 'Đô thị');
   await page.waitFor("document.querySelector('#work-tags-theme-0')?.textContent.includes('Đô thị')", 'restart fixture active tag selection');
   await page.click('#save');
@@ -8152,7 +8198,7 @@ try {
   else if (args.phase === 'desk') await deskPhase(page);
   else if (args.phase === 'editor') {
     await editorPhase(page);
-    await editorAutosave(page, {base: args.base, check, openPage: () => openPage(cdp), SaveGate, sleep, openTopicPicker});
+    await editorAutosave(page, {base: args.base, check, openPage: () => openPage(cdp), SaveGate, sleep});
   }
   else if (args.phase === 'editor-format') await editorFormatPhase(page);
   else if (args.phase === 'restart-prepare') await prepareRestartPhase(page);

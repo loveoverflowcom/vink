@@ -515,9 +515,9 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | Vùng / Caller | Nguồn & ID | Quyết định | Lý do |
 | --- | --- | --- | --- |
 | Sidebar Editor — Dạng bài (`compact=true`) | [tags.rs](../patterns/leptos/src/tags.rs) (`#work-tags-form-select`) | **Migrate** → `SelectVariant::Underline` + bỏ pill `.vk-work-options .vk-ui-select` | Bỏ bo pill/nền tonal trong cột bên 17–19rem; giữ nhãn ngoài, native `<select>`, chevron 18px |
-| Sidebar Editor — Tìm chủ đề (compact) và `TagSelector` inline trong Preview | [tags.rs](../patterns/leptos/src/tags.rs) (`#work-tags-query`, id theo caller inline) | **Migrate** → `SearchVariant::Underline` | Ô tìm có nhãn “Tìm chủ đề” cố định, nền trong suốt, giữ icon tìm/xóa, mũi tên, Escape và IME. Popover rộng tối đa 336 px |
+| Sidebar Editor — Chủ đề (compact) và `TagSelector` inline trong Preview | [tags.rs](../patterns/leptos/src/tags.rs) (`#work-tags-query`, id theo caller inline) | **Combobox (#1435)** | Một ô “Thêm chủ đề” có gợi ý ngay dưới, cùng nền và chiều cao với ô Dạng bài. Giữ mũi tên, Enter, Escape và IME |
 | Thẻ đã chọn & nút chọn dạng inline | [tags.rs](../patterns/leptos/src/tags.rs) (`TagChip`, `FilterChip`) | **Keep** | Giữ vai trò chip wrap nhiều dòng, trạng thái ngừng dùng/lỗi và nút xóa từng thẻ |
-| Sidebar Editor — Công khai | [publication.rs](../../../apps/vink-web/src/pages/publication.rs) (`#audience-public`) | **Keep** | `Switch` + nút hành động, không đổi ngữ nghĩa xuất bản |
+| Sidebar Editor — Quyền hiển thị | [publication.rs](../../../apps/vink-web/src/pages/publication.rs) (`#audience-visibility`) | **Keep** | `RadioGroup` hai lựa chọn; lệnh lưu và gửi ở nút đầu trang (#1435) |
 | Phản đối kiểm duyệt (dialog & trang chi tiết) | [desk_review.rs](../../../apps/vink-web/src/pages/desk_review.rs) (`#appeal-reason-*`) | **Migrate** → `FieldVariant::Underline` | Đồng nhất ô lý do tùy chọn trong dialog/vùng verdict với Admin dialogs; giữ `ReadOnly` khi đang gửi |
 | Chỉnh hồ sơ — Bút danh & Giới thiệu | [profile/browser.rs](../../../apps/vink-web/src/pages/profile/browser.rs) (`#profile-pen-name`, `#profile-bio`) | **Migrate** → `FieldVariant::Underline` | Thay `FloatingTonal` bằng nhãn cố định và vạch đáy; giữ lưu từng trường (#609/#724), `grow=true`, IME, recovery. Từ 25/12/2026 dùng `actions` cho [✓ ✕](../../../docs/domains/accounts/account-profile-design.md#nút-xác-nhận-từng-trường) và `grow_unbounded=true` |
 | Chỉnh hồ sơ — Dialog địa chỉ tác giả | [profile/browser/handle.rs](../../../apps/vink-web/src/pages/profile/browser/handle.rs) (`#author-handle`) | **Migrate** → `FieldVariant::Underline` | Giữ xem trước `@handle`, quota, IME guard, `ReadOnly` pending |
@@ -539,8 +539,8 @@ Intent: Giảm container tonal/pill ở form, dialog và sidebar metadata nhưng
 Sources: #921, #922 đã tích hợp vào develop @452de096; NO_APPROVED_REFERENCE (mockup chat là mốc hướng đi)
 
 Region #work-options (.vk-work-options) — sidebar Tùy chọn bài viết (17–19rem hoặc gập dưới giấy)
-  Region #work-info → #work-tags — Dạng bài SelectVariant::Underline, Chủ đề TagChip wrap + nút Chọn chủ đề → Overlay #work-tags-picker (SearchVariant::Underline)
-  Region #publication — Switch Công khai + Button chính
+  Region #work-info → #work-tags — Dạng bài SelectVariant::Underline, Chủ đề combobox #work-tags-query + TagChip wrap (#1435)
+  Region #publication — RadioGroup Quyền hiển thị, không có nút gửi (#1435)
 Region #desk-search-form (.vk-draft-search) — shell nền trong suốt, vạch đáy 1 px ở trạng thái thường và 2 px tại query khi focus, cùng keyline
 Region #profile-fields / #author-handle-dialog / .vk-collections__form / .vk-review-field — TextField/TextArea FieldVariant::Underline, label trên, không nền tonal
 ```

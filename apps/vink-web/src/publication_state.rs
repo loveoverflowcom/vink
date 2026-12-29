@@ -22,6 +22,9 @@
 //! - **Fences.** Every ticket carries the controller epoch (a new session or work starts a new
 //!   one) and the operation's id and physical attempt; an answer for anything else is ignored. A
 //!   read is applied only if it started after the one already shown.
+//! - **Fresh drafts.** A draft this tab has not created yet has no server state to read. The
+//!   author may already choose its audience and press; the operation then pins the generation of
+//!   the first read after the draft exists, and only while nobody ever asked to publish it.
 //! - **Withdrawal wins.** Making the work private supersedes a submission that has not been
 //!   answered: its next stage never starts, and a late answer cannot change the page. A request
 //!   already on the wire may still commit; the generation fence settles that, not an abort.
@@ -125,7 +128,10 @@ impl EditorFacts {
             return None;
         }
         match (self.text, self.tags) {
-            (TextFacts::Confirmed { version: text }, TagFacts::Confirmed { version: tags }) => {
+            // Version 0 is a draft only this tab knows: there is nothing to capture yet.
+            (TextFacts::Confirmed { version: text }, TagFacts::Confirmed { version: tags })
+                if text > 0 =>
+            {
                 Some((text, tags))
             }
             _ => None,
@@ -195,6 +201,9 @@ pub enum Step {
     RequestPublic(CommandTicket, RequestCommand),
     SetPrivate(CommandTicket, PrivateCommand),
     Read(ReadTicket),
+    /// The first state of a new draft arrived while its submission waits: look at the editor's
+    /// facts again (`editor_changed`).
+    ResumeSubmission,
     /// The server confirmed a withdrawal: public copies in this tab are stale. Then read.
     WithdrawalCommitted(Option<ReadTicket>),
 }
@@ -282,6 +291,8 @@ pub enum UncertainStage {
 /// The client operation phases. They say what this tab is doing, never a moderation verdict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
+    /// A draft only this tab knows: the server has no state for it yet.
+    Local,
     Reading,
     /// The state could not be read and nothing is shown.
     Unavailable(ReadFailure),
@@ -331,8 +342,9 @@ struct Operation {
     status: Status,
     /// Physical attempt of the current command; a replay gets a new one.
     attempt: u64,
-    /// The generation of the state the author acted on.
-    pinned_generation: i64,
+    /// The generation of the state the author acted on. `None` only while the submission of a
+    /// fresh draft waits for the first read after the draft was created.
+    pinned_generation: Option<i64>,
     mark: Option<Mark>,
     saves: u8,
     captured: Option<Captured>,
@@ -340,6 +352,22 @@ struct Operation {
     after_seq: u64,
     /// An answer of this operation was lost once: it settles in the editor, never by leaving it.
     was_uncertain: bool,
+}
+
+impl Operation {
+    /// The submission of a fresh draft that has not seen the draft's first state.
+    fn waits_for_first_read(&self) -> bool {
+        self.stage == Stage::Saving
+            && self.status == Status::Running
+            && self.pinned_generation.is_none()
+    }
+}
+
+/// The author has never asked to publish this work nor withdrawn it: each of those commands
+/// raises the generation. Such a draft starts on “Công khai” (owner, 25/12/2026). It is only the
+/// preselected intent: the work stays private until the author submits it.
+pub fn never_requested(facts: &AuthorPublicationState) -> bool {
+    facts.audience == Audience::Private && facts.generation <= 1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -360,6 +388,8 @@ pub struct Controller {
     entropy: [u8; 16],
     keys: u32,
     facts: Option<AuthorPublicationState>,
+    /// This tab makes the draft and no read has answered yet.
+    fresh: bool,
     read_error: Option<ReadFailure>,
     read_seq: u64,
     applied_seq: u64,
@@ -382,6 +412,7 @@ impl Controller {
             entropy,
             keys: 0,
             facts: None,
+            fresh: false,
             read_error: None,
             read_seq: 0,
             applied_seq: 0,
@@ -393,15 +424,25 @@ impl Controller {
         }
     }
 
+    /// A draft that does not exist on the server yet.
+    pub fn fresh(scope: Scope, entropy: [u8; 16]) -> Self {
+        Self {
+            fresh: true,
+            ..Self::new(scope, entropy)
+        }
+    }
+
     pub fn scope(&self) -> &Scope {
         &self.scope
     }
 
-    /// Another session or work: nothing of the earlier one is shown, kept or answered.
-    pub fn change_scope(&mut self, scope: Scope) {
+    /// Another session or work: nothing of the earlier one is shown, kept or answered. `fresh`:
+    /// the server still has no draft, so there is no state to wait for.
+    pub fn change_scope(&mut self, scope: Scope, fresh: bool) {
         self.scope = scope;
         self.epoch += 1;
         self.facts = None;
+        self.fresh = fresh;
         self.read_error = None;
         self.reading = None;
         self.reread = false;
@@ -496,6 +537,7 @@ impl Controller {
             return Step::None;
         }
         self.reading = None;
+        self.fresh = false;
         let step = match result {
             Ok(state) => {
                 let ours = state.work_id == self.scope.work_id;
@@ -536,8 +578,18 @@ impl Controller {
         step
     }
 
-    /// A read that settles an uncertain command failed: the author checks again.
+    /// A read that settles an uncertain command failed: the author checks again. A submission
+    /// that waits for the first state of a new draft ends here: nothing was captured, and the
+    /// phase names the failed read.
     fn read_lost(&mut self) -> Step {
+        if self
+            .op
+            .as_ref()
+            .is_some_and(Operation::waits_for_first_read)
+        {
+            self.op = None;
+            return Step::None;
+        }
         if let Some(op) = self.op.as_mut()
             && op.status == Status::Reconciling
         {
@@ -551,6 +603,9 @@ impl Controller {
         let Some(op) = self.op.as_ref() else {
             return Step::None;
         };
+        if op.waits_for_first_read() {
+            return self.pin_first_read();
+        }
         if ticket.seq <= op.after_seq {
             return Step::None;
         }
@@ -566,6 +621,23 @@ impl Controller {
         }
     }
 
+    /// The author pressed on a draft nobody had ever asked to publish. That must still be true of
+    /// the first state the server shows; otherwise someone else moved it first.
+    fn pin_first_read(&mut self) -> Step {
+        let (Some(facts), Some(op)) = (self.facts.as_ref(), self.op.as_mut()) else {
+            return Step::None;
+        };
+        if never_requested(facts) {
+            op.pinned_generation = Some(facts.generation);
+            Step::ResumeSubmission
+        } else {
+            op.status = Status::Conflict(Conflict::Generation {
+                current: facts.generation,
+            });
+            Step::None
+        }
+    }
+
     /// Settles an uncertain `request-public`/`set-private` from a read that started after the
     /// author asked to check. The command is replayed only while the generation it was pinned to
     /// still stands.
@@ -575,7 +647,8 @@ impl Controller {
         };
         let (generation, audience) = (facts.generation, facts.audience);
         let intent = facts.intent.as_ref().map(|i| i.revision_id.clone());
-        let pinned = op.pinned_generation;
+        // An uncertain command was sent, so its generation was pinned.
+        let pinned = op.pinned_generation.unwrap_or_default();
         match op.stage.clone() {
             Stage::Requesting(command) => {
                 if generation == pinned {
@@ -622,6 +695,7 @@ impl Controller {
                 (Some(_), _) if self.unreadable() => Phase::Unreadable,
                 (Some(_), _) => Phase::Ready,
                 (None, Some(failure)) => Phase::Unavailable(failure),
+                (None, None) if self.fresh => Phase::Local,
                 (None, None) => Phase::Reading,
             };
         };
@@ -664,6 +738,13 @@ impl Controller {
             Status::Settling(_) => reading,
             _ => false,
         })
+    }
+
+    /// The last operation takes the work back from readers, rather than sending it.
+    pub fn withdrawing(&self) -> bool {
+        self.op
+            .as_ref()
+            .is_some_and(|op| matches!(op.stage, Stage::Making(_)))
     }
 
     /// A lost answer is being checked right now.
@@ -760,10 +841,11 @@ impl Controller {
 
     /// Why "Gửi duyệt" cannot start now; `Ok` when a press would start the submission.
     pub fn can_submit(&self, editor: &EditorFacts) -> Result<(), Blocked> {
-        let Some(facts) = self.facts.as_ref() else {
-            return Err(Blocked::NotRead);
-        };
-        self.guard_facts(facts)?;
+        match self.facts.as_ref() {
+            Some(facts) => self.guard_facts(facts)?,
+            None if self.fresh => {}
+            None => return Err(Blocked::NotRead),
+        }
         if self.blocks_new_submission() {
             return Err(Blocked::Busy);
         }
@@ -794,11 +876,14 @@ impl Controller {
 
     // ---- submit ------------------------------------------------------------------------------
 
-    /// The author pressed "Gửi duyệt" / "Lưu và gửi duyệt". Pins the generation on screen.
+    /// The author pressed "Lưu và gửi duyệt". Pins the generation on screen; a fresh draft has
+    /// none yet and keeps the read that will bring it.
     pub fn start_submit(&mut self, editor: &EditorFacts) -> Result<Step, Blocked> {
         self.can_submit(editor)?;
-        self.supersede_read();
-        let pinned = self.facts.as_ref().map_or(0, |facts| facts.generation);
+        let pinned = self.facts.as_ref().map(|facts| facts.generation);
+        if pinned.is_some() {
+            self.supersede_read();
+        }
         self.ops += 1;
         let mut op = Operation {
             id: self.ops,
@@ -816,7 +901,9 @@ impl Controller {
             was_uncertain: false,
         };
         // Already confirmed and unchanged: nothing to save, capture exactly what is confirmed.
-        if let Some((text, tags)) = editor.confirmed() {
+        if pinned.is_some()
+            && let Some((text, tags)) = editor.confirmed()
+        {
             let command = self.capture_command(text, tags);
             op.stage = Stage::Capturing(command.clone());
             op.attempt = 1;
@@ -867,6 +954,18 @@ impl Controller {
             return self.stop(Refusal::PicturesNotSaved);
         }
         if let Some((text, tags)) = editor.confirmed() {
+            if self
+                .op
+                .as_ref()
+                .is_some_and(Operation::waits_for_first_read)
+            {
+                // The draft exists now. Its first state is on the way, or is asked for here.
+                return if self.reading() {
+                    Step::None
+                } else {
+                    self.read_step()
+                };
+            }
             let command = self.capture_command(text, tags);
             let Some(op) = self.op.as_mut() else {
                 return Step::None;
@@ -923,7 +1022,11 @@ impl Controller {
                 let request = RequestCommand {
                     command_key: self.next_key(),
                     revision_id: captured.revision_id.clone(),
-                    expected_generation: self.op.as_ref().map_or(0, |op| op.pinned_generation),
+                    expected_generation: self
+                        .op
+                        .as_ref()
+                        .and_then(|op| op.pinned_generation)
+                        .unwrap_or_default(),
                 };
                 let Some(op) = self.op.as_mut() else {
                     return Step::None;
@@ -1086,7 +1189,7 @@ impl Controller {
         let Some(op) = self.op.as_mut() else {
             return Err(Blocked::Busy);
         };
-        op.pinned_generation = generation;
+        op.pinned_generation = Some(generation);
         op.attempt += 1;
         op.status = Status::Running;
         op.stage = Stage::Requesting(command.clone());
@@ -1113,7 +1216,7 @@ impl Controller {
             stage: Stage::Making(command.clone()),
             status: Status::Running,
             attempt: 1,
-            pinned_generation: pinned,
+            pinned_generation: Some(pinned),
             mark: None,
             saves: 0,
             captured: None,
@@ -1265,6 +1368,24 @@ pub struct Summary {
     pub unsent: usize,
 }
 
+/// The revision the author's last request still stands on. Sending the same words again would
+/// change nothing, so the page compares the draft with exactly this revision.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Sent {
+    /// In the review queue (also when an earlier revision is public).
+    Waiting(String),
+    /// What readers read, with nothing newer waiting.
+    Live(String),
+}
+
+impl Sent {
+    pub fn revision_id(&self) -> &str {
+        match self {
+            Self::Waiting(id) | Self::Live(id) => id,
+        }
+    }
+}
+
 impl Summary {
     pub fn of(facts: &AuthorPublicationState) -> Self {
         let line = |id: &str| {
@@ -1299,6 +1420,22 @@ impl Summary {
             public,
             requested,
             unsent,
+        }
+    }
+
+    /// `None`: private, or the last request ended without a public revision (rejected, or
+    /// approved and not shown), so sending again is the author's next step.
+    pub fn sent(&self) -> Option<Sent> {
+        if self.audience != Audience::Public {
+            return None;
+        }
+        match (&self.requested, &self.public) {
+            (Some(requested), _) => {
+                matches!(requested.decision, Decision::Pending | Decision::NeedsAdmin)
+                    .then(|| Sent::Waiting(requested.revision_id.clone()))
+            }
+            (None, Some(public)) => Some(Sent::Live(public.revision_id.clone())),
+            (None, None) => None,
         }
     }
 }
@@ -1520,10 +1657,13 @@ mod tests {
         let mut c = read(controller(), state(3, Audience::Private));
         let (t, _) = capture_of(c.start_submit(&clean()).unwrap());
         let (t, _) = request_of(c.capture_finished(t, Ok(captured(7, 5))));
-        c.change_scope(Scope {
-            work_id: c.scope().work_id.clone(),
-            session: Some("other".into()),
-        });
+        c.change_scope(
+            Scope {
+                work_id: c.scope().work_id.clone(),
+                session: Some("other".into()),
+            },
+            false,
+        );
         assert_eq!(c.request_finished(t, Ok(receipt(false, true))), Step::None);
         assert!(!c.take_submitted());
     }
@@ -1564,7 +1704,7 @@ mod tests {
         let mut c = read(controller(), state(1, Audience::Private));
         let (t, first) = capture_of(c.start_submit(&clean()).unwrap());
         let (_, request) = request_of(c.capture_finished(t, Ok(captured(7, 5))));
-        c.change_scope(c.scope().clone());
+        c.change_scope(c.scope().clone(), false);
         let mut c = read(c, state(1, Audience::Private));
         let (_, second) = capture_of(c.start_submit(&clean()).unwrap());
         let keys = [
@@ -2178,10 +2318,13 @@ mod tests {
         let mut c = read(controller(), state(3, Audience::Private));
         let (capture_ticket, _) = capture_of(c.start_submit(&clean()).unwrap());
         let reading = c.begin_read().unwrap();
-        c.change_scope(Scope {
-            work_id: WORK.into(),
-            session: Some("session-b".into()),
-        });
+        c.change_scope(
+            Scope {
+                work_id: WORK.into(),
+                session: Some("session-b".into()),
+            },
+            false,
+        );
         assert_eq!(c.phase(), Phase::Reading);
         assert!(c.facts().is_none() && !c.working());
         // Answers that belong to the earlier session are ignored whatever they say.
@@ -2312,6 +2455,155 @@ mod tests {
         s.lifecycle = Lifecycle::AuthorDeleted;
         let c = read(controller(), s);
         assert_eq!(c.can_submit(&clean()), Err(Blocked::NotActive));
+    }
+
+    // ---- a draft this tab has not created yet ------------------------------------------------
+
+    fn fresh() -> Controller {
+        Controller::fresh(
+            Scope {
+                work_id: WORK.into(),
+                session: Some("session-a".into()),
+            },
+            [7; 16],
+        )
+    }
+
+    fn unsaved_new() -> EditorFacts {
+        EditorFacts {
+            tags: TagFacts::Confirmed { version: 1 },
+            ..dirty()
+        }
+    }
+
+    fn created() -> EditorFacts {
+        EditorFacts {
+            text: TextFacts::Confirmed { version: 1 },
+            ..unsaved_new()
+        }
+    }
+
+    #[test]
+    fn a_new_draft_is_saved_then_read_once_then_captured_at_the_generation_it_starts_with() {
+        // #1435 AC-02: the author chose and pressed before the first save.
+        let mut c = fresh();
+        assert_eq!(c.phase(), Phase::Local);
+        assert_eq!(c.can_submit(&unsaved_new()), Ok(()));
+        assert_eq!(c.can_withdraw(), Err(Blocked::NotRead));
+        assert_eq!(c.start_submit(&unsaved_new()), Ok(Step::Save));
+        assert_eq!(c.phase(), Phase::Saving);
+        let first = read_of(c.editor_changed(&created()));
+        // The editor speaks again while the read is out: nothing more is asked for.
+        assert_eq!(c.editor_changed(&created()), Step::None);
+        assert_eq!(
+            c.read_finished(first, Ok(state(1, Audience::Private))),
+            Step::ResumeSubmission
+        );
+        let (ticket, capture) = capture_of(c.editor_changed(&created()));
+        assert_eq!(
+            (
+                capture.expected_draft_version,
+                capture.expected_metadata_version
+            ),
+            (1, 1)
+        );
+        let (_, request) = request_of(c.capture_finished(ticket, Ok(captured(1, 1))));
+        assert_eq!(request.expected_generation, 1);
+    }
+
+    #[test]
+    fn a_press_while_the_first_read_is_out_keeps_that_read() {
+        // Ctrl+S made the draft, the page is reading its state, then the author presses.
+        let mut c = fresh();
+        let first = c.begin_read().expect("no read in flight");
+        assert_eq!(c.phase(), Phase::Local);
+        assert_eq!(c.start_submit(&created()), Ok(Step::None));
+        assert_eq!(
+            c.read_finished(first, Ok(state(1, Audience::Private))),
+            Step::ResumeSubmission
+        );
+        capture_of(c.editor_changed(&created()));
+    }
+
+    #[test]
+    fn a_new_draft_whose_state_cannot_be_read_or_moved_first_is_never_captured() {
+        let mut c = fresh();
+        c.start_submit(&unsaved_new()).unwrap();
+        let first = read_of(c.editor_changed(&created()));
+        assert_eq!(c.read_finished(first, Err(ApiError::Network)), Step::None);
+        assert_eq!(c.phase(), Phase::Unavailable(ReadFailure::Unreachable));
+        assert_eq!(c.editor_changed(&created()), Step::None);
+        // Only a draft nobody asked to publish may be pinned after the press.
+        let mut c = fresh();
+        c.start_submit(&unsaved_new()).unwrap();
+        let first = read_of(c.editor_changed(&created()));
+        assert_eq!(
+            c.read_finished(first, Ok(state(2, Audience::Private))),
+            Step::None
+        );
+        assert_eq!(
+            c.phase(),
+            Phase::Conflict(Conflict::Generation { current: 2 })
+        );
+        assert_eq!(c.editor_changed(&created()), Step::None);
+    }
+
+    #[test]
+    fn text_typed_while_a_new_draft_is_being_made_stops_its_submission() {
+        let mut c = fresh();
+        c.start_submit(&unsaved_new()).unwrap();
+        let mut typed = created();
+        typed.text_edits += 1;
+        assert_eq!(c.editor_changed(&typed), Step::None);
+        assert_eq!(c.phase(), Phase::Failed(Refusal::EditedWhileSaving));
+    }
+
+    #[test]
+    fn a_draft_with_no_version_is_never_confirmed() {
+        let blank = EditorFacts {
+            text: TextFacts::Confirmed { version: 0 },
+            ..created()
+        };
+        assert_eq!(blank.confirmed(), None);
+    }
+
+    #[test]
+    fn another_session_of_an_unsaved_draft_still_has_nothing_to_read() {
+        let mut c = fresh();
+        let scope = Scope {
+            work_id: WORK.into(),
+            session: Some("session-b".into()),
+        };
+        c.change_scope(scope.clone(), true);
+        assert_eq!(c.phase(), Phase::Local);
+        c.change_scope(scope, false);
+        assert_eq!(c.phase(), Phase::Reading);
+        assert_eq!(c.can_submit(&created()), Err(Blocked::NotRead));
+    }
+
+    #[test]
+    fn only_a_request_that_still_stands_is_compared_with_the_draft() {
+        // #1435: “Đang chờ duyệt” and “Đang công khai” need a revision to compare with.
+        assert_eq!(Summary::of(&state(1, Audience::Private)).sent(), None);
+        let live = public_state(4);
+        assert_eq!(Summary::of(&live).sent(), Some(Sent::Live(R1.into())));
+        let mut waiting = public_state(5);
+        waiting.intent = Some(PublishIntent {
+            revision_id: R2.into(),
+            generation: 5,
+        });
+        for (decision, sent) in [
+            (Decision::Pending, Some(Sent::Waiting(R2.into()))),
+            (Decision::NeedsAdmin, Some(Sent::Waiting(R2.into()))),
+            (Decision::Rejected, None),
+            (Decision::Approved, None),
+        ] {
+            waiting.revisions = vec![revision(R2, decision), revision(R1, Decision::Approved)];
+            assert_eq!(Summary::of(&waiting).sent(), sent, "{decision:?}");
+        }
+        waiting.audience = Audience::Private;
+        waiting.revisions = vec![revision(R2, Decision::Pending)];
+        assert_eq!(Summary::of(&waiting).sent(), None);
     }
 
     // ---- editor facts -------------------------------------------------------------------------

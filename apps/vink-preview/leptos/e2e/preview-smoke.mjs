@@ -1724,20 +1724,32 @@ async function toggles(page) {
   // TagSelector (TAG-PR-05): names, groups, status, keyboard and IME through the public API.
   await page.open('composition.tag-selector');
   const removeNames = await page.eval(`[...document.querySelectorAll('#sample-tags .vk-tag-chip .vk-ui-icon-button')].map((b) => b.getAttribute('aria-label'))`);
-  check(removeNames.length === 1 && removeNames[0] === 'Bỏ chủ đề Ký ức', `TagSelector: each selected chip has its own remove name (${removeNames})`);
+  check(removeNames.length === 1 && removeNames[0] === 'Bỏ chủ đề Gia đình', `TagSelector: each selected chip has its own remove name (${removeNames})`);
   const legends = await page.eval(`[...document.querySelectorAll('#sample-tags fieldset > legend')].map((l) => l.textContent.trim())`);
   check(legends.length === 2 && legends[0].startsWith('Dạng bài') && legends[1].includes('1/3'), `TagSelector: two labelled groups and the themes count (${legends})`);
-  check(await page.eval(`(() => { const s = document.getElementById('sample-tags-status'); return s.getAttribute('role') === 'status' && s.textContent.includes('2 gợi ý cho “hồi”'); })()`), 'TagSelector: the candidate count is a polite status');
   check(await page.eval(`document.querySelector('[id^=sample-tags-form-][aria-pressed=true]')?.textContent.includes('Tản văn')`), 'TagSelector: the chosen form chip is pressed, with a check mark slot');
-  check(await page.eval(`document.getElementById('sample-tags-option-1').getAttribute('aria-describedby') === 'sample-tags-option-1-description' && document.getElementById('sample-tags-option-1').textContent.includes('qua tên “Hồi ức”')`), 'TagSelector: a candidate names its alias and links its description');
+  // #1435: one field that is its own search. The list opens with the field and focus never leaves it.
+  const marked = () => page.eval(`(() => { const f = document.getElementById('sample-tags-query'); return [document.activeElement === f, f.getAttribute('aria-expanded'), f.getAttribute('aria-activedescendant')].join(); })()`);
+  check(await page.eval(`(() => { const f = document.getElementById('sample-tags-query'), list = document.getElementById('sample-tags-options'); return f.getAttribute('role') === 'combobox' && f.getAttribute('aria-controls') === list.id && list.getAttribute('role') === 'listbox' && !list.checkVisibility(); })()`), 'TagSelector: a combobox that lists nothing until it is used');
   await page.eval(`document.getElementById('sample-tags-query').focus()`);
+  await page.settle();
+  check((await marked()) === 'true,true,sample-tags-option-0', 'TagSelector: the first candidate is marked for Enter');
+  check(await page.eval(`(() => { const s = document.getElementById('sample-tags-status'); return s.getAttribute('role') === 'status' && s.textContent.includes('2 gợi ý'); })()`), 'TagSelector: the candidate count is a polite status');
+  check(await page.eval(`document.querySelector('#sample-tags-option-0 b').textContent === 'Hội' && document.getElementById('sample-tags-option-1').textContent.includes('qua tên “Hồi ức”')`), 'TagSelector: the matching words are bold and a candidate names its alias');
   await page.key('ArrowDown');
-  check((await page.eval(`document.activeElement.id`)) === 'sample-tags-option-0', 'TagSelector: ArrowDown moves from the field to the first candidate');
-  await page.key('ArrowDown');
-  check((await page.eval(`document.activeElement.id`)) === 'sample-tags-option-1', 'TagSelector: ArrowDown moves between candidates');
+  check((await marked()) === 'true,true,sample-tags-option-1', 'TagSelector: ArrowDown marks the next candidate and focus stays in the field');
   await page.key('ArrowUp');
+  check((await marked()) === 'true,true,sample-tags-option-0', 'TagSelector: ArrowUp marks the previous candidate');
   await page.key('Escape');
-  check((await page.eval(`document.activeElement.id`)) === 'sample-tags-query', 'TagSelector: Escape returns from the candidates to the field');
+  await page.settle();
+  check((await marked()) === 'true,false,' && await page.eval(`document.getElementById('sample-tags-query').value === ''`), 'TagSelector: Escape clears the words and keeps the field');
+  await page.open('composition.tag-selector', 'no-results');
+  // The sample reuses the field that still has focus; the list opens when focus comes to it.
+  await page.eval(`(() => { const f = document.getElementById('sample-tags-query'); f.blur(); f.focus(); })()`);
+  await page.settle();
+  check((await marked()) === 'true,true,' && (await page.eval(`document.querySelector('#sample-tags .vk-tag-combobox__note').textContent`)) === 'Không có “xyz”. Các chủ đề đang có:', 'TagSelector: an unknown word shows the catalog and marks nothing');
+  await page.open('composition.tag-selector', 'full');
+  check(await page.eval(`(() => { const f = document.getElementById('sample-tags-query'); return f.readOnly && f.getAttribute('aria-disabled') === 'true' && f.placeholder === 'Đã đủ 3 chủ đề'; })()`), 'TagSelector: three topics lock the field and it says why');
   await page.open('composition.tag-selector', 'refused');
   check(await page.eval(`(() => { const b = document.getElementById('sample-tags-theme-1-remove'); const note = document.getElementById(b.getAttribute('aria-describedby')); return note && note.textContent.includes('Chưa lưu thay đổi nào') && document.getElementById('sample-tags-theme-1').dataset.status === 'problem'; })()`), 'TagSelector: a refused tag is written next to its chip and linked to its remove action');
   await page.open('composition.tag-selector', 'interactive');
@@ -1752,7 +1764,7 @@ async function toggles(page) {
   await page.settle();
   await page.key('Enter');
   await page.settle();
-  check((await page.log()).includes('thêm chủ đề → gia-dinh'), 'TagSelector: after composition, Enter adds the exact match');
+  check((await page.log()).includes('thêm chủ đề → gia-dinh'), 'TagSelector: after composition, Enter adds the marked match');
   check(await page.eval(`document.getElementById('sample-tags-query').value === '' && document.activeElement.id === 'sample-tags-query'`), 'TagSelector: the field clears and keeps focus after adding');
   await page.click('#sample-tags-theme-0-remove');
   await page.settle();

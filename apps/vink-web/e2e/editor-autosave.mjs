@@ -1,4 +1,4 @@
-import { openPanel } from './editor-panel.mjs';
+import { chooseAudience, openPanel, pickTopic, SENDS } from './editor-panel.mjs';
 import { Wire } from './page-wire.mjs';
 
 const IDLE = 3000;
@@ -18,7 +18,10 @@ export async function holdEditorDebounce(page) {
   })()`);
 }
 
-export async function editorAutosave(page, { base, check, openPage, SaveGate, sleep, openTopicPicker }) {
+/** #1435: a draft that is only for its author offers a plain save, and nothing to send. */
+const ONLY_SAVES = "document.querySelector('#save:not([aria-disabled=true]) [data-action=draft]')";
+
+export async function editorAutosave(page, { base, check, openPage, SaveGate, sleep }) {
   const ready = "document.querySelector('.cm-content[contenteditable=true]')";
   const label = "document.querySelector('[data-testid=save-status]').textContent";
   // #593 AC-12: success is silent; the token and the server version stay the oracle.
@@ -31,6 +34,10 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor(ready, 'private autosave fixture');
   // #1192 opens a local editor. Only the first successful autosave gives it a server URL.
   check(await page.eval("location.pathname === '/desk/new'"), 'empty draft starts locally');
+  // #1435 AC-02: the audience is chosen before the first save, and the choice survives it.
+  check(await page.eval(`${SENDS} && document.querySelector('#save').textContent === 'Lưu và gửi duyệt'`), 'a draft never sent starts on Công khai');
+  await chooseAudience(page, 'private');
+  await page.waitFor(idle, 'only for me: the button saves the draft');
   const source = '# Thử lưu tự động\n\n';
   const writes = [];
   const monitor = ({sessionId, method, params}) => {
@@ -55,13 +62,17 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const created = await page.draft(id);
   check(created.version === 1 && created.title === 'Thử lưu tự động' && created.document.source === source && await page.eval(silent),
     'first autosave persists the exact title and stays silent');
+  await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'the first state of the saved draft');
+  check(await page.eval(`Boolean(${ONLY_SAVES}) && document.querySelector('#audience-visibility-private').checked`), 'the choice made before the first save stays');
   await page.click('#back-to-desk'); await page.waitFor("location.pathname === '/desk'", 'clean exit');
   await page.goto(base + path); await page.waitFor(ready, 'clean reopen');
+  await page.waitFor(SENDS, 'a reopened draft that was never sent starts on Công khai again');
+  await chooseAudience(page, 'private');
   await sleep(IDLE + 250);
   check((await page.draft(id)).version === 1 && await page.status() === 'saved' && await page.eval(silent), 'mount and reopen do not write and stay silent');
 
   await page.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'private publication state');
-  check(await page.eval("!document.querySelector('#editor-submit-revision')"), '#1256 a private draft has no revision shortcut');
+  check(await page.eval(`Boolean(${ONLY_SAVES})`), '#1256 a private draft has nothing to send');
   const gate = new SaveGate(page);
   await gate.enable();
   await page.typeInBody('Mưa\n  qua hiên.');
@@ -82,7 +93,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   const stored = await page.draft(id);
   check(stored.version === 3 && stored.document.source === '# Thử lưu tự động\n\nMưa\n  qua hiên.\n\nĐêm về.', 'newer edit autosaves with the acknowledged version and exact stanzas');
   check(await page.eval(silent), 'acknowledged autosave is silent');
-  check(await page.eval("!document.querySelector('#editor-submit-revision')"), '#1256 saving a private draft does not offer a public revision');
+  check(await page.eval(`Boolean(${ONLY_SAVES})`), '#1256 saving a private draft does not offer to send it');
   await page.click('#save');
   await page.waitFor("document.querySelector('#save').textContent === 'Đã lưu' && document.querySelector('#save [data-draft-icon=check]')", 'a press with nothing to send answers Đã lưu');
   check(await page.eval(`${label} === 'Đã lưu' && document.querySelector('[data-testid=save-status]').getBoundingClientRect().width <= 1 && document.activeElement.id === 'save'`),
@@ -115,7 +126,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitStatus('saved', 'exact readback recovers the missing ACK automatically');
   check(writes.length === countBeforeRead && (await page.draft(id)).version === savedBeforeLoss.version,
     'readback after lost ACK avoids a second PUT');
-  await metadataAndReconnect(page, {check, sleep, id, openTopicPicker, writes});
+  await metadataAndReconnect(page, {check, sleep, id, writes});
   await boundedRecovery(page, {sleep, check, id});
 
   await gate.enable();
@@ -134,7 +145,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.viewport(1440, 900);
   page.cdp.listeners = page.cdp.listeners.filter(item => item !== monitor);
   await page.waitFor("document.querySelector('#create-draft')", 'Desk for the first-save exit');
-  await firstSaveExit(page, {check, sleep, openTopicPicker});
+  await firstSaveExit(page, {check, sleep});
   await page.goto(base + path); await page.waitFor(ready, 'reopen after acknowledged exit');
 
   const other = await openPage();
@@ -174,7 +185,7 @@ export async function editorAutosave(page, { base, check, openPage, SaveGate, sl
   await page.waitFor("document.querySelector('#leave-editor').open", 'conflict blocks departure');
 }
 
-async function metadataAndReconnect(page, {check, sleep, id, openTopicPicker, writes}) {
+async function metadataAndReconnect(page, {check, sleep, id, writes}) {
   const tags = "document.querySelector('#work-info')?.dataset.tagStatus";
   const form = "document.querySelector('#work-tags-form-select')";
   const ready = tags + " === 'saved' && " + form + "?.options.length > 2";
@@ -195,12 +206,7 @@ async function metadataAndReconnect(page, {check, sleep, id, openTopicPicker, wr
   const before = await page.draft(id);
   const first = writes.length;
   await pick(1);
-  await openTopicPicker(page);
-  await page.send('Input.insertText', {text:'Ký ức'});
-  await page.waitFor("document.querySelector('#work-tags-options')?.textContent.includes('Ký ức')", 'topic available');
-  await page.key('ArrowDown');
-  const choice = Date.now();
-  await page.key('Enter');
+  const choice = await pickTopic(page, 'Ký ức');
   await page.waitFor(tags + " === 'saved'", 'metadata-only autosave');
   const changes = writes.slice(first);
   console.log('1436 metadata', changes.map(w => [w.part, w.time - choice]));
@@ -310,20 +316,15 @@ async function boundedRecovery(page, {sleep, check, id}) {
   check((await page.draft(id)).document.source === await page.body(), 'explicit retry stores the full buffer');
 }
 
-async function firstSaveExit(page, {check, sleep, openTopicPicker}) {
+async function firstSaveExit(page, {check, sleep}) {
   await page.click('#create-draft');
   await page.waitFor("document.querySelector('.cm-content[contenteditable=true]')", 'local draft for immediate exit');
   await openPanel(page);
   const wire = new Wire(page);
   await wire.enable(['*/api/v1/drafts*']);
   try {
-    await openTopicPicker(page);
-    await page.send('Input.insertText', {text:'Ký ức'});
-    await page.waitFor("document.querySelector('#work-tags-options')?.textContent.includes('Ký ức')", 'choice before writing');
-    await page.key('ArrowDown');
-    await page.key('Enter');
+    await pickTopic(page, 'Ký ức');
     await page.waitFor("document.querySelector('.vk-local-tags')", 'the topic stays on the page');
-    await page.key('Escape');
     await sleep(IDLE + 200);
     check(!wire.count('POST','/drafts') && !wire.count('PUT','/tags'), 'a topic alone never creates a draft');
     wire.holdResponse = {method:'PUT', suffix:'/tags'};
