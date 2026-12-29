@@ -14,7 +14,9 @@ use time::OffsetDateTime;
 use tower_http::set_header::SetResponseHeaderLayer;
 use uuid::Uuid;
 
-use super::proto::{rfc3339, vink::staff::moderation::v1 as staff_mod_pb, vink::staff::reports::v1 as staff_pb};
+use super::proto::{
+    rfc3339, vink::staff::moderation::v1 as staff_mod_pb, vink::staff::reports::v1 as staff_pb,
+};
 use super::staff_emails::{self, MemberEmailStatus};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
@@ -510,10 +512,14 @@ async fn staff_detail<const LANE: u8>(
     request: Request,
 ) -> Result<Wired<StaffWire<DetailDto>>, ApiError> {
     let (parts, _) = request.into_parts();
+    let (ReportReviewer::Feedback(actor) | ReportReviewer::Escalated(actor)) = reviewer else {
+        return Err(ApiError::StaffIneligible);
+    };
     let mut detail = read_detail(&state, reviewer, &raw).await?;
     if let Some(staff) = detail.staff.as_mut() {
         let resolved =
-            staff_emails::resolve_by_principal_ids(&state, &parts, &[staff.reporter_id]).await?;
+            staff_emails::resolve_for_staff_admin(&state, &parts, actor, &[staff.reporter_id])
+                .await?;
         let email = resolved
             .get(&staff.reporter_id)
             .cloned()

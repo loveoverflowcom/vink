@@ -48,6 +48,9 @@ const MAX_USERNAME_FIELD_BYTES: usize = 64;
 const MAX_EMAIL_FIELD_BYTES: usize = 254;
 const MAX_PASSWORD_FIELD_BYTES: usize = 4096;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024;
+const STAFF_EMAILS_PATH: &str = "/identity/v1/staff/members/emails";
+// 100 addresses of up to 254 bytes, JSON escaping, subjects and envelope.
+const MAX_STAFF_EMAILS_RESPONSE_BYTES: usize = 64 * 1024;
 
 /// What a credential is verified as (#744): the App's own copy of the contract's `purpose`.
 /// `Product` requests keep the pre-#744 wire byte for byte (no field); `Staff` and `Automation`
@@ -461,14 +464,18 @@ fn decode_staff_member_emails(
             let mut out = HashMap::with_capacity(parsed.items.len());
             for entry in parsed.items {
                 let state = match (entry.status, entry.verified_email) {
-                    (WireStaffMemberEmailStatus::Verified, Some(addr)) if !addr.is_empty() => {
+                    (WireStaffMemberEmailStatus::Verified, Some(addr))
+                        if !addr.is_empty() && addr.len() <= MAX_EMAIL_FIELD_BYTES =>
+                    {
                         StaffIdentityEmail::Verified(addr)
                     }
                     (WireStaffMemberEmailStatus::Absent, None) => StaffIdentityEmail::Absent,
                     (WireStaffMemberEmailStatus::Deleted, None) => StaffIdentityEmail::Deleted,
                     _ => return None,
                 };
-                out.insert(entry.subject_id, state);
+                if out.insert(entry.subject_id, state).is_some() {
+                    return None;
+                }
             }
             Some(out)
         }
@@ -478,14 +485,18 @@ fn decode_staff_member_emails(
             for entry in pb.items {
                 let status = rpc_pb::StaffMemberEmailStatus::try_from(entry.status).ok()?;
                 let state = match (status, entry.verified_email) {
-                    (rpc_pb::StaffMemberEmailStatus::Verified, Some(addr)) if !addr.is_empty() => {
+                    (rpc_pb::StaffMemberEmailStatus::Verified, Some(addr))
+                        if !addr.is_empty() && addr.len() <= MAX_EMAIL_FIELD_BYTES =>
+                    {
                         StaffIdentityEmail::Verified(addr)
                     }
                     (rpc_pb::StaffMemberEmailStatus::Absent, None) => StaffIdentityEmail::Absent,
                     (rpc_pb::StaffMemberEmailStatus::Deleted, None) => StaffIdentityEmail::Deleted,
                     _ => return None,
                 };
-                out.insert(entry.subject_id, state);
+                if out.insert(entry.subject_id, state).is_some() {
+                    return None;
+                }
             }
             Some(out)
         }
@@ -1368,7 +1379,7 @@ impl IdentityClient {
             )
             .map_err(VerifiedEmailError::Call)?;
         let (status, media, bytes) = self
-            .call(Method::POST, "/identity/v1/staff/members/emails", body)
+            .call(Method::POST, STAFF_EMAILS_PATH, body)
             .await
             .map_err(VerifiedEmailError::Call)?;
         match (status.as_u16(), error_code(media, &bytes).as_str()) {
@@ -1378,6 +1389,9 @@ impl IdentityClient {
             _ => return Err(VerifiedEmailError::Call(error_for(status, media, &bytes))),
         }
         decode_staff_member_emails(media, &bytes)
+            .filter(|map| {
+                map.len() == subject_ids.len() && subject_ids.iter().all(|id| map.contains_key(id))
+            })
             .ok_or(VerifiedEmailError::Call(CallError::Unavailable(
                 Failure::MalformedResponse,
             )))
@@ -1581,7 +1595,12 @@ impl IdentityClient {
                 .map_err(|_| unavailable(Failure::Transport))?;
             let status = response.status();
             let media = response_media_type(response.headers());
-            let bytes = Limited::new(response.into_body(), MAX_RESPONSE_BYTES)
+            let max_bytes = if path == STAFF_EMAILS_PATH {
+                MAX_STAFF_EMAILS_RESPONSE_BYTES
+            } else {
+                MAX_RESPONSE_BYTES
+            };
+            let bytes = Limited::new(response.into_body(), max_bytes)
                 .collect()
                 .await
                 .map_err(|_| unavailable(Failure::MalformedResponse))?
@@ -2031,6 +2050,69 @@ mod tests {
         }
         .encode_to_vec();
         assert!(decode_staff_member_emails(Some(RpcCodec::Protobuf), &bad_pb).is_none());
+    }
+
+    #[tokio::test]
+    async fn staff_member_emails_allow_a_full_page_of_long_addresses_in_both_codecs() {
+        use axum::{Json, response::IntoResponse, routing::post};
+        use std::os::unix::fs::MetadataExt;
+
+        let socket = PathBuf::from(format!("/tmp/vink-{}.sock", Uuid::new_v4().simple()));
+        let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+        let owner = std::fs::metadata(&socket).unwrap().uid();
+        let subjects: Vec<_> = (0..100).map(|_| Uuid::now_v7().to_string()).collect();
+        let ids = subjects.clone();
+        let peer = axum::Router::new().route(
+            STAFF_EMAILS_PATH,
+            post(move |headers: HeaderMap| {
+                let ids = ids.clone();
+                async move {
+                    let address = |i: usize| {
+                        format!(
+                            "{i:064}@{}.{}.{}.test",
+                            "b".repeat(63),
+                            "c".repeat(63),
+                            "d".repeat(56)
+                        )
+                    };
+                    if headers[header::CONTENT_TYPE] == "application/json" {
+                        let items = ids.iter().enumerate().map(|(i,id)| serde_json::json!({
+                        "subject_id":id, "status":"verified", "verified_email":address(i)
+                    })).collect::<Vec<_>>();
+                        return Json(serde_json::json!({"items":items})).into_response();
+                    }
+                    let reply = rpc_pb::StaffMemberEmailsResponse {
+                        items: ids
+                            .into_iter()
+                            .enumerate()
+                            .map(|(i, subject_id)| rpc_pb::StaffMemberEmailEntry {
+                                subject_id,
+                                status: rpc_pb::StaffMemberEmailStatus::Verified as i32,
+                                verified_email: Some(address(i)),
+                            })
+                            .collect(),
+                    };
+                    assert!(!format!("{reply:?}").contains(".test"));
+                    (
+                        [(header::CONTENT_TYPE, "application/protobuf")],
+                        reply.encode_to_vec(),
+                    )
+                        .into_response()
+                }
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(listener, peer).await });
+        for codec in [RpcCodec::Json, RpcCodec::Protobuf] {
+            let client = IdentityClient::new(socket.clone(), owner).with_codec(codec);
+            let batch = client
+                .staff_member_emails("fixture", &subjects)
+                .await
+                .unwrap();
+            assert_eq!(batch.len(), 100);
+            assert!(batch.values().all(|result| matches!(result, StaffIdentityEmail::Verified(address) if address.len() == 254)));
+        }
+        server.abort();
+        std::fs::remove_file(socket).unwrap();
     }
 
     #[test]

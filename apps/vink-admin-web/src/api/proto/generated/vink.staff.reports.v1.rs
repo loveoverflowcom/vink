@@ -52,6 +52,7 @@ pub struct ReportEvent {
     pub actor: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffReportData {
     #[prost(string, tag = "1")]
     pub reporter_id: ::prost::alloc::string::String,
@@ -125,5 +126,10 @@ impl ReportDisposition {
             "REPORT_DISPOSITION_ACTIONED" => Some(Self::Actioned),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for StaffReportData {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffReportData(<redacted>)")
     }
 }

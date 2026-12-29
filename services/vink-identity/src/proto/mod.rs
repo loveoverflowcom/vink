@@ -16,8 +16,7 @@ use crate::contract::{
     RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
     RevokeSessionResponse, SessionFacts, SessionPurpose, SignInChallengeRequest,
     SignInCompleteRequest, SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse,
-    SignInResponse, STAFF_MEMBER_EMAILS_MAX_BATCH, StaffMemberByEmailRequest,
-    StaffMemberEmailStatus, StaffMemberEmailsRequest,
+    SignInResponse, StaffMemberByEmailRequest, StaffMemberEmailStatus, StaffMemberEmailsRequest,
     StaffMemberEmailsResponse, Subject, VerifiedEmail, VerifyCredentialRequest,
     VerifyCredentialResponse, VerifyRegistrationRequest, VerifyRegistrationResponse,
 };
@@ -457,18 +456,12 @@ impl TryFrom<rpc_pb::StaffMemberEmailsRequest> for StaffMemberEmailsRequest {
 
     fn try_from(req: rpc_pb::StaffMemberEmailsRequest) -> Result<Self, Self::Error> {
         let credential = req_credential(req.credential)?;
-        if req.subject_ids.len() > STAFF_MEMBER_EMAILS_MAX_BATCH
-            || req
-                .subject_ids
-                .iter()
-                .any(|id| id.is_empty() || id.len() > 64)
-        {
-            return Err(ContractError::MalformedRequest);
-        }
-        Ok(Self {
+        let request = Self {
             credential,
             subject_ids: req.subject_ids,
-        })
+        };
+        request.validate()?;
+        Ok(request)
     }
 }
 

@@ -937,7 +937,7 @@ impl AccountStore {
                     e.address,
                     EXISTS (SELECT 1 FROM account_deletions d WHERE d.account_id = a.id) AS deleted
              FROM accounts a
-             LEFT JOIN account_emails e ON e.account_id = a.id
+             LEFT JOIN account_emails e ON e.account_id = a.id AND e.verified_at IS NOT NULL
              WHERE a.id = ANY($1::uuid[])",
         )
         .bind(account_ids)

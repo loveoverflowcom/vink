@@ -26,7 +26,7 @@ use uuid::Uuid;
 use crate::accounts::{AccountStore, StaffAccountEmail, StoreError};
 use crate::automation;
 use crate::contract::{
-    Availability, Credential, CredentialPurpose, SessionFacts, SessionPurpose,
+    Availability, Credential, CredentialPurpose, CredentialRejection, SessionFacts, SessionPurpose,
     StaffMemberEmailEntry, StaffMemberEmailStatus, Subject, VerifyCredentialResponse,
 };
 use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
@@ -273,14 +273,13 @@ impl Authority {
         &self,
         credential: &Credential,
         subject_ids: &[String],
-    ) -> Result<Result<Vec<StaffMemberEmailEntry>, ()>, AuthorityError> {
+    ) -> Result<Result<Vec<StaffMemberEmailEntry>, CredentialRejection>, AuthorityError> {
         let store = self.native(Method::Sessions)?;
-        if store
+        if let Err(reason) = store
             .verify_for(credential.expose(), SessionPurpose::Staff)
             .await?
-            .is_err()
         {
-            return Ok(Err(()));
+            return Ok(Err(reason));
         }
         let mut seen = HashSet::with_capacity(subject_ids.len());
         let mut ordered = Vec::with_capacity(subject_ids.len());

@@ -632,6 +632,20 @@ pub struct StaffMemberEmailsRequest {
     pub subject_ids: Vec<String>,
 }
 
+impl StaffMemberEmailsRequest {
+    pub(crate) fn validate(&self) -> Result<(), ContractError> {
+        if !(1..=STAFF_MEMBER_EMAILS_MAX_BATCH).contains(&self.subject_ids.len())
+            || self
+                .subject_ids
+                .iter()
+                .any(|id| id.is_empty() || id.len() > 64)
+        {
+            return Err(ContractError::MalformedRequest);
+        }
+        Ok(())
+    }
+}
+
 /// One resolved email entry for a Staff Admin batch read. `Debug` redacts the address.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StaffMemberEmailEntry {

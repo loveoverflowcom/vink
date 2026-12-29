@@ -26,9 +26,9 @@ use crate::contract::{
     RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
     RevokeSessionResponse, SessionPurpose, SignInChallengeRequest, SignInCompleteRequest,
     SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse, SignInResponse,
-    StaffMemberByEmailRequest, STAFF_MEMBER_EMAILS_MAX_BATCH, StaffMemberEmailsRequest,
-    StaffMemberEmailsResponse, VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
-    VerifyRegistrationRequest, VerifyRegistrationResponse,
+    StaffMemberByEmailRequest, StaffMemberEmailsRequest, StaffMemberEmailsResponse, VerifiedEmail,
+    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
+    VerifyRegistrationResponse,
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
@@ -680,26 +680,25 @@ async fn staff_member_emails(
     body: Body,
 ) -> Response {
     wire::respond(&headers, async |format| {
-        let request: StaffMemberEmailsRequest = wire::read_body::<
-            StaffMemberEmailsRequest,
-            rpc_pb::StaffMemberEmailsRequest,
-            _,
-        >(&headers, body, TryInto::try_into)
-        .await?;
-        if request.subject_ids.len() > STAFF_MEMBER_EMAILS_MAX_BATCH
-            || request
-                .subject_ids
-                .iter()
-                .any(|id| id.is_empty() || id.len() > 64)
-        {
-            return Err(ContractError::MalformedRequest);
-        }
+        let request: StaffMemberEmailsRequest =
+            wire::read_body_with_limit::<
+                StaffMemberEmailsRequest,
+                rpc_pb::StaffMemberEmailsRequest,
+                _,
+            >(&headers, body, 16 * 1024, TryInto::try_into)
+            .await?;
+        request.validate()?;
         let items = state
             .inner
             .authority
             .staff_member_emails(&request.credential, &request.subject_ids)
             .await?
-            .map_err(|()| ContractError::CredentialRejected)?;
+            .map_err(|reason| match reason {
+                crate::contract::CredentialRejection::AccountDisabled => {
+                    ContractError::AccountDisabled
+                }
+                _ => ContractError::CredentialRejected,
+            })?;
         let response = StaffMemberEmailsResponse { items };
         Ok(wire::encode_success(
             StatusCode::OK,
@@ -3544,7 +3543,7 @@ mod tests {
         assert!(debug.contains("<redacted>"), "{debug}");
 
         let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
-        let too_many: Vec<String> = (0..=STAFF_MEMBER_EMAILS_MAX_BATCH)
+        let too_many: Vec<String> = (0..=crate::contract::STAFF_MEMBER_EMAILS_MAX_BATCH)
             .map(|i| format!("subject-{i}"))
             .collect();
         let (status, payload) = send(
@@ -3569,6 +3568,13 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
 
+        assert!(matches!(
+            StaffMemberEmailsRequest::try_from(rpc_pb::StaffMemberEmailsRequest {
+                credential: Some("vink_t1_staff_fixture_token".into()),
+                subject_ids: vec![],
+            }),
+            Err(ContractError::MalformedRequest)
+        ));
         let over_pb = rpc_pb::StaffMemberEmailsRequest {
             credential: Some("vink_t1_staff_fixture_token".into()),
             subject_ids: too_many,

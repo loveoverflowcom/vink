@@ -114,10 +114,12 @@ trạng thái tài khoản **hiện tại**. Vai trò `actor_role` lấy từ c�
 `StaffPersonRef` giữ nguyên không chứa email để tránh lộ email sang Moderator, Product API, lịch sử hay nhật ký.
 Riêng `Member` (`GET /members`, `GET /members/{principal_id}`) và `StaffReportData` (`GET /feedback/{report_id}`,
 `GET /moderation/reports/{report_id}`) được App bổ sung theo lô qua RPC riêng sang Identity (`POST /identity/v1/staff/members/emails`,
-không lưu email vào PostgreSQL của App):
+tối đa 100 chủ thể). App không lưu email vào PostgreSQL.
 
-- `verified_email` / `reporter_email`: chỉ có giá trị khi `email_status` / `reporter_email_status` là `verified`.
-- Bốn trạng thái phân biệt rõ: `verified`, `absent`, `deleted` (tài khoản đã xóa, không gọi Identity), `unavailable` (Identity lỗi hoặc timeout; trang vẫn dùng được và không thay UUID cho email).
+- Chỉ trả `verified_email` hoặc `reporter_email` khi trạng thái tương ứng là `verified`. `absent` nghĩa là chưa có email đã xác minh. Bot không có email.
+- `deleted` ghi nhận tài khoản đã xóa. App bỏ qua truy vấn email nếu đã nhận biên nhận xóa. Trong lúc chờ đồng bộ, Identity cũng trả `deleted` từ biên nhận của mình.
+- Khi phiên Staff và ghế Admin đã được xác thực nhưng truy vấn email lỗi, thiếu kết quả hoặc quá hạn, trang vẫn trả 200 với `unavailable`. Nếu chưa xác thực được phiên vì Identity không phản hồi, App giữ lỗi 503 của cửa Staff.
+- App kiểm lại ghế sau khi chờ Identity. Phiên bị từ chối trả 401, tài khoản bị khóa hoặc mất ghế trả 403. Không trả email trong các lỗi này.
 - Hướng sản phẩm đang ghi ở đề xuất [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) (`PENDING`, chưa có signoff).
 
 ## Khoảng trống đã đối chiếu

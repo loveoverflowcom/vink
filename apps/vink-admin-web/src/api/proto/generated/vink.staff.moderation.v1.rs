@@ -103,6 +103,7 @@ pub struct SystemStatus {
     pub staff: ::core::option::Option<StaffPosture>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct Member {
     #[prost(string, tag = "1")]
     pub principal_id: ::prost::alloc::string::String,
@@ -711,5 +712,10 @@ impl MetadataVerdict {
             "METADATA_VERDICT_REJECT" => Some(Self::Reject),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for Member {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("Member(<redacted>)")
     }
 }

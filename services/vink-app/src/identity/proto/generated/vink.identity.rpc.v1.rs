@@ -262,6 +262,7 @@ pub struct StaffMemberByEmailResponse {
 }
 /// Request payload for POST /identity/v1/staff/members/emails.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffMemberEmailsRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -269,6 +270,7 @@ pub struct StaffMemberEmailsRequest {
     pub subject_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffMemberEmailEntry {
     #[prost(string, tag = "1")]
     pub subject_id: ::prost::alloc::string::String,
@@ -1058,5 +1060,15 @@ impl GoogleLinkRejection {
             "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for StaffMemberEmailsRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffMemberEmailsRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for StaffMemberEmailEntry {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffMemberEmailEntry(<redacted>)")
     }
 }

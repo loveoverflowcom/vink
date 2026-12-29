@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 use super::proto::vink::staff::moderation::v1 as pb;
 use super::{ApiError, AppState};
+use crate::domain::ids::PrincipalId;
 use crate::domain::principal::PrincipalKind;
 use crate::identity::client::{StaffIdentityEmail, VerifiedEmailError};
 use crate::identity::{StaffPresented, presented_staff_credential};
@@ -85,45 +86,11 @@ impl fmt::Debug for ResolvedEmail {
     }
 }
 
-/// Resolve emails for a known page of `(principal_id, kind, standing)` tuples with at most one
-/// PostgreSQL subject-binding query and one Identity batch RPC.
+/// One basis query per page, one RPC, no transaction held while waiting for Identity.
 pub(super) async fn resolve_for_staff_admin(
     state: &AppState,
     parts: &Parts,
-    targets: &[(Uuid, PrincipalKind, &str)],
-) -> Result<HashMap<Uuid, ResolvedEmail>, ApiError> {
-    let mut out = HashMap::with_capacity(targets.len());
-    let mut need_lookup = Vec::new();
-    for &(principal_id, kind, standing) in targets {
-        if standing == "deleted" {
-            out.insert(principal_id, ResolvedEmail::deleted());
-        } else if kind == PrincipalKind::Bot {
-            out.insert(principal_id, ResolvedEmail::absent());
-        } else {
-            need_lookup.push(principal_id);
-        }
-    }
-    if need_lookup.is_empty() {
-        return Ok(out);
-    }
-    let subjects = store::identity_subjects(state.vink.store().pool(), &need_lookup).await?;
-    let mut pending = Vec::with_capacity(need_lookup.len());
-    for principal_id in need_lookup {
-        match subjects.get(&principal_id) {
-            Some(subject_id) => pending.push((principal_id, subject_id.clone())),
-            None => {
-                out.insert(principal_id, ResolvedEmail::absent());
-            }
-        }
-    }
-    fetch_batch(state, parts, pending, &mut out).await?;
-    Ok(out)
-}
-
-/// Resolve emails for arbitrary principal IDs (used by Staff report detail for `reporter_id`).
-pub(super) async fn resolve_by_principal_ids(
-    state: &AppState,
-    parts: &Parts,
+    actor: PrincipalId,
     principal_ids: &[Uuid],
 ) -> Result<HashMap<Uuid, ResolvedEmail>, ApiError> {
     let mut out = HashMap::with_capacity(principal_ids.len());
@@ -148,7 +115,24 @@ pub(super) async fn resolve_by_principal_ids(
             }
         }
     }
-    fetch_batch(state, parts, pending, &mut out).await?;
+    if !pending.is_empty() {
+        fetch_batch(state, parts, pending, &mut out).await?;
+        // The Staff seat may have been revoked while the RPC was in flight.
+        let mut conn = state
+            .vink
+            .store()
+            .pool()
+            .acquire()
+            .await
+            .map_err(|_| ApiError::DependencyUnavailable)?;
+        crate::persistence::moderation::admin_seat_now(
+            &mut conn,
+            actor,
+            time::OffsetDateTime::now_utc(),
+        )
+        .await?
+        .map_err(|_| ApiError::StaffIneligible)?;
+    }
     Ok(out)
 }
 
@@ -176,7 +160,11 @@ async fn fetch_batch(
             subject_ids.push(subject_id.clone());
         }
     }
-    match staff.client().staff_member_emails(cookie, &subject_ids).await {
+    match staff
+        .client()
+        .staff_member_emails(cookie, &subject_ids)
+        .await
+    {
         Ok(map) => {
             for (principal_id, subject_id) in pending {
                 let resolved = match map.get(&subject_id) {
@@ -184,7 +172,8 @@ async fn fetch_batch(
                         ResolvedEmail::verified(address.clone())
                     }
                     Some(StaffIdentityEmail::Deleted) => ResolvedEmail::deleted(),
-                    Some(StaffIdentityEmail::Absent) | None => ResolvedEmail::absent(),
+                    Some(StaffIdentityEmail::Absent) => ResolvedEmail::absent(),
+                    None => ResolvedEmail::unavailable(),
                 };
                 out.insert(principal_id, resolved);
             }

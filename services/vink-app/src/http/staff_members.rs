@@ -167,11 +167,9 @@ async fn members(
         .last()
         .filter(|_| more)
         .map(|item| format!("{prefix}{}", item.principal_id.simple()));
-    let targets: Vec<_> = rows
-        .iter()
-        .map(|m| (m.principal_id, m.account_kind, m.standing.as_str()))
-        .collect();
-    let mut emails = staff_emails::resolve_for_staff_admin(&state, &parts, &targets).await?;
+    let targets: Vec<_> = rows.iter().map(|m| m.principal_id).collect();
+    let mut emails =
+        staff_emails::resolve_for_staff_admin(&state, &parts, admin.principal, &targets).await?;
     let items = rows
         .into_iter()
         .map(|member| {
@@ -197,11 +195,8 @@ async fn member(
     let mut emails = staff_emails::resolve_for_staff_admin(
         &state,
         &parts,
-        &[(
-            member.principal_id,
-            member.account_kind,
-            member.standing.as_str(),
-        )],
+        admin.principal,
+        &[member.principal_id],
     )
     .await?;
     let email = emails
@@ -438,8 +433,18 @@ impl ToProto for MemberDto {
             is_moderator: self.member.is_moderator,
             appointment_id: self.member.appointment_id.map(|id| id.to_string()),
             appointment_expires_at: self.member.appointment_expires_at.map(rfc3339),
-            grant_ids: self.member.grant_ids.iter().map(ToString::to_string).collect(),
-            group_ids: self.member.group_ids.iter().map(ToString::to_string).collect(),
+            grant_ids: self
+                .member
+                .grant_ids
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            group_ids: self
+                .member
+                .group_ids
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
             avatar: self.member.avatar.as_ref().map(Into::into),
             account_kind: Some(self.member.account_kind.as_str().to_owned()),
             verified_email: self.verified_email.clone(),
