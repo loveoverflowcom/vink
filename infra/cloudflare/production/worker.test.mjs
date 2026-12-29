@@ -196,6 +196,25 @@ test('Reader image rechecks the origin even for a known validator after withdraw
   ]);
 });
 
+test('automation account forwards Authorization to origin only and never caches a refusal or a success', async () => {
+  const path = '/api/v1/auth/session/account';
+  const authorization = 'Bearer scratch';
+  const serve = handler({}, (req, options) => {
+    assert.equal(new URL(req.url).pathname, path);
+    assert.equal(options.cache, 'no-store');
+    assert.equal(req.headers.has('cookie'), false);
+    return new Response(null, {
+      status: req.headers.get('authorization') === authorization ? 200 : 401,
+      headers: { 'cache-control': 'public, max-age=60' },
+    });
+  });
+  for (const [headers, status] of [[{authorization}, 200], [{}, 401]]) {
+    const response = await send(serve, path, {headers});
+    assert.equal(response.status, status);
+    assert.equal(response.headers.get('cache-control'), 'no-store');
+  }
+});
+
 test('canonical host and dynamic request preserve contracts and isolate private reads', async () => {
   const calls = [];
   const publicBody = '{"works":[]}';

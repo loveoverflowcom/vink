@@ -211,6 +211,45 @@ Khi origin trả `404` cho `/robots.txt`, Cloudflare Free có thể trả `200` 
 
 Rule ở zone giữ redirect `308` cho HTTP apex, giữ đường dẫn và query. Phản hồi HTTPS apex giữ HSTS `max-age=31536000`, `X-Content-Type-Options: nosniff` và `Referrer-Policy: strict-origin-when-cross-origin` như cấu hình Caddy trực tiếp trước cutover.
 
+## Thử token bot qua edge
+
+Chỉ dùng host qualification được phép, trỏ tới DB thử, một bot tổng hợp và cổng mở riêng ở cụm thử.
+Không đưa token vào URL, argv, trình duyệt, trace hoặc access log. Xác nhận cả hai đầu không ghi
+Authorization, Cookie và body. Bắt đầu với [App](../../docs/domains/accounts/bot-operations.md#cấp-và-xoay-token),
+sau đó lặp cùng phép thử qua từng chặng. Dừng nếu gặp redirect, challenge hoặc cache hit.
+
+```bash
+# Bash trong terminal riêng. BASE là origin đã xác minh, không có dấu / cuối.
+set +x
+set -o pipefail
+probe_account() {
+  printf 'Authorization: Bearer %s\n' "$1" |
+    curl -q -sS --max-time 10 -H @- -o /dev/null \
+      -w '%{http_code} %header{cache-control} %header{cf-cache-status} %header{cf-ray}\n' \
+      "$BASE/api/v1/auth/session/account"
+}
+unset trial
+read -r -s -p 'Nhập token thử ' trial || exit 1
+probe_account "$trial"
+probe_account "${trial}x"
+probe_account "$trial"
+unset trial
+```
+
+Dùng curl hỗ trợ `%header`, Bash builtin `printf` và biến shell không export. Thử đúng → sai → đúng,
+đối chiếu `token_id` trong log xác minh của Identity với sổ. Ghi UTC, chặng, status, cache và Ray ID.
+Thu hồi ID thử rồi kiểm `401`. Không xuất nguyên header hoặc body. Kiểm POST bằng chương trình thử
+tạo nháp chữ tổng hợp, `201`, không cookie, không Origin. So với `403` khi gửi Origin lạ.
+
+| Chặng và lệnh | Điều kiện đạt | Phạm vi #1296 |
+| --- | --- | --- |
+| App, `BASE` là HTTP loopback. Sau đó `node --test infra/cloudflare/production/worker.test.mjs` | App `200/401`, cả hai `no-store`. [Worker](../cloudflare/production/worker.mjs) chuyển Authorization nguyên vẹn tới origin giả và không cache, kể cả lỗi | Đã thử cục bộ với origin giả và Miniflare → App → Identity trên loopback. Kết quả theo SHA trong PR |
+| Bản sao [Caddy trực tiếp](vink-prod.caddy) ở mạng thử, cùng lệnh với `BASE` HTTPS riêng | Giữ Authorization và status như App. So log ID ở Identity, không theo redirect | `NOT_RUN`, chưa có vhost qualification |
+| Pages Worker → [Caddy origin](origin-prod.caddy.example) → App, cùng lệnh với `BASE` HTTPS của zone thử | `200/401`, `no-store`, không `HIT` hoặc trả nhầm phiên. Chỉ Worker thêm khóa và header hop. `curl -q -sS -o /dev/null -w '%{http_code}' "$ORIGIN/api/v1/auth/session/account"` trực tiếp không có khóa phải `403` | `NOT_RUN`, chưa được giao quyền zone |
+| WAF và chống bot, lặp phép GET/POST qua Pages bằng client máy không có trình duyệt | Kiểm Security Events theo Ray ID, luật, action và thời điểm. Không có trang HTML, challenge, chặn nhầm hoặc đổi mã. Nếu có, ghi luật để chủ zone xem xét rồi thử lại, không tắt bảo vệ hay thêm bypass | `NOT_RUN`, chưa được giao quyền Cloudflare |
+
+Không dùng kết quả local để mở cổng production. Xem [điều kiện phát hành](README.md#nâng-cấp-và-quay-lui-bot).
+
 ## Chuyển Worker cũ sang alias ngắn
 
 Worker đã phát hành dùng hostname `r-<40 ký tự>.vink-production.pages.dev`. Stage lại cùng nhánh vẫn

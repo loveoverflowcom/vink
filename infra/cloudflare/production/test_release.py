@@ -258,6 +258,33 @@ class Packages(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "wrong notifications image"):
             art.validate(upgraded)
 
+    def test_bot_schema_cannot_roll_across_a_live_origin_even_with_a_passing_review(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = {"old_on_result": "PASS", "new_on_result": "PASS", "old_on_restored": "PASS",
+                      "rehearsal": "scratch read/write"}
+            review = root / "review.json"
+            for owner in ("vink-app", "vink-identity"):
+                for rev in (A, B):
+                    path = root / rev / "services" / owner / "migrations"
+                    path.mkdir(parents=True)
+                    (path / "1_initial.sql").write_text("first")
+            for owner, version in (("vink-identity", "20261223000000"), ("vink-app", "20270110000000"),
+                                   ("vink-app", "20270112000000"), ("vink-app", "20270115000000")):
+                with self.subTest(owner=owner, version=version):
+                    migration = root / B / "services" / owner / "migrations" / f"{version}_bot.sql"
+                    migration.write_text("bot")
+                    for old, new, action in ((A, B, "expand"), (B, A, "keep")):
+                        review.write_bytes(art.encode({"from": old, "to": new, "action": action,
+                                                       "vink-app": report, "vink-identity": report}))
+                        with self.assertRaisesRegex(ValueError, "bot schema"):
+                            release.schema_action(old, new, review, root)
+                    review.write_bytes(art.encode({"from": A, "to": B, "action": "maintenance",
+                                                   "vink-app": report, "vink-identity": report,
+                                                   "changes_existing_data": True}))
+                    self.assertEqual(release.schema_action(A, B, review, root, window=True), "maintenance")
+                    migration.unlink()
+
     def test_schema_review_checks_all_owner_histories_and_direction(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)

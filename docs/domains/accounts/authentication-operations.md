@@ -3,6 +3,10 @@
 **Trạng thái:** D-05 **Provisional** ([ADR](authentication-authority.md)). Đường gửi production
 là Resend HTTPS API; kết quả SMTP cũ không chứng minh API mới. Tài liệu mô tả cấu hình và rollback; không phải bằng chứng đã bật production.
 
+**Tài khoản bot** dùng [runbook riêng](bot-operations.md) để cấp và xoay token, xử lý lộ token,
+đình chỉ và thu hồi bài. [Chốt nâng cấp và phục hồi](../../../infra/production/README.md#nâng-cấp-và-quay-lui-bot)
+áp dụng trước khi thay image hoặc mở cổng.
+
 ## 1. Luồng và owner
 
 | Bước | Owner | Bảo đảm |
