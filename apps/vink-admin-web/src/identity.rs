@@ -19,12 +19,18 @@ pub fn short_id(raw: &str) -> String {
 }
 
 /// Distinct verified-email display states for Staff Admin (#1445). Never substitutes a UUID.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum EmailDisplay<'a> {
     Verified(&'a str),
     NoEmail,
     Deleted,
     Unavailable,
+}
+
+impl std::fmt::Debug for EmailDisplay<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.state_attr())
+    }
 }
 
 impl<'a> EmailDisplay<'a> {
@@ -352,6 +358,13 @@ mod tests {
         assert_ne!(short_id(a), short_id(b));
         assert_eq!(short_id("12345678"), "12345678");
         assert_eq!(short_id("short"), "short");
+    }
+
+    #[test]
+    fn email_display_debug_only_reports_the_status() {
+        let state = EmailDisplay::Verified("member@example.test");
+        assert_eq!(format!("{state:?}"), "verified");
+        assert_eq!(format!("{state:#?}"), "verified");
     }
 
     #[test]
