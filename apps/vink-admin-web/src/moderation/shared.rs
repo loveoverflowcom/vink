@@ -150,8 +150,8 @@ pub struct OptionCard {
     pub detail: &'static str,
 }
 
-/// Native radios as filled cards, one below the other, inside a dialog. Each radio has the id
-/// `{id}-{key}`.
+/// Native radios inside a dialog: filled cards one below the other, or with `inline` one row of
+/// short names. Each radio has the id `{id}-{key}`.
 #[component]
 pub fn OptionCards(
     id: &'static str,
@@ -159,13 +159,16 @@ pub fn OptionCards(
     /// The dialog title already names the choice.
     #[prop(optional)]
     legend_hidden: bool,
+    /// Short names without a detail share one row and wrap together.
+    #[prop(optional)]
+    inline: bool,
     options: Vec<OptionCard>,
     #[prop(into)] value: Signal<Option<String>>,
     #[prop(into)] disabled: Signal<bool>,
     on_change: Callback<&'static str>,
 ) -> impl IntoView {
     view! {
-        <fieldset id=id class="vk-admin-options">
+        <fieldset id=id class="vk-admin-options" data-inline=inline.then_some("true")>
             <legend class=if legend_hidden { "vk-ui-visually-hidden" } else { "vk-ui-field__label" }>{legend}</legend>
             {options.into_iter().map(|OptionCard { key, label, detail }| {
                 let input = format!("{id}-{key}");

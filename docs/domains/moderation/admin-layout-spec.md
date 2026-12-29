@@ -53,19 +53,23 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
     Region #adm-main (tabindex -1, đích của focus khi đổi trang) — cuộn chính
       Region #adm-banner — Banner phiên (hết hạn, đọc lại phiên lỗi)
       Column #members-page
-        Region #members-heading — H1 “Thành viên” + một câu mô tả
-        Region #members-search — SearchBar (q) + dòng trạng thái #members-summary (aria-live=polite)
-        Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại
-          List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle + nhãn Moderator/Ghế Admin/Standing
+        Region #members-heading — H1 “Thành viên”
+        Region #members-search — SearchBar (q), nút “Tìm”. #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
+          Gợi ý “Tên, email hoặc @địa chỉ…”, bản hẹp “Tên, email, @địa chỉ…” được xuống dòng khi cần
+        Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại; rỗng và lỗi nằm giữa vùng danh sách
+          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng
+            Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”, giống đầu hồ sơ
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
         (theo LayoutSpec R3 bên dưới)
       Column #last-seat-page
         Region #last-seat-back — “Hủy, giữ ghế”
-        Region #last-seat-heading — H1 “Thu hồi ghế Admin cuối cùng của {tên}”
-        List #last-seat-steps — 1 Hậu quả và lý do → 2 Mật khẩu → 3 Mã email (aria-current=step)
-        Region #last-seat-panel — nội dung bước hiện tại + InlineNotice #last-seat-notice
-        Region #last-seat-done — sau thành công: mất quyền Staff, đường phục hồi qua người vận hành
+        Region #last-seat-heading — H1 “Thu hồi ghế Admin cuối cùng”
+        Region #last-seat-notice — thông báo cho bước hiện tại
+        Region #last-seat-panel — 1 Hậu quả, “Lý do nội bộ” (một dòng, 0/200) và ô xác nhận → 2 Mật khẩu → 3 Mã email
+          Bước 1 và 3 ghi tên người giữ ghế, @địa chỉ nếu có, còn 0 ghế Admin, mất quyền Staff ngay, cách cấp lại
+          bằng vink-app admin add qua người vận hành. Bước 3 nhắc lại lý do trước khi gửi. Không hiện UUID.
+        Region #last-seat-revoked-notice — sau thành công: mất quyền Staff, đường phục hồi qua người vận hành
   Overlay #member-action-dialog — Dialog (lý do + thời hạn); Overlay #reauth-dialog — xác thực lại
 
 Hierarchy: nhóm hiện tại (rail) → tiêu đề trang → hành động chính của trang. Danh sách: ô tìm là điểm vào chính, hàng là
@@ -341,10 +345,14 @@ Region #main — cuộn chính, trong shell bốn nhóm
     List — bốn thẻ liên kết, hai cột khi đủ chỗ; mỗi thẻ có ô biểu tượng, tên, mũi tên: Kiểm duyệt & AI · Thành viên · Phản hồi · Hệ thống; không câu mô tả, không lời chào
       Thẻ Kiểm duyệt & AI: #overview-comments-waiting
   Page #not-found-page — H1 “Không tìm thấy trang này”, nút “Về Tổng quan”
+    Không tìm thấy thành viên hoặc trang → focus vào chính H1. Phản hồi đến muộn giữ nguyên focus nếu đã chuyển sang nút khác.
   Page #profile-page
     BackLink “Thành viên”
-    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle
-    Card #profile-account — “Trạng thái”, “Mã thành viên”
+    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle, #profile-standing.
+      Tên và email là thông tin nhận diện chính. `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
+      API Staff chưa trả email, danh sách và hồ sơ chờ #1445 để hiển thị email. Tên nổi bật nhất.
+      Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”. UUID chỉ có trong URL.
+      Khi hai người trùng tên và cùng chưa có địa chỉ, tạm thời chỉ phân biệt được qua URL.
     Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
       Card #profile-moderator — #moderator-status, #moderator-notice, các nút
       Card #profile-seat — #seat-status, #seat-notice, nút
@@ -377,7 +385,7 @@ Compare: 390, 834, 1280 px; chữ 200%; sáng/tối; bàn phím; trình đọc m
 
 | Trạng thái | Chữ | Thao tác |
 | --- | --- | --- |
-| Chưa có quyền | “Chưa có” | “Bổ nhiệm Moderator” |
+| Chưa có quyền | “Chưa có” | “Bổ nhiệm” |
 | Có thời hạn | “Tới 19/01/2027” | “Gia hạn”, “Thu hồi quyền” |
 | Vô hạn | “Vô hạn” | “Đổi thời hạn” (khóa), “Thu hồi quyền” |
 | Đã hết hạn | “Hết hạn 02/12/2026” | “Bổ nhiệm lại” |
@@ -388,7 +396,7 @@ Tài khoản bị đình chỉ hiện câu trên trong nhãn cảnh báo. Ngày 
 (`appointment_not_renewable`). Vì vậy “Đổi thời hạn” khóa kèm lý do “Muốn đặt hạn, hãy thu hồi rồi bổ nhiệm lại.” cho tới khi App có lệnh này.
 “Bổ nhiệm lại” dùng `PATCH`, vì App còn giữ bổ nhiệm đã hết hạn. Lựa chọn hạn không dài hơn hạn hiện tại không được đưa ra.
 
-**Ghế Admin.** “Chưa có” → “Cấp ghế Admin”; “Đang có ghế” → “Thu hồi ghế”; “Ghế Admin duy nhất” → “Thu hồi ghế cuối”, chỉ cho chính người giữ ghế.
+**Ghế Admin.** “Chưa có” → “Cấp ghế”; “Đang có ghế” → “Thu hồi ghế”; “Ghế Admin duy nhất” → “Thu hồi ghế cuối”, chỉ cho chính người giữ ghế.
 
 **Giá trị ở Hệ thống.** Số 0 App trả hiện là 0. App báo chưa cấu hình bộ đánh giá hiện “Không có”. Đọc lỗi hoặc trường vắng hiện
 “Chưa đọc được”, không bao giờ là “Không có” hay 0.
@@ -428,7 +436,9 @@ và bộ lọc giữ trong shell khi rời rồi quay lại.
 | “Thu hồi ghế Admin của …?” | “Bạn sẽ mất quyền vào Vink Admin ngay.” khi là chính mình | “Lý do nội bộ” | `admin-seats.reason` | 200 |
 
 Nút xác nhận mang tên việc: “Ẩn nhận xét”, “Gỡ bỏ”, “Thu hồi”, “Tiếp quản”, “Dừng ngay”, “Đổi chế độ”, “Thu hồi quyền”. Việc App luôn đòi xác thực
-gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn và chế độ duyệt chọn bằng thẻ radio; chế độ đang dùng được chọn sẵn và nút
+gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn chọn bằng radio gốc trên một hàng gọn, xuống dòng khi thiếu chỗ.
+Vùng bấm cao ít nhất 48 px. Phím mũi tên đổi lựa chọn, dấu gạch dưới chỉ lựa chọn hiện tại kể cả khi bật màu tương phản cao.
+Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
 
 **Xác thực lại.** `#reauth-dialog` nêu việc đang chờ trong một khung (“Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày”), rồi hai vạch cho hai bước.
@@ -517,7 +527,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
   Page #members-page (D7) — #bot-label ngay sau bút danh; nhãn vai trò và đình chỉ giữ ở cuối hàng
   Page #profile-page của bot (D7)
     Header — ảnh, H1 bút danh, #bot-label cỡ hồ sơ, @địa chỉ
-    Card #profile-account — “Loại tài khoản: Bot”, “Trạng thái”, “Mã thành viên”, #profile-bot-notice
+    Card #profile-account — “Loại tài khoản: Bot”, “Trạng thái”, #profile-bot-notice
     Không có Card #profile-moderator, #profile-seat và #moderator-groups
 ```
 
@@ -793,9 +803,9 @@ với **thao tác đang chờ** (`ActionState`). Dữ liệu cũ giữ nguyên k
 
 | Màn | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- | --- |
-| Danh sách Thành viên | Đang tải lần đầu | Khung chờ danh sách; `#members-summary` giữ chỗ, “Đang tải thành viên…” chỉ cho trình đọc màn hình | Tự hoàn tất; không có thao tác chờ |
-| | Có dữ liệu | Hàng + “Tải thêm” hoặc ListEnd; dòng “Đã tải N thành viên” | — |
-| | Rỗng hoặc không khớp | Empty `NoResults` kèm “Xóa tìm kiếm” | Xóa tìm kiếm trả về danh sách đầy đủ |
+| Danh sách Thành viên | Đang tải lần đầu | Khung chờ danh sách; `#members-summary` đọc “Đang tải thành viên…” cho trình đọc màn hình | Tự hoàn tất; không có thao tác chờ |
+| | Có dữ liệu | Hàng + “Tải thêm” hoặc ListEnd “Đã hết danh sách”; số đã tải chỉ cho trình đọc màn hình | — |
+| | Rỗng hoặc không khớp | Empty “Không tìm thấy thành viên” ở giữa vùng danh sách, kèm “Xóa tìm kiếm” | Xóa tìm kiếm trả về danh sách đầy đủ |
 | | Lỗi đọc (mất kết nối) | Panel lỗi có “Thử lại”; nếu đã có dữ liệu thì giữ dữ liệu và hiện InlineNotice | Thử lại; đổi truy vấn bỏ lỗi cũ |
 | | Hết phiên / mất quyền | [Trạng thái cả trang R3](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353); xóa dữ liệu thành viên khỏi màn | Đăng nhập lại; không có thao tác trên dữ liệu cũ |
 | | Phản hồi muộn | Bị bỏ (đổi truy vấn, đổi trang) | — |
@@ -806,7 +816,7 @@ với **thao tác đang chờ** (`ActionState`). Dữ liệu cũ giữ nguyên k
 | | Cần xác thực lại | Mở `#reauth-dialog`; xong thì đọc lại quyền rồi gửi **đúng một lần** thay đổi đã xác nhận | Hủy bỏ thay đổi đang chờ |
 | Ghế cuối | Bước hợp lệ | Chỉ một bước hiển thị; mỗi bước giữ `flow` của đúng người và đúng phiên | — |
 | | Hủy, đổi người, hết phiên, xác thực lại tạo phiên mới, ghế đã đổi | Bỏ `flow`; challenge cũ không dùng được; trở về bước 1 hoặc hồ sơ kèm lời giải thích | Bắt đầu lại |
-| | Thành công | Trang `#last-seat-done`: ghế còn 0, mất quyền Staff, phục hồi bằng `vink-app admin add` do người vận hành | Đăng nhập lại bị từ chối nếu không còn ghế |
+| | Thành công | Thông báo `#last-seat-revoked-notice`: ghế còn 0, mất quyền Staff, phục hồi bằng `vink-app admin add` do người vận hành | Đăng nhập lại bị từ chối nếu không còn ghế |
 | Kiểm duyệt & AI · Cấu hình Works | Dừng khẩn cấp MOD-14 | Công tắc kích hoạt ngay không qua `#reauth-dialog`; định tuyến Works chuyển `human_queue` | Bật lại khi sẵn sàng (cần xác thực 5 phút) |
 | | Bật lại hoặc chọn AI/Hybrid | Quá 5 phút mở `#reauth-dialog`; thành công gửi lại 1 lần | Hủy hoặc đọc lại nếu version cấu hình đã đổi |
 | | AI chưa đủ điều kiện / lỗi | `evaluator_readiness = not_configured` hoặc job lỗi: tạo/giữ ca ở hàng chờ người, không tự duyệt | Người duyệt xử lý ca trong hàng chờ |

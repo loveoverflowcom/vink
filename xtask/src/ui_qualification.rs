@@ -368,7 +368,7 @@ fn borrows_button_class(line: &str) -> bool {
 const ADMIN_CSS: &str = "apps/vink-admin-web/style/admin.css";
 /// Hand-written type sizes, weights and radii still in the Admin stylesheet (#1369). Lower this
 /// number with every value that moves to a `--vk-*` token; it never goes up.
-const ADMIN_LITERALS: usize = 22;
+const ADMIN_LITERALS: usize = 21;
 
 fn check_admin_literals(css: &str, problems: &mut Vec<String>) {
     let found = admin_literals(css);

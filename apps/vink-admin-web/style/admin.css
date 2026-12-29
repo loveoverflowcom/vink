@@ -121,8 +121,6 @@ body {
   justify-content: flex-start;
 }
 .vk-admin-auth-heading { text-align: start; }
-.vk-admin-last-seat-layout[data-proof] { grid-template-columns: minmax(0, 1fr); }
-.vk-admin-last-seat-layout[data-proof] > .vk-admin-binding { display: none; }
 .vk-admin-page .vk-admin-seat-proof h2.vk-ui-heading {
   font-family: var(--vk-type-title-font);
   font-size: var(--vk-type-title-size);
@@ -396,6 +394,7 @@ body {
   color: var(--vk-on-error-container);
 }
 
+.vk-admin .vk-admin-page .vk-ui-region > .vk-ui-panel > .vk-ui-heading,
 .vk-admin .vk-admin-page .vk-admin-page-state .vk-ui-heading,
 .vk-admin .vk-admin-page-state .vk-ui-heading {
   margin: 0;
@@ -407,6 +406,30 @@ body {
 }
 
 .vk-admin-page-state p { margin: 0; color: var(--vk-on-surface-variant); }
+
+/* An empty or failed list looks like a page state, in the middle of the room its rows would take. */
+.vk-admin .vk-ui-region > .vk-ui-panel {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: min(var(--vk-space-6), 4vw);
+  justify-items: center;
+  align-content: center;
+  max-inline-size: none;
+  margin-block: var(--vk-space-6);
+  background: none;
+  text-align: center;
+}
+
+/* Nothing follows the member list, so its state may use the height of the window. */
+#members-results .vk-ui-region > .vk-ui-panel { min-block-size: min(60dvh, 36rem); }
+
+.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__message {
+  max-inline-size: min(100%, 36ch);
+  overflow-wrap: anywhere;
+}
+.vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__actions {
+  max-inline-size: 100%;
+  justify-content: center;
+}
 
 /* One person: avatar, name and `@địa chỉ`. */
 .vk-admin-person {
@@ -487,7 +510,6 @@ body {
 }
 
 .vk-admin-pairs dd { margin: 0; }
-/* Never more than two columns, so the third fact of a bot keeps room for its code. */
 #profile-facts { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(18rem, 34%)), 1fr)); }
 
 .vk-admin-account {
@@ -516,10 +538,13 @@ body {
   margin: 0;
 }
 
+#members-more { margin-block-start: var(--vk-space-4); }
+
 .vk-admin-focus-anchor {
   outline: none;
 }
 
+.vk-admin-page-state > .vk-ui-heading:focus-visible,
 .vk-admin-focus-anchor:focus-visible {
   outline: 2px solid var(--vk-primary);
   outline-offset: 2px;
@@ -540,6 +565,26 @@ body {
 
 .vk-admin-search__actions {
   flex: 0 0 auto;
+}
+
+/* Let the short hint size the member search field when enlarged text needs two lines. */
+#members-search .vk-ui-search__query {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#members-search :is(.vk-ui-input, .vk-ui-search__compact-placeholder) {
+  grid-area: 1 / 1;
+}
+
+#members-search .vk-ui-search__compact-placeholder {
+  position: static;
+  padding-inline-end: var(--vk-space-2);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  white-space: normal;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
 }
 
 /* R3 04-07: fit both panels when there is room after the rail and text enlargement. */
@@ -776,11 +821,15 @@ body {
   box-sizing: border-box;
 }
 
-/* R2 01/12: avatar, identity and roles, chevron; only the middle wraps. */
+/* R2 01/12: avatar, identity and roles, chevron; only the middle wraps. The rows stand on the page
+   without a card each: avatars line up with the page title, and hover or focus shows the target. */
+#members-list { gap: 0; margin-inline: calc(-1 * var(--vk-space-2)); }
+
 .vk-admin-row--member {
   flex-wrap: nowrap;
   justify-content: flex-start;
-  padding: var(--vk-space-4);
+  padding: var(--vk-space-2);
+  background: none;
 }
 
 /* The Bot label never breaks, so at large text on a narrow page the row gives up some gap. */
@@ -800,7 +849,7 @@ body {
 }
 
 .vk-admin-row--member .vk-admin-row__badges {
-  flex: 1 1 15rem;
+  flex: 0 1 auto;
 }
 
 .vk-admin-row__chevron {
@@ -837,6 +886,18 @@ body {
   flex-direction: column;
   gap: var(--vk-space-2);
   min-inline-size: 0;
+}
+
+.vk-admin-profile-head__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-1) var(--vk-space-3);
+}
+
+/* Only a standing that stops the account stands out. */
+#profile-standing:is([data-standing="suspended"], [data-standing="deleted"]) {
+  color: var(--vk-error);
+  font-weight: var(--vk-type-section-weight);
 }
 
 /* The name and the Bot label share a line; a long name keeps its lines and the label follows. */
@@ -1082,50 +1143,8 @@ body {
   color: var(--vk-on-success-container);
 }
 
-/* R2 03: the step card, then what the action is bound to (beside it when there is room). */
-.vk-admin-last-seat-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--vk-space-6);
-  align-items: start;
-}
-
-@media (min-width: 64rem) {
-  .vk-admin-last-seat-layout {
-    grid-template-columns: minmax(0, 2fr) minmax(15rem, 1fr);
-  }
-}
-
-.vk-admin-binding {
-  display: flex;
-  flex-direction: column;
-  gap: var(--vk-space-3);
-  padding: var(--vk-space-6);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-bg-content);
-}
-
-.vk-admin-binding__facts {
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-}
-
-.vk-admin-binding__facts dt {
-  color: var(--vk-on-surface-variant);
-  font-size: var(--vk-type-caption-size);
-  line-height: var(--vk-type-caption-line-height);
-}
-
-.vk-admin-binding__facts dd {
-  margin: 0 0 var(--vk-space-3);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.vk-admin-binding__facts dd:last-child {
-  margin-block-end: 0;
-}
+/* R2 03: one step at a time, at a readable width. */
+#last-seat-panel > .vk-ui-surface { max-inline-size: 42rem; }
 
 .vk-admin-page p,
 .vk-admin-page h1,
@@ -1526,9 +1545,44 @@ body {
 
 .vk-admin-option:not(:has(:checked)) > .vk-admin-option__detail { color: var(--vk-on-surface-variant); }
 
+/* Short choices in one quiet row; they wrap together when a name would not fit. */
+.vk-admin-options[data-inline] {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 4.125rem), 1fr));
+  gap: var(--vk-space-1);
+}
+.vk-admin-options[data-inline] > legend { grid-column: 1 / -1; }
+
+.vk-admin-options[data-inline] > .vk-admin-option {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--vk-space-2) var(--vk-space-1);
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+  text-align: center;
+}
+.vk-admin-options[data-inline] > .vk-admin-option:has(:checked) {
+  font-weight: var(--vk-type-section-weight);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+.vk-admin-options[data-inline] > .vk-admin-option > .vk-admin-option__label { grid-area: 1 / 1; }
+/* The native radio still takes focus, arrow keys and taps; the filled cell shows its choice. */
+.vk-admin-options[data-inline] > .vk-admin-option > input {
+  /* The two-row placement of a detailed option otherwise excludes the label's top padding. */
+  grid-row: auto;
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  opacity: 0;
+  cursor: inherit;
+}
+
 @media (forced-colors: active) {
   .vk-admin-option { border: 1px solid CanvasText; }
+  .vk-admin-options[data-inline] > .vk-admin-option { min-block-size: calc(48px + 2px); }
   .vk-admin-option:has(:checked) { border-color: Highlight; }
+  .vk-admin-option:has(:focus-visible) { outline-color: CanvasText; }
 }
 
 .vk-admin-char-count {

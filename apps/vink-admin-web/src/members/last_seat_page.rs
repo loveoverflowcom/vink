@@ -8,7 +8,7 @@ use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionPhase, ActionState, Button, ButtonKind, ButtonVariant, Checkbox, FieldVariant, Heading,
     HeadingLevel, IconName, InlineNotice, LoadingView, Radius, Space, Stack, StatusBadge, Surface,
-    SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, TextTone, Tone, TypeRole,
+    SurfaceTone, Text, TextArea, TextField, TextInput, TextKind, Tone, TypeRole,
 };
 
 use super::MembersStore;
@@ -52,6 +52,7 @@ pub fn LastSeatPage() -> impl IntoView {
         stale_basis.set(false);
         uncertain.set(false);
         notice.set(None);
+        target_display.set(None);
         reason_err.set(None);
         confirm_err.set(None);
         credentials_err.set(None);
@@ -106,19 +107,22 @@ pub fn LastSeatPage() -> impl IntoView {
             if !current() {
                 return;
             }
-            if let Ok(Some(member)) = member_res {
-                target_display.set(Some(member.display_name.clone()));
-                store.sync_member(&member);
-            }
-
             let viewer = store.session.principal();
             let valid_last_seat = viewer.as_deref() == Some(pid.as_str())
                 && seats.len() == 1
                 && seats[0].principal_id == pid;
             if valid_last_seat {
-                if target_display.get_untracked().is_none() {
-                    target_display.set(Some(seats[0].display_name.clone()));
-                }
+                let identity = match member_res {
+                    Ok(Some(member)) if member.principal_id == pid => {
+                        store.sync_member(&member);
+                        member.handle.map_or_else(
+                            || member.display_name.clone(),
+                            |handle| format!("{} (@{handle})", member.display_name),
+                        )
+                    }
+                    _ => seats[0].display_name.clone(),
+                };
+                target_display.set(Some(identity));
                 store.flow.update(|owner| {
                     owner.open(&pid, scope.clone(), &seats);
                 });
@@ -627,9 +631,6 @@ pub fn LastSeatPage() -> impl IntoView {
                         "Thu hồi ghế Admin cuối cùng"
                     </Heading>
                 </div>
-                <Text role=TypeRole::Body tone=TextTone::Muted>
-                    "Mã xác nhận chỉ dùng được cho ghế cuối trong phiên hiện tại."
-                </Text>
             </header>
 
             <div id="last-seat-notice">
@@ -676,44 +677,34 @@ pub fn LastSeatPage() -> impl IntoView {
                     </Show>
                 }
             >
-                <div class="vk-admin-last-seat-layout"
-                    data-proof=move || (current_step.get() == Step::Credentials).then_some("true")>
                 <div id="last-seat-panel">
                     {move || match current_step.get() {
                         Step::Consequence => {
                             view! {
                                 <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md>
                                     <Stack gap=Space::S4>
-                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title>
-                                            "Xác nhận hậu quả và nhập lý do"
-                                        </Heading>
                                         <InlineNotice
                                             tone=Tone::Error
-                                            title="Hậu quả khi thu hồi ghế Admin cuối cùng"
                                             message=format!(
-                                                "Tài khoản {} đang giữ ghế Admin duy nhất trên Vink. Sau khi thu hồi, hệ thống sẽ còn 0 ghế Admin và bạn sẽ mất quyền Staff ngay lập tức.",
+                                                "Bạn đang giữ ghế Admin duy nhất với tài khoản {}. Thu hồi xong, Vink còn 0 ghế Admin và bạn mất quyền Staff ngay.",
                                                 target_name.get()
                                             )
                                         />
-                                        <Surface tone=SurfaceTone::Container padding=Space::S4 radius=Radius::Md>
-                                            <Stack gap=Space::S2>
-                                                <Text role=TypeRole::Label>"Đường phục hồi qua người vận hành"</Text>
-                                                <Text role=TypeRole::Body>
-                                                    "Khi còn 0 ghế Admin, không ai có thể tự cấp lại ghế trên web. Người vận hành có quyền cơ sở dữ liệu PostgreSQL phải chạy lệnh: "
-                                                    <code class="vk-admin-code">"vink-app admin add"</code>
-                                                    "."
-                                                </Text>
-                                            </Stack>
-                                        </Surface>
+                                        <Text role=TypeRole::Body>
+                                            "Không thể cấp lại trên web. Người vận hành có quyền truy cập PostgreSQL phải chạy "
+                                            <code class="vk-admin-code">"vink-app admin add"</code>
+                                            "."
+                                        </Text>
 
                                         <TextArea
                                             id="last-seat-reason"
-                                            label="Lý do thu hồi ghế cuối"
+                                            label="Lý do nội bộ"
+                                            described_by=Some("last-seat-reason-count".into())
                                             variant=FieldVariant::Underline
                                             value=reason_value
                                             required=true
                                             rows=3
-                                            help="Bắt buộc, một dòng, tối đa 200 ký tự; được ghi vào nhật ký quản trị."
+                                            help="Viết một dòng. Lý do được ghi vào nhật ký quản trị."
                                             error=reason_err
                                             on_input=move |input: TextInput| {
                                                 let id = principal_id.get_untracked();
@@ -727,13 +718,13 @@ pub fn LastSeatPage() -> impl IntoView {
                                                 }
                                             }
                                         />
-                                        <p class="vk-admin-char-count" aria-live="off">
-                                            {move || format!("{}/{MAX_REASON} ký tự", reason_value.get().trim().chars().count())}
+                                        <p id="last-seat-reason-count" class="vk-admin-char-count" aria-live="off">
+                                            {move || format!("{}/{MAX_REASON}", reason_value.get().trim().chars().count())}
                                         </p>
 
                                         <Checkbox
                                             id="last-seat-confirm"
-                                            label="Tôi hiểu hệ thống sẽ còn 0 ghế Admin, tôi sẽ mất quyền Staff ngay và chỉ người vận hành chạy vink-app admin add mới phục hồi được."
+                                            label="Tôi hiểu Vink sẽ còn 0 ghế Admin, tôi mất quyền Staff ngay và chỉ người vận hành mới có thể cấp lại ghế."
                                             checked=understood_value
                                             error=confirm_err
                                             on_change=move |checked| {
@@ -867,10 +858,12 @@ pub fn LastSeatPage() -> impl IntoView {
                                     </Heading>
                                     <vink_ui::CompactStepper label="Tiến trình xác thực" first="Mật khẩu" second="Mã email" on_second=Signal::stored(true) />
                                     <dl class="vk-admin-facts">
-                                        <dt>"Lý do"</dt>
+                                        <dt>"Ghế của bạn"</dt>
+                                        <dd id="last-seat-target">{move || target_name.get()}</dd>
+                                        <dt>"Lý do nội bộ"</dt>
                                         <dd>{move || reason_value.get()}</dd>
                                         <dt>"Hậu quả"</dt>
-                                        <dd>"Còn 0 ghế Admin · mất quyền Staff · phục hồi bằng vink-app admin add"</dd>
+                                        <dd>"Vink còn 0 ghế Admin. Bạn mất quyền Staff ngay. Người vận hành phải chạy "<code class="vk-admin-code">"vink-app admin add"</code>" để cấp lại ghế."</dd>
                                         {move || expires_value.get().map(|exp| view! {
                                             <dt>"Mã hết hạn lúc"</dt>
                                             <dd><Timestamp instant=exp mode=TimeMode::Absolute /></dd>
@@ -942,22 +935,6 @@ pub fn LastSeatPage() -> impl IntoView {
                         }
                         .into_any(),
                     }}
-                </div>
-                <aside id="last-seat-binding" class="vk-admin-binding" aria-labelledby="last-seat-binding-title">
-                    <Heading level=HeadingLevel::H2 role=TypeRole::Label id="last-seat-binding-title">
-                        "Thao tác gắn với"
-                    </Heading>
-                    <dl class="vk-admin-binding__facts">
-                        <dt>"Người thực hiện"</dt>
-                        <dd>{move || target_name.get()}</dd>
-                        <dt>"Ghế bị thu hồi"</dt>
-                        <dd>{move || format!("Ghế Admin của {}", target_name.get())}</dd>
-                        <dt>"Mã định danh"</dt>
-                        <dd><code class="vk-admin-code">{move || principal_id.get()}</code></dd>
-                        <dt>"Ghế hiện hành"</dt>
-                        <dd>"1 ghế Admin (duy nhất)"</dd>
-                    </dl>
-                </aside>
                 </div>
             </Show>
         </section>
