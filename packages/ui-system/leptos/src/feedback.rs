@@ -10,9 +10,9 @@ use crate::icons::IconName;
 use crate::loading::{LoadingVariant, LoadingView};
 use crate::media::{Icon, IconSize};
 use crate::state::{
-    ActionPhase, Announce, Body, DialogKind, DialogRole, DismissPolicy, DismissReason, LoadingGate,
-    LoadingPolicy, PanelContent, PanelKind, Problem, RecoveryAction, RecoveryIntent, RegionCopy,
-    RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone,
+    ActionPhase, Announce, Body, DialogKind, DialogRole, DismissPolicy, DismissReason, EmptyKind,
+    LoadingGate, LoadingPolicy, PanelContent, PanelKind, Problem, RecoveryAction, RecoveryIntent,
+    RegionCopy, RegionNotice, RegionState, SkeletonShape, SnackbarMessage, Tone,
 };
 use crate::text::{Heading, HeadingLevel};
 
@@ -176,6 +176,10 @@ fn recover(on_recover: Option<Callback<RecoveryIntent>>, intent: RecoveryIntent)
 pub fn StatePanel(
     #[prop(into)] content: Signal<PanelContent>,
     #[prop(optional)] heading: Option<HeadingLevel>,
+    /// The symbol of a first-use panel, when the default pen (“start writing”) is not what the
+    /// region holds. No-match, cancelled and error panels keep the symbol of their kind.
+    #[prop(optional, into)]
+    first_use_icon: Signal<Option<IconName>>,
     #[prop(optional, into)] on_recover: Option<Callback<RecoveryIntent>>,
     /// Caller-owned navigation or stateful controls, after the typed recovery actions.
     #[prop(optional)]
@@ -190,7 +194,11 @@ pub fn StatePanel(
             PanelKind::Empty(e) => format!("empty:{}", e.id()),
         };
         let tone = c.tone().id();
-        let icon = c.icon();
+        let icon = match c.kind {
+            PanelKind::Empty(EmptyKind::FirstUse) => first_use_icon.get(),
+            _ => None,
+        }
+        .unwrap_or_else(|| c.icon());
         let has_actions = !c.actions.is_empty() || children.is_some();
         let custom_actions = children.as_ref().map(|children| children());
         let actions = c
@@ -798,6 +806,9 @@ pub fn ContentRegion(
     /// Copy and actions for an empty panel.
     #[prop(optional, into)]
     empty: Signal<Option<PanelContent>>,
+    /// See [`StatePanel`]: what an empty, unfiltered region holds.
+    #[prop(optional, into)]
+    first_use_icon: Signal<Option<IconName>>,
     #[prop(optional)] copy: Option<RegionCopy>,
     #[prop(optional)] skeleton: Option<SkeletonShape>,
     /// The region holds a list: repeat the skeleton this many times (see [`LoadingView`]).
@@ -920,7 +931,7 @@ pub fn ContentRegion(
                 }
                 .into_any(),
                 Ok(Body::Panel(kind)) => view! {
-                    <StatePanel content=Signal::derive(move || panel_for(kind)) heading=heading.unwrap_or(HeadingLevel::H3) on_recover=on_recover />
+                    <StatePanel content=Signal::derive(move || panel_for(kind)) heading=heading.unwrap_or(HeadingLevel::H3) first_use_icon=first_use_icon on_recover=on_recover />
                 }
                 .into_any(),
                 Ok(Body::Content) => ().into_any(),
@@ -936,8 +947,29 @@ pub fn ContentRegion(
 mod tests {
     use super::*;
     use crate::loading::EdgeProgress;
-    use crate::state::{Content, EmptyKind, Phase, ProblemKind, Progress};
+    use crate::state::{Content, Phase, ProblemKind, Progress};
     use crate::tests::render;
+
+    #[test]
+    fn a_region_names_what_it_holds_only_while_nothing_was_filtered_out() {
+        let html = |state: RegionState, icon: Option<IconName>| {
+            render(move || {
+                view! {
+                    <ContentRegion state=state label="Thành viên [Mẫu]" first_use_icon=icon>
+                        <p>"Mẫu"</p>
+                    </ContentRegion>
+                }
+                .into_any()
+            })
+        };
+        let empty = |kind| RegionState::new(Content::Empty(kind), Phase::Idle);
+        let group = Some(IconName::Group);
+        assert!(html(empty(EmptyKind::FirstUse), group).contains("data-icon=\"group\""));
+        assert!(html(empty(EmptyKind::FirstUse), None).contains("data-icon=\"edit-outline\""));
+        assert!(html(empty(EmptyKind::NoResults), group).contains("data-icon=\"search\""));
+        let failed = RegionState::new(Content::Absent, Phase::Failed(ProblemKind::Network));
+        assert!(html(failed, group).contains("data-icon=\"error\""));
+    }
 
     fn region(state: RegionState) -> String {
         render(move || {

@@ -4,6 +4,7 @@
 
 use crate::api::{self, ReportLane, StaffReportDetail, StaffReportDisposition, StaffReportSummary};
 use crate::moderation::state::QueueTabState;
+use vink_ui::IconName;
 
 /// The inbox tabs: one per Staff lane, each with its own cursor.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -48,6 +49,14 @@ impl InboxTab {
         match self {
             Self::Feedback => "phản hồi",
             Self::Escalated => "báo cáo",
+        }
+    }
+
+    /// What the inbox holds. Nobody is invited to write here, so never the pen.
+    pub const fn empty_icon(self) -> IconName {
+        match self {
+            Self::Feedback => IconName::Mail,
+            Self::Escalated => IconName::FlagOutline,
         }
     }
 }

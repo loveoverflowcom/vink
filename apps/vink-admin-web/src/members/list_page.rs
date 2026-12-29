@@ -183,6 +183,7 @@ pub fn MembersPage() -> impl IntoView {
                        label="Kết quả danh sách thành viên"
                        problem=problem
                        empty=empty
+                       first_use_icon=Some(IconName::Group)
                        skeleton=SkeletonShape::Byline
                        rows=SkeletonShape::Byline.list_rows()
                        indicator_visible=crate::waiting_rows_visible(region_state)

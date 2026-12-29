@@ -191,6 +191,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                            label="Danh sách phản hồi theo luồng"
                            problem=problem
                            empty=empty
+                           first_use_icon=Signal::derive(move || Some(active_tab.get().empty_icon()))
                            skeleton=SkeletonShape::Byline
                            rows=SkeletonShape::Byline.list_rows()
                            indicator_visible=crate::waiting_rows_visible(region_state)
