@@ -136,13 +136,20 @@ async function reauthenticate(page, account, ctx, check, { task, act }) {
   await frame(page);
   await dialogFits(page, 'reauth-dialog', check);
   const shown = await page.eval(`({ title: document.querySelector('#reauth-dialog h2').textContent.trim(),
-    task: document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim(), button: document.querySelector('#reauth-submit').innerText.trim() })`);
-  check(shown.title === 'Xác thực lại' && shown.task === task && shown.button === 'Gửi mã email',
+    task: document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim(), button: document.querySelector('#reauth-submit').innerText.trim(),
+    steps: document.querySelectorAll('#reauth-dialog .vk-ui-compact-stepper').length })`);
+  check(shown.title === 'Xác thực lại' && shown.task === 'Để tiếp tục: ' + task && shown.button === 'Tiếp tục' && shown.steps === 0,
     '#1353 AC-06: the second sign-in names the waiting operation ' + JSON.stringify(shown));
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth code step');
-  check(await page.eval(`document.querySelector('#reauth-dialog h2').textContent.trim() === 'Nhập mã trong email' && document.querySelector('#reauth-code-submit').innerText.trim() === ${JSON.stringify(act)}`),
+  check(await page.eval(`(() => {
+    const code = document.querySelector('#reauth-code'), expires = document.querySelector('#reauth-expires');
+    return document.querySelector('#reauth-dialog h2').textContent.trim() === 'Nhập mã email' &&
+      document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim() === 'Mã 6 chữ số đã gửi tới email của bạn.' &&
+      /^Hết hạn lúc \\d\\d:\\d\\d$/.test(expires?.textContent.trim()) && code.getAttribute('aria-describedby').split(' ').includes(expires.id) &&
+      Boolean(document.querySelector('#reauth-back')) && document.querySelector('#reauth-code-submit').innerText.trim() === ${JSON.stringify(act)};
+  })()`),
     '#1353 AC-06: the code step finishes with the operation itself');
   await dialogFits(page, 'reauth-dialog', check);
   await fill(page, '#reauth-code', await mailedCode(ctx.args.outbox, account.email, ctx.seen));
@@ -168,7 +175,7 @@ async function exhaustCode(page, account, ctx, check, task) {
     await page.waitFor(`${expired} || (document.querySelector('#reauth-code')?.getAttribute('aria-invalid') === 'true' && document.querySelector('#reauth-code-submit').getAttribute('aria-disabled') !== 'true')`, 'the wrong code is refused');
   }
   await page.waitFor("document.activeElement?.id === 'reauth-new-code'", 'focus moves to “Lấy mã mới”');
-  check(await page.eval(`document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim() === ${JSON.stringify(task)} && !document.querySelector('#reauth-code')`),
+  check(await page.eval(`document.querySelector('#reauth-dialog .vk-ui-dialog__context').textContent.trim() === ${JSON.stringify('Để tiếp tục: ' + task)} && !document.querySelector('#reauth-code')`),
     `#1353 AC-06: a closed code (${tries} wrong) still names the operation and offers a new one`);
   await captureState(page, 'ma-het-han');
   await page.click('#reauth-new-code');
