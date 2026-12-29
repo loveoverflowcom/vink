@@ -313,9 +313,10 @@ fn Centered(
                     <div class="vk-admin-auth-brand">
                         <picture>
                             <source media="(prefers-color-scheme: dark)" srcset="/vink-admin-web-brand-dark.svg" />
-                            <img src="/vink-admin-web-brand-light.svg" alt="Vink" />
+                            <img src="/vink-admin-web-brand-light.svg" alt="" />
                         </picture>
-                        <span>"Admin"</span>
+                        <span class="vk-admin-auth-brand__name">"Vink"</span>
+                        <span class="vk-admin-auth-brand__chip">"Admin"</span>
                     </div>
                     {children()}
                 </Stack>

@@ -23,6 +23,18 @@ Duyệt này chỉ áp dụng cho bộ trên. Quyết định sản phẩm xem [
 - [Đặc tả R3](https://drive.google.com/file/d/1nFDWh9F3n7P5pdkdKeRtFVltT22Rg7Dc/view) và
   ba màn trên được đối chiếu ở 390 và 1280 px, sáng và tối, chữ 100% và 200%.
 
+## Trang đăng nhập không có stepper
+
+Chủ sản phẩm chọn “Làm bản bỏ stepper” ngày 29/12/2026 sau khi xem mockup hai hướng. Lựa chọn này
+thay stepper, thương hiệu và vị trí giờ hết hạn của 07-07 và D0 trên trang đăng nhập:
+
+- Trang không có chỉ báo bước. Tiêu đề nêu bước hiện tại. Bước mã trượt vào từ phải, Quay lại
+  trượt ngược chiều. Giảm chuyển động thì đổi bước không có hiệu ứng.
+- Thương hiệu gồm biểu tượng, chữ “Vink”, rồi chip “Admin”.
+- Giờ hết hạn nằm ngay dưới sáu vạch mã.
+- Hộp thoại xác thực lại giữ hai thanh tiến trình. Trang thu hồi ghế cuối giữ stepper, số của
+  bước chưa tới dùng nền tonal.
+
 ## D0 r4 · Nguồn gốc
 
 [#951](https://github.com/loveoverflowcom/vink/issues/951) được duyệt tại
@@ -43,8 +55,7 @@ sở hữu áp dụng recipe Underline ở Product Web.
 - **D0.A · Cổng Staff** — main trên nền phẳng, cột giữa tối đa 26rem (gồm padding desktop). Thương hiệu Vink Admin
   ở trên, không có điều hướng nghiệp vụ. Các trạng thái cổng căn giữa trong cùng cột.
   Khung rộng dùng panel không viền, khung hẹp dùng nền phẳng.
-  - **D0.A.1 · Đăng nhập hoặc hết phiên** — chỉ báo hai bước căn trái trước tiêu đề và thông
-    báo. Trường nhập và nhãn căn trái. CTA bước 1 phủ hàng. Bước 2 có hai nút ngang nhau.
+  - **D0.A.1 · Đăng nhập hoặc hết phiên** — tiêu đề của bước căn trái, rồi thông báo. Trường nhập và nhãn căn trái. CTA bước 1 phủ hàng. Bước 2 có hai nút ngang nhau.
   - **D0.A.2 · Đang kiểm tra** — loading + thông báo trạng thái, không hiển thị form.
   - **D0.A.3 · Mất quyền** — lý do ngắn và Đăng xuất. Giữ thông báo riêng khi đã thu hồi
     ghế cuối.
@@ -58,14 +69,14 @@ sở hữu áp dụng recipe Underline ở Product Web.
 
 | Vùng | Trình bày | Tương tác |
 | --- | --- | --- |
-| Bước mật khẩu | Chỉ báo “1 Mật khẩu — 2 Mã email”; Underline với nhãn cố định, Mail và Lock, công tắc Hiện/Ẩn mật khẩu | Tab theo thứ tự trường → nút hiện mật khẩu → nhóm hành động. Enter xác nhận chủ động. Thiếu trường dùng lỗi tại chỗ; 401 dùng lỗi chung “Email hoặc mật khẩu không đúng.” |
-| Bước mã | Bước trước hiện dấu kiểm, bước hiện tại có `aria-current="step"`. Mã email là một input numeric, sáu vạch chia đều. Hạn lấy từ `expires_at`, hiển thị giờ địa phương HH:mm nếu hợp lệ | Focus chuyển vào mã khi bước mở. Một điểm Tab, dán mã, tự điền, sửa/chọn bằng hành vi native. Mã sai hiện lỗi gắn vào trường. Challenge đóng đưa về mật khẩu. Quay lại xóa mã và hạn; không có gửi lại mã độc lập. |
+| Bước mật khẩu | Trang có tiêu đề “Đăng nhập quản trị”; Underline với nhãn cố định, Mail và Lock, công tắc Hiện/Ẩn mật khẩu | Tab theo thứ tự trường → nút hiện mật khẩu → nhóm hành động. Enter xác nhận chủ động. Thiếu trường dùng lỗi tại chỗ; 401 dùng lỗi chung “Email hoặc mật khẩu không đúng.” |
+| Bước mã | Trang có tiêu đề “Nhập mã email”. Trong hộp thoại, bước hiện tại có `aria-current="step"`. Mã email là một input numeric, sáu vạch chia đều. Hạn lấy từ `expires_at`, hiển thị giờ địa phương HH:mm dưới ô mã nếu hợp lệ | Focus chuyển vào mã khi bước mở. Một điểm Tab, dán mã, tự điền, sửa/chọn bằng hành vi native. Mã sai hiện lỗi gắn vào trường. Challenge đóng đưa về mật khẩu. Quay lại xóa mã và hạn; không có gửi lại mã độc lập. |
 | Pending / lỗi kết nối | CTA “Đang gửi…”. Lỗi 429 dùng thời gian server khi có. Lỗi mạng, challenge đóng và mất quyền có thông báo riêng | Chặn submit trùng. Giá trị gửi đọc từ input native khi submit; chặn giữa composition. Khi chuyển bước hoặc rời form, xóa giá trị bí mật. Không tự thử lại mutation. |
-| Cổng phiên / dialog | Cổng hết phiên dùng lại form và thông báo. Dialog dùng chung label, lỗi và chỉ báo | Dialog giữ trap focus của UI System; Hủy/Escape bỏ intent. Rời route hoặc mất quyền gỡ dialog cùng dữ liệu riêng. Sau xác thực chỉ chuyển intent cùng principal qua hàng rào hiện hữu. |
+| Cổng phiên / dialog | Cổng hết phiên dùng lại form và thông báo. Dialog dùng chung label và lỗi, có thêm hai thanh tiến trình | Dialog giữ trap focus của UI System; Hủy/Escape bỏ intent. Rời route hoặc mất quyền gỡ dialog cùng dữ liệu riêng. Sau xác thực chỉ chuyển intent cùng principal qua hàng rào hiện hữu. |
 
 ## Kích thước và đối chiếu
 
-- Artboard 1440/390, sáng và tối. Ở bước mật khẩu, chỉ báo và tiêu đề căn trái theo 07-07. Cột giữ padding ngang tối thiểu 16px. Ở 320/390,
+- Artboard 1440/390, sáng và tối. Ở bước mật khẩu, tiêu đề căn trái theo 07-07. Cột giữ padding ngang tối thiểu 16px. Ở 320/390,
   dùng vùng cuộn tự nhiên và căn đầu theo block để bàn phím không đẩy đầu form ra khỏi
   vùng nhìn. Ở 834/1440, căn giữa khi chiều cao đủ.
 - Stepper dùng đường nối 32px và khoảng icon–chữ 8px ở kích thước thường. Giữ thứ tự

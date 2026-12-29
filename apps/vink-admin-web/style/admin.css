@@ -51,6 +51,7 @@ body {
 }
 
 .vk-admin-centered[data-sign-in] {
+  overflow-x: clip;
   align-items: start;
   padding-block-start: clamp(var(--vk-space-6), 20dvh, 180px);
 }
@@ -74,7 +75,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.625rem;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   line-height: 1;
 }
 
@@ -84,7 +86,14 @@ body {
   inline-size: auto;
 }
 
-.vk-admin-auth-brand > span {
+.vk-admin-auth-brand__name {
+  margin-inline-end: var(--vk-space-1);
+  color: var(--vk-on-surface);
+  font-size: var(--vk-type-title-size);
+  font-weight: var(--vk-type-section-weight);
+}
+
+.vk-admin-auth-brand__chip {
   padding: var(--vk-space-1) 0.625rem;
   border-radius: var(--vk-radius-full);
   background: var(--vk-secondary-container);
@@ -116,9 +125,20 @@ body {
 }
 
 .vk-admin-sign-in > .vk-ui-compact-stepper { flex-wrap: wrap; margin-block-end: var(--vk-space-2); }
-.vk-admin-sign-in:not([data-dialog]) > .vk-ui-compact-stepper {
-  margin-inline-start: 0;
-  justify-content: flex-start;
+
+/* The page's two steps share one horizontal axis: the code comes from the right, going back
+ * returns to the left. `sign_in.rs` swaps the step once the outgoing one has faded. */
+@media (prefers-reduced-motion: no-preference) {
+  .vk-admin-sign-in[data-motion="leave"] { animation: vk-admin-step-leave 90ms linear forwards; }
+  .vk-admin-sign-in[data-motion="enter"] { animation: vk-admin-step-enter 230ms var(--vk-ease-emphasized) backwards; }
+  .vk-admin-sign-in[data-step="password"] { --vk-admin-step-shift: -2rem; }
+  .vk-admin-sign-in[data-step="code"] { --vk-admin-step-shift: 2rem; }
+}
+@keyframes vk-admin-step-leave {
+  to { opacity: 0; transform: translateX(var(--vk-admin-step-shift)); }
+}
+@keyframes vk-admin-step-enter {
+  from { opacity: 0; transform: translateX(var(--vk-admin-step-shift)); }
 }
 .vk-admin-auth-heading { text-align: start; }
 .vk-admin-page .vk-admin-seat-proof h2.vk-ui-heading {
@@ -160,6 +180,12 @@ body {
 .vk-admin-sign-in .vk-ui-field__required { display: none; }
 .vk-admin-sign-in form > .vk-ui-stack { --vk-ui-gap: 1.25rem; }
 .vk-admin-sign-in form { min-inline-size: 0; text-align: start; }
+
+.vk-admin-auth-code {
+  display: grid;
+  gap: var(--vk-space-2);
+}
+.vk-admin-sign-in[data-dialog] .vk-admin-auth-code { gap: 1.25rem; }
 
 .vk-admin-auth-expiry {
   margin: 0;

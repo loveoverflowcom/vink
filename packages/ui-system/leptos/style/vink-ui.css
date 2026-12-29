@@ -2895,15 +2895,17 @@ a.vk-ui-byline__identity:focus-visible {
   flex: none;
   inline-size: max(var(--vk-space-6), 1.5em);
   block-size: max(var(--vk-space-6), 1.5em);
-  border: 1px solid var(--vk-field-outline);
+  /* Transparent until forced colors paints it. */
+  border: 1px solid transparent;
   border-radius: var(--vk-radius-full);
+  background: var(--vk-secondary-container);
+  color: var(--vk-on-secondary-container);
   box-sizing: border-box;
   font-weight: var(--vk-type-section-weight);
 }
 
 .vk-ui-compact-stepper :is([aria-current], [data-complete]) > .vk-ui-compact-stepper__mark {
   background: var(--vk-primary);
-  border-color: var(--vk-primary);
   color: var(--vk-on-primary);
 }
 
