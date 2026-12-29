@@ -212,7 +212,7 @@ pub fn AuditLogPage() -> impl IntoView {
             <div id="audit-results">
                 {move || nothing.get().map(|nothing| match nothing {
                     Nothing::Failed(retry) => view! {
-                        <PageState icon=IconName::Warning failed=true title="Chưa tải được nhật ký."
+                        <PageState icon=IconName::Error failed=true title="Chưa tải được nhật ký."
                             title_id="audit-state-title" level=HeadingLevel::H2>
                             {retry.then(|| view! {
                                 <Button variant=ButtonVariant::Tonal leading=IconName::Refresh
@@ -221,7 +221,7 @@ pub fn AuditLogPage() -> impl IntoView {
                         </PageState>
                     },
                     Nothing::NoMatch => view! {
-                        <PageState icon=IconName::FilterList title="Không có sự kiện khớp"
+                        <PageState icon=IconName::Search title="Không có sự kiện khớp"
                             title_id="audit-state-title" level=HeadingLevel::H2>
                             {Some(view! {
                                 <Button variant=ButtonVariant::Tonal

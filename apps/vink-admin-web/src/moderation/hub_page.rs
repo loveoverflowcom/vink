@@ -319,8 +319,9 @@ pub fn ModerationHubPage() -> impl IntoView {
                        "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
                    </p>
 
-                   <p id="mod-summary" class="vk-admin-summary" role="status" aria-live="polite"
-    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+                   <p id="mod-summary" class="vk-admin-summary"
+                       role=move || crate::has_list_rows(region_state).then_some("status")
+                       data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
                        {move || summary_text.get()}
                    </p>
 

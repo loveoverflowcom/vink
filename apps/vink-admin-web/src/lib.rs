@@ -47,6 +47,15 @@ fn awaiting_rows(region: Signal<vink_ui::RegionState>) -> bool {
         .is_ok_and(|layout| layout.body == vink_ui::Body::Skeleton)
 }
 
+/// ContentRegion already announces loading, empty and failed panels. Only the row
+/// count belongs to the summary. Audit uses PageState instead and keeps its own status.
+fn has_list_rows(region: Signal<vink_ui::RegionState>) -> bool {
+    region
+        .get()
+        .layout()
+        .is_ok_and(|layout| layout.body == vink_ui::Body::Content)
+}
+
 /// When a list region may paint its waiting rows: the same delay and minimum as Product.
 fn waiting_rows_visible(region: Signal<vink_ui::RegionState>) -> Signal<bool> {
     let waiting = Signal::derive(move || awaiting_rows(region));

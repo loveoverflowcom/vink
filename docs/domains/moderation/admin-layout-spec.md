@@ -9,6 +9,28 @@ Bài và tài khoản bot theo [LayoutSpec R3 phần bot](#layoutspec--r3-bài-v
 - **Hiện hành:** [`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md), [ma trận hợp đồng Staff](admin-staff-contract.md), [Staff HTTP](../../api/staff.md), [xử lý thành viên và ghế](../../../services/vink-app/src/http/staff_members.rs), [kiểm duyệt & tự động](../../../services/vink-app/src/http/moderation.rs), [lịch sử & sửa sai](../../../services/vink-app/src/http/moderation_history.rs), [phản đối](../../../services/vink-app/src/http/appeals.rs), [báo cáo & phản hồi](../../../services/vink-app/src/http/reports.rs), [đặc tả cộng đồng V1](community-moderation-v1.md), fixture HTTP trong [`services/vink-app/contracts/http/v1/fixtures/`](../../../services/vink-app/contracts/http/v1/fixtures/), [ranh giới Web/Preview](../../engineering/web-preview-boundary.md), [UI System](../../../packages/ui-system/README.md).
 - **Lịch sử trước khi đổi tên `apps/vink-admin` → `apps/vink-admin-web` (#931/#935):** snapshot `develop@1efef0b` (`apps/vink-admin/src/{lib,pages,reauth,api}.rs`, `system/mod.rs`).
 
+## Trạng thái danh sách (#1444)
+
+Ngày 29/12/2026, Mạnh (chủ sản phẩm) chốt **A · chỉ biểu tượng** trong yêu cầu triển khai
+[#1444](https://github.com/loveoverflowcom/vink/issues/1444). Lựa chọn này áp dụng cho bảy danh sách dưới đây.
+
+| Vùng | Khi chưa có dữ liệu |
+| --- | --- |
+| `#mod-results` | Tác phẩm dùng `DescriptionOutline`, Nhận xét dùng `ChatBubbleOutline`, Phản đối dùng `Balance` |
+| `#fb-results` | Phản hồi dùng `Mail`, Chuyển lên Admin dùng `FlagOutline` |
+| `#members-results` | Thành viên dùng `Group` |
+| `#audit-results` | Nhật ký dùng `History` |
+
+Khi không khớp dùng `Search`. Khi lỗi tải dùng `Error`. Giữ nguyên cách báo các giới hạn quyền và phiên.
+Biểu tượng trang trí trong ô vuông bo góc 3,75 rem (60 px ở cỡ chữ mặc định), tiếp theo là tiêu đề
+kiểu `title`, lời giải thích và nút `Tonal` khi có. Các phần cách nhau `--vk-space-4`, căn giữa,
+được xuống dòng khi tăng cỡ chữ. Dùng màu theo vai trò trong cả giao diện sáng và tối.
+
+Danh sách cuối trang căn giữa theo chiều dọc trong phần còn lại dưới bộ lọc. Kiểm duyệt giữ
+`#mod-lookup-form` trong màn đầu ở 1440 × 900 khi hàng chờ trống. Khi danh sách chuyển sang rỗng,
+`ContentRegion` báo tiêu đề một lần, dòng tóm tắt chỉ đọc số lượng khi có hàng.
+Riêng Nhật ký dùng `PageState` và chỉ báo qua `#audit-summary`.
+
 ## Bản nháp Preview đã gỡ
 
 Bốn nhóm đã có màn thật trong [`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md):
@@ -407,7 +429,7 @@ của chữ cũ bị bỏ. `role="combobox"` và `role="listbox"`, dùng phím l
 “Không tìm thấy thành viên.” Thành phần nằm trong `system/` (CHOICE-01 A) vì Vink Admin chỉ có một nơi dùng.
 
 **Hàng Nhật ký.** Người hiện bằng tên và liên kết hồ sơ; đối tượng khác hiện loại và mã rút gọn, có liên kết khi Vink Admin có màn của nó. Bản ghi cũ
-thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”; App không gửi kết quả thì cột đó ghi “Không ghi nhận”. Chính mình hiện “Bạn”. Trống: “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
+thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”; App không gửi kết quả thì cột đó ghi “Không ghi nhận”. Chính mình hiện “Bạn”. Chưa có dữ liệu hiện “Nhật ký đang trống”. Khi lọc không khớp hiện “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
 “Thử lại”. Ngày sai: “Viết theo dạng 2026-12-26.” `until` gửi đầu ngày kế tiếp vì App loại trừ mốc này. Đổi bộ lọc bỏ cursor cũ; danh sách
 và bộ lọc giữ trong shell khi rời rồi quay lại.
 

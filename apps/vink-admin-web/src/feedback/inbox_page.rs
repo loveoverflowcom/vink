@@ -180,8 +180,9 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                        "Bộ lọc trạng thái chỉ áp dụng cho các mục đã tải trong tab này."
                    </p>
 
-                   <p id="fb-summary" class="vk-admin-summary" role="status" aria-live="polite"
-    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+                   <p id="fb-summary" class="vk-admin-summary"
+                       role=move || crate::has_list_rows(region_state).then_some("status")
+                       data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
                        {move || summary_text.get()}
                    </p>
 

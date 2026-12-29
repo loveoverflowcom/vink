@@ -168,7 +168,7 @@ pub fn MembersPage() -> impl IntoView {
 
             // The rows, the end of the list and the empty panel already say this on screen.
             <p id="members-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
-                {move || summary_text.get()}
+                {move || crate::has_list_rows(region_state).then(|| summary_text.get())}
             </p>
 
             <div id="members-results">
