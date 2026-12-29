@@ -990,7 +990,11 @@ pub fn WorkCasePage() -> impl IntoView {
                                                 <dd id="work-case-version">{format!("v{}", case.version)}</dd>
                                                 <dt>"Người giữ ca"</dt>
                                                 <dd id="work-case-claimed-by">{
-                                                    case.claimed_by.clone().unwrap_or_else(|| "Chưa có ai nhận".into())
+                                                    match case.claimed_by.as_deref() {
+                                                        Some(_) if is_claimant => "Bạn".to_owned(),
+                                                        Some(id) => crate::identity::short_id(id),
+                                                        None => "Chưa có ai nhận".to_owned(),
+                                                    }
                                                 }</dd>
                                                 <dt>"Phiên bản quyết định"</dt>
                                                 <dd>{format!("v{}", case.decision_version)}</dd>
@@ -1008,6 +1012,12 @@ pub fn WorkCasePage() -> impl IntoView {
                                                     copy_id="work-copy-work-id"
                                                     value=case.work_id.clone()
                                                 />
+                                                {case.claimed_by.clone().map(|id| view! {
+                                                    <crate::identity::ReferenceRow term="Mã người giữ ca" value=id />
+                                                })}
+                                                {case.notes.iter().enumerate().map(|(i, note)| view! {
+                                                    <crate::identity::ReferenceRow term=format!("Mã người ghi chú {}", i + 1) value=note.author_id.clone() />
+                                                }).collect_view()}
                                                 {case.revision_id.clone().map(|rev| view! {
                                                     <crate::identity::ReferenceRow
                                                         term="Revision đang xét"

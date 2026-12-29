@@ -237,6 +237,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const approved = await post(mod, `/api/v1/moderation/works/cases/${workCase.id}/conclude`, { expected_version: claimed.body.version, verdict: 'approved', reason: 'Duyệt để kiểm thử báo cáo #881.' });
   assert.equal(approved.status, 200, 'moderator approves the reported work');
   const workReport = await report(reporter, { kind: 'content_work', target_id: workId, reason: 'spam', details: 'Bài này lặp lại quảng cáo.', command_key: `w-${stamp}` });
+  const publicWork = await fetch(base + '/api/v1/works/' + workId + '/publication');
+  assert.equal(publicWork.status, 200);
+  assert.ok(!(await publicWork.text()).includes(longEmail));
   const productQueue = await call(mod, '/api/v1/moderation/reports');
   const productItem = productQueue.body.items.find((r) => r.report_id === workReport);
   assert.ok(productItem, 'moderator sees the content report');

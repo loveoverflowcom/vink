@@ -302,6 +302,9 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `document.querySelector('#work-case-version')?.textContent.trim() === 'v4' && document.querySelector('#work-case-notes')?.textContent.includes('đối chiếu thể loại')`,
     'staff2 saved internal note (v4)',
   );
+  assert.ok(await staff2.eval(`document.querySelector('#work-case-claimed-by').textContent === 'Bạn' &&
+    document.querySelector('#work-reference').textContent.includes('${principalAdmin2}') &&
+    !document.body.innerText.includes('${principalAdmin2}')`));
   await staff2.click('#work-case-release');
   await staff2.waitFor(
     `document.querySelector('#work-case-version')?.textContent.trim() === 'v5' && Boolean(document.querySelector('#work-case-claim'))`,
@@ -444,8 +447,13 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // ---- AC-04: Work post-review unpublish (preserving author work) + Comment queue, A-12 deep
   //      link hide/OP-03 A restore, author-removed refusal, and MOD-12 self-recusal --------
   // Post-review unpublish on public workA:
-  await staff.goto(origin + `/moderation/works/${workA}`);
-  await staff.waitFor("Boolean(document.querySelector('#work-unpublish-btn'))", 'workA offers post-review unpublish');
+  await staff.goto(origin + `/moderation/cases/${caseA.id}`);
+  await staff.waitFor("Boolean(document.querySelector('#work-case-to-work'))", 'link from the closed case to workA');
+  assert.equal(await staff.eval("document.querySelector('#work-reference').open"), false);
+  await staff.click('#work-case-to-work');
+  await staff.waitFor(`location.pathname === '/moderation/works/${workA}' && Boolean(document.querySelector('#work-unpublish-btn'))`,
+    'workA offers post-review unpublish');
+  check(true, '#1445 open the work from its closed case without expanding references');
   await staff.click('#work-unpublish-btn');
   await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.', {
     title: 'Thu hồi bản đang công khai?', consequence: 'Tác giả vẫn giữ bài và bản nháp.', label: 'Lời nhắn gửi tác giả', max: 240,

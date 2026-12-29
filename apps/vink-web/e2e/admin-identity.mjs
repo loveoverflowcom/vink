@@ -19,6 +19,11 @@ export async function narrowIdentity(page, scene, target, check) {
         const wide = [root, document.querySelector('#main'), target, ...document.querySelectorAll('.vk-admin-ref[open], .vk-admin-copy-row, .vk-admin-row__email')]
           .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth)
           .map(el => [el.id || el.className, el.clientWidth, el.scrollWidth]);
+        if (wide.length) {
+          for (const el of document.querySelectorAll('#main *')) {
+            if (el.clientWidth && el.scrollWidth > el.clientWidth) wide.push([el.id || el.className, el.clientWidth, el.scrollWidth]);
+          }
+        }
         const small = [...document.querySelectorAll('.vk-admin-copy button')].filter(el => {
           const r = el.getBoundingClientRect();
           return r.width && (r.width < 44 || r.height < 44 || r.left < 0 || r.right > root.clientWidth);
