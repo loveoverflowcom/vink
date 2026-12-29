@@ -920,6 +920,19 @@ fn generated_vector_outputs_select_the_generator_check() {
 }
 
 #[test]
+fn page_wire_selects_the_desk_dispatcher_and_its_other_callers() {
+    let (selection, commands) = select(&["apps/vink-web/e2e/page-wire.mjs"]);
+    assert!(selection.fallback.is_empty());
+    let selected: Vec<_> = commands
+        .iter()
+        .flat_map(|command| command.split_whitespace())
+        .collect();
+    for scenario in ["desk", "editor-first-draft", "editor-format", "publication"] {
+        assert!(selected.contains(&scenario), "{scenario}: {commands:?}");
+    }
+}
+
+#[test]
 fn browser_reports_distinct_manual_coverage_alongside_its_scenario() {
     let (selection, commands) = select(&["apps/vink-web/e2e/reader-ssr-boundary.mjs"]);
     assert!(commands.iter().any(|c| c == "verify web --scenario reader"));
