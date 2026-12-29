@@ -1546,7 +1546,7 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
   color: var(--vk-on-primary-container);
 }
 /* The name of the list stays behind the title and the chapters it lists. */
-:is(.vk-read-toggle, .vk-read-rail) .vk-ui-button,
+:is(.vk-read-toggle, .vk-read-rail) .vk-ui-button:not([hidden]),
 .read-drawer strong {
   color: var(--vk-on-surface-variant);
   font-weight: var(--vk-type-body-weight);

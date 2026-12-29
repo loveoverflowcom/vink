@@ -955,6 +955,8 @@ async function localStructure(page, { args, check }) {
   check(await page.eval(`[...document.querySelectorAll('.vk-read-rail a')].map(a => a.innerText).join('|') === 'Đầu bài|Sáng|Bến cũ|Thơ' &&
     getComputedStyle(document.querySelector('#draft-read-content h2')).fontSize === '24px' &&
     getComputedStyle(document.querySelector('#draft-read-content h3')).fontSize === '20px'`), 'private order and heading sizes follow the saved revision');
+  check(await page.eval(`getComputedStyle(document.querySelector('.vk-read-rail button')).color ===
+    getComputedStyle(document.querySelector('#draft-read-meta')).color`), 'contents name is as quiet as the metadata');
   await page.capture('draft-read-outline-1440');
   const width = await page.eval("document.querySelector('#draft-read-content').getBoundingClientRect().width");
   check(await page.eval(`(() => {
