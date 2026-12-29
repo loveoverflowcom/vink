@@ -2,7 +2,7 @@
 //! `403 reauthentication_required` when the session signed in more than five minutes ago. The
 //! dialog runs the same two-factor sign-in; once the App issued the fresh session, the operation
 //! the person already confirmed is sent again once. Dismissing the dialog drops it. The dialog
-//! names that operation and the Admin who signs in (#1353).
+//! names that operation, or why it asks, and the Admin who signs in (#1353).
 
 use leptos::prelude::*;
 use vink_ui::{Dialog, DialogRole, DismissPolicy, DismissReason};
@@ -96,10 +96,20 @@ pub fn ReauthDialog() -> impl IntoView {
             role=DialogRole::Dialog
             title=Signal::derive(move || match reauth.step.get() {
                 Step::Password => "Xác thực lại",
-                Step::Code => "Nhập mã trong email",
+                Step::Code => "Nhập mã email",
                 Step::Expired => "Mã đã hết hạn",
             }.to_owned())
-            context=reauth.task
+            context=Signal::derive(move || match reauth.step.get() {
+                Step::Code => "Mã 6 chữ số đã gửi tới email của bạn.",
+                _ if reauth.task.with(String::is_empty) => {
+                    "Thao tác nhạy cảm cần bạn xác thực trong 5 phút gần nhất."
+                }
+                _ => "Để tiếp tục: ",
+            }.to_owned())
+            context_subject=Signal::derive(move || match reauth.step.get() {
+                Step::Code => String::new(),
+                _ => reauth.task.get(),
+            })
             dismiss=DismissPolicy::EscapeOnly
             block_dismiss=reauth.in_flight
             on_dismiss=move |_: DismissReason| reauth.close()

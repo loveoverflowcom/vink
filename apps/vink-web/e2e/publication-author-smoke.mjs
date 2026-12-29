@@ -509,6 +509,8 @@ async function reauthenticate(page, account, ctx, check) {
   await page.waitFor(q('#staff-reauthenticate'), 'Hệ thống session panel');
   await page.click('#staff-reauthenticate');
   await page.waitFor("document.querySelector('#reauth-dialog')?.open && document.activeElement?.id === 'reauth-password'", 'reauthentication dialog');
+  check(await page.eval("document.querySelector('#reauth-dialog-context').textContent.trim() === 'Thao tác nhạy cảm cần bạn xác thực trong 5 phút gần nhất.'"),
+    'without a waiting operation the dialog says why it asks');
   await page.key('Escape');
   await page.waitFor("document.activeElement?.id === 'staff-reauthenticate'", 'Escape restores focus to the launcher');
   await page.key('Enter');

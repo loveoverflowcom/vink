@@ -495,6 +495,10 @@ pub fn Dialog(
     #[prop(into)] open: Signal<bool>,
     #[prop(into)] title: Signal<String>,
     #[prop(optional, into)] context: Option<Signal<String>>,
+    /// What `context` is about, set strong right after it in the same description (Web only).
+    /// Empty text adds nothing.
+    #[prop(optional, into)]
+    context_subject: Option<Signal<String>>,
     /// The id of a child that describes the dialog when there is no `context`.
     #[prop(optional_no_strip)]
     described_by: Option<String>,
@@ -663,7 +667,14 @@ pub fn Dialog(
                 })}
                 <h2 class="vk-ui-dialog__title" id=title_target tabindex="-1" autofocus=focus_title>{move || title.get()}</h2>
                 {header_action.map(|action| view! { <div class="vk-ui-dialog__header-action">{action.run()}</div> })}
-                {context.map(|text| view! { <p class="vk-ui-dialog__context" id=context_target>{move || text.get()}</p> })}
+                {context.map(|text| view! {
+                    <p class="vk-ui-dialog__context" id=context_target>
+                        {move || text.get()}
+                        {context_subject.map(|subject| move || {
+                            Some(subject.get()).filter(|text| !text.is_empty()).map(|text| view! { <strong>{text}</strong> })
+                        })}
+                    </p>
+                })}
                 {children.map(|children| view! { <div class="vk-ui-dialog__content">{children()}</div> })}
                 <div class="vk-ui-dialog__actions">{actions.run()}</div>
                 {secondary_actions.map(|secondary| view! { <div class="vk-ui-dialog__actions vk-ui-dialog__actions--secondary">{secondary.run()}</div> })}
@@ -1184,6 +1195,21 @@ mod tests {
             !html.contains("vk-ui-dialog__icon"),
             "no icon unless asked: {html}"
         );
+        let described = |subject: &'static str| {
+            render(move || {
+                view! {
+                    <Dialog id="s" open=false title="Xác thực lại" context=Signal::stored("Để tiếp tục: ".to_owned())
+                        context_subject=Signal::stored(subject.to_owned()) on_dismiss=|_| {} />
+                }
+                .into_any()
+            })
+        };
+        let html = described("Bổ nhiệm");
+        assert!(
+            html.contains("Để tiếp tục: ") && html.contains("<strong>Bổ nhiệm</strong>"),
+            "{html}"
+        );
+        assert!(!described("").contains("<strong>"), "no empty emphasis");
         let html = render(|| {
             view! {
                 <Dialog id="del" open=false title="Xóa bộ?" role=DialogRole::AlertDialog
