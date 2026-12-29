@@ -10,7 +10,7 @@ import tempfile
 
 # Installed in a root-owned directory beside artifacts.py. Use sudo -n for this fixed
 # receiver only; sshd's forced command has no PTY or forwarding and cannot supply argv.
-from artifacts import SHA, require, validate
+from artifacts import BOT_MIGRATIONS, SHA, ledger_files, require, require_rolling_bot_schema, validate
 
 
 def prepare(rev):
@@ -48,6 +48,12 @@ def main():
     require(tree.resolve() == tree and tree.stat().st_uid == 0 and
             subprocess.check_output(["git", "-C", tree, "rev-parse", "HEAD"], text=True).strip() == spec["source_sha"] and
             not subprocess.check_output(["git", "-C", tree, "status", "--porcelain"]), "unprepared release tree")
+    # Only rolling releases are supported here. Never delegate this check to
+    # a retained controller, even if a passing schema review exists on the host.
+    for owner in BOT_MIGRATIONS:
+        before = ledger_files(tree.parent, request["previous_origin"], owner)
+        after = ledger_files(tree.parent, spec["source_sha"], owner)
+        require_rolling_bot_schema(owner, before, after)
     with tempfile.TemporaryDirectory() as tmp:
         receipt = Path(tmp) / "release.json"
         receipt.write_text(json.dumps(spec))

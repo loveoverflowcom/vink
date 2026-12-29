@@ -61,6 +61,34 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+# The host receiver and the release checkout must agree even when the destination
+# predates automation. A pre-bot Identity can serve RPCs while reporting diverged.
+BOT_MIGRATIONS = {
+    "vink-identity": {"20261223000000"},  # automation tokens
+    "vink-app": {
+        "20270110000000", "20270111000000", "20270112000000",  # kind, reputation, review level
+        "20270113000000", "20270114000000", "20270115000000", "20270116000000",  # attribution, reason, quota, analytics
+    },
+}
+
+
+def ledger_files(releases, rev, owner):
+    files = sorted((releases / rev / "services" / owner / "migrations").glob("*.sql"))
+    ledger = {}
+    for file in files:
+        version = file.name.split("_", 1)[0]
+        require(version.isascii() and version.isdecimal() and version not in ledger and file.is_file()
+                and not file.is_symlink(), "invalid migration inventory")
+        ledger[version] = hashlib.sha384(file.read_bytes()).hexdigest()
+    require(ledger, "missing migration inventory")
+    return dict(sorted(ledger.items(), key=lambda entry: int(entry[0])))
+
+
+def require_rolling_bot_schema(owner, before, after):
+    require(all(before.get(v) == after.get(v) for v in BOT_MIGRATIONS.get(owner, ())),
+            f"{owner} bot schema requires maintenance and a matching database, never a live image swap")
+
+
 def validate(spec):
     require(set(spec) == {"environment", "public_origin", "source_sha", "platform", "images"},
             "unexpected release fields")

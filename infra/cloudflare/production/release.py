@@ -14,7 +14,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from artifacts import (MAX_FILE, PRECOMPRESS, PRECOMPRESS_MIN, PROJECT, content_paths, encode, record,
-                       require, sha, stage, validate)
+                       require, require_rolling_bot_schema, sha, stage, validate)
 from browser_runner import RemoteBrowser, UUID, browser_smoke, matches
 import maintenance
 
@@ -251,6 +251,8 @@ def schema_action(old, new, review, releases=Path("/opt/vink-prod/releases"), *,
             require(report["old_on_result"] == "PASS", "both binaries require rehearsal on the resulting schema")
         before = maintenance.ledger_files(releases, old, owner)
         after = maintenance.ledger_files(releases, new, owner)
+        if not window:
+            require_rolling_bot_schema(owner, before, after)
         older, newer = (after, before) if action == "keep" else (before, after)
         require(list(older.items()) == list(newer.items())[:len(older)], "edited or divergent applied migration")
         adds_migrations |= len(newer) > len(older)

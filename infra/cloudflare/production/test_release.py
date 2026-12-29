@@ -11,6 +11,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import artifacts as art
+import receive
 import release
 import retirement
 
@@ -257,6 +258,78 @@ class Packages(unittest.TestCase):
         upgraded["images"]["notifications"] = upgraded["images"]["worker"]
         with self.assertRaisesRegex(ValueError, "wrong notifications image"):
             art.validate(upgraded)
+
+    def test_bot_schema_cannot_roll_across_a_live_origin_even_with_a_passing_review(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            report = {"old_on_result": "PASS", "new_on_result": "PASS", "old_on_restored": "PASS",
+                      "rehearsal": "scratch read/write"}
+            review = root / "review.json"
+            for owner in ("vink-app", "vink-identity"):
+                for rev in (A, B):
+                    path = root / rev / "services" / owner / "migrations"
+                    path.mkdir(parents=True)
+                    (path / "1_initial.sql").write_text("first")
+            for owner, version in (("vink-identity", "20261223000000"),
+                                   *(("vink-app", f"202701{day}000000") for day in range(10, 17))):
+                with self.subTest(owner=owner, version=version):
+                    migration = root / B / "services" / owner / "migrations" / f"{version}_bot.sql"
+                    migration.write_text("bot")
+                    for old, new, action in ((A, B, "expand"), (B, A, "keep")):
+                        evidence = {"from": old, "to": new, "action": action,
+                                    "vink-app": report, "vink-identity": report}
+                        for extra in ({}, {"changes_existing_data": False}):
+                            review.write_bytes(art.encode(evidence | extra))
+                            with self.assertRaisesRegex(ValueError, "bot schema"):
+                                release.schema_action(old, new, review, root)
+                    review.write_bytes(art.encode({"from": A, "to": B, "action": "maintenance",
+                                                   "vink-app": report, "vink-identity": report,
+                                                   "changes_existing_data": True}))
+                    self.assertEqual(release.schema_action(A, B, review, root, window=True), "maintenance")
+                    migration.unlink()
+
+    def test_receiver_checks_before_calling_a_retained_controller(self):
+        # The destination can predate the bot guard, including on a reviewed keep.
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve() / "releases"
+            for rev in (A, B):
+                for owner in ("vink-app", "vink-identity"):
+                    path = root / rev / "services" / owner / "migrations"
+                    path.mkdir(parents=True)
+                    (path / "1_initial.sql").write_text("first")
+            review = root.parent / "schema-reviews" / f"{B}-{A}.json"
+            review.parent.mkdir()
+            report = {"old_on_result": "PASS", "new_on_result": "PASS", "rehearsal": "scratch"}
+            review.write_bytes(art.encode({"from": B, "to": A, "action": "keep",
+                                           "vink-app": report, "vink-identity": report}))
+
+            def dispatch(old, new):
+                request = {"release": spec(new), "previous_origin": old, "previous_edge": "none", "reader": "1" * 36}
+                tree = root / new
+                with patch.object(receive, "prepare", return_value=tree), \
+                        patch.object(receive.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(art.encode(request)))), \
+                        patch.dict(os.environ, {"CLOUDFLARE_ACCOUNT_ID": ACCOUNT}), \
+                        patch.object(Path, "stat", autospec=True, side_effect=stat), \
+                        patch.object(subprocess, "check_output", side_effect=[new, ""]):
+                    receive.main()
+
+            real_stat = Path.stat
+
+            def stat(path, **kw):
+                info = real_stat(path, **kw)
+                return SimpleNamespace(st_uid=0) if path in (root / A, root / B) else info
+
+            with patch.object(subprocess, "run") as run:
+                for owner, version in (("vink-identity", "20261223000000"), ("vink-app", "20270110000000")):
+                    sql = root / B / "services" / owner / "migrations" / f"{version}_bot.sql"
+                    sql.write_text("bot")
+                    for old, new in ((B, A), (A, B)):
+                        with self.subTest(owner=owner, new=new), self.assertRaisesRegex(ValueError, "bot schema"):
+                            dispatch(old, new)
+                        run.assert_not_called()
+                    sql.unlink()
+                dispatch(B, A)
+                self.assertEqual([call.args[0][2] for call in run.call_args_list], ["plan", "apply"])
 
     def test_schema_review_checks_all_owner_histories_and_direction(self):
         with TemporaryDirectory() as tmp:

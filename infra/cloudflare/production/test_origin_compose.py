@@ -86,6 +86,10 @@ class Topology(unittest.TestCase):
         m.CURRENT.symlink_to(root / A)
         self.origin = m.Origin.__new__(m.Origin)
         self.origin.old, self.origin.new = A, B
+        self.origin.owners = m.OWNERS
+        self.origin.names = {db: (db + "_saved", db + "_failed") for db in m.OWNERS}
+        self.origin.before = {"vink": {"1": "app"}, "vink_identity": {"1": "identity"}}
+        self.origin.after = self.origin.before | {"vink_identity": {"1": "identity", "20261223000000": "bot"}}
         self.origin.old_images, self.origin.spec = spec(A)["images"], spec(B)
         self.origin.work, self.origin.state_path = root, root / "state.json"
         m.ENV.write_bytes(ENV + "".join(f"VINK_PROD_{key}_IMAGE={self.origin.old_images[image]}\n"
@@ -101,7 +105,7 @@ class Topology(unittest.TestCase):
                 m.CURRENT.unlink()
                 m.CURRENT.symlink_to(m.RELEASES / A)
                 m.GUARD.write_text(B)
-                state = self.origin.state_key({}) | {"overlay": FILES}
+                state = self.origin.state_key({}) | {"overlay": FILES, "databases": {"vink": [1, 2], "vink_identity": [3, 4]}}
                 m.write_state(self.origin.state_path, state, phase)
 
                 def read(command, rev=rev):
@@ -109,9 +113,21 @@ class Topology(unittest.TestCase):
                         return unit(FILES)
                     return rev if "rev-parse" in command else ""
 
-                with patch.object(m, "readback", side_effect=read), \
+                expected = self.origin.before if mode == "rollback" else self.origin.after
+                oids = ({"vink": 2, "vink_failed": 1, "vink_identity": 4, "vink_identity_failed": 3}
+                        if mode == "rollback" else {"vink": 1, "vink_saved": 2, "vink_identity": 3, "vink_identity_saved": 4})
+                with patch.object(self.origin, "db_oids", return_value=oids) as observed, \
+                        patch.object(self.origin, "ledger", side_effect=expected.__getitem__), \
+                        patch.object(m, "readback", side_effect=read), \
                         patch.object(self.origin, "observe", side_effect=[False, False, False, True]), \
                         patch.object(m.subprocess, "run") as run:
+                    observed.return_value = oids | {"vink_identity": 99}
+                    with self.assertRaisesRegex(ValueError, "database identities changed"):
+                        self.origin.operate(mode, {})
+                    run.assert_not_called()
+                    self.origin.observe.assert_not_called()
+                    self.assertTrue(m.GUARD.exists())
+                    observed.return_value = oids
                     with self.assertRaisesRegex(ValueError, "readiness"):
                         self.origin.operate(mode, {})
                     self.assertTrue(m.GUARD.exists())
@@ -126,6 +142,25 @@ class Topology(unittest.TestCase):
                 self.assertEqual(m.CURRENT.resolve(), m.RELEASES / rev)
                 self.assertFalse(m.GUARD.exists())
                 self.assertEqual(json.loads(self.origin.state_path.read_bytes())["phase"], done)
+
+    def test_resume_refuses_changed_bot_schema_before_compose(self):
+        for mode, phase, rev, drift in (("rollback", "rollback_opening", A, self.origin.after),
+                                        ("open", "opening", B, self.origin.before)):
+            with self.subTest(mode=mode):
+                m.GUARD.write_text(B)
+                state = self.origin.state_key({}) | {"overlay": FILES}
+                m.write_state(self.origin.state_path, state, phase)
+                with patch.object(m, "readback", side_effect=[unit(FILES), unit(FILES), rev, "", unit(FILES), unit(FILES)]), \
+                        patch.object(self.origin, "ledger", side_effect=drift.__getitem__), \
+                        patch.object(self.origin, "observe", side_effect=[False, True]), \
+                        patch.object(m.subprocess, "run") as run:
+                    with self.assertRaisesRegex(ValueError, "vink_identity migration history differs"):
+                        self.origin.operate(mode, {})
+                    run.assert_not_called()
+                    self.origin.observe.assert_not_called()
+                self.assertTrue(m.GUARD.exists())
+                self.assertEqual(json.loads(self.origin.state_path.read_bytes())["phase"], phase)
+                self.assertEqual(m.CURRENT.resolve(), m.RELEASES / A)
 
     def test_reject_drift_before_restart(self):
         m.GUARD.write_text(B)
@@ -209,6 +244,13 @@ esac
         self.assertIn("missing or unsafe Compose", invoke("plan").stderr)
         self.assertFalse((root / "calls").exists())
         google.write_text("fixture")
+        token_sql = root / B / "services/vink-identity/migrations/20261223000000_automation_tokens.sql"
+        token_sql.write_text("bot")
+        for mode in ("plan", "apply"):
+            self.assertNotEqual(invoke(mode).returncode, 0)
+            self.assertFalse((root / "calls").exists())
+            self.assertEqual(m.CURRENT.resolve(), root / A)
+        token_sql.unlink()
         applied = invoke("apply")
         self.assertEqual(applied.returncode, 0, applied.stderr)
         calls = (root / "calls").read_text().splitlines()

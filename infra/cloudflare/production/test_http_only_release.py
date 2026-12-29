@@ -226,6 +226,33 @@ class HttpOnlyRelease(unittest.TestCase):
         self.browser.assert_not_called()
         self.preflight.assert_not_called()
 
+    def test_bot_review_fails_before_staging_or_calling_origin(self):
+        for rev in (A, B):
+            for owner in ("vink-app", "vink-identity"):
+                path = self.root / rev / "services" / owner / "migrations"
+                path.mkdir(parents=True)
+                (path / "1_initial.sql").write_text("initial")
+
+        def ledger(_, rev, owner):
+            return art.ledger_files(self.root, rev, owner)
+
+        review = self.root / "review.json"
+        report = {"old_on_result": "PASS", "new_on_result": "PASS", "rehearsal": "scratch"}
+        with patch.object(release.maintenance, "ledger_files", side_effect=ledger), \
+                patch.object(release, "export") as export:
+            for rev, action in ((A, "keep"), (B, "expand")):
+                sql = self.root / rev / "services/vink-identity/migrations/20261223000000_automation_tokens.sql"
+                sql.write_text("bot")
+                review.write_bytes(art.encode({"from": A, "to": B, "action": action,
+                                               "vink-app": report, "vink-identity": report}))
+                for mode in ("plan", "apply"):
+                    with self.subTest(action=action, mode=mode), self.assertRaisesRegex(ValueError, "bot schema"):
+                        self.execute(mode, "--schema-review", str(review))
+                    export.assert_not_called()
+                    self.assertEqual(self.calls, [])
+                    self.assertFalse(self.journal.exists())
+                sql.unlink()
+
     def test_default_requires_browser_and_http_only_rejects_unsupported_schema_or_commands(self):
         with self.assertRaisesRegex(ValueError, "read-only guest browser required"):
             self.execute("apply", "--preview-only", reason=None)

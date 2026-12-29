@@ -80,6 +80,7 @@ Thứ tự scenario, các alias (`main` gồm `editor-first-draft`, `reader`, `d
 
 | Khả năng | Điểm vào | Owner | Kiểm |
 | --- | --- | --- | --- |
+| Bot nộp bài và người đủ quyền duyệt | `vink-identity automation` → `vink-app bot` → `/api/v1/auth/session/account` → `/drafts` → `/works/{id}/snapshots` → `/works/{id}/publication/request-public` → hàng chờ theo mức | [ACC-06](../domains/accounts/bot-accounts.md), [MOD-17](../domains/moderation/README.md#mod-17), [vận hành](../domains/accounts/bot-operations.md) | `verify postgres lifecycle` ([hai token, hạn mức và ca chờ](../../xtask/src/identity/email_code/automation_edge.rs)), `verify postgres app --filter bot_publication` ([tranh chấp khi nộp](../../services/vink-app/tests/postgres/bot_publication.rs)), [diễn tập rollback](../../infra/production/README.md#chặn-quay-lui-trước-khi-đổi-image) |
 | Health/readiness | `/health/live`, `/health/ready` | [health.rs](../../services/vink-app/src/http/health.rs) | `quick` |
 | Identity riêng, phiên, đình chỉ principal | `vink-identity serve`, `vink-app principal …`, `vink-identity account …` | [auth operations](../domains/accounts/authentication-operations.md), [ADR D-05](../domains/accounts/authentication-authority.md) | `postgres`, `quick` |
 | PostgreSQL theo owner, backup/restore | `services/postgres/provision.sh`, `vink-app migrate` | [services/postgres](../../services/postgres/README.md), [ranh giới](../architecture/identity-database-boundaries.md) | `postgres` ([provision.rs](../../xtask/src/provision.rs)) |

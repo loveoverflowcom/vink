@@ -11,7 +11,7 @@ import sys
 import tempfile
 import time
 
-from artifacts import require, sha
+from artifacts import ledger_files, require, sha
 
 STATE = Path("/var/lib/vink-production-release")
 GUARD = STATE / "origin-maintenance.json"
@@ -64,18 +64,6 @@ def sync_dir(path):
 def write_state(path, state, phase, **fields):
     state.update(phase=phase, **fields)
     durable(path, json.dumps(state, sort_keys=True).encode())
-
-
-def ledger_files(releases, rev, owner):
-    files = sorted((releases / rev / "services" / owner / "migrations").glob("*.sql"))
-    ledger = {}
-    for file in files:
-        version = file.name.split("_", 1)[0]
-        require(version.isascii() and version.isdecimal() and version not in ledger and file.is_file()
-                and not file.is_symlink(), "invalid migration inventory")
-        ledger[version] = hashlib.sha384(file.read_bytes()).hexdigest()
-    require(ledger, "missing migration inventory")
-    return dict(sorted(ledger.items(), key=lambda entry: int(entry[0])))
 
 
 def matches_ledger(applied, old, new):
@@ -503,6 +491,14 @@ class Origin:
                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False).returncode == 0
 
     def start(self, state, rev, images, starting, complete):
+        # A lost ACK can resume here without repeating the pre-probe checks.
+        self.check_ledgers(self.before if rev == self.old else self.after)
+        if "databases" in state:
+            active = 1 if rev == self.old else 0
+            oids = self.db_oids()
+            require(all(oids.get(db) == state["databases"][db][active] and
+                        oids.get(self.names[db][active]) == state["databases"][db][1 - active]
+                        for db in self.owners), "maintenance database identities changed before start")
         target = RELEASES / rev
         require(readback(["git", "-C", target, "rev-parse", "HEAD"]) == rev and
                 not readback(["git", "-C", target, "status", "--porcelain"]), "origin start tree changed")

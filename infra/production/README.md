@@ -92,6 +92,94 @@ Producer và cửa đọc mặc định tắt. Worker mặc định bật và ch
 [runbook kích hoạt Ấn](../../docs/domains/reputation/activation.md): cờ đọc và consumer nằm trong
 `app-runtime.env`/`worker-runtime.env`, không sửa `compose.yaml`. Mỗi bước bật cần phê duyệt riêng ghi trong runbook.
 
+## Nâng cấp và quay lui bot
+
+**Đóng cổng trước.** Đặt `VINK_AUTOMATION=disabled` trong `app-runtime.env` trên mọi App, tái tạo
+các instance theo đường phát hành được duyệt. [App đọc cờ khi khởi động](../../services/vink-app/runtime/src/config.rs),
+mặc định tắt. Xác nhận log `automation=disabled` và thử lại từng instance. Hai token đang hoạt động phải nhận
+`401` ở `GET /api/v1/auth/session/account` và `GET /api/v1/works`, cùng phiên thành viên đọc tài khoản vẫn
+`200`. Không dùng token sai làm bằng chứng cổng đóng. Kiểm cả phiên trước khi đóng để có đối chứng.
+Cổng không dừng lệnh đã qua xác minh hay ca chờ. Nếu phải chặn cả việc duyệt đăng, dùng
+[đình chỉ bot](../../docs/domains/accounts/bot-operations.md#dừng-cả-bot).
+
+### Thứ tự và điều kiện chuyển bước
+
+Qua mốc schema bot lần đầu phải dùng [MAINTENANCE](early-production.md#3-đổi-schema-và-đưa-notifications-vào-lần-đầu).
+Dừng cấp token, khóa thay đổi, drain cả bốn dịch vụ, kiểm không còn writer, giữ SHA, digest, cấu hình, OID
+và ledger từng DB. Dùng [backup và restore](#kiểm-chứng-và-phục-hồi) bên dưới, xác minh checksum và diễn tập
+trên bản sao cô lập. Thiếu đối chứng, khác ledger hoặc thất bại ở bất kỳ bước nào thì giữ đóng, không nhận traffic.
+
+Đây là thứ tự diễn tập và nghiệm thu trong mạng riêng. Trên host, để
+[controller](../cloudflare/production/maintenance.py) quản lý migration, probe và mở cụm theo journal.
+Khi đã drain, controller chạy các migration theo danh sách owner và có thể khởi động nhiều container cùng lượt.
+Không tự mở từng dịch vụ ra ngoài theo thứ tự Compose.
+
+| Bước | Chỉ đi tiếp khi |
+| --- | --- |
+| 1. Identity | `vink-identity migrate` với migrator, chạy lại không áp thêm. `serve` dùng role runtime. `/health/ready` qua socket từ đúng UID App trả `200`, `current`, `restricted`. Kiểm caller, phiên thành viên và RPC automation trên cụm thử. |
+| 2. App rồi Worker cùng SHA | `vink-app migrate`, kiểm chạy lại không đổi. App `ready`, `current`, `restricted`, `recovery=open` và thấy Identity. Chạy `vink-worker`, log `database=current`, `recovery_open=true` và `outbox=ready` khi bật consumer. Kiểm một việc thử hoàn tất đúng một lần. Nếu Worker còn cũ thì giữ drain, thay cả cặp. |
+| 3. Notifications | `vink-notifications migrate`, kiểm lần hai không đổi. Probe cả inbox và ingest theo [quy trình socket](../../services/vink-notifications/README.md), `ready`, `current`, `least_privileged`, `recovery=serving`. Kiểm relay, nhận lại không nhân đôi. |
+| 4. Web, CMP, Vink Admin | Trên bản ứng viên và client cũ còn hỗ trợ, kiểm đọc bài của thành viên và bot, nhãn Bot, ẩn danh tính khi bị ẩn, hàng chờ đúng cấp và từ chối cấp vai trò bot. Client chưa đạt thì giữ cổng đóng. |
+| 5. Mở có kiểm soát | Chỉ sau khi có bằng chứng các bước trên, [đường truyền](cloudflare-edge.md#thử-token-bot-qua-edge), [bốn tín hiệu](../../docs/domains/accounts/bot-operations.md#tín-hiệu-ca-trực), #1297 và phê duyệt môi trường. Đặt `VINK_AUTOMATION=enabled` ở App có Identity, tái tạo App, thử một bot trước. Kiểm đúng tài khoản `200`, ngoài danh sách `403`, thành viên `200`, ca chờ người. Sai thì đóng ngay và đối soát. |
+
+### Chặn quay lui trước khi đổi image
+
+**CHOICE-01 B.** Không thay image tay, kể cả qua systemd. Compose khởi động trước khi quan sát health.
+Trên schema mới, App cũ có thể trả `503 diverged`, Worker có thể còn sống mà không nhận việc.
+Identity trước lát bot vẫn có thể nhận RPC khi báo `diverged`. Không nối socket đó vào App, kể cả để
+thử readiness trên dữ liệu đang phục vụ. Cờ ở App không bảo vệ socket hoặc tác vụ nền của Identity.
+
+- Đối chiếu [các migration bot](../cloudflare/production/artifacts.py) trên cả hai SHA. Khác một mốc
+  của App hoặc Identity thì [controller](../cloudflare/production/release.py) từ chối `expand`,
+  kể cả dạng bổ sung, và `keep` dù báo cáo ghi đạt. Khi không có báo cáo, [origin.sh](../cloudflare/production/origin.sh)
+  so toàn bộ thư mục migration trước khi đổi image, kể cả `--rollback-predecessor`.
+- Trước khi nâng, cập nhật đồng thời [receiver SSH](../cloudflare/production/receive.py) và `artifacts.py`
+  cùng bản trên máy phát hành hoặc giữ receiver tắt. Receiver chỉ hỗ trợ rolling và phải kiểm hai SHA
+  **trước** khi gọi controller trong tree đích. Không chạy trực tiếp controller cũ thiếu chốt, `origin.sh`,
+  Compose hay binary để lùi bản. Các cách này nằm ngoài quy trình, có thể nhận việc dù health đỏ.
+- Dùng `rollback-origin` từ **controller của lượt bảo trì đang chạy** khi journal cho phép. Khi tiếp tục
+  sau mất kết nối, controller kiểm lại ledger và cặp OID đã ghi trước khi khởi động. Nếu không khớp,
+  giữ chốt systemd, dừng và đối soát. Khi đã mở ghi, sửa tiến.
+
+Trước khi cân nhắc lùi về **trước lát bot**, kiểm trên DB đã nâng, sau drain, bằng hai kết nối
+`psql -X -v ON_ERROR_STOP=1` chỉ đọc riêng của từng owner. Chỉ cần một `true`, lỗi hoặc không rõ
+kết quả là **dừng**. Tính cả subject chưa cấp và token đã thu hồi. Không chạy down SQL để làm mất dấu.
+
+```sql
+-- App
+SELECT EXISTS (SELECT FROM principals WHERE kind = 'bot')
+    OR EXISTS (SELECT FROM work_publications WHERE min_review_level <> 'automatic')
+    OR EXISTS (SELECT FROM work_revision_moderation WHERE review_level <> 'automatic')
+    OR EXISTS (SELECT FROM work_revision_decision_history WHERE review_level <> 'automatic')
+    AS stop_rollback;
+```
+
+```sql
+-- Identity
+SELECT EXISTS (SELECT FROM automation_subjects)
+    OR EXISTS (SELECT FROM automation_tokens) AS stop_rollback;
+```
+
+- Hai kết quả `false` vẫn phải [so ledger và SHA-384](early-production.md#1-xác-định-predecessor-và-xử-lý-503)
+  với **binary đích** trên từng DB. Không chạy bất cứ binary nào trên schema khác. Khi còn trong pha cho phép,
+  `rollback-origin` của MAINTENANCE khôi phục DB predecessor đã drain, đối chiếu OID và ledger trước probe riêng.
+  Từ `origin_opening` hoặc có khả năng đã ghi mới, giữ cả hai bộ dữ liệu, sửa tiến, không tự đổi về dump cũ.
+- Nếu phải restore, giữ cổng đóng, dừng cấp, đối soát cả ba DB, áp lại xóa và đình chỉ, kiểm bài và ca chờ.
+  Token từng thu hồi có thể lại `active`. [Đối soát toàn bộ Identity](../../services/vink-identity/README.md#token-automation)
+  trước khi cấp lại. Chỉ mở theo bước 5 sau khi có xác nhận dữ liệu và mốc phục hồi.
+- **Diễn tập cách ly** là ngoại lệ để chứng minh lỗi. Trên PostgreSQL thử, dùng bản ngay trước
+  [migration loại tài khoản](../../services/vink-app/migrations/20270110000000_principal_kind.sql) và đúng
+  bộ ứng viên. Chạy bản cũ trên schema của nó trước, thử đọc App, một delivery `admission_shadow.v1` và
+  `POST /identity/v1/sign-in/challenges` từ UID được phép với [local-outbox](../../services/vink-identity/README.md#chạy-local).
+  Nâng schema rồi lặp trong mạng kín với socket riêng, không mail thật. Kiểm `ready`, HTTP dữ liệu, số lần claim,
+  thư và RPC, sau đó kiểm bản mới xử lý chính delivery còn chờ. Ghi riêng kết quả chạy trực tiếp và kết quả
+  controller từ chối **trước khi khởi động**. Lặp đối chứng cổng bật → tắt → bật chỉ trên cụm thử.
+- Nếu cần chẩn đoán Identity cũ trên bản sao, dùng môi trường sạch chỉ có URL runtime thử và đường dẫn
+  socket trong thư mục riêng `0700`. Bỏ `VINK_IDENTITY_CALLER_UID`, `VINK_IDENTITY_AUTHORITY` và tất cả
+  cấu hình mail để không nhận RPC hoặc chạy worker nền. Cùng yêu cầu phải trả `401`, số việc gửi thư
+  không tăng. Kết quả này chỉ chứng minh cách ly. Khi cấu hình caller và authority như bình thường,
+  `202` dù `ready` là `503` chính là lỗi mà bước chặn trước khi chạy phải ngăn.
+
 ## Kiểm chứng và phục hồi
 
 - Ghi App/Identity `ready` với `database=ok`, `schema=current`, `role=restricted` (App thêm `recovery=open`), UID peer,

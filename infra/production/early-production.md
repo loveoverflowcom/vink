@@ -49,6 +49,10 @@ Sau promote, kiểm origin readiness, digest từng container, asset của cả 
 
 ## 3. Đổi schema và đưa Notifications vào lần đầu
 
+**Schema bot.** Khi hai SHA khác bất kỳ migration bot nào, chuyển thẳng sang
+[MAINTENANCE và chốt quay lui](README.md#chặn-quay-lui-trước-khi-đổi-image).
+Cập nhật receiver cùng bộ kiểm tra trước lượt nâng hoặc giữ receiver tắt.
+
 **SCHEMA.** Người review đọc toàn bộ SQL, gồm function/trigger và tác động lên writer cũ. Chỉ khai `changes_existing_data: false` trong JSON khi xác nhận SQL thuần bổ sung. Backfill, `UPDATE` hay thao tác có thể làm mất dữ liệu đi qua MAINTENANCE. Từng owner trong schema review vẫn cần kết quả chạy thật. Nếu binary cũ không đọc được schema mới, dùng đường bảo trì/clone. Review cũ thiếu trường phân loại tiếp tục dùng cổng backup cũ. [Hợp đồng controller](../cloudflare/production/release.py)
 
 **BOOTSTRAP.** Đối chiếu manifest đang chạy, receipt đã mở origin, DB/OID và role thực tế, volume đã gắn, các bộ backup và lần provision trước. `plan` cũng tạo archive candidate. Image trong archive là lý do tra thêm nhật ký, tự nó chưa chứng minh DB đã tồn tại. Phải giải thích được mọi dấu vết trước khi kết luận đây là lần tạo mới. DB, role hoặc volume đã có nay biến mất thì giữ nguyên bằng chứng và khôi phục theo hồ sơ của nó. Không tạo đối tượng rỗng cùng tên để tiếp tục.
