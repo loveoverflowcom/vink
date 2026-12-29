@@ -167,6 +167,19 @@ pub(super) fn encode_next_target(handle: &str) -> String {
     crate::routes::me_sign_in_href(safe_profile_return(&raw).as_deref())
 }
 
+/// Names the kind of account under an unfollow question. The question itself keeps the pen name
+/// only, so the label describes the dialog and is read right after it.
+#[cfg(feature = "browser")]
+pub(super) fn bot_note(is_bot: bool, handle: &str) -> Option<AnyView> {
+    bot_note_id(is_bot, handle)
+        .map(|id| view! { <div id=id><vink_ui::BotBadge /></div> }.into_any())
+}
+
+#[cfg(feature = "browser")]
+pub(super) fn bot_note_id(is_bot: bool, handle: &str) -> Option<String> {
+    is_bot.then(|| format!("unfollow-kind-{handle}"))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum RelationshipSummary {
     Ready(PublicRelationships),
@@ -253,6 +266,7 @@ pub(super) fn ProfileSocial(
                                         scope
                                         handle=stored_handle.get_value()
                                         pen_name=pen_name.get_value()
+                                        is_bot
                                         mutual_scope
                                         on_summary
                                         own_relationships
@@ -582,6 +596,7 @@ fn RelationshipListProjection(
                 author.pen_name.clone(),
                 author.valid_href().map(str::to_owned),
                 author.avatar_image(true),
+                author.is_bot(),
                 *is_own,
             )),
             _ => None,
@@ -592,8 +607,8 @@ fn RelationshipListProjection(
         <For
             each=move || page_key.get().into_iter()
             key=Clone::clone
-            children=move |(handle, pen_name, href, image, is_own)| view! {
-                <RelationshipResults handle pen_name href image direction is_own
+            children=move |(handle, pen_name, href, image, is_bot, is_own)| view! {
+                <RelationshipResults handle pen_name href image is_bot direction is_own
                     continued state hydrated append_generation on_append on_first />
             }
         />
@@ -617,6 +632,7 @@ fn RelationshipResults(
     pen_name: String,
     #[prop(optional_no_strip)] href: Option<String>,
     image: vink_ui::ImageState,
+    is_bot: bool,
     direction: FollowDirection,
     is_own: bool,
     continued: bool,
@@ -687,8 +703,17 @@ fn RelationshipResults(
         }
     });
 
+    let page_title = format!("{heading} · Vink");
+    let title = view! {
+        <Heading id="relationship-title" level=HeadingLevel::H1 role=TypeRole::Title
+            attr:tabindex="-1" attr:aria-label=heading
+            attr:class="m-0 font-vk-ui text-vk-page-title max-[759px]:text-vk-size-page-title-narrow vk-ui-identity-name">
+            {pen_name}
+        </Heading>
+    }
+    .into_any();
     view! {
-        <Title text=format!("{heading} · Vink") />
+        <Title text=page_title />
         {if is_own {
             view! { <Meta name="robots" content="noindex" /> }.into_any()
         } else {
@@ -705,11 +730,16 @@ fn RelationshipResults(
                 <div class="vk-rel-header__identity">
                     <ProfileSeal pen_name=seal_name image />
                     <div class="vk-author-identity__name">
-                        <Heading id="relationship-title" level=HeadingLevel::H1 role=TypeRole::Title
-                            attr:tabindex="-1" attr:aria-label=heading
-                            attr:class="m-0 font-vk-ui text-vk-page-title max-[759px]:text-vk-size-page-title-narrow vk-ui-identity-name">
-                            {pen_name}
-                        </Heading>
+                        {if is_bot {
+                            // Outside the heading: its `aria-label` would hide the label.
+                            view! {
+                                <div class="vk-author-identity__name-row">
+                                    {title}<vink_ui::BotBadge profile=true />
+                                </div>
+                            }.into_any()
+                        } else {
+                            title
+                        }}
                         {public_handle.map(|handle| view! {
                             <p class="vk-ui-identity-handle"><span data-nosnippet="">{handle}</span></p>
                         })}
@@ -722,9 +752,10 @@ fn RelationshipResults(
                     <For
                         each=move || rows.get()
                         key=|row| (row.author.handle.clone(), row.author.pen_name.clone(),
-                            row.author.href.clone(), row.author.avatar.clone(), row.mutual, row.return_cursor.clone())
+                            row.author.href.clone(), row.author.avatar.clone(), row.author.is_bot(), row.mutual, row.return_cursor.clone())
                         children=move |row| {
                             let row_id = format!("rel-person-{}", row.author.handle);
+                            let is_bot = row.author.is_bot();
                             let author = BylineAuthor {
                                 image: row.author.avatar_image(false),
                                 name: row.author.pen_name,
@@ -735,9 +766,9 @@ fn RelationshipResults(
                                 is_moderator: false,
                             };
                             view! {
-                                <li class=r"vk-rel-item flex min-w-0 flex-wrap items-center gap-vk-2 py-vk-2 [&>.vk-ui-byline]:flex-[1_1_12rem] [&_.vk-ui-byline\_\_identity]:w-full"
+                                <li class=r"vk-rel-item flex min-w-0 flex-wrap items-center gap-vk-2 py-vk-2 [&>.vk-ui-byline]:flex-[1_1_12rem] [&>.vk-ui-byline>.vk-ui-byline\_\_identity]:w-full"
                                     data-rel-cursor=row.return_cursor>
-                                    <AuthorIdentity author id=Some(row_id) size=AvatarSize::Medium />
+                                    <AuthorIdentity author is_bot id=Some(row_id) size=AvatarSize::Medium />
                                     {(is_own && row.mutual).then(|| view! {
                                         <span data-nosnippet="" class="vk-follow-mutual bg-transparent px-0 font-vk-ui text-vk-caption text-vk-on-surface-variant">
                                             "Theo dõi lẫn nhau"
@@ -1077,6 +1108,71 @@ mod tests {
         }
         assert!(!extend_page(&mut chain, LiveListState::Private, "p3"));
         assert_eq!(chain, LiveListState::Private);
+    }
+
+    #[cfg(feature = "ssr")]
+    #[test]
+    fn a_bot_is_labelled_beside_its_name_in_the_list_and_its_heading() {
+        use crate::contract::AccountKind;
+        let render = |owner_kind, row_kind| {
+            let LiveListState::Page { author, .. } = page("one", None) else {
+                unreachable!()
+            };
+            let person = |handle: &str, account_kind| PublicAuthorRef {
+                handle: handle.into(),
+                href: format!("/@{handle}"),
+                account_kind,
+                ..author.clone()
+            };
+            let state = LiveListState::Page {
+                author: person("song", owner_kind),
+                direction: FollowDirection::Following,
+                is_own: true,
+                count: Some(2),
+                // Two people may share a pen name. Only the confirmed bot carries the label.
+                people: [("ban", None), ("may", row_kind)]
+                    .map(|(handle, kind)| RelationshipPersonRow {
+                        author: person(handle, kind),
+                        mutual: false,
+                        return_cursor: None,
+                    })
+                    .into(),
+                next_cursor: None,
+                appending: false,
+                append_error: false,
+            };
+            Owner::new().with(|| {
+                leptos_meta::provide_meta_context();
+                provide_context(leptos_router::location::RequestUrl::new("/"));
+                let live = RwSignal::new(Some(state));
+                view! {
+                    <leptos_router::components::Router>
+                        <RelationshipListProjection name="song".into()
+                            direction=FollowDirection::Following cursor=None
+                            status=super::super::ResponseStatus::capture()
+                            initial=LiveListState::Unavailable live hydrated=RwSignal::new(true)
+                            append_generation=RwSignal::new(0).read_only()
+                            on_append=Callback::new(|()| {}) on_retry=Callback::new(|()| {})
+                            on_first=Callback::new(|()| {}) />
+                    </leptos_router::components::Router>
+                }
+                .to_html()
+            })
+        };
+        let bot = Some(AccountKind::Bot);
+        let undeclared = render(None, None);
+        assert!(!undeclared.contains("vk-ui-bot-badge"), "{undeclared}");
+        for kind in [AccountKind::Member, AccountKind::Unknown] {
+            assert_eq!(render(Some(kind), Some(kind)), undeclared, "{kind:?}");
+        }
+        let row = render(None, bot);
+        assert_eq!(row.matches("vk-ui-bot-badge").count(), 1, "{row}");
+        assert!(row.find("rel-person-may").unwrap() < row.find("vk-ui-bot-badge").unwrap());
+        let heading = render(bot, None);
+        assert_eq!(heading.matches("vk-ui-bot-badge").count(), 1, "{heading}");
+        let label = heading.find("vk-ui-bot-badge").unwrap();
+        assert!(heading.find("</h1>").unwrap() < label, "{heading}");
+        assert!(label < heading.find(">@song<").unwrap(), "{heading}");
     }
 
     #[test]

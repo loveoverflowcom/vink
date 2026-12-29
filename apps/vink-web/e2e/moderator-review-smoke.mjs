@@ -151,7 +151,16 @@ export async function moderatorReview(author, { args, check, openPage, textContr
   for (const [key, title] of Object.entries(TITLES)) {
     sent[key] = await submit(author, { title, body: 'Mưa rơi trên mái đò xưa\nNgọn đèn ai thắp cho vừa nhớ thương' });
   }
-  await botLabels({ mod, author, other, base, check, source: sent.approve.revision, member: principalA });
+  // One public work by a person, to stand beside the bot's in the private lists.
+  await other.goto(base + '/desk');
+  await other.waitFor(HYDRATED, 'the desk of another member');
+  const person = await submit(other, { title: 'Nắng bên hiên cũ', body: 'Một chiều nắng ghé hiên nhà.' });
+  const reviews = '/api/v1/moderation/works';
+  const pending = (await call(mod, reviews + '/queue/page')).body.items.find((c) => c.work_id === person.work);
+  const claimed = await post(mod, `${reviews}/cases/${pending.id}/claim`, { expected_version: pending.version });
+  const approved = await post(mod, `${reviews}/cases/${pending.id}/conclude`, { expected_version: claimed.body.version, verdict: 'approved' });
+  check(approved.status === 200, 'a member work is public');
+  await botLabels({ mod, author, other, base, check, source: sent.approve.revision, member: principalA, memberWork: person.work });
   await author.goto(base + '/desk');
   await author.waitFor(HYDRATED, 'the desk after reading');
   const pictures = await author.eval(`(${savePictures.toString()})()`);

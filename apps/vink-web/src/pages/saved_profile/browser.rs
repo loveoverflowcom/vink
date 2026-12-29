@@ -89,7 +89,8 @@ pub(super) fn route_owner(segment: String) -> Memo<Option<VerifiedOwner>> {
 const HIDDEN: &str = "Nội dung đã được ẩn";
 const DELETED: &str = "Nội dung đã được tác giả xoá";
 
-/// One non-interactive byline for both states in the preview and the full list.
+/// One non-interactive byline for both states in the preview and the full list. It never adds the
+/// kind of account: a work that cannot be read gains no identity here (VDR-BOT-LABEL, 3A).
 #[component]
 fn NeutralSaved(
     message: &'static str,

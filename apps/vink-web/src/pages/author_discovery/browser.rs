@@ -309,6 +309,7 @@ pub(super) fn enhance(
 pub(super) fn AuthorFollow(
     handle: String,
     pen_name: String,
+    is_bot: bool,
     membership: Signal<Option<Membership>>,
     own_handle: Signal<Option<String>>,
     on_refresh: Callback<()>,
@@ -352,13 +353,14 @@ pub(super) fn AuthorFollow(
             <span data-nosnippet="" class="vk-author-search__self">"Bạn"</span>
         </Show>
         <For each={move || scope.get().into_iter().collect::<Vec<_>>()} key=Clone::clone
-            children=move |scope| view! { <ActiveAuthorFollow target pen_name scope membership on_refresh /> } />
+            children=move |scope| view! { <ActiveAuthorFollow target pen_name is_bot scope membership on_refresh /> } />
     }
 }
 
 #[component]
 fn ActiveAuthorFollow(
     pen_name: StoredValue<String>,
+    is_bot: bool,
     target: StoredValue<String>,
     scope: String,
     membership: Signal<Option<Membership>>,
@@ -555,12 +557,15 @@ fn ActiveAuthorFollow(
             <ConfirmDialog id=format!("search-unfollow-{}", target.get_value()) state
                 open=Signal::derive(move || confirm.get() || controller.with(FollowController::unfollow_pending))
                 title=format!("Bỏ theo dõi {}?", pen_name.get_value())
+                described_by=super::super::follow::bot_note_id(is_bot, &target.get_value())
                 confirm_label="Bỏ theo dõi" cancel_label="Hủy" dismiss=DismissPolicy::EscapeAndOutside
                 on_cancel=move |()| confirm.set(false)
                 on_confirm=move |()| {
                     confirm.set(false);
                     press(true);
-                } />
+                }>
+                {super::super::follow::bot_note(is_bot, &target.get_value())}
+            </ConfirmDialog>
             // One persistent live region per row: the button label already shows a confirmed
             // state, so a success ACK is announced only; errors stay visible beside the action.
             <p role="status" class="vk-author-search__follow-status"

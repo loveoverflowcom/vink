@@ -5,6 +5,9 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.10.0, catalog 0.14.0, API admission map 0.7.0. Package nội bộ chưa phát
 hành registry.
 
+Mô tả hộp thoại (#1290): `Dialog` và `ConfirmDialog` (Leptos) thêm prop optional `described_by`, trỏ `aria-describedby`
+tới một phần tử con khi không có `context` hoặc `consequence`. Nơi gọi cũ không đổi. Component CMP, token và catalog không đổi.
+
 Biểu tượng khi trống (#1444): `StatePanel` và `ContentRegion` (Leptos) thêm prop optional `first_use_icon`, chỉ
 đổi hình của `Empty(FirstUse)`; thiếu prop thì vẫn là bút. Danh mục thêm `group`, `balance`, `flag-outline`
 (Material Icons đã pin) cho cả Leptos và CMP. Component CMP, token và catalog không đổi.

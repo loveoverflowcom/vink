@@ -4026,6 +4026,9 @@ html:has(.vk-explore__top[data-ranking-stuck="true"]) {
 .vk-library-byline > :last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A long pen name gives way, never the time. It follows “Đọc”, so “Hôm qua” drops its capital. */
 .vk-library-time { display: flex; gap: 6px; flex: none; white-space: nowrap; }
+/* With an account label, the name wraps: both it and “Bot” stay whole. */
+.vk-library-meta[data-bot] { flex-wrap: wrap; row-gap: 2px; }
+.vk-library-meta[data-bot] > .vk-library-byline > :last-child { white-space: normal; }
 .vk-library-time time { text-transform: lowercase; }
 a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hover { background: var(--vk-surface-container-high); }
 .vk-library :is(a,button):focus-visible {
@@ -4766,7 +4769,7 @@ a.vk-library-card:hover, .vk-library-head button:not([aria-disabled="true"]):hov
 }
 .vk-author-identity__top .vk-author-seal > .vk-ui-avatar { --vk-ui-avatar-size: 80px; }
 .vk-author-identity__name { min-inline-size: 0; }
-.vk-author-identity__name-row > .vk-ui-bot-badge { position: relative; inset-block-start: 2px; }
+.vk-author-identity .vk-author-identity__name-row > .vk-ui-bot-badge { position: relative; inset-block-start: 2px; }
 .vk-author-identity__name-row {
   display: flex;
   flex-wrap: wrap;
@@ -5309,6 +5312,14 @@ html:has(#reader-auth[open]) { overflow: hidden; overflow-anchor: none; }
   inline-size: 100%;
   min-block-size: 68px;
   padding-block: var(--vk-space-2);
+}
+/* A bot's link stops at its text, so the label can stand beside it. The row keeps its height, and
+ * a label that wraps stays closer to its name than to the next control. */
+.vk-author-search__row [data-bot] .vk-ui-byline__person { padding-block: var(--vk-space-2); }
+.vk-author-search__row [data-bot] .vk-ui-byline__identity {
+  inline-size: auto;
+  min-block-size: max(44px, 68px - 2 * var(--vk-space-2));
+  padding-block: 0;
 }
 @media (hover: hover) {
   .vk-author-search__row a.vk-ui-byline__identity:hover {

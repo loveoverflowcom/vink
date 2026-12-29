@@ -366,12 +366,12 @@ fn AuthorResults(
         <ul class="vk-author-search__list" id="author-search-list" role="list"
             aria-busy=move || results.with(|state| state.appending).to_string()>
             <For each=move || results.with(|state| state.rows.clone())
-                key=|row| (row.author.handle.clone(), row.author.pen_name.clone())
+                key=|row| (row.author.handle.clone(), row.author.pen_name.clone(), row.author.is_bot())
                 children=move |row| {
                     let author = row.author;
                     let handle = author.handle.clone();
                     #[cfg(feature = "browser")]
-                    let pen_name = author.pen_name.clone();
+                    let (pen_name, is_bot) = (author.pen_name.clone(), author.is_bot());
                     let id = format!("search-author-{handle}");
                     let identity = q.with_value(|q| search_author_identity(author, id, q));
                     view! {
@@ -379,7 +379,7 @@ fn AuthorResults(
                             {identity}
                             {
                                 #[cfg(feature = "browser")]
-                                { view! { <browser::AuthorFollow handle pen_name membership own_handle on_refresh /> } }
+                                { view! { <browser::AuthorFollow handle pen_name is_bot membership own_handle on_refresh /> } }
                                 #[cfg(not(feature = "browser"))]
                                 { let _ = handle; }
                             }
@@ -450,6 +450,7 @@ fn search_author_identity(author: PublicAuthorRef, id: String, q: &str) -> AnyVi
     });
     let name_view =
         (!handle_query).then(|| super::discovery::highlighted_text(&author.pen_name, q));
+    let is_bot = author.is_bot();
     let author = Author {
         image: author.avatar_image(false),
         profile,
@@ -459,7 +460,7 @@ fn search_author_identity(author: PublicAuthorRef, id: String, q: &str) -> AnyVi
         neutral: false,
         is_moderator: false,
     };
-    view! { <AuthorIdentity author id=Some(id) name_view highlight_handle /> }.into_any()
+    view! { <AuthorIdentity author is_bot id=Some(id) name_view highlight_handle /> }.into_any()
 }
 
 #[component]
@@ -608,6 +609,44 @@ mod tests {
             }
             assert!(!render("@do").contains("<mark"));
             assert!(render("do").contains("<mark class=\"vk-search-mark\">Đỗ</mark>"));
+        });
+    }
+
+    #[test]
+    fn a_confirmed_bot_row_adds_one_label_and_a_member_row_stays_the_same() {
+        use crate::contract::AccountKind;
+        Owner::new().with(|| {
+            let render = |account_kind| {
+                search_author_identity(
+                    PublicAuthorRef {
+                        is_moderator: None,
+                        account_kind,
+                        avatar: None,
+                        pen_name: "Đỗ Ánh".into(),
+                        handle: "do-anh".into(),
+                        href: "/@do-anh".into(),
+                    },
+                    "search-author-do-anh".into(),
+                    "đỗ",
+                )
+                .to_html()
+            };
+            let undeclared = render(None);
+            assert!(!undeclared.contains("vk-ui-bot-badge"), "{undeclared}");
+            for kind in [AccountKind::Member, AccountKind::Unknown] {
+                assert_eq!(render(Some(kind)), undeclared, "{kind:?}");
+            }
+            let bot = render(Some(AccountKind::Bot));
+            assert_eq!(bot.matches("vk-ui-bot-badge").count(), 1, "{bot}");
+            // The label follows the link, whose accessible name keeps the pen name and handle.
+            assert!(
+                bot.find("</a>").unwrap() < bot.find("vk-ui-bot-badge").unwrap(),
+                "{bot}"
+            );
+            assert!(
+                bot.contains("aria-label=\"Mở hồ sơ Đỗ Ánh (@do-anh)\""),
+                "{bot}"
+            );
         });
     }
 

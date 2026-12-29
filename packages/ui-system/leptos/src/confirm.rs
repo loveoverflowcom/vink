@@ -27,6 +27,10 @@ pub fn ConfirmDialog(
     /// One sentence on what follows; it describes the dialog.
     #[prop(optional, into)]
     consequence: Option<Signal<String>>,
+    /// The id of an element among the children that describes the dialog, read after the question.
+    /// Ignored when `consequence` already does.
+    #[prop(optional_no_strip)]
+    described_by: Option<String>,
     #[prop(into)] confirm_label: Signal<String>,
     #[prop(into)] cancel_label: Signal<String>,
     #[prop(optional)] tone: ConfirmTone,
@@ -88,6 +92,7 @@ pub fn ConfirmDialog(
         .build();
     dialog.context = consequence;
     dialog.icon = icon;
+    dialog.described_by = described_by;
     dialog.children = children;
     Dialog(dialog)
 }
@@ -129,6 +134,28 @@ mod tests {
             assert!(html[confirm..].contains(class), "{html}");
             assert!(!html.contains("aria-busy"), "{html}");
         }
+    }
+
+    #[test]
+    fn a_child_can_describe_the_question_unless_a_consequence_does() {
+        let html = |consequence: Option<Signal<String>>| {
+            render(move || {
+                let mut ask = ConfirmDialogProps::builder()
+                    .id("ask")
+                    .open(false)
+                    .title("Bỏ theo dõi?")
+                    .described_by(Some("kind".into()))
+                    .confirm_label("Bỏ")
+                    .cancel_label("Hủy")
+                    .on_confirm(|()| {})
+                    .on_cancel(|()| {})
+                    .build();
+                ask.consequence = consequence;
+                ConfirmDialog(ask).into_any()
+            })
+        };
+        assert!(html(None).contains("aria-describedby=\"kind\""));
+        assert!(html(Some("Có hệ quả.".into())).contains("aria-describedby=\"ask-context\""));
     }
 
     #[test]

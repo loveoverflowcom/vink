@@ -9,8 +9,8 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm duyệt D1, D2, D3, D8, D9 và phạm vi AC-06 ngày 29/12/2026 theo [VDR-BOT-LABEL@r1](../../decisions/proposals/account/VDR-BOT-LABEL.r1.toml) · [signoff](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) |
 | Kiến trúc | API công khai dùng `account_kind` ([#1288](https://github.com/loveoverflowcom/vink/issues/1288)). Ca Moderator dùng `author_kind` |
-| Triển khai | Web và CMP chưa hiện nhãn. Dữ liệu loại tài khoản đã có |
-| Bằng chứng | Đã đối chiếu mã nguồn, bản thiết kế và độ tương phản. Chưa kiểm nhãn trên các màn sản phẩm |
+| Triển khai | Product Web hiện nhãn ở W01–W12 và W15–W18 ([#1289](https://github.com/loveoverflowcom/vink/issues/1289), [#1290](https://github.com/loveoverflowcom/vink/issues/1290)), giữ nguyên W13–W14. CMP chưa hiện nhãn ([#1291](https://github.com/loveoverflowcom/vink/issues/1291)) |
+| Bằng chứng | Kịch bản [`moderator-review`](../../../apps/vink-web/e2e/bot-label-smoke.mjs) kiểm nhãn trên màn Web thật ở 320, 390, 1024 px, chữ 100% và 200%, sáng và tối. Chưa kiểm bằng trình đọc màn hình thật và chưa có bằng chứng CMP |
 
 ## Trạng thái duyệt từng hạng mục
 
@@ -158,11 +158,13 @@ Hai dòng ★ giữ nguyên, không thêm nhãn. Cột cuối nêu nơi dự ki�
 | W07 | Tìm tác giả | `pages/author_discovery.rs` `search_author_identity` | Sau @handle | [#1290](https://github.com/loveoverflowcom/vink/issues/1290) |
 | W08 | Tiêu đề danh sách theo dõi | `pages/follow.rs` `RelationshipResults` | Cỡ hồ sơ, đứng ngoài `h1` vì `h1` có `aria-label` | #1290 |
 | W09 | Hàng trong danh sách theo dõi | Cùng component | Sau @handle ở cả hai danh sách nếu có tên bot. Theo N3 chỉ danh sách “Đang theo dõi” của thành viên có thể chứa bot | #1290 |
-| W10 | Hộp thoại bỏ theo dõi ở hồ sơ | `pages/follow/browser.rs` | Ngay dưới tiêu đề, trong thân hộp thoại | #1290 |
+| W10 | Hộp thoại bỏ theo dõi ở hồ sơ | `pages/follow/browser.rs` | Ngay dưới tiêu đề, trong thân hộp thoại. Nhãn là mô tả của hộp thoại nên được đọc sau câu hỏi | #1290 |
 | W11 | Hộp thoại bỏ theo dõi ở Tìm tác giả | `pages/author_discovery/browser.rs` | Như W10 | #1290 |
 | W12 | Đã lưu, hàng đọc được | `pages/saved_profile/browser/list.rs` | Sau tên, trước thể loại hoặc ngày đăng nếu có | #1290 |
 | W13 ★ | Đã lưu và xem trước, bài đã ẩn hoặc tác giả đã xóa bài | `pages/saved_profile/browser.rs` `NeutralSaved` | Không thêm nhãn | #1290 |
 | W14 ★ | Hộp thoại giải thích ở cả hai màn | `SavedExplanation` | Giữ câu hiện có, không thêm loại tài khoản | #1290 |
+| W15 | Đã lưu, xem trước bài đọc được ở Tài khoản | `pages/saved_profile/browser/list.rs` `Row`, dùng chung với W12 | Như W12 | #1290 |
+| W16 | Đọc gần đây | `pages/saved_profile/browser/preview.rs` `work_card` | Sau tên trong liên kết của thẻ, trước thời gian đọc. Thẻ của bot cho tên xuống dòng | #1290 |
 | W17 | Hàng chờ Moderator | `pages/moderation/queue.rs` | Sau tên trên thẻ ca | #1289 |
 | W18 | Chi tiết ca Moderator | `pages/moderation/case.rs` | Sau tên ở đầu bản thảo | #1289 |
 
@@ -255,8 +257,8 @@ Thượng”.
 Các chỗ trong source tại SHA nêu trên sẽ làm sai nhãn nếu chỉ chèn thêm phần tử:
 
 1. `.vk-library-byline > :last-child` trong [vink.css](../../../apps/vink-web/style/vink.css) áp dụng dấu ba chấm
-   cho phần tử cuối. Thêm viên ở cuối W15, W16 sẽ chuyển quy tắc từ tên sang viên. Giới hạn quy tắc ở tên,
-   cho phép xuống dòng khi cần và giữ đủ chỗ cho nhãn.
+   cho phần tử cuối. Ở W16, đặt viên ngoài `.vk-library-byline` để quy tắc vẫn nhắm vào tên. Thẻ có nhãn cho tên
+   xuống dòng và giữ đủ chỗ cho nhãn.
 2. Trong [vink-ui.css](../../../packages/ui-system/leptos/style/vink-ui.css), `.vk-ui-byline[data-moderator]`
    tạo vùng chứa và `.vk-ui-byline__person` căn `flex-start`. Trong `vink.css`, thẻ Khám phá dùng
    `[data-moderator]` để tách vùng bấm khỏi liên kết phủ thẻ. Kiểm vùng bấm và căn giữa cho Bot mà không gán vai Moderator.
