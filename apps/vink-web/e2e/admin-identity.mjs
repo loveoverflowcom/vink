@@ -7,15 +7,17 @@ assert.equal(Buffer.byteLength(longEmail), 254);
 export async function narrowIdentity(page, scene, target, check) {
   const [width, height, font] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
   try {
-    await page.viewport(320, 900);
-    await page.eval("document.documentElement.style.fontSize = '200%'");
-    for (const theme of ['light', 'dark']) {
+    for (const [w, scale, theme] of [[1280, 100, 'light'], [320, 200, 'light'], [320, 200, 'dark']]) {
+      await page.viewport(w, 900);
+      await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
       await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
       const geometry = await page.eval(`(() => {
         const root = document.documentElement;
         const target = document.querySelector('${target}');
-        target.scrollIntoView({block: 'center', behavior: 'instant'});
+        const anchor = target.closest('.vk-admin-profile-head, #fb-reporter') ?? target;
+        const start = anchor.getBoundingClientRect().height > innerHeight * 0.65;
+        anchor.scrollIntoView({block: start ? 'start' : 'center', behavior: 'instant'});
         const wide = [root, document.querySelector('#main'), target, ...document.querySelectorAll('.vk-admin-ref[open], .vk-admin-copy-row, .vk-admin-row__email')]
           .filter(el => el.clientWidth && el.scrollWidth > el.clientWidth)
           .map(el => [el.id || el.className, el.clientWidth, el.scrollWidth]);
@@ -24,20 +26,26 @@ export async function narrowIdentity(page, scene, target, check) {
             if (el.clientWidth && el.scrollWidth > el.clientWidth) wide.push([el.id || el.className, el.clientWidth, el.scrollWidth]);
           }
         }
-        const small = [...document.querySelectorAll('.vk-admin-copy button')].filter(el => {
+        const badButtons = [...document.querySelectorAll('.vk-admin-copy button')].filter(el => {
           const r = el.getBoundingClientRect();
-          return r.width && (r.width < 44 || r.height < 44 || r.left < 0 || r.right > root.clientWidth);
-        }).map(el => el.id);
-        return [innerWidth, getComputedStyle(root).fontSize, wide, small];
+          if (!r.width) return false;
+          const label = el.querySelector('.vk-ui-button__label');
+          const range = document.createRange();
+          range.selectNodeContents(label);
+          const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top)));
+          return r.width < 44 || r.height < 44 || r.left < 0 || r.right > root.clientWidth ||
+            lines.size > label.textContent.trim().split(/\\s+/).length;
+        }).map(el => el.id || el.getAttribute('aria-label'));
+        return [innerWidth, getComputedStyle(root).fontSize, wide, badButtons];
       })()`);
-      assert.deepEqual(geometry, [320, '32px', [], []], '#1445 ' + scene + ' ' + theme + ' ' + JSON.stringify(geometry));
-      await page.capture('admin-1445-' + scene + '-' + theme, {
+      assert.deepEqual(geometry, [w, 16 * scale / 100 + 'px', [], []], '#1445 ' + scene + ' ' + theme + ' ' + JSON.stringify(geometry));
+      await page.capture('admin-1445-' + scene + '-' + w + '-' + theme, {
         scenario: '#1445-admin-identity', state: scene, target,
-        requestedScene: { width: 320, height: 900, scale: 200, theme: 'system' }, emulatedColorScheme: theme,
+        requestedScene: { width: w, height: 900, scale, theme: 'system' }, emulatedColorScheme: theme,
         boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
       });
     }
-    check(true, '#1445 ' + scene + ' fits at 320px/200% with 44px targets in both themes');
+    check(true, '#1445 ' + scene + ' fits at 1280px/100% and 320px/200% (both themes) with 44px targets');
   } finally {
     await page.eval('document.documentElement.style.fontSize = ' + JSON.stringify(font));
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });

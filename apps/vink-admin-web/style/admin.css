@@ -857,6 +857,14 @@ body {
 /* The Bot label never breaks, so at large text on a narrow page the row gives up some gap. */
 .vk-admin-row--bot { column-gap: min(var(--vk-space-4), 5vw); }
 
+/* Keep the avatar and chevron with the name when a long address spans many lines. */
+@media (max-width: 40rem) {
+  .vk-admin-row--member:not(.vk-admin-row--bot) {
+    align-items: flex-start;
+    column-gap: min(var(--vk-space-4), 3vw);
+  }
+}
+
 .vk-admin-row__body {
   display: flex;
   flex: 1 1 0;
@@ -2309,6 +2317,7 @@ body {
   min-block-size: 44px;
   min-inline-size: 44px;
   max-inline-size: 100%;
+  padding-inline: min(var(--vk-space-3), 2vw) min(var(--vk-space-6), 3vw);
   white-space: normal;
 }
 
@@ -2362,7 +2371,8 @@ body {
 
 /* Nested facts and timeline cards must leave room for references at 200% text. */
 .vk-admin-case-area--facts > .vk-ui-surface,
-.vk-admin-case-area--hist > .vk-ui-surface {
+.vk-admin-case-area--hist > .vk-ui-surface,
+.vk-admin-detail-area--evidence .vk-ui-surface:has(#fb-reference) {
   padding-inline: min(var(--vk-space-6), 4vw);
 }
 
