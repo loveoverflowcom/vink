@@ -168,7 +168,7 @@ pub fn MembersPage() -> impl IntoView {
 
             // The rows, the end of the list and the empty panel already say this on screen.
             <p id="members-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
-                {move || summary_text.get()}
+                {move || crate::has_list_rows(region_state).then(|| summary_text.get())}
             </p>
 
             <div id="members-results">
@@ -177,6 +177,7 @@ pub fn MembersPage() -> impl IntoView {
                     label="Kết quả danh sách thành viên"
                     problem=problem
                     empty=empty
+                    first_use_icon=Some(IconName::Group)
                     skeleton=SkeletonShape::Byline
                     rows=SkeletonShape::Byline.list_rows()
                     indicator_visible=crate::waiting_rows_visible(region_state)
@@ -235,6 +236,27 @@ pub fn MembersPage() -> impl IntoView {
                                                     })}
                                                     // The space keeps the name and “Bot” apart in the link's name.
                                                     {move || row.with(api::Member::is_bot).then(|| view! { " "<BotLabel /> })}
+                                                </span>
+                                                <span
+                                                    class="vk-admin-row__email"
+                                                    data-email-state=move || row.with(|m| {
+                                                        crate::identity::email_display(
+                                                            &m.standing,
+                                                            m.email_status,
+                                                            m.verified_email.as_deref(),
+                                                        )
+                                                        .state_attr()
+                                                    })
+                                                >
+                                                    {move || row.with(|m| {
+                                                        crate::identity::email_display(
+                                                            &m.standing,
+                                                            m.email_status,
+                                                            m.verified_email.as_deref(),
+                                                        )
+                                                        .text()
+                                                        .to_owned()
+                                                    })}
                                                 </span>
                                                 <span class="vk-admin-row__handle">
                                                     {move || row.with(|m| {

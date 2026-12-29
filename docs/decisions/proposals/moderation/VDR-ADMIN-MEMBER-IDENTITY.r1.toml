@@ -1,0 +1,23 @@
+version = 1
+id = "VDR-ADMIN-MEMBER-IDENTITY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Nhận diện thành viên bằng tên và email đã xác minh trong Vink Admin"
+resolution = """
+Đề xuất ghi nhận hướng sản phẩm ngày 29/12/2026 từ issue #1445 (giữ PENDING cho tới khi chủ sản phẩm ký đúng revision và digest này):
+
+- Thành viên: Dùng tên hiển thị và email đã xác minh là thông tin nhận diện chính trên danh sách thành viên, hồ sơ thành viên và chi tiết phản hồi; `@địa chỉ` là thông tin phụ (vì người dùng tự sửa được). Bỏ UUID khỏi mặt chính; không tạo mã tra cứu ngắn riêng kiểu `TV-7K3M` (chỉ xem lại khi có nhu cầu đọc mã cho nhau).
+- Quyền riêng tư và sở hữu dữ liệu: Identity sở hữu email; App hỏi qua RPC riêng theo lô, không chép email sang PostgreSQL của App. Chỉ Staff Admin nhận email; Moderator, Product API và trang công khai không nhận; phần mới không đưa email vào URL, log hay audit (giữ nguyên từ khóa Admin tự gõ ở ô tìm thành viên). Lịch sử, quyền và URL vẫn neo theo `principal_id` (UUID).
+- Ba trạng thái vắng email: Tài khoản chưa có email, tài khoản đã xóa, và Identity không trả lời được phân biệt rõ ràng; trang vẫn dùng được và không lấy UUID thay email.
+- Tác phẩm, revision, nhận xét và báo cáo (gồm ca kiểm duyệt, phản đối): Không có email; mã đầy đủ nằm trong khối gập “Thông tin đối chiếu” kèm nút sao chép không phải bôi đen chữ. Nơi bắt buộc hiện mã rút gọn dùng chung một cách rút gọn lấy phần cuối ngẫu nhiên của UUID để hai đối tượng tạo sát nhau vẫn phân biệt được.
+"""
+rationale = "Email đã xác minh giúp Staff Admin phân biệt hai thành viên trùng tên và cùng chưa có `@địa chỉ` trước khi trao quyền mà không phải sinh thêm một hệ mã ngắn thứ hai. Giữ email ở Identity tránh nhân bản dữ liệu riêng tư sang App DB, và lấy phần cuối ngẫu nhiên của UUID tránh trùng lặp khi hai UUIDv7 được tạo trong cùng mili giây."
+requires = ["ADM-01@r3"]
+related_ids = [
+    "ADM-01",
+    "MOD-04",
+    "MOD-15",
+]

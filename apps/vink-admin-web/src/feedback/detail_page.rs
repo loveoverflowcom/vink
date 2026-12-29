@@ -22,11 +22,12 @@ use super::state::{
     DecisionCandidate, InboxTab, Reconciled, closing_event, conflict_banner_copy,
     decision_candidates, disposition_label, draft_after_reconcile, escalation, is_open,
     item_dom_id, kind_label, needs_related_decision, parse_related, reason_label, reconcile,
-    reported_by_viewer, row_kind_pill, short_id, status_kind, status_label,
+    reported_by_viewer, row_kind_pill, status_kind, status_label,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
 };
+use crate::identity::{CopyButton, ReferenceBlock, ReferenceRow, email_display, short_id};
 use crate::members::browser_back;
 use crate::moderation::shared::{ActionNotice, ActionNoticeView};
 use crate::moderation::state::{InFlightGuard, MAX_DECISION_REASON, decision_reason_error};
@@ -591,8 +592,35 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let escalated = escalation(&d).cloned();
                 let closing = closing_event(&d).cloned();
                 let history = d.staff.history.clone();
+                let history_ids = history.iter().map(|event| {
+                    (event.version, event.actor_id.clone(), event.moderator_grant_id.clone())
+                }).collect::<Vec<_>>();
                 let details = d.staff.details.clone();
-                let reporter = d.staff.reporter_id.clone();
+                let reporter_id = d.staff.reporter_id.clone();
+                let reporter_ref = d.staff.reporter.clone();
+                let reporter_name = reporter_ref
+                    .as_ref()
+                    .map(|p| p.display_name.clone())
+                    .unwrap_or_else(|| "Thành viên".into());
+                let reporter_handle = reporter_ref.as_ref().and_then(|p| p.handle.clone());
+                let reporter_standing = reporter_ref
+                    .as_ref()
+                    .map(|p| p.standing.as_str())
+                    .unwrap_or("active")
+                    .to_owned();
+                let reporter_email_state = email_display(
+                    &reporter_standing,
+                    d.staff.reporter_email_status,
+                    d.staff.reporter_email.as_deref(),
+                );
+                let reporter_email_attr = reporter_email_state.state_attr();
+                let reporter_email_text = reporter_email_state.text().to_owned();
+                let reporter_copy_email = reporter_email_state.verified().map(str::to_owned);
+                let reporter_href = format!("/members/{reporter_id}");
+                let work_id_ref = report.work_id.clone();
+                let revision_id_ref = report.revision_id.clone();
+                let comment_id_ref = report.comment_id.clone();
+                let report_id_ref = report.report_id.clone();
                 let work_href = report.work_id.as_ref().map(|w| format!("/moderation/works/{w}"));
                 let comment_href = report.comment_id.as_ref().map(|c| format!("/moderation/comments/{c}"));
                 let title = format!("{} · {}", kind_label(&report.kind), reason_label(&report.reason));
@@ -608,12 +636,39 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             <div id="feedback-detail-heading" class="vk-admin-focus-anchor" tabindex="-1">
                                 <Heading level=HeadingLevel::H1 id="admin-page-title">{title}</Heading>
                             </div>
-                            <p class="vk-admin-case-meta">
-                                {format!("Hồ sơ {} · gửi bởi ", short_id(&report.report_id))}
-                                <span class="vk-admin-code" id="fb-reporter">{reporter}</span>
-                                " · "
-                                <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
-                            </p>
+                            <div id="fb-reporter" class="vk-admin-reporter">
+                                <div class="vk-admin-reporter__identity">
+                                    <a class="vk-admin-reporter__name" href=reporter_href>{reporter_name}</a>
+                                    <span class="vk-admin-copy-row">
+                                        <span
+                                            id="fb-reporter-email"
+                                            class="vk-admin-profile-email"
+                                            data-email-state=reporter_email_attr
+                                        >
+                                            {reporter_email_text}
+                                        </span>
+                                        {reporter_copy_email.map(|addr| {
+                                            let label = format!("Sao chép email {addr}");
+                                            view! {
+                                                <CopyButton
+                                                    id="fb-copy-reporter-email"
+                                                    value=addr
+                                                    label="Sao chép"
+                                                    accessible_label=label
+                                                />
+                                            }
+                                        })}
+                                    </span>
+                                    <p class="vk-admin-person__handle vk-admin-case-meta">
+                                        {reporter_handle.map(|h| view! {
+                                            <span id="fb-reporter-handle">{format!("@{h}")}</span>
+                                            " · "
+                                        })}
+                                        {format!("Hồ sơ {} · ", short_id(&report.report_id))}
+                                        <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                                    </p>
+                                </div>
+                            </div>
                         </header>
 
                         {move || stale.get().then(|| {
@@ -659,8 +714,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                 {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
                                                             </Text>
                                                             <p class="vk-admin-summary">
-                                                                <span class="vk-admin-code">{format!("actor={}", event.actor_id)}</span>
-                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={g}")}</span> })}
+                                                                <span class="vk-admin-code">{format!("actor={}", short_id(&event.actor_id))}</span>
+                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={}", short_id(&g))}</span> })}
                                                                 " · "
                                                                 <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
                                                             </p>
@@ -687,32 +742,73 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                     </Surface>
 
                                     <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Dữ kiện hồ sơ">
-                                        <Stack gap=Space::S2>
+                                        <Stack gap=Space::S3>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Dữ kiện hồ sơ"</Heading>
                                             <dl id="fb-facts" class="vk-admin-facts">
                                                 <dt>"Loại"</dt>
                                                 <dd>{kind_label(&report.kind)}</dd>
                                                 <dt>"Lý do người gửi chọn"</dt>
                                                 <dd>{reason_label(&report.reason)}</dd>
-                                                {work_href.map(|href| view! {
-                                                    <dt>"Tác phẩm"</dt>
-                                                    <dd><a id="fb-goto-work" class="vk-admin-code" href=href>{report.work_id.clone()}</a></dd>
+                                                {work_href.map(|href| {
+                                                    let label = report.work_id.as_deref().map(|w| format!("Tác phẩm {}", short_id(w))).unwrap_or_default();
+                                                    view! {
+                                                        <dt>"Tác phẩm"</dt>
+                                                        <dd><a id="fb-goto-work" class="vk-admin-code" href=href>{label}</a></dd>
+                                                    }
                                                 })}
-                                                {report.revision_id.clone().map(|rev| view! {
-                                                    <dt>"Revision"</dt>
-                                                    <dd class="vk-admin-code">{rev}</dd>
-                                                })}
-                                                {comment_href.map(|href| view! {
-                                                    <dt>"Nhận xét"</dt>
-                                                    <dd><a id="fb-goto-comment" class="vk-admin-code" href=href>{report.comment_id.clone()}</a></dd>
+                                                {comment_href.map(|href| {
+                                                    let label = report.comment_id.as_deref().map(|c| format!("Nhận xét {}", short_id(c))).unwrap_or_default();
+                                                    view! {
+                                                        <dt>"Nhận xét"</dt>
+                                                        <dd><a id="fb-goto-comment" class="vk-admin-code" href=href>{label}</a></dd>
+                                                    }
                                                 })}
                                                 {report.observed_version.map(|v| view! {
                                                     <dt>"Phiên bản đã thấy"</dt>
                                                     <dd>{format!("v{v}")}</dd>
                                                 })}
-                                                <dt>"Mã hồ sơ"</dt>
-                                                <dd class="vk-admin-code">{report.report_id.clone()}</dd>
                                             </dl>
+                                            <ReferenceBlock id="fb-reference" list_id="fb-reference-list">
+                                                <ReferenceRow
+                                                    term="Mã hồ sơ"
+                                                    value_id="fb-report-id"
+                                                    copy_id="fb-copy-report-id"
+                                                    value=report_id_ref
+                                                />
+                                                <ReferenceRow
+                                                    term="Mã người gửi"
+                                                    value_id="fb-reporter-id"
+                                                    copy_id="fb-copy-reporter-id"
+                                                    value=reporter_id
+                                                />
+                                                {work_id_ref.map(|w| view! {
+                                                    <ReferenceRow
+                                                        term="Mã tác phẩm"
+                                                        copy_id="fb-copy-work-id"
+                                                        value=w
+                                                    />
+                                                })}
+                                                {revision_id_ref.map(|rev| view! {
+                                                    <ReferenceRow
+                                                        term="Mã bản gửi"
+                                                        copy_id="fb-copy-revision-id"
+                                                        value=rev
+                                                    />
+                                                })}
+                                                {comment_id_ref.map(|c| view! {
+                                                    <ReferenceRow
+                                                        term="Mã nhận xét"
+                                                        copy_id="fb-copy-comment-id"
+                                                        value=c
+                                                    />
+                                                })}
+                                                {history_ids.into_iter().map(|(version, actor, grant)| view! {
+                                                    <ReferenceRow term=format!("Mã người xử lý v{version}") value=actor />
+                                                    {grant.map(|id| view! {
+                                                        <ReferenceRow term=format!("Mã quyền v{version}") value=id />
+                                                    })}
+                                                }).collect_view()}
+                                            </ReferenceBlock>
                                         </Stack>
                                     </Surface>
                                 </Stack>
@@ -856,7 +952,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                         {format!("Kết luận hiện hành: {}", disposition_label(&event.disposition))}
                                                                     </b>
                                                                     <p class="vk-admin-result-card__meta">
-                                                                        <span class="vk-admin-code">{event.actor_id.clone()}</span>
+                                                                        <span class="vk-admin-code">{short_id(&event.actor_id)}</span>
                                                                         " · "
                                                                         <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
                                                                     </p>
@@ -934,9 +1030,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                             </span>
                                                                         </div>
                                                                         <div class="vk-admin-event__prov">
-                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", event.actor_id)}</span>
+                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", short_id(&event.actor_id))}</span>
                                                                             {event.moderator_grant_id.clone().map(|g| view! {
-                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={g}")}</span>
+                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={}", short_id(&g))}</span>
                                                                             })}
                                                                             {event.related_decision_version.map(|v| view! {
                                                                                 <span class="vk-admin-event__meta">{format!("quyết định liên quan v{v}")}</span>

@@ -8678,6 +8678,20 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "9": {
+              "name": "created_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "10": {
+              "name": "first_published_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -9980,6 +9994,27 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "3": {
+              "name": "email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReauthenticationRequest": {
+          "fields": {
+            "1": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -11241,6 +11276,20 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "13": {
+              "name": "verified_email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "14": {
+              "name": "email_status",
+              "wire_type": ".vink.staff.moderation.v1.MemberEmailStatus",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -11682,6 +11731,17 @@
           "reserved_numbers": [],
           "reserved_names": []
         },
+        "MemberEmailStatus": {
+          "values": {
+            "0": "MEMBER_EMAIL_STATUS_UNSPECIFIED",
+            "1": "MEMBER_EMAIL_STATUS_VERIFIED",
+            "2": "MEMBER_EMAIL_STATUS_ABSENT",
+            "3": "MEMBER_EMAIL_STATUS_DELETED",
+            "4": "MEMBER_EMAIL_STATUS_UNAVAILABLE"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "MetadataVerdict": {
           "values": {
             "0": "METADATA_VERDICT_UNSPECIFIED",
@@ -11977,6 +12037,20 @@
             "4": {
               "name": "reporter",
               "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "reporter_email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "reporter_email_status",
+              "wire_type": ".vink.staff.moderation.v1.MemberEmailStatus",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null

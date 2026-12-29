@@ -5,6 +5,10 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.10.0, catalog 0.14.0, API admission map 0.7.0. Package nội bộ chưa phát
 hành registry.
 
+Biểu tượng khi trống (#1444): `StatePanel` và `ContentRegion` (Leptos) thêm prop optional `first_use_icon`, chỉ
+đổi hình của `Empty(FirstUse)`; thiếu prop thì vẫn là bút. Danh mục thêm `group`, `balance`, `flag-outline`
+(Material Icons đã pin) cho cả Leptos và CMP. Component CMP, token và catalog không đổi.
+
 Hàng bài phẳng CMP (#1347): `:patterns` bỏ `WorkCard`, thêm `WorkRow` với `WorkSummary`, `WorkStats` và `markMatches`; `:ui`
 thêm `SkeletonShape.WorkRow(rows)`. `VinkAvatar` giữ chữ tắt ở giữa khi cỡ chữ hệ thống lớn, hình ở 100% không đổi. Chỉ mẫu và
 kiểm thử trong repo gọi `WorkCard`, đã chuyển. Leptos, token và catalog không đổi.

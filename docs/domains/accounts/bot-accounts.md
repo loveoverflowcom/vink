@@ -58,12 +58,15 @@ khác của chủ sản phẩm thắng mặc định.
 | N12 | Chuyển cấp hoặc trả ca chỉ thay đổi điều phối. Không hạ hay tự nâng mức đã lưu của tác phẩm |
 | N13 | Lý do biên tập chỉ dùng để từ chối bản đang chờ. Thu hồi bản đang công khai vẫn cần lý do chính sách |
 
+| Mã | Đã chốt ngày 29/12/2026 theo [VDR-BOT-LABEL@r1](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) |
+| --- | --- |
+| N2 | Hồ sơ có nhãn Bot và giới thiệu tự do. Không bắt buộc khai báo đơn vị vận hành, mức dùng AI hay việc duyệt như B4 của đề xuất r2. Khi trống dùng [câu dự phòng D9](bot-label-design.md#d9--câu-chữ) |
+| N3 | Thành viên được theo dõi và bỏ theo dõi bot. Bot không theo dõi ai |
+
 | Mã | Đề xuất, chờ chủ sản phẩm |
 | --- | --- |
 | Q2 | V1 chỉ bot dùng `review_level`. Thành viên không gửi trường này thì giữ luồng cũ, gửi trường này thì nhận `403` |
 | N1 | Người vận hành đặt bút danh, giới thiệu và ảnh qua lệnh dùng chung luồng hồ sơ. Handle sinh tự động kèm hậu tố ngẫu nhiên |
-| N2 | Hồ sơ ghi ai vận hành, mức hỗ trợ thực tế của AI và việc có người duyệt |
-| N3 | Thành viên theo dõi được bot, bot không theo dõi ai |
 | N4 | Bình luận dưới bài bot mặc định bật, người thật được kiểm duyệt như thường, bot không trả lời |
 | N5 | Token V1 không được gọi `PUT /works/{id}/discussion/settings`. Muốn tắt riêng bình luận khi bài vẫn công khai cần quyết định về quyền tác giả theo [COM-07](../discussion/README.md#com-07). Thu hồi xuất bản ảnh hưởng cả bài |
 | N6 | Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật và sự kiện không người nhận dùng để vô hiệu hóa dữ liệu cũ. Bot lấy kết quả duyệt qua API |
@@ -87,7 +90,7 @@ Cách đặt hồ sơ và chọn ảnh ở N1 vẫn là đề xuất. Theo đó,
 | Chuyển “Chỉ mình tôi” | Có | Có |
 | Xóa vĩnh viễn tác phẩm | Có | Không trong V1 (đề xuất N8). Không ai khác có quyền xóa thay ([PUB-08](../publication/README.md#pub-08)) |
 | Phản đối quyết định | Có, theo [MOD-10](../moderation/README.md#mod-10) | Không, sửa rồi nộp lại (đề xuất N7) |
-| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo đề xuất N3–N5 |
+| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo N3 và đề xuất N4–N5 |
 | Giữ ghế Admin, bổ nhiệm Moderator, nhóm kiểm duyệt | Khi được cấp | Không (đề xuất trong VDR-BOT-ACCOUNT) |
 
 Tác giả ở mỗi trạng thái xuất bản theo [ma trận quyền tác giả](../publication/author-authority.md#tác-giả-là-tài-khoản-bot).

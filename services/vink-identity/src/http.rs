@@ -26,8 +26,9 @@ use crate::contract::{
     RevokeRegistrationRequest, RevokeRegistrationResponse, RevokeSessionRequest,
     RevokeSessionResponse, SessionPurpose, SignInChallengeRequest, SignInCompleteRequest,
     SignInPasswordRejection, SignInPasswordRequest, SignInPasswordResponse, SignInResponse,
-    StaffMemberByEmailRequest, VerifiedEmail, VerifyCredentialRequest, VerifyCredentialResponse,
-    VerifyRegistrationRequest, VerifyRegistrationResponse,
+    StaffMemberByEmailRequest, StaffMemberEmailsRequest, StaffMemberEmailsResponse, VerifiedEmail,
+    VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
+    VerifyRegistrationResponse,
 };
 use crate::delivery;
 use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
@@ -170,6 +171,10 @@ pub fn router(state: IdentityState) -> Router {
         .route(
             "/identity/v1/staff/members/by-email",
             post(staff_member_by_email),
+        )
+        .route(
+            "/identity/v1/staff/members/emails",
+            post(staff_member_emails),
         )
         .route(
             "/identity/v1/password/register/challenges",
@@ -664,6 +669,42 @@ async fn staff_member_by_email(
             format,
             &subject,
             |subject| rpc_pb::StaffMemberByEmailResponse::from(subject.as_ref()),
+        ))
+    })
+    .await
+}
+
+async fn staff_member_emails(
+    State(state): State<IdentityState>,
+    headers: HeaderMap,
+    body: Body,
+) -> Response {
+    wire::respond(&headers, async |format| {
+        let request: StaffMemberEmailsRequest =
+            wire::read_body_with_limit::<
+                StaffMemberEmailsRequest,
+                rpc_pb::StaffMemberEmailsRequest,
+                _,
+            >(&headers, body, 16 * 1024, TryInto::try_into)
+            .await?;
+        request.validate()?;
+        let items = state
+            .inner
+            .authority
+            .staff_member_emails(&request.credential, &request.subject_ids)
+            .await?
+            .map_err(|reason| match reason {
+                crate::contract::CredentialRejection::AccountDisabled => {
+                    ContractError::AccountDisabled
+                }
+                _ => ContractError::CredentialRejected,
+            })?;
+        let response = StaffMemberEmailsResponse { items };
+        Ok(wire::encode_success(
+            StatusCode::OK,
+            format,
+            &response,
+            rpc_pb::StaffMemberEmailsResponse::from,
         ))
     })
     .await
@@ -2602,6 +2643,23 @@ mod tests {
                 email: Some("staff@example.test".into()),
             },
         );
+        let staff_emails: StaffMemberEmailsResponse =
+            serde_json::from_value(fixture("staff.members.emails.response.json")).unwrap();
+        check(
+            "staff.members.emails.response.pb",
+            &rpc_pb::StaffMemberEmailsResponse::from(&staff_emails),
+        );
+        check(
+            "staff.members.emails.request.pb",
+            &rpc_pb::StaffMemberEmailsRequest {
+                credential: Some("vink_t1_staff_fixture_token".into()),
+                subject_ids: vec![
+                    "11111111-1111-4111-8111-111111111111".into(),
+                    "22222222-2222-4222-8222-222222222222".into(),
+                    "33333333-3333-4333-8333-333333333333".into(),
+                ],
+            },
+        );
 
         // Password register & sign-in
         let pw_reg = fixture("password.register.request.json");
@@ -3238,6 +3296,14 @@ mod tests {
                 "application/protobuf",
             ),
             pb_post(
+                "/identity/v1/staff/members/emails",
+                &rpc_pb::StaffMemberEmailsRequest {
+                    credential: Some("vink_t1_fixture".into()),
+                    subject_ids: vec!["11111111-1111-4111-8111-111111111111".into()],
+                },
+                "application/protobuf",
+            ),
+            pb_post(
                 "/identity/v1/password/register/challenges",
                 &rpc_pb::SignInChallengeRequest {
                     email: Some("writer@example.test".into()),
@@ -3466,5 +3532,64 @@ mod tests {
         .await;
         assert_eq!(status, StatusCode::OK);
         assert_eq!(payload, json!({ "cancelled": true }));
+    }
+
+    #[tokio::test]
+    async fn staff_member_emails_redact_debug_and_validate_batch_bounds() {
+        let response: StaffMemberEmailsResponse =
+            serde_json::from_value(fixture("staff.members.emails.response.json")).unwrap();
+        let debug = format!("{response:?}");
+        assert!(!debug.contains("staff@example.test"), "{debug}");
+        assert!(debug.contains("<redacted>"), "{debug}");
+
+        let router = app(Authority::not_configured(), Some(CALLER), Some(CALLER));
+        let too_many: Vec<String> = (0..=crate::contract::STAFF_MEMBER_EMAILS_MAX_BATCH)
+            .map(|i| format!("subject-{i}"))
+            .collect();
+        let (status, payload) = send(
+            &router,
+            post(
+                "/identity/v1/staff/members/emails",
+                &json!({ "credential": "vink_t1_staff_fixture_token", "subject_ids": too_many })
+                    .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+
+        let (status, payload) = send(
+            &router,
+            post(
+                "/identity/v1/staff/members/emails",
+                &json!({ "credential": "vink_t1_staff_fixture_token", "subject_ids": [""] })
+                    .to_string(),
+            ),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{payload}");
+
+        assert!(matches!(
+            StaffMemberEmailsRequest::try_from(rpc_pb::StaffMemberEmailsRequest {
+                credential: Some("vink_t1_staff_fixture_token".into()),
+                subject_ids: vec![],
+            }),
+            Err(ContractError::MalformedRequest)
+        ));
+        let over_pb = rpc_pb::StaffMemberEmailsRequest {
+            credential: Some("vink_t1_staff_fixture_token".into()),
+            subject_ids: too_many,
+        };
+        assert!(matches!(
+            StaffMemberEmailsRequest::try_from(over_pb),
+            Err(ContractError::MalformedRequest)
+        ));
+        let empty_id_pb = rpc_pb::StaffMemberEmailsRequest {
+            credential: Some("vink_t1_staff_fixture_token".into()),
+            subject_ids: vec!["".into()],
+        };
+        assert!(matches!(
+            StaffMemberEmailsRequest::try_from(empty_id_pb),
+            Err(ContractError::MalformedRequest)
+        ));
     }
 }

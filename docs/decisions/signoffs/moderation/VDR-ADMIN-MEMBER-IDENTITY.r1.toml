@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-ADMIN-MEMBER-IDENTITY"
+revision = 1
+sha256 = "ebf92354bf80d8cb4bae8279a9abce39981bbcbb4870563cd6a0f3d8c01bd921"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-29"
+source = """
+Mạnh, Work Chat PR #1447, 29/12/2026, xác nhận nguyên văn cho phạm vi nhận diện thành viên trong Vink Admin của #1445.
+
+Duyệt, **Tôi xác nhận PRODUCT_CONFIRMED cho VDR-ADMIN-MEMBER-IDENTITY@r1, SHA-256 ebf92354bf80d8cb4bae8279a9abce39981bbcbb4870563cd6a0f3d8c01bd921.**
+"""

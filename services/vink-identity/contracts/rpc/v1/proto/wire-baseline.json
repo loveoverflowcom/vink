@@ -1174,6 +1174,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "4": {
+              "name": "staff_credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -1414,6 +1421,104 @@
             "1": {
               "name": "subject",
               "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberEmailEntry": {
+          "fields": {
+            "1": {
+              "name": "subject_id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "status",
+              "wire_type": ".vink.identity.rpc.v1.StaffMemberEmailStatus",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "verified_email",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberEmailsRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "subject_ids",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberEmailsResponse": {
+          "fields": {
+            "1": {
+              "name": "items",
+              "wire_type": ".vink.identity.rpc.v1.StaffMemberEmailEntry",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffReauthenticationRequest": {
+          "fields": {
+            "1": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "username",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "email",
+              "wire_type": "String",
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
@@ -1748,6 +1853,16 @@
             "0": "SIGN_IN_PASSWORD_REJECTION_UNSPECIFIED",
             "1": "SIGN_IN_PASSWORD_REJECTION_INVALID_CREDENTIALS",
             "2": "SIGN_IN_PASSWORD_REJECTION_ACCOUNT_DISABLED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "StaffMemberEmailStatus": {
+          "values": {
+            "0": "STAFF_MEMBER_EMAIL_STATUS_UNSPECIFIED",
+            "1": "STAFF_MEMBER_EMAIL_STATUS_VERIFIED",
+            "2": "STAFF_MEMBER_EMAIL_STATUS_ABSENT",
+            "3": "STAFF_MEMBER_EMAIL_STATUS_DELETED"
           },
           "reserved_numbers": [],
           "reserved_names": []

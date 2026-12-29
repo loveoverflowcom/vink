@@ -16,11 +16,11 @@ use super::AuditStore;
 use super::people_picker::PeoplePicker;
 use super::state::{
     ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label,
-    actor_role_label, result_label, result_tone, short_id, target_href, target_label,
+    actor_role_label, result_label, result_tone, target_href, target_label,
 };
 
 use crate::api::{PersonRef, encode_query_component};
-use crate::identity::avatar_image;
+use crate::identity::{avatar_image, short_id};
 use crate::pages::PageState;
 
 #[component]
@@ -212,7 +212,7 @@ pub fn AuditLogPage() -> impl IntoView {
             <div id="audit-results">
                 {move || nothing.get().map(|nothing| match nothing {
                     Nothing::Failed(retry) => view! {
-                        <PageState icon=IconName::Warning failed=true title="Chưa tải được nhật ký."
+                        <PageState icon=IconName::Error failed=true title="Chưa tải được nhật ký."
                             title_id="audit-state-title" level=HeadingLevel::H2>
                             {retry.then(|| view! {
                                 <Button variant=ButtonVariant::Tonal leading=IconName::Refresh
@@ -221,7 +221,7 @@ pub fn AuditLogPage() -> impl IntoView {
                         </PageState>
                     },
                     Nothing::NoMatch => view! {
-                        <PageState icon=IconName::FilterList title="Không có sự kiện khớp"
+                        <PageState icon=IconName::Search title="Không có sự kiện khớp"
                             title_id="audit-state-title" level=HeadingLevel::H2>
                             {Some(view! {
                                 <Button variant=ButtonVariant::Tonal

@@ -258,13 +258,13 @@ pub fn provenance_view(ev: &api::ModerationEvent) -> AnyView {
                 <span class="vk-admin-code vk-admin-event__meta">{format!("model={m}")}</span>
             })}
             {eval_id.map(|eid| view! {
-                <span class="vk-admin-code vk-admin-event__meta">{format!("eval={eid}")}</span>
+                <span class="vk-admin-code vk-admin-event__meta">{format!("eval={}", crate::identity::short_id(&eid))}</span>
             })}
             {actor_id.map(|aid| view! {
-                <span class="vk-admin-code vk-admin-event__meta">{format!("actor={aid}")}</span>
+                <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", crate::identity::short_id(&aid))}</span>
             })}
             {grant_id.map(|gid| view! {
-                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={gid}")}</span>
+                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={}", crate::identity::short_id(&gid))}</span>
             })}
             {policy.map(|p| view! {
                 <span class="vk-admin-event__meta">{format!("chính sách {p}")}</span>
@@ -309,6 +309,13 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
     let withdrawn = ev.publicly_withdrawn;
     let legacy = ev.missing_legacy_evidence;
     let prov = provenance_view(ev);
+    let references = [
+        ("Mã ca", ev.case_id.clone()),
+        ("Mã phản đối", ev.appeal_id.clone()),
+        ("Mã người xử lý", ev.actor_id.clone()),
+        ("Mã quyền", ev.grant_id.clone()),
+        ("Mã đánh giá", ev.evaluation_id.clone()),
+    ];
 
     view! {
         <li class="vk-admin-timeline__item">
@@ -324,6 +331,13 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
                     </span>
                 </div>
                 {prov}
+                {references.iter().any(|(_, id)| id.is_some()).then(|| view! {
+                    <crate::identity::ReferenceBlock>
+                        {references.into_iter().filter_map(|(term, id)| id.map(|value| view! {
+                            <crate::identity::ReferenceRow term=term value=value />
+                        })).collect_view()}
+                    </crate::identity::ReferenceBlock>
+                })}
                 {reason_code.map(|rc| view! {
                     <p class="vk-admin-event__line">
                         <span>"Mã lý do: "</span>
@@ -341,7 +355,7 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
                     view! {
                         <p class="vk-admin-event__line">
                             <span>"Phản đối liên quan: "</span>
-                            <a class="vk-admin-code" href=href>{aid}</a>
+                            <a class="vk-admin-code" href=href>{crate::identity::short_id(&aid)}</a>
                         </p>
                     }
                 })}
@@ -419,7 +433,7 @@ pub fn WorkHistorySection(
                                                         <span class="vk-admin-pill" data-kind="warn">"Đã thu hồi công khai"</span>
                                                     })}
                                                 </div>
-                                                <span class="vk-admin-code">{rev_id_text}</span>
+                                                <span class="vk-admin-code">{crate::identity::short_id(&rev_id_text)}</span>
                                             </div>
                                             <ol class="vk-admin-timeline">
                                                 {group.events.iter().map(history_event_row).collect_view()}

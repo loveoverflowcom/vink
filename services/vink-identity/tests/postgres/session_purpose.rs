@@ -1287,3 +1287,82 @@ async fn staff_reauthentication_racing_logout_rolls_back_the_outbox(pool: PgPool
     ));
     assert_eq!(mailed().await, before);
 }
+
+/// Only a live Staff session may resolve a batch. Deleted accounts retain a receipt.
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn staff_member_emails_require_live_staff_and_only_return_verified_addresses(pool: PgPool) {
+    const PATH: &str = "/identity/v1/staff/members/emails";
+    let rig = Rig::new(&pool);
+    let product = account_with_password(&pool, &rig, "quan_tri").await;
+    let staff = sign_in(&rig, "quan_tri", SessionPurpose::Staff).await;
+    let verified = Uuid::now_v7();
+    let pending = Uuid::now_v7();
+    let deleted = Uuid::now_v7();
+    // Current schema admits only verified rows. Relax the constraint in this isolated
+    // database to prove the read predicate also excludes a pending address.
+    sqlx::query("ALTER TABLE account_emails ALTER COLUMN verified_at DROP NOT NULL")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let mut tx = pool.begin().await.unwrap();
+    sqlx::query("INSERT INTO accounts (id) VALUES ($1),($2),($3)")
+        .bind(verified)
+        .bind(pending)
+        .bind(deleted)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO account_emails (account_id,address,verified_at) VALUES ($1,'tested@example.test',now()),($2,'pending@example.test',NULL)")
+        .bind(verified).bind(pending).execute(&mut *tx).await.unwrap();
+    sqlx::query("INSERT INTO account_deletions (account_id,operation_id) VALUES ($1,$2)")
+        .bind(deleted)
+        .bind(Uuid::now_v7())
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let request =
+        |ids: Vec<Uuid>| json!({"credential": staff.credential.encode(), "subject_ids": ids});
+    let (status, body) = rig
+        .rpc(PATH, request(vec![pending, verified, deleted, verified]))
+        .await;
+    assert_eq!(status.as_u16(), 200);
+    assert_eq!(
+        body,
+        json!({"items":[
+            {"subject_id":pending,"status":"absent"},
+            {"subject_id":verified,"status":"verified","verified_email":"tested@example.test"},
+            {"subject_id":deleted,"status":"deleted"}
+        ]})
+    );
+    for (size, expected) in [(0, 400), (100, 200), (101, 400)] {
+        let (status, _) = rig.rpc(PATH, request(vec![verified; size])).await;
+        assert_eq!(status.as_u16(), expected);
+    }
+    let (status, body) = rig
+        .rpc(
+            PATH,
+            json!({"credential":product.credential.encode(),"subject_ids":[verified]}),
+        )
+        .await;
+    assert_eq!(status.as_u16(), 403);
+    assert_eq!(body["error"]["code"], "credential_rejected");
+    assert!(!body.to_string().contains("@example.test"));
+    let expired = sign_in(&rig, "quan_tri", SessionPurpose::Staff).await;
+    sqlx::query("UPDATE sessions SET created_at = now() - interval '9 hours', expires_at = now() - interval '1 hour' WHERE id=$1")
+        .bind(expired.session_id).execute(&pool).await.unwrap();
+    let (status, body) = rig
+        .rpc(
+            PATH,
+            json!({"credential":expired.credential.encode(),"subject_ids":[verified]}),
+        )
+        .await;
+    assert_eq!(status.as_u16(), 403);
+    assert_eq!(body["error"]["code"], "credential_rejected");
+    assert!(!body.to_string().contains("@example.test"));
+    disable_account(&pool, staff.account_id).await.unwrap();
+    let (status, body) = rig.rpc(PATH, request(vec![verified])).await;
+    assert_eq!(status.as_u16(), 403);
+    assert_eq!(body["error"]["code"], "account_disabled");
+    assert!(!body.to_string().contains("@example.test"));
+}

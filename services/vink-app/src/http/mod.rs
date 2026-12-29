@@ -34,6 +34,7 @@ mod sitemap;
 mod ssr;
 mod staff_analytics;
 mod staff_comment;
+mod staff_emails;
 mod staff_members;
 mod staff_system;
 mod taxonomy_playground;

@@ -262,6 +262,9 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
     assert_eq!(named["items"].as_array().unwrap().len(), 1);
     assert_eq!(named["items"][0]["principal_id"], second.to_string());
     assert_eq!(named["items"][0]["is_moderator"], true);
+    // This principal has no native Identity binding. Keep the wire allowlist exact.
+    assert_eq!(named["items"][0]["email_status"], "absent");
+    assert!(named["items"][0].get("verified_email").is_none());
     let mut fields: Vec<_> = named["items"][0]
         .as_object()
         .unwrap()
@@ -277,6 +280,7 @@ async fn staff_members_appointments_and_history_share_the_existing_directory(poo
             "appointment_expires_at",
             "appointment_id",
             "display_name",
+            "email_status",
             "grant_ids",
             "group_ids",
             "handle",

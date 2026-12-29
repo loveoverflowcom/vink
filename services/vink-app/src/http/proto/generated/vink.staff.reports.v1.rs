@@ -52,6 +52,7 @@ pub struct ReportEvent {
     pub actor: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffReportData {
     #[prost(string, tag = "1")]
     pub reporter_id: ::prost::alloc::string::String,
@@ -61,6 +62,15 @@ pub struct StaffReportData {
     pub history: ::prost::alloc::vec::Vec<ReportEvent>,
     #[prost(message, optional, tag = "4")]
     pub reporter: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
+    /// Verified email of the reporter, resolved on demand from Identity (Staff Admin only).
+    #[prost(string, optional, tag = "5")]
+    pub reporter_email: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(
+        enumeration = "super::super::moderation::v1::MemberEmailStatus",
+        optional,
+        tag = "6"
+    )]
+    pub reporter_email_status: ::core::option::Option<i32>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReportDetail {
@@ -116,5 +126,10 @@ impl ReportDisposition {
             "REPORT_DISPOSITION_ACTIONED" => Some(Self::Actioned),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for StaffReportData {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffReportData(<redacted>)")
     }
 }

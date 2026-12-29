@@ -238,6 +238,32 @@ message StaffMemberByEmailResponse {
   optional Subject subject = 1;
 }
 
+// Status of a member's verified email inside Identity.
+enum StaffMemberEmailStatus {
+  STAFF_MEMBER_EMAIL_STATUS_UNSPECIFIED = 0;
+  STAFF_MEMBER_EMAIL_STATUS_VERIFIED = 1;
+  STAFF_MEMBER_EMAIL_STATUS_ABSENT = 2;
+  STAFF_MEMBER_EMAIL_STATUS_DELETED = 3;
+}
+
+// Request payload for POST /identity/v1/staff/members/emails.
+message StaffMemberEmailsRequest {
+  optional string credential = 1;
+  repeated string subject_ids = 2;
+}
+
+message StaffMemberEmailEntry {
+  string subject_id = 1;
+  StaffMemberEmailStatus status = 2;
+  // Present if and only if status == STAFF_MEMBER_EMAIL_STATUS_VERIFIED.
+  optional string verified_email = 3;
+}
+
+// Response payload for POST /identity/v1/staff/members/emails.
+message StaffMemberEmailsResponse {
+  repeated StaffMemberEmailEntry items = 1;
+}
+
 // Request payload for POST /identity/v1/password/register/verify.
 message VerifyRegistrationRequest {
   optional string challenge = 1;

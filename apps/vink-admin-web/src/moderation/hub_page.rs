@@ -19,6 +19,7 @@ use super::state::{
     case_queue_pill, comment_matches_filter,
 };
 use crate::api;
+use crate::identity::short_id;
 
 fn lookup_options() -> Vec<ChoiceOption> {
     vec![
@@ -27,10 +28,6 @@ fn lookup_options() -> Vec<ChoiceOption> {
         ChoiceOption::new("comment", "Nhận xét (lịch sử & hậu kiểm OP-03 A)"),
         ChoiceOption::new("appeal", "Phản đối tác phẩm"),
     ]
-}
-
-fn short_id(raw: &str) -> String {
-    raw.chars().take(8).collect()
 }
 
 fn tab_id(tab: QueueTab) -> String {
@@ -319,7 +316,8 @@ pub fn ModerationHubPage() -> impl IntoView {
                        "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
                    </p>
 
-                   <p id="mod-summary" class="vk-admin-summary" role="status" aria-live="polite"
+                   <p id="mod-summary" class="vk-admin-summary"
+                       role=move || crate::has_list_rows(region_state).then_some("status")
     data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
                        {move || summary_text.get()}
                    </p>
@@ -330,6 +328,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                            label="Danh sách hàng chờ theo nguồn"
                            problem=problem
                            empty=empty
+                           first_use_icon=Signal::derive(move || Some(active_tab.get().empty_icon()))
                            skeleton=SkeletonShape::Byline
                            rows=SkeletonShape::Byline.list_rows()
                            indicator_visible=crate::waiting_rows_visible(region_state)

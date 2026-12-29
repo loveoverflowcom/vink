@@ -260,6 +260,32 @@ pub struct StaffMemberByEmailResponse {
     #[prost(message, optional, tag = "1")]
     pub subject: ::core::option::Option<Subject>,
 }
+/// Request payload for POST /identity/v1/staff/members/emails.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct StaffMemberEmailsRequest {
+    #[prost(string, optional, tag = "1")]
+    pub credential: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, repeated, tag = "2")]
+    pub subject_ids: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct StaffMemberEmailEntry {
+    #[prost(string, tag = "1")]
+    pub subject_id: ::prost::alloc::string::String,
+    #[prost(enumeration = "StaffMemberEmailStatus", tag = "2")]
+    pub status: i32,
+    /// Present if and only if status == STAFF_MEMBER_EMAIL_STATUS_VERIFIED.
+    #[prost(string, optional, tag = "3")]
+    pub verified_email: ::core::option::Option<::prost::alloc::string::String>,
+}
+/// Response payload for POST /identity/v1/staff/members/emails.
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct StaffMemberEmailsResponse {
+    #[prost(message, repeated, tag = "1")]
+    pub items: ::prost::alloc::vec::Vec<StaffMemberEmailEntry>,
+}
 /// Request payload for POST /identity/v1/password/register/verify.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct VerifyRegistrationRequest {
@@ -928,6 +954,39 @@ impl SignInPasswordRejection {
         }
     }
 }
+/// Status of a member's verified email inside Identity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
+#[repr(i32)]
+pub enum StaffMemberEmailStatus {
+    Unspecified = 0,
+    Verified = 1,
+    Absent = 2,
+    Deleted = 3,
+}
+impl StaffMemberEmailStatus {
+    /// String value of the enum field names used in the ProtoBuf definition.
+    ///
+    /// The values are not transformed in any way and thus are considered stable
+    /// (if the ProtoBuf definition does not change) and safe for programmatic use.
+    pub fn as_str_name(&self) -> &'static str {
+        match self {
+            Self::Unspecified => "STAFF_MEMBER_EMAIL_STATUS_UNSPECIFIED",
+            Self::Verified => "STAFF_MEMBER_EMAIL_STATUS_VERIFIED",
+            Self::Absent => "STAFF_MEMBER_EMAIL_STATUS_ABSENT",
+            Self::Deleted => "STAFF_MEMBER_EMAIL_STATUS_DELETED",
+        }
+    }
+    /// Creates an enum from field names used in the ProtoBuf definition.
+    pub fn from_str_name(value: &str) -> ::core::option::Option<Self> {
+        match value {
+            "STAFF_MEMBER_EMAIL_STATUS_UNSPECIFIED" => Some(Self::Unspecified),
+            "STAFF_MEMBER_EMAIL_STATUS_VERIFIED" => Some(Self::Verified),
+            "STAFF_MEMBER_EMAIL_STATUS_ABSENT" => Some(Self::Absent),
+            "STAFF_MEMBER_EMAIL_STATUS_DELETED" => Some(Self::Deleted),
+            _ => None,
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
 pub enum GoogleSignInRejection {
@@ -1001,5 +1060,15 @@ impl GoogleLinkRejection {
             "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for StaffMemberEmailsRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffMemberEmailsRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for StaffMemberEmailEntry {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffMemberEmailEntry(<redacted>)")
     }
 }

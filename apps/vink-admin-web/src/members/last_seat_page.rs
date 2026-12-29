@@ -115,10 +115,20 @@ pub fn LastSeatPage() -> impl IntoView {
                 let identity = match member_res {
                     Ok(Some(member)) if member.principal_id == pid => {
                         store.sync_member(&member);
-                        member.handle.map_or_else(
-                            || member.display_name.clone(),
-                            |handle| format!("{} (@{handle})", member.display_name),
+                        let email = crate::identity::email_display(
+                            &member.standing,
+                            member.email_status,
+                            member.verified_email.as_deref(),
                         )
+                        .verified();
+                        match (email, member.handle.as_deref()) {
+                            (Some(addr), Some(handle)) => {
+                                format!("{} · {addr} (@{handle})", member.display_name)
+                            }
+                            (Some(addr), None) => format!("{} · {addr}", member.display_name),
+                            (None, Some(handle)) => format!("{} (@{handle})", member.display_name),
+                            (None, None) => member.display_name.clone(),
+                        }
                     }
                     _ => seats[0].display_name.clone(),
                 };

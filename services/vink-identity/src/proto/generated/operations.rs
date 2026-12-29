@@ -394,6 +394,20 @@ pub const IDENTITY_RPC_IDENTITY_STAFF_MEMBER_BY_EMAIL: OperationMeta = Operation
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_STAFF_MEMBER_EMAILS: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.staff_member_emails",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/staff/members/emails",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.StaffMemberEmailsRequest"),
+    proto_response: "vink.identity.rpc.v1.StaffMemberEmailsResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(16384),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_STAFF_REAUTHENTICATION: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.staff_reauthentication",
     domain: "identity",

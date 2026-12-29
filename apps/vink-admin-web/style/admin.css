@@ -10,6 +10,7 @@ body {
 }
 
 .vk-admin {
+  --vk-admin-icon-tile: 3.75rem;
   min-block-size: 100dvh;
   background: var(--vk-bg-page);
 }
@@ -360,8 +361,8 @@ body {
   display: inline-grid;
   flex: none;
   place-items: center;
-  inline-size: 3.75rem;
-  block-size: 3.75rem;
+  inline-size: var(--vk-admin-icon-tile);
+  block-size: var(--vk-admin-icon-tile);
   border-radius: var(--vk-radius-control-56);
 }
 
@@ -415,6 +416,7 @@ body {
   color: var(--vk-on-surface-variant);
 }
 
+.vk-admin .vk-ui-panel[data-panel^="error:"] .vk-ui-panel__symbol,
 .vk-admin-page-state__icon[data-failed] {
   background: var(--vk-error-container);
   color: var(--vk-on-error-container);
@@ -436,17 +438,37 @@ body {
 /* An empty or failed list looks like a page state, in the middle of the room its rows would take. */
 .vk-admin .vk-ui-region > .vk-ui-panel {
   grid-template-columns: minmax(0, 1fr);
-  padding-inline: min(var(--vk-space-6), 4vw);
   justify-items: center;
   align-content: center;
   max-inline-size: none;
-  margin-block: var(--vk-space-6);
+  margin: 0;
   background: none;
   text-align: center;
 }
 
-/* Nothing follows the member list, so its state may use the height of the window. */
-#members-results .vk-ui-region > .vk-ui-panel { min-block-size: min(60dvh, 36rem); }
+/* Only the last list fills the space left by the scaffold, heading and filters.
+ * Moderation has a lookup form after the queue and keeps its natural height. */
+:is(.vk-admin-main, .vk-admin-page, #fb-panel):has(
+  :is(#members-results, #fb-results, #audit-results) :is(.vk-ui-panel, .vk-admin-page-state)
+) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+}
+
+:is(#members-results, #fb-results, #audit-results):has(:is(.vk-ui-panel, .vk-admin-page-state)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  flex-grow: 1;
+}
+
+.vk-admin .vk-ui-region:has(> .vk-ui-panel) { padding-block-start: 0; }
+
+.vk-admin .vk-ui-panel__actions .vk-ui-button--filled {
+  background-color: var(--vk-action-tonal-container);
+  color: var(--vk-action-tonal-content);
+}
 
 .vk-admin .vk-ui-region > .vk-ui-panel > .vk-ui-panel__message {
   max-inline-size: min(100%, 36ch);
@@ -749,7 +771,7 @@ body {
   min-block-size: 48px;
 }
 
-#audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-8); }
+#audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-4); }
 
 /* One event: time, what and who, on what, result. One column until the four fit. */
 .vk-admin-audit-row {
@@ -861,6 +883,14 @@ body {
 /* The Bot label never breaks, so at large text on a narrow page the row gives up some gap. */
 .vk-admin-row--bot { column-gap: min(var(--vk-space-4), 5vw); }
 
+/* Keep the avatar and chevron with the name when a long address spans many lines. */
+@media (max-width: 40rem) {
+  .vk-admin-row--member:not(.vk-admin-row--bot) {
+    align-items: flex-start;
+    column-gap: min(var(--vk-space-4), 3vw);
+  }
+}
+
 .vk-admin-row__body {
   display: flex;
   flex: 1 1 0;
@@ -871,7 +901,8 @@ body {
 }
 
 .vk-admin-row--member .vk-admin-row__identity {
-  flex: 1 1 12rem;
+  flex: 1 1 min(100%, 12rem);
+  max-inline-size: 100%;
 }
 
 .vk-admin-row--member .vk-admin-row__badges {
@@ -908,10 +939,11 @@ body {
 
 .vk-admin-profile-head__text {
   display: flex;
-  flex: 1 1 11rem;
+  flex: 1 1 min(100%, 11rem);
   flex-direction: column;
   gap: var(--vk-space-2);
   min-inline-size: 0;
+  max-inline-size: 100%;
 }
 
 .vk-admin-profile-head__facts {
@@ -981,7 +1013,8 @@ body {
   flex-direction: column;
   gap: var(--vk-space-1);
   min-inline-size: 0;
-  flex: 1 1 12rem;
+  max-inline-size: 100%;
+  flex: 1 1 min(100%, 12rem);
 }
 
 .vk-admin-row__name {
@@ -1171,6 +1204,9 @@ body {
 
 /* R2 03: one step at a time, at a readable width. */
 #last-seat-panel > .vk-ui-surface { max-inline-size: 42rem; }
+
+/* The warning now includes the verified address inside a grid cell. */
+#last-seat-panel .vk-ui-notice__body { grid-template-columns: minmax(0, 1fr); }
 
 .vk-admin-page p,
 .vk-admin-page h1,
@@ -2258,4 +2294,168 @@ body {
 
 .vk-admin-bot-case :is(button, input, textarea, summary, [tabindex]) {
   scroll-margin-block: 6rem;
+}
+
+/* Member email identity, one-click copy controls and collapsed reference IDs (#1445). */
+.vk-admin-row__email,
+.vk-admin-profile-email {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-row__email[data-email-state="verified"],
+.vk-admin-profile-email[data-email-state="verified"] {
+  color: var(--vk-on-surface);
+}
+
+.vk-admin-profile-email[data-email-state="verified"] {
+  font-weight: var(--vk-type-label-weight);
+}
+
+.vk-admin-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1) var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-copy {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-copy-btn {
+  display: inline-flex;
+  max-inline-size: 100%;
+}
+
+.vk-admin-copy-btn .vk-ui-button {
+  min-block-size: 44px;
+  min-inline-size: 44px;
+  max-inline-size: 100%;
+  padding-inline: min(var(--vk-space-3), 2vw) min(var(--vk-space-6), 3vw);
+  white-space: normal;
+}
+
+.vk-admin-copy-status {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-copy-status:empty {
+  display: none;
+}
+
+.vk-admin-reporter,
+.vk-admin-reporter__identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-reporter__name {
+  align-self: flex-start;
+  color: var(--vk-primary);
+  font-weight: var(--vk-type-section-weight);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-reporter__name:hover {
+  text-decoration: underline;
+}
+
+.vk-admin-reporter__name:focus-visible {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--vk-radius-sm);
+}
+
+.vk-admin-ref {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding-inline: min(var(--vk-space-4), 4vw);
+  overflow-wrap: anywhere;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+}
+
+/* Nested facts and timeline cards must leave room for references at 200% text. */
+.vk-admin-case-area--facts > .vk-ui-surface,
+.vk-admin-case-area--hist > .vk-ui-surface,
+.vk-admin-detail-area--evidence .vk-ui-surface:has(#fb-reference) {
+  padding-inline: min(var(--vk-space-6), 4vw);
+}
+
+.vk-admin-rev-group {
+  padding-inline: min(var(--vk-space-4), 4vw);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-rev-group .vk-admin-timeline__item {
+  grid-template-columns: min(1rem, 5vw) minmax(0, 1fr);
+  column-gap: min(var(--vk-space-3), 3vw);
+}
+
+.vk-admin-ref[open] {
+  padding-block-end: var(--vk-space-4);
+}
+
+.vk-admin-ref__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  min-block-size: 48px;
+  cursor: pointer;
+  font-weight: var(--vk-type-section-weight);
+  list-style: none;
+}
+
+.vk-admin-ref__summary::-webkit-details-marker {
+  display: none;
+}
+
+.vk-admin-ref__summary:focus-visible {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: 2px;
+  border-radius: var(--vk-radius-sm);
+}
+
+.vk-admin-ref[open] > .vk-admin-ref__summary svg {
+  transform: rotate(180deg);
+}
+
+.vk-admin-ref__list {
+  margin-block-start: var(--vk-space-2);
+}
+
+.vk-admin-ref__value {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-bot-case .vk-admin-ref {
+  padding-block: 0;
+  padding-inline: min(5cqi, var(--vk-space-6));
+}
+
+.vk-admin-bot-case .vk-admin-ref[open] {
+  padding-block-end: var(--vk-space-4);
 }

@@ -314,19 +314,25 @@ pub(super) fn page(
                         view! { <ul id="work-history-list" class="vk-admin-event-list">{rows}</ul> }.into_any()
                     }}
                 </details>
-                <details>
-                    <summary>"Thông tin đối chiếu"<Icon name=IconName::ExpandMore /></summary>
-                    <dl id="work-facts" class="vk-admin-facts">
-                        <dt>"Mã ca"</dt><dd id="work-case-id">{case.id}</dd>
-                        <dt>"Phiên bản ca"</dt><dd id="work-case-version">{format!("v{}",case.version)}</dd>
-                        <dt>"Tác phẩm"</dt>
-                        <dd><a id="work-case-to-work" href=format!("/moderation/works/{}", case.work_id)>{case.work_id.clone()}</a></dd>
-                        <dt>"Bản gửi"</dt><dd>{case.revision_id}</dd>
-                        <dt>"Phiên bản quyết định"</dt><dd>{format!("v{}",case.decision_version)}</dd>
-                        {case.document.map(|doc| view! { <dt>"Định dạng"</dt><dd>{doc.format}</dd> })}
-                        <dt>"Mã kiểm tra bản gửi"</dt><dd>{case.content_digest}</dd>
-                    </dl>
-                </details>
+                <a id="work-case-to-work" href=format!("/moderation/works/{}", case.work_id)>"Mở trang Tác phẩm"</a>
+                <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
+                    <crate::identity::ReferenceRow term="Mã ca" value_id="work-case-id" copy_id="work-copy-case-id" value=case.id />
+                    <dt>"Phiên bản ca"</dt><dd id="work-case-version">{format!("v{}",case.version)}</dd>
+                    <crate::identity::ReferenceRow
+                        term="Tác phẩm"
+                        value_id="work-case-work-id"
+                        copy_id="work-copy-work-id"
+                        value=case.work_id
+                    />
+                    {case.revision_id.map(|rev| view! {
+                        <crate::identity::ReferenceRow term="Bản gửi" copy_id="work-copy-revision-id" value=rev />
+                    })}
+                    <dt>"Phiên bản quyết định"</dt><dd>{format!("v{}",case.decision_version)}</dd>
+                    {case.document.map(|doc| view! { <dt>"Định dạng"</dt><dd>{doc.format}</dd> })}
+                    {case.content_digest.map(|digest| view! {
+                        <crate::identity::ReferenceRow term="Mã kiểm tra bản gửi" copy_id="work-copy-digest" value=digest />
+                    })}
+                </crate::identity::ReferenceBlock>
             </aside>
         </div>
     }

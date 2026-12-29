@@ -429,3 +429,36 @@ pub async fn members(
         .map(Member::try_from)
         .collect::<Result<Vec<_>, _>>()?)
 }
+
+/// Load `(kind, standing, subject_id)` for a batch of principals in one query for Staff email resolution.
+pub async fn principal_email_basis(
+    pool: &PgPool,
+    principal_ids: &[Uuid],
+) -> Result<
+    std::collections::HashMap<Uuid, (PrincipalKind, String, Option<String>)>,
+    ModerationActionError,
+> {
+    if principal_ids.is_empty() {
+        return Ok(std::collections::HashMap::new());
+    }
+    let rows: Vec<(Uuid, String, String, Option<String>)> = query_as(concat!(
+        "SELECT p.id, p.kind, ",
+        standing_sql!(),
+        " AS standing, b.subject_id
+         FROM principals p
+         LEFT JOIN principal_bindings b
+           ON b.principal_id = p.id AND b.authority = 'vink-identity'
+         WHERE p.id = ANY($1::uuid[])"
+    ))
+    .bind(principal_ids)
+    .fetch_all(pool)
+    .await
+    .map_err(classify)?;
+    let mut out = std::collections::HashMap::with_capacity(rows.len());
+    for (id, kind_raw, standing, subject_id) in rows {
+        let kind =
+            PrincipalKind::parse(&kind_raw).ok_or_else(|| integrity("principal kind", kind_raw))?;
+        out.insert(id, (kind, standing, subject_id));
+    }
+    Ok(out)
+}
