@@ -398,6 +398,8 @@ async function adminSignIn(page, prefix, account, ctx) {
 
 async function adminAuthLayout(page, check, step) {
   await page.send('Page.bringToFront');
+  // The code step slides in from the right; measure it once it rests.
+  await page.eval("Promise.allSettled(document.querySelector('.vk-admin-sign-in').getAnimations().map(animation => animation.finished))");
   const failures = [];
   for (const theme of ['light', 'dark']) {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
