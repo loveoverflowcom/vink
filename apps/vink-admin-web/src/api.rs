@@ -2199,6 +2199,19 @@ pub async fn takeover_work_case(
     .await
 }
 
+// A decoded 2xx alone does not confirm a write. In particular, an empty protobuf
+// message decodes to defaults. Keep the draft and reconcile if the ACK is incomplete.
+fn confirmed_verdict(
+    outcome: ConcludeCaseOutcome,
+    sent: CaseVerdict,
+) -> Result<ConcludeCaseOutcome, Failure> {
+    if outcome.status == "ok" && outcome.verdict == sent.as_str() {
+        Ok(outcome)
+    } else {
+        Err(Failure::Unexpected { status: 200 })
+    }
+}
+
 pub async fn conclude_work_case(
     case_id: &str,
     body: ConcludeCaseRequest,
@@ -2213,6 +2226,7 @@ pub async fn conclude_work_case(
         Some(&body),
     )
     .await
+    .and_then(|reply| confirmed_verdict(reply, body.verdict))
 }
 
 pub async fn get_work_post_review(work_id: &str) -> Result<WorkPostReview, Failure> {
@@ -2907,6 +2921,26 @@ mod tests {
             assert_eq!(from_json.is_bot(), raw == Some("bot"), "{raw:?}");
             assert_eq!(from_json, from_pb, "{raw:?}");
         }
+    }
+
+    #[test]
+    fn a_partial_or_mismatched_decision_ack_must_be_reconciled() {
+        let outcome = |status: &str, verdict: &str| ConcludeCaseOutcome {
+            status: status.into(),
+            verdict: verdict.into(),
+        };
+        for reply in [
+            outcome("", ""),
+            outcome("", "rejected"),
+            outcome("ok", "approved"),
+        ] {
+            assert!(
+                confirmed_verdict(reply, CaseVerdict::Rejected)
+                    .unwrap_err()
+                    .write_outcome_uncertain()
+            );
+        }
+        assert!(confirmed_verdict(outcome("ok", "rejected"), CaseVerdict::Rejected).is_ok());
     }
 
     #[test]

@@ -14,6 +14,7 @@ use crate::moderation::state::{MAX_DECISION_REASON, bot_blocker, bot_level};
 
 #[derive(Clone, Copy)]
 pub(super) struct Controls {
+    pub public: bool,
     pub choice: RwSignal<Option<String>>,
     pub reason_kind: RwSignal<Option<String>>,
     pub kind_error: RwSignal<Option<String>>,
@@ -40,17 +41,33 @@ pub(super) struct Controls {
 
 fn notice(ui: Controls) -> impl IntoView {
     move || {
-        ui.action_notice.get().filter(|n| n.tone != Tone::Success).map(|n| view! {
-        <div id="work-action-notice" role="alert" tabindex="-1" class="vk-admin-focus-anchor">
-            <InlineNotice tone=n.tone message=n.message />
-            {ui.stale.get().then(|| view! {
-                <Button id="work-reconcile" variant=ButtonVariant::Tonal on_press=ui.reload>
-                    {if n.reconcile { "Kiểm tra lại" } else { "Đọc lại" }}
-                </Button>
-            })}
-        </div>
-    })
+        let notice = ui.action_notice.get().filter(|n| n.tone != Tone::Success)?;
+        Some(view! {
+            <div id="work-action-notice" role="alert" tabindex="-1" class="vk-admin-focus-anchor">
+                <InlineNotice tone=notice.tone message=notice.message />
+                {ui.stale.get().then(|| view! {
+                    <Button id="work-reconcile" variant=ButtonVariant::Tonal on_press=ui.reload>
+                        {if notice.reconcile { "Kiểm tra lại" } else { "Đọc lại" }}
+                    </Button>
+                })}
+            </div>
+        })
     }
+}
+
+fn reason_options(ui: Controls) -> AnyView {
+    if ui.public {
+        return view! { <p>"Chỉ thu hồi bản đang công khai vì vi phạm quy tắc."</p> }.into_any();
+    }
+    view! {
+        <RadioGroup id="work-reason-kind" legend="Loại lý do" variant=RadioVariant::Segmented
+            options=vec![ChoiceOption::new("policy", "Vi phạm quy tắc"), ChoiceOption::new("editorial", "Lý do biên tập")]
+            value=ui.reason_kind disabled=ui.locked required=true error=ui.kind_error
+            on_change=Callback::new(move |value| {
+                ui.reason_kind.set(Some(value));
+                ui.kind_error.set(None);
+            }) />
+    }.into_any()
 }
 
 fn form(ui: Controls, case: &api::CaseDetail, review: Review) -> impl IntoView + use<> {
@@ -72,13 +89,7 @@ fn form(ui: Controls, case: &api::CaseDetail, review: Review) -> impl IntoView +
             value=ui.choice disabled=ui.locked required=true
             on_change=Callback::new(move |value| ui.choice.set(Some(value))) />
         <Show when=rejecting>
-            <RadioGroup id="work-reason-kind" legend="Loại lý do" variant=RadioVariant::Segmented
-                options=vec![ChoiceOption::new("policy", "Vi phạm quy tắc"), ChoiceOption::new("editorial", "Lý do biên tập")]
-                value=ui.reason_kind disabled=ui.locked required=true error=ui.kind_error
-                on_change=Callback::new(move |value| {
-                    ui.reason_kind.set(Some(value));
-                    ui.kind_error.set(None);
-                }) />
+            {reason_options(ui)}
             <TextArea id="work-author-message" label="Lời nhắn gửi tác giả" rows=3 required=true
                 value=ui.reason_input error=ui.reason_error
                 mode=Signal::derive(move || if ui.locked.get() { FieldMode::ReadOnly } else { FieldMode::Editable })
@@ -92,8 +103,11 @@ fn form(ui: Controls, case: &api::CaseDetail, review: Review) -> impl IntoView +
         {move || ui.choice.get().map(|choice| {
             let approve = choice == "approve";
             let state = Signal::derive(move || {
+                if ui.stale.get() {
+                    return ActionState::disabled("Cần đọc lại ca trước khi gửi.");
+                }
                 if ui.locked.get() {
-                    return ActionState::pending(if ui.stale.get() { "Cần đọc lại ca" } else { "Đang xử lý" });
+                    return ActionState::pending("Đang xử lý");
                 }
                 let block = if approve {
                     approve_block.or_else(|| (illustrated && !review.ready()).then_some("Chưa duyệt được: ảnh chưa tải."))
@@ -184,7 +198,8 @@ pub(super) fn page(
     recused: bool,
     ui: Controls,
 ) -> impl IntoView {
-    let closed = case.state == "concluded";
+    let closed = matches!(case.state.as_str(), "concluded" | "closed");
+    let queued = case.state == "queued";
     let mine = case.state == "claimed" && claimant && !recused;
     let escalated = case.state == "escalated";
     let level = bot_level(case.review_level.as_deref());
@@ -233,10 +248,10 @@ pub(super) fn page(
                 {move || result.get().map(reviewer)}
                 <Button id="work-return" variant=ButtonVariant::Tonal on_press=ui.back>"Về hàng chờ"</Button>
             })}
-            {(!recused && !closed && !escalated && case.claimed_by.is_none()).then(|| view! {
+            {(!recused && queued && case.claimed_by.is_none()).then(|| view! {
                 <Button id="work-case-claim" state=ui.btn_state on_press=ui.claim>"Nhận duyệt"</Button>
             })}
-            {(!recused && !closed && (escalated || case.claimed_by.is_some())).then(|| view! {
+            {(!recused && (escalated || (claimed && case.claimed_by.is_some()))).then(|| view! {
                 <Button id="work-case-takeover" state=ui.btn_state has_popup="dialog" on_press=ui.takeover>"Tiếp quản"</Button>
             })}
             <Show when=move || ui.reason_input.with(|s| !s.is_empty())>
@@ -245,7 +260,7 @@ pub(super) fn page(
             </Show>
         }.into_any()
     };
-    let notes = notes(&case, ui, !closed && !recused);
+    let notes = notes(&case, ui, (claimed || queued || escalated) && !recused);
     let illustrated = !case.images.is_empty();
     view! {
         <div class="vk-admin-bot-case">
@@ -308,6 +323,7 @@ pub(super) fn page(
                         <dd><a id="work-case-to-work" href=format!("/moderation/works/{}", case.work_id)>{case.work_id.clone()}</a></dd>
                         <dt>"Bản gửi"</dt><dd>{case.revision_id}</dd>
                         <dt>"Phiên bản quyết định"</dt><dd>{format!("v{}",case.decision_version)}</dd>
+                        {case.document.map(|doc| view! { <dt>"Định dạng"</dt><dd>{doc.format}</dd> })}
                         <dt>"Mã kiểm tra bản gửi"</dt><dd>{case.content_digest}</dd>
                     </dl>
                 </details>

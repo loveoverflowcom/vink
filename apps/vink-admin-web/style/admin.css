@@ -2093,7 +2093,7 @@ body {
 
 @container (min-width: 60rem) {
   .vk-admin-bot-case {
-    grid-template-columns: minmax(0, 1fr) 22rem;
+    grid-template-columns: minmax(0, 1fr) 24rem;
     gap: var(--vk-space-6);
   }
 }
@@ -2113,8 +2113,14 @@ body {
 
 .vk-admin-bot-case article { background: var(--vk-surface); }
 .vk-admin-bot-case article > .vk-admin-snapshot { margin-block-start: var(--vk-space-3); }
-.vk-admin-bot-case .vk-admin-poem { font-size: 1.125rem; line-height: 1.65; }
+.vk-admin-bot-case :is(.vk-admin-poem, .vk-markdown) {
+  font-family: var(--vk-font-reading);
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
 .vk-admin-bot-case :is(h2, p) { margin: 0; }
+.vk-admin-bot-case .vk-markdown > * + * { margin-block-start: 1em; }
+.vk-admin-bot-case .vk-markdown pre { white-space: pre-wrap; }
 .vk-admin-bot-case h2 { font-size: 1.125rem; font-weight: 650; }
 .vk-admin-bot-case .vk-admin-person { flex-wrap: wrap; gap: var(--vk-space-2); }
 .vk-admin-bot-case .vk-admin-person strong { min-inline-size: 0; }

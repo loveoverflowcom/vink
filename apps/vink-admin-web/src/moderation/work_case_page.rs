@@ -39,6 +39,31 @@ fn place(case_id: &str) -> String {
     format!("/moderation/cases/{case_id}")
 }
 
+// An intervention can also target an already public revision. Only that exact
+// revision and decision version are policy-only (N13). Ordinary submissions need no
+// extra read. Keep both reads behind the page's single ticket and session check.
+async fn case_with_public_target(cid: &str) -> Result<(api::CaseDetail, bool), Failure> {
+    let case = api::get_work_case(cid).await?;
+    let public = if case.id == cid
+        && case.viewer_is_admin
+        && case.author_kind.as_deref() == Some("bot")
+        && case.origin == "reviewer_intervention"
+        && case.state == "claimed"
+    {
+        match api::get_work_post_review(&case.work_id).await {
+            Ok(pin) => {
+                case.revision_id.as_ref() == Some(&pin.expected_revision_id)
+                    && case.decision_version == pin.expected_decision_version
+            }
+            Err(Failure::NotFound) => false,
+            Err(error) => return Err(error),
+        }
+    } else {
+        false
+    };
+    Ok((case, public))
+}
+
 #[component]
 pub fn WorkCasePage() -> impl IntoView {
     let store = ModerationStore::get();
@@ -47,6 +72,7 @@ pub fn WorkCasePage() -> impl IntoView {
     let case_id = Memo::new(move |_| params.with(|p| p.get("case_id").unwrap_or_default()));
 
     let detail = RwSignal::new(None::<api::CaseDetail>);
+    let public_target = StoredValue::new(false);
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let loading = RwSignal::new(false);
     let load_error = RwSignal::new(None::<LoadProblem>);
@@ -99,7 +125,7 @@ pub fn WorkCasePage() -> impl IntoView {
             action_notice.set(None);
         }
         leptos::task::spawn_local(async move {
-            let reply = api::get_work_case(&cid).await;
+            let reply = case_with_public_target(&cid).await;
             if loading.is_disposed()
                 || store.session.scope().as_ref() != Some(&scope)
                 || case_id.get_untracked() != cid
@@ -113,8 +139,8 @@ pub fn WorkCasePage() -> impl IntoView {
                 store.session.refused(err);
                 return;
             }
-            let case = match reply {
-                Ok(case) if case.id == cid && case.viewer_is_admin => case,
+            let (case, public) = match reply {
+                Ok((case, public)) if case.id == cid && case.viewer_is_admin => (case, public),
                 Ok(_) => {
                     loading.set(false);
                     detail.set(None);
@@ -133,7 +159,7 @@ pub fn WorkCasePage() -> impl IntoView {
                         old.document = None;
                         old.images.clear();
                         old.notes.clear();
-                        old
+                        (old, false)
                     } else {
                         loading.set(false);
                         detail.set(None);
@@ -152,12 +178,13 @@ pub fn WorkCasePage() -> impl IntoView {
                             .is_some_and(|prev| prev.review_level.as_deref() == Some("moderator"))
                     }),
             );
-            if bot && case.state == "concluded" {
+            if bot && matches!(case.state.as_str(), "concluded" | "closed") {
                 store.evict_case(&cid);
             }
             let work_id = case.work_id.clone();
             history.set(None);
             history_failed.set(false);
+            public_target.set_value(public);
             detail.set(Some(case));
             stale.set(false);
             loading.set(false);
@@ -284,8 +311,10 @@ pub fn WorkCasePage() -> impl IntoView {
             return None;
         }
         let case = detail.get_untracked()?;
-        (case.id == case_id.get_untracked() && case.viewer_is_admin && case.state != "concluded")
-            .then_some(case)
+        (case.id == case_id.get_untracked()
+            && case.viewer_is_admin
+            && matches!(case.state.as_str(), "claimed" | "queued" | "escalated"))
+        .then_some(case)
     };
     let finish = move |ticket: &super::state::WriteTicket, cid: &str| {
         case_id.get_untracked() == cid && in_flight.try_update(|g| g.finish(ticket)) == Some(true)
@@ -391,31 +420,33 @@ pub fn WorkCasePage() -> impl IntoView {
             return;
         }
         let raw_reason = reason_input.get_untracked();
-        let request = match decision_request(
-            &case,
-            choice.get_untracked().as_deref(),
-            reason_kind.get_untracked().as_deref(),
-            &raw_reason,
-        ) {
-            Ok(request) => request,
-            Err(CaseConclusionError::NoChoice) => {
-                choice_error.set(Some("Chọn kết quả cho bản gửi.".into()));
-                return;
-            }
-            Err(CaseConclusionError::NoKind) => {
-                kind_error.set(Some("Chọn loại lý do.".into()));
-                crate::focus_target("work-reason-kind-policy");
-                return;
-            }
-            Err(CaseConclusionError::Reason(message)) => {
-                reason_error.set(Some(message.into()));
-                if case.author_kind.as_deref() == Some("bot") {
-                    crate::focus_target("work-author-message");
-                }
-                return;
-            }
-            Err(CaseConclusionError::Blocked) => return,
+        let selected_kind = reason_kind.get_untracked();
+        let kind = if public_target.get_value() {
+            Some("policy")
+        } else {
+            selected_kind.as_deref()
         };
+        let request =
+            match decision_request(&case, choice.get_untracked().as_deref(), kind, &raw_reason) {
+                Ok(request) => request,
+                Err(CaseConclusionError::NoChoice) => {
+                    choice_error.set(Some("Chọn kết quả cho bản gửi.".into()));
+                    return;
+                }
+                Err(CaseConclusionError::NoKind) => {
+                    kind_error.set(Some("Chọn loại lý do.".into()));
+                    crate::focus_target("work-reason-kind-policy");
+                    return;
+                }
+                Err(CaseConclusionError::Reason(message)) => {
+                    reason_error.set(Some(message.into()));
+                    if case.author_kind.as_deref() == Some("bot") {
+                        crate::focus_target("work-author-message");
+                    }
+                    return;
+                }
+                Err(CaseConclusionError::Blocked) => return,
+            };
         let Some(scope) = store.session.scope() else {
             return;
         };
@@ -576,7 +607,7 @@ pub fn WorkCasePage() -> impl IntoView {
         } else if loading.get() {
             ActionState::pending("Đang đọc")
         } else if stale.get() {
-            ActionState::disabled("Cần đọc lại ca sau xung đột 409")
+            ActionState::disabled("Cần đọc lại ca trước khi gửi.")
         } else {
             ActionState::Enabled
         }
@@ -644,9 +675,21 @@ pub fn WorkCasePage() -> impl IntoView {
                 let work_href_card = work_href.clone();
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();
-                let doc = case.document.clone().map(|doc| review.render(doc, &title, format!("works/cases/{}", case.id), &case.images));
-                if case.author_kind.as_deref() == Some("bot") {
+                let bot = case.author_kind.as_deref() == Some("bot");
+                let doc = case.document.clone().map(|doc| {
+                    if bot && !illustrated && doc.format == "markdown" {
+                        let mut body = vink_patterns::markdown::Markdown::parse(&doc.source);
+                        let _ = body.take_leading_title();
+                        body.render(&title)
+                    } else if bot && !illustrated {
+                        view! { <div class="vk-admin-poem">{doc.source}</div> }.into_any()
+                    } else {
+                        review.render(doc, &title, format!("works/cases/{}", case.id), &case.images)
+                    }
+                });
+                if bot {
                     return bot::page(case, title, doc, review, is_claimant, is_self_author, bot::Controls {
+                        public: public_target.get_value(),
                         choice, reason_kind, kind_error, reason_input, reason_error, note_input, note_error,
                         note_count, stale, locked, btn_state, action_notice, history, history_failed, raised,
                         claim: Callback::new(run_claim),

@@ -630,6 +630,25 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     Wire, origin, account: admin1Account, adminName: 'Quản trị Một 880 [Mẫu]',
     principal: principalAuthor, name: 'Tác giả 880 [Mẫu]', ctx, check,
   });
+
+  // Last in this isolated phase. Revoke the scratch seat while its draft is visible.
+  const revoked = botFixture(revA, 'moderator');
+  await staff.goto(origin + '/moderation/cases/' + revoked.id);
+  await staff.waitFor(q('#work-case-claim'), 'last bot case');
+  await staff.click('#work-case-claim');
+  await staff.waitFor(q('#work-verdict-reject'), 'claim before seat loss');
+  await staff.click('label:has(#work-verdict-reject)');
+  await staff.click('label:has(#work-reason-kind-editorial)');
+  await setInput(staff, '#work-author-message', 'Lời nhắn trước khi mất ghế.');
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'remove', principalAdmin1, 'verify #1292 seat loss'], { stdio: 'pipe' });
+  const refusal = new Wire(staff);
+  try {
+    await staff.click('#work-case-conclude');
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'ineligible' && !document.querySelector('#work-case-page, #work-author-message')", 'lost seat removes the entire case');
+    check(refusal.count('POST', revoked.path + '/conclude') === 1 &&
+      refusal.responses.some(r => r.path === revoked.path + '/conclude' && r.status === 403),
+      '#1292 AC-05: Staff seat revoked while composing, one refusal clears the case and draft from view');
+  } finally { await refusal.close(); }
 }
 
 // D5 needs only a submitted, immutable revision. Copy the synthetic submission's content and
@@ -734,7 +753,8 @@ async function botCases(staff, staff2, origin, source, check) {
   check(await staff.eval(`document.querySelector('#work-level').innerText.includes('Cần Admin duyệt') &&
     document.querySelector('#work-decision').innerText.includes('Chỉ Admin có phiên Staff') &&
     document.querySelector('#work-snapshot .vk-admin-bot-label')?.innerText.trim() === 'Bot' &&
-    !document.querySelector('#work-case-conclude, #work-reason-kind')`),
+    !document.querySelector('#work-case-conclude, #work-reason-kind') &&
+    !document.querySelector('#work-snapshot-body').innerText.includes(document.querySelector('#admin-page-title').innerText)`),
     '#1292 AC-02: Staff shows the work floor above a moderator submission, with no preselected verdict');
   await staff.key('Tab');
   await focus(staff, 'work-case-release');
@@ -782,6 +802,24 @@ async function botCases(staff, staff2, origin, source, check) {
     '#1292 AC-03/04: suspended bot rejected once, history contains editorial and only the author message');
 
   const second = botFixture(source, 'moderator');
+  // A routing change must hide, then restore, the same stored review level.
+  const held = await post(staff2, second.path + '/claim', { expected_version: 1 });
+  assert.equal(held.status, 200);
+  const routed = await post(staff2, second.path + '/escalate', { expected_version: held.body.version });
+  assert.equal(routed.status, 200);
+  await staff.goto(origin + '/moderation/cases/' + second.id);
+  await staff.waitFor(q('#work-case-takeover'), 'escalated bot case');
+  check(await staff.eval("!document.querySelector('#work-level') && document.querySelector('#work-actions-title').innerText === 'Đã chuyển lên Admin'"),
+    '#1292 AC-02: escalated case hides the level');
+  await staff.click('#work-case-takeover');
+  await staff.waitFor(q('#mod-action-reason'), 'take over escalated case');
+  await setInput(staff, '#mod-action-reason', 'Đối chiếu bản gửi.');
+  await staff.click('#mod-action-confirm');
+  await staff.waitFor(q('#work-case-release'), 'Admin has the escalated case');
+  await staff.click('#work-case-release');
+  await staff.waitFor(q('#work-case-claim'), 'release without a message');
+  check(await staff.eval("document.querySelector('#work-level').innerText.includes('Moderator duyệt được')"),
+    '#1292 AC-02: takeover and release preserve the stored level');
   await claim(staff, second);
   await staff.waitFor("document.querySelector('#work-level')?.innerText.includes('Moderator duyệt được')", 'moderator level');
   await pick(staff, 'work-verdict-approve');
@@ -853,4 +891,12 @@ async function botCases(staff, staff2, origin, source, check) {
     await staff.click('#work-return');
     await staff.waitFor("location.pathname === '/moderation' && document.activeElement?.id === 'mod-heading'", 'Back focuses queue heading after removal');
   } finally { await fence.close(); }
+
+  const opened = await post(staff, '/api/v1/staff/moderation/works/' + race.work + '/revisions/' + race.rev + '/cases', {});
+  assert.equal(opened.status, 201);
+  await claim(staff, { id: opened.body.case_id });
+  await pick(staff, 'work-verdict-reject');
+  await staff.waitFor(q('#work-author-message'), 'policy message on public intervention');
+  check(await staff.eval("!document.querySelector('#work-reason-kind') && document.querySelector('#work-decision').innerText.includes('vi phạm quy tắc')"),
+    '#1292 AC-04: an intervention on the public revision never offers editorial rejection');
 }
