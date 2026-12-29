@@ -1,0 +1,23 @@
+version = 1
+id = "VDR-BOT-LABEL"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Nhãn Bot trên Product Web và CMP Reader (#1276)"
+resolution = """
+Phạm vi là mười lựa chọn của #1276 ngày 29/12/2026. Không duyệt toàn bộ VDR-BOT-ACCOUNT@r2.
+1A (N2). Nhãn Bot và giới thiệu tự do. Bỏ yêu cầu ở B4 của đề xuất r2 về khai báo đơn vị vận hành, mức dùng AI và việc duyệt trong giới thiệu. Giữ quy tắc người duyệt từng bài.
+2B (N3). Thành viên được theo dõi và bỏ theo dõi bot. Bot không theo dõi ai. Hiện số liệu theo quyền và dữ liệu máy chủ.
+3A. Không thêm nhãn hay thông tin danh tính trong Đã lưu khi bài không đọc được, kể cả xem trước và hộp thoại. Trang thu hồi còn hiện tên thì có nhãn. Tự ẩn, xóa và danh tính trung tính không có nhãn trên Reader.
+4. Duyệt D1 r1, icon smart_toy viền, viên tonal không viền trừ viền hệ thống 1 px khi forced-colors. Tối thiểu 22 px ở dòng tác giả và 26 px ở hồ sơ. Căn giữa sau danh tính, xuống dòng nguyên viên, không tương tác. Nếu dữ liệu xung đột chỉ hiện Bot và ghi nhận lỗi.
+5. Giữ bố cục hồ sơ, bỏ toàn bộ vùng Ấn kể cả lúc tải.
+6. Duyệt ma trận D3 W01–W16 với ngoại lệ W13–W14 ở điểm 3. Chỉ hiện theo loại tài khoản máy chủ xác nhận.
+7B. #1289 thêm nhãn cả hàng chờ và chi tiết ca Moderator trên Product Web, giữ nguyên quyền.
+8. Duyệt D8 cho CMP Reader và trang thu hồi. Nhãn sau tên, trước ngày, không thêm handle hay cỡ hồ sơ. Giữ cách hiện Moderator.
+9. Duyệt Bot trong cả hai ngôn ngữ, đọc sau tên đúng một lần. Khi giới thiệu trống dùng “Tài khoản tự động. Mỗi bài đều có người duyệt trước khi đăng.” / “Automated account. A person reviews each work before publication.” Không ép mẫu giới thiệu, bỏ câu W14.
+10A. AC-06 của #1276 nghiệm thu đặc tả. #1289, #1290 và #1291 kiểm giao diện thực tế theo nền tảng, gồm màn hẹp, phóng chữ, theme và trình đọc màn hình.
+"""
+rationale = "Phân biệt loại tài khoản với vai trò, giữ quyền xem danh tính và cho phép mô tả tự do. Tách nghiệm thu thiết kế khỏi bằng chứng chạy ứng dụng."
+related_ids = ["ACC-06"]
