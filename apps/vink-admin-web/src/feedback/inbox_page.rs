@@ -182,7 +182,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
 
                    <p id="fb-summary" class="vk-admin-summary"
                        role=move || crate::has_list_rows(region_state).then_some("status")
-                       data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
                        {move || summary_text.get()}
                    </p>
 
