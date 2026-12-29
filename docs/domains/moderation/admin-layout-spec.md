@@ -53,10 +53,10 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
     Region #adm-main (tabindex -1, đích của focus khi đổi trang) — cuộn chính
       Region #adm-banner — Banner phiên (hết hạn, đọc lại phiên lỗi)
       Column #members-page
-        Region #members-heading — H1 “Thành viên” + một câu mô tả
-        Region #members-search — SearchBar (q) + dòng trạng thái #members-summary (aria-live=polite)
-        Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại
-          List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle + nhãn Moderator/Ghế Admin/Standing
+        Region #members-heading — H1 “Thành viên”
+        Region #members-search — SearchBar (q), nút “Tìm”; #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
+        Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại; rỗng và lỗi nằm giữa vùng danh sách
+          List #members-list → ListItem [data-member=principal_id] → liên kết tên + @handle, nhãn Moderator/Ghế Admin/Standing ở cuối hàng; hàng không có nền riêng
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
         (theo LayoutSpec R3 bên dưới)
@@ -343,8 +343,8 @@ Region #main — cuộn chính, trong shell bốn nhóm
   Page #not-found-page — H1 “Không tìm thấy trang này”, nút “Về Tổng quan”
   Page #profile-page
     BackLink “Thành viên”
-    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle
-    Card #profile-account — “Trạng thái”, “Mã thành viên”
+    Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-handle, #profile-standing.
+      Không hiện mã nội bộ: phân biệt bằng `@địa chỉ`, mã vẫn có trong URL
     Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
       Card #profile-moderator — #moderator-status, #moderator-notice, các nút
       Card #profile-seat — #seat-status, #seat-notice, nút
@@ -377,7 +377,7 @@ Compare: 390, 834, 1280 px; chữ 200%; sáng/tối; bàn phím; trình đọc m
 
 | Trạng thái | Chữ | Thao tác |
 | --- | --- | --- |
-| Chưa có quyền | “Chưa có” | “Bổ nhiệm Moderator” |
+| Chưa có quyền | “Chưa có” | “Bổ nhiệm” |
 | Có thời hạn | “Tới 19/01/2027” | “Gia hạn”, “Thu hồi quyền” |
 | Vô hạn | “Vô hạn” | “Đổi thời hạn” (khóa), “Thu hồi quyền” |
 | Đã hết hạn | “Hết hạn 02/12/2026” | “Bổ nhiệm lại” |
@@ -388,7 +388,7 @@ Tài khoản bị đình chỉ hiện câu trên trong nhãn cảnh báo. Ngày 
 (`appointment_not_renewable`). Vì vậy “Đổi thời hạn” khóa kèm lý do “Muốn đặt hạn, hãy thu hồi rồi bổ nhiệm lại.” cho tới khi App có lệnh này.
 “Bổ nhiệm lại” dùng `PATCH`, vì App còn giữ bổ nhiệm đã hết hạn. Lựa chọn hạn không dài hơn hạn hiện tại không được đưa ra.
 
-**Ghế Admin.** “Chưa có” → “Cấp ghế Admin”; “Đang có ghế” → “Thu hồi ghế”; “Ghế Admin duy nhất” → “Thu hồi ghế cuối”, chỉ cho chính người giữ ghế.
+**Ghế Admin.** “Chưa có” → “Cấp ghế”; “Đang có ghế” → “Thu hồi ghế”; “Ghế Admin duy nhất” → “Thu hồi ghế cuối”, chỉ cho chính người giữ ghế.
 
 **Giá trị ở Hệ thống.** Số 0 App trả hiện là 0. App báo chưa cấu hình bộ đánh giá hiện “Không có”. Đọc lỗi hoặc trường vắng hiện
 “Chưa đọc được”, không bao giờ là “Không có” hay 0.
@@ -428,7 +428,7 @@ và bộ lọc giữ trong shell khi rời rồi quay lại.
 | “Thu hồi ghế Admin của …?” | “Bạn sẽ mất quyền vào Vink Admin ngay.” khi là chính mình | “Lý do nội bộ” | `admin-seats.reason` | 200 |
 
 Nút xác nhận mang tên việc: “Ẩn nhận xét”, “Gỡ bỏ”, “Thu hồi”, “Tiếp quản”, “Dừng ngay”, “Đổi chế độ”, “Thu hồi quyền”. Việc App luôn đòi xác thực
-gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn và chế độ duyệt chọn bằng thẻ radio; chế độ đang dùng được chọn sẵn và nút
+gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn chọn bằng radio trên một hàng gọn, xuống dòng khi thiếu chỗ; chế độ duyệt chọn bằng thẻ radio có câu giải thích. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
 
 **Xác thực lại.** `#reauth-dialog` nêu việc đang chờ trong một khung (“Bổ nhiệm Bùi Đăng Khoa làm Moderator, 90 ngày”), rồi hai vạch cho hai bước.
@@ -517,7 +517,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
   Page #members-page (D7) — #bot-label ngay sau bút danh; nhãn vai trò và đình chỉ giữ ở cuối hàng
   Page #profile-page của bot (D7)
     Header — ảnh, H1 bút danh, #bot-label cỡ hồ sơ, @địa chỉ
-    Card #profile-account — “Loại tài khoản: Bot”, “Trạng thái”, “Mã thành viên”, #profile-bot-notice
+    Card #profile-account — “Loại tài khoản: Bot”, “Trạng thái”, #profile-bot-notice
     Không có Card #profile-moderator, #profile-seat và #moderator-groups
 ```
 
@@ -793,9 +793,9 @@ với **thao tác đang chờ** (`ActionState`). Dữ liệu cũ giữ nguyên k
 
 | Màn | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- | --- |
-| Danh sách Thành viên | Đang tải lần đầu | Khung chờ danh sách; `#members-summary` giữ chỗ, “Đang tải thành viên…” chỉ cho trình đọc màn hình | Tự hoàn tất; không có thao tác chờ |
-| | Có dữ liệu | Hàng + “Tải thêm” hoặc ListEnd; dòng “Đã tải N thành viên” | — |
-| | Rỗng hoặc không khớp | Empty `NoResults` kèm “Xóa tìm kiếm” | Xóa tìm kiếm trả về danh sách đầy đủ |
+| Danh sách Thành viên | Đang tải lần đầu | Khung chờ danh sách; `#members-summary` đọc “Đang tải thành viên…” cho trình đọc màn hình | Tự hoàn tất; không có thao tác chờ |
+| | Có dữ liệu | Hàng + “Tải thêm” hoặc ListEnd “Đã hết danh sách”; số đã tải chỉ cho trình đọc màn hình | — |
+| | Rỗng hoặc không khớp | Empty “Không tìm thấy thành viên” ở giữa vùng danh sách, kèm “Xóa tìm kiếm” | Xóa tìm kiếm trả về danh sách đầy đủ |
 | | Lỗi đọc (mất kết nối) | Panel lỗi có “Thử lại”; nếu đã có dữ liệu thì giữ dữ liệu và hiện InlineNotice | Thử lại; đổi truy vấn bỏ lỗi cũ |
 | | Hết phiên / mất quyền | [Trạng thái cả trang R3](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353); xóa dữ liệu thành viên khỏi màn | Đăng nhập lại; không có thao tác trên dữ liệu cũ |
 | | Phản hồi muộn | Bị bỏ (đổi truy vấn, đổi trang) | — |

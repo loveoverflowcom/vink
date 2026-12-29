@@ -335,7 +335,7 @@ impl ModeratorOffer {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Appoint => "Bổ nhiệm Moderator",
+            Self::Appoint => "Bổ nhiệm",
             Self::AppointAgain => "Bổ nhiệm lại",
             Self::Renew => "Gia hạn",
             Self::SetTerm => "Đổi thời hạn",
@@ -937,11 +937,7 @@ mod tests {
             m
         };
         let table: [(api::Member, &str, &[&str]); 6] = [
-            (
-                member("active", false, None),
-                "Chưa có",
-                &["Bổ nhiệm Moderator"],
-            ),
+            (member("active", false, None), "Chưa có", &["Bổ nhiệm"]),
             (
                 member("active", true, Some("2027-01-19T05:00:00Z")),
                 "Tới 19/01/2027",

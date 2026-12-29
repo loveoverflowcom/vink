@@ -587,7 +587,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   const navWire = new Wire(staff);
   try {
     await staff.click('#' + targetRowId);
-    await staff.waitFor(`location.pathname === '/members/${targetPid}' && Boolean(document.querySelector('#profile-facts'))`,
+    await staff.waitFor(`location.pathname === '/members/${targetPid}' && Boolean(document.querySelector('#profile-standing'))`,
       'member profile opens from list row');
     const card = await staff.eval(`(() => {
       const surface = document.querySelector('.vk-ui-surface:has(> #profile-moderator)');
@@ -652,7 +652,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   const lookupWire = new Wire(staff);
   try {
     await staff.send('Page.reload', { ignoreCache: true });
-    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active' && Boolean(document.querySelector('#profile-facts'))",
+    await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active' && Boolean(document.querySelector('#profile-standing'))",
       'deep-link reload restores active profile via find_member_by_id');
     check(lookupWire.count('GET', `${memberSearch}/${ANH_THU_1}`) === 1 && lookupWire.count('GET', memberSearch) === 0,
       '#1349 AC-04: a deep link reads the member once and never scans the directory');

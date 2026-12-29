@@ -4,7 +4,7 @@ use leptos::prelude::*;
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ContentRegion,
     EmptyKind, Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
-    RecoveryAction, RecoveryIntent, SearchBar, SkeletonShape, Text, TextInput, TextTone, TypeRole,
+    RecoveryAction, RecoveryIntent, SearchBar, SkeletonShape, TextInput,
 };
 
 use super::MembersStore;
@@ -15,7 +15,7 @@ use crate::identity::{BotLabel, avatar_image};
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
     match moderation_status(member, now_unix_seconds()) {
-        ModerationStatus::Indefinite => pills.push(("mod", "Moderator · vô hạn")),
+        ModerationStatus::Indefinite => pills.push(("mod", "Moderator")),
         ModerationStatus::Until(_) => pills.push(("mod", "Moderator · có hạn")),
         ModerationStatus::Expired(_) => pills.push(("muted", "Moderator · hết hạn")),
         ModerationStatus::Suspended | ModerationStatus::None | ModerationStatus::Deleted => {}
@@ -73,17 +73,15 @@ pub fn MembersPage() -> impl IntoView {
             PanelContent::empty(
                 EmptyKind::FirstUse,
                 "Chưa có thành viên nào",
-                "Danh sách thành viên hiện đang trống.",
+                "",
                 Vec::new(),
             )
             .ok()
         } else {
             PanelContent::empty(
                 EmptyKind::NoResults,
-                "Không tìm thấy thành viên khớp",
-                format!(
-                    "Không có tài khoản nào khớp truy vấn “{q}”. Thử xóa bộ lọc hoặc tìm theo @handle hay email."
-                ),
+                "Không tìm thấy thành viên",
+                format!("Không có ai khớp “{q}”."),
                 vec![RecoveryAction {
                     intent: RecoveryIntent::ClearFilter,
                     label: "Xóa tìm kiếm".into(),
@@ -128,169 +126,165 @@ pub fn MembersPage() -> impl IntoView {
     let loaded = Signal::derive(move || store.list.with(ListState::loaded));
 
     view! {
-           <section id="members-page" class="vk-admin-page" aria-labelledby="members-heading">
-               <header class="vk-admin-page__header">
-                   <div id="members-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                       <Heading level=HeadingLevel::H1 id="admin-page-title">"Thành viên"</Heading>
-                   </div>
-                   <Text role=TypeRole::Body tone=TextTone::Muted>
-                       "Tìm theo tên hiển thị, @handle hoặc email; mở hồ sơ để xem và thay đổi quyền Moderator hoặc ghế Admin."
-                   </Text>
-               </header>
+        <section id="members-page" class="vk-admin-page" aria-labelledby="members-heading">
+            <header class="vk-admin-page__header">
+                <div id="members-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Thành viên"</Heading>
+                </div>
+            </header>
 
-               <form
-                   id="members-search"
-                   class="vk-admin-search"
-                   role="search"
-                   aria-label="Tìm thành viên"
-                   on:submit=move |ev| {
-                       ev.prevent_default();
-                       let q = store.list.with_untracked(|l| l.input.clone());
-                       store.search(&q);
-                   }
-               >
-                   <div class="vk-admin-search__field">
-                       <SearchBar
-                           id="members-q"
-                           label="Tìm thành viên"
-                           value=input_val
-                           on_input=on_input
-                           on_submit=on_submit
-                           clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
-                           clear_id="members-q-clear"
-                           placeholder="Tên hiển thị, @handle hoặc email…"
-                           compact_placeholder="Tên, @handle, email…"
-                       />
-                   </div>
-                   <div class="vk-admin-search__actions">
-                       <Button
-                           id="members-search-submit"
-                           kind=ButtonKind::Submit
-                           variant=ButtonVariant::Tonal
-                           leading=IconName::Search
-                       >"Tìm"</Button>
-                   </div>
-               </form>
+            <form
+                id="members-search"
+                class="vk-admin-search"
+                role="search"
+                aria-label="Tìm thành viên"
+                on:submit=move |ev| {
+                    ev.prevent_default();
+                    let q = store.list.with_untracked(|l| l.input.clone());
+                    store.search(&q);
+                }
+            >
+                <div class="vk-admin-search__field">
+                    <SearchBar
+                        id="members-q"
+                        label="Tìm thành viên"
+                        value=input_val
+                        on_input=on_input
+                        on_submit=on_submit
+                        clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
+                        clear_id="members-q-clear"
+                        placeholder="Tên hiển thị, @handle hoặc email…"
+                        compact_placeholder="Tên, @handle, email…"
+                    />
+                </div>
+                <div class="vk-admin-search__actions">
+                    <Button
+                        id="members-search-submit"
+                        kind=ButtonKind::Submit
+                        variant=ButtonVariant::Tonal
+                    >"Tìm"</Button>
+                </div>
+            </form>
 
-               <p id="members-summary" class="vk-admin-summary" role="status" aria-live="polite"
-    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
-                   {move || summary_text.get()}
-               </p>
+            // The rows, the end of the list and the empty panel already say this on screen.
+            <p id="members-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
+                {move || summary_text.get()}
+            </p>
 
-               <div id="members-results">
-                   <ContentRegion
-                       state=region_state
-                       label="Kết quả danh sách thành viên"
-                       problem=problem
-                       empty=empty
-                       skeleton=SkeletonShape::Byline
-                       rows=SkeletonShape::Byline.list_rows()
-                       indicator_visible=crate::waiting_rows_visible(region_state)
-                       heading=HeadingLevel::H2
-                       on_recover=on_recover
-                   >
-                       <ul id="members-list" class="vk-admin-list">
-                           <For
-                               each=move || items.get()
-                               key=|m| m.principal_id.clone()
-                               children=move |initial| {
-                                   let pid = initial.principal_id.clone();
-                                   let pid_row = pid.clone();
-                                   let link_id = format!("member-link-{pid}");
-                                   let href = format!("/members/{pid}");
-                                   let is_viewer = store.session.principal().as_deref() == Some(pid.as_str());
-                                   let row = Memo::new(move |_| {
-                                       store
-                                           .list
-                                           .with(|l| {
-                                               l.items()
-                                                   .iter()
-                                                   .find(|m| m.principal_id == pid_row)
-                                                   .cloned()
-                                           })
-                                           .unwrap_or_else(|| initial.clone())
-                                   });
-                                   view! {
-                                       <li class="vk-admin-list__item" data-member=pid>
-                                           <a
-                                               id=link_id
-                                               class="vk-admin-row vk-admin-row--member"
-                                               class:vk-admin-row--bot=move || row.with(api::Member::is_bot)
-                                               href=href
-                                               on:click=move |_| {
-                                                   let member = row.get_untracked();
-                                                   store.record_open_profile(&member);
-                                               }
-                                           >
-                                               {move || row.with(|m| view! {
-                                                   <Avatar
-                                                       name=m.display_name.clone()
-                                                       identity_key=m.principal_id.clone()
-                                                       image=Signal::stored(avatar_image(m.avatar.as_ref()))
-                                                       size=AvatarSize::Reader
-                                                       kind=AvatarKind::Account
-                                                       decorative=true
-                                                   />
-                                               })}
-                                               <span class="vk-admin-row__body">
-                                               <span class="vk-admin-row__identity">
-                                                   <span class="vk-admin-row__name">
-                                                       {move || row.with(|m| m.display_name.clone())}
-                                                       {is_viewer.then(|| view! {
-                                                           <span class="vk-admin-self">" · Bạn"</span>
-                                                       })}
-                                                       // The space keeps the name and “Bot” apart in the link's name.
-                                                       {move || row.with(api::Member::is_bot).then(|| view! { " "<BotLabel /> })}
-                                                   </span>
-                                                   <span class="vk-admin-row__handle">
-                                                       {move || row.with(|m| {
-                                                           m.handle
-                                                               .as_ref()
-                                                               .map(|h| format!("@{h}"))
-                                                               .unwrap_or_else(|| "Chưa đặt @handle".into())
-                                                       })}
-                                                   </span>
-                                               </span>
-                                               <span class="vk-admin-row__badges">
-                                                   {move || role_pills(&row.get())
-                                                       .into_iter()
-                                                       .map(|(kind, text)| view! {
-                                                           <span class="vk-admin-pill" data-kind=kind>{text}</span>
-                                                       })
-                                                       .collect_view()}
-                                               </span>
-                                               </span>
-                                               <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                   <Icon name=IconName::ExpandMore />
-                                               </span>
-                                           </a>
-                                       </li>
-                                   }
-                               }
-                           />
-                       </ul>
+            <div id="members-results">
+                <ContentRegion
+                    state=region_state
+                    label="Kết quả danh sách thành viên"
+                    problem=problem
+                    empty=empty
+                    skeleton=SkeletonShape::Byline
+                    rows=SkeletonShape::Byline.list_rows()
+                    indicator_visible=crate::waiting_rows_visible(region_state)
+                    heading=HeadingLevel::H2
+                    on_recover=on_recover
+                >
+                    <ul id="members-list" class="vk-admin-list">
+                        <For
+                            each=move || items.get()
+                            key=|m| m.principal_id.clone()
+                            children=move |initial| {
+                                let pid = initial.principal_id.clone();
+                                let pid_row = pid.clone();
+                                let link_id = format!("member-link-{pid}");
+                                let href = format!("/members/{pid}");
+                                let is_viewer = store.session.principal().as_deref() == Some(pid.as_str());
+                                let row = Memo::new(move |_| {
+                                    store
+                                        .list
+                                        .with(|l| {
+                                            l.items()
+                                                .iter()
+                                                .find(|m| m.principal_id == pid_row)
+                                                .cloned()
+                                        })
+                                        .unwrap_or_else(|| initial.clone())
+                                });
+                                view! {
+                                    <li class="vk-admin-list__item" data-member=pid>
+                                        <a
+                                            id=link_id
+                                            class="vk-admin-row vk-admin-row--member"
+                                            class:vk-admin-row--bot=move || row.with(api::Member::is_bot)
+                                            href=href
+                                            on:click=move |_| {
+                                                let member = row.get_untracked();
+                                                store.record_open_profile(&member);
+                                            }
+                                        >
+                                            {move || row.with(|m| view! {
+                                                <Avatar
+                                                    name=m.display_name.clone()
+                                                    identity_key=m.principal_id.clone()
+                                                    image=Signal::stored(avatar_image(m.avatar.as_ref()))
+                                                    size=AvatarSize::Reader
+                                                    kind=AvatarKind::Account
+                                                    decorative=true
+                                                />
+                                            })}
+                                            <span class="vk-admin-row__body">
+                                            <span class="vk-admin-row__identity">
+                                                <span class="vk-admin-row__name">
+                                                    {move || row.with(|m| m.display_name.clone())}
+                                                    {is_viewer.then(|| view! {
+                                                        <span class="vk-admin-self">" · Bạn"</span>
+                                                    })}
+                                                    // The space keeps the name and “Bot” apart in the link's name.
+                                                    {move || row.with(api::Member::is_bot).then(|| view! { " "<BotLabel /> })}
+                                                </span>
+                                                <span class="vk-admin-row__handle">
+                                                    {move || row.with(|m| {
+                                                        m.handle
+                                                            .as_ref()
+                                                            .map(|h| format!("@{h}"))
+                                                            .unwrap_or_else(|| "Chưa đặt @handle".into())
+                                                    })}
+                                                </span>
+                                            </span>
+                                            <span class="vk-admin-row__badges">
+                                                {move || role_pills(&row.get())
+                                                    .into_iter()
+                                                    .map(|(kind, text)| view! {
+                                                        <span class="vk-admin-pill" data-kind=kind>{text}</span>
+                                                    })
+                                                    .collect_view()}
+                                            </span>
+                                            </span>
+                                            <span class="vk-admin-row__chevron" aria-hidden="true">
+                                                <Icon name=IconName::ExpandMore />
+                                            </span>
+                                        </a>
+                                    </li>
+                                }
+                            }
+                        />
+                    </ul>
 
-                       <div id="members-more" class="vk-admin-more">
-                           <Show
-                               when=move || has_more.get()
-                               fallback=move || {
-                                   view! {
-                                       <Show when=move || loaded.get() && !items.with(Vec::is_empty)>
-                                           <ListEnd label="Đã hiển thị hết danh sách khớp." />
-                                       </Show>
-                                   }
-                               }
-                           >
-                               <Button
-                                   id="members-load-more"
-                                   variant=ButtonVariant::Tonal
-                                   state=load_more_state
-                                   on_press=move |_| store.load_more()
-                               >"Tải thêm"</Button>
-                           </Show>
-                       </div>
-                   </ContentRegion>
-               </div>
-           </section>
-       }
+                    <div id="members-more" class="vk-admin-more">
+                        <Show
+                            when=move || has_more.get()
+                            fallback=move || {
+                                view! {
+                                    <Show when=move || loaded.get() && !items.with(Vec::is_empty)>
+                                        <ListEnd label="Đã hết danh sách" />
+                                    </Show>
+                                }
+                            }
+                        >
+                            <Button
+                                id="members-load-more"
+                                variant=ButtonVariant::Tonal
+                                state=load_more_state
+                                on_press=move |_| store.load_more()
+                            >"Tải thêm"</Button>
+                        </Show>
+                    </div>
+                </ContentRegion>
+            </div>
+        </section>
+    }
 }
