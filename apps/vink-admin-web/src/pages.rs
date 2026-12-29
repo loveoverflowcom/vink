@@ -132,7 +132,7 @@ pub fn PageState(
             <span class="vk-admin-page-state__icon" data-failed=failed.then_some("true") aria-hidden="true">
                 <vink_ui::Icon name=icon />
             </span>
-            <Heading level id=title_id>{title}</Heading>
+            <Heading level id=title_id attr:tabindex="-1">{title}</Heading>
             {children()}
         </div>
     }

@@ -231,6 +231,15 @@ impl ProfileDesk {
                     self.commit(member);
                 }
                 Ok(None) => {
+                    // Keep the reading position when the loading heading is replaced.
+                    // A late answer must leave focus alone if the user has moved on.
+                    #[cfg(target_arch = "wasm32")]
+                    if document()
+                        .active_element()
+                        .is_some_and(|el| el.id() == "profile-heading")
+                    {
+                        crate::focus_target("profile-heading");
+                    }
                     self.profile.set(None);
                     self.missing.set(true);
                 }
@@ -556,13 +565,11 @@ pub fn ProfilePage() -> impl IntoView {
             {move || match desk.profile.get() {
                 Some(member) => view! { <Profile desk member open_last_seat /> }.into_any(),
                 None if desk.missing.get() => view! {
-                    <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                        <PageState icon=IconName::Search title="Không tìm thấy thành viên này" title_id="admin-page-title">
-                            <LinkButton variant=ButtonVariant::Tonal href="/members">
-                                "Về Thành viên"
-                            </LinkButton>
-                        </PageState>
-                    </div>
+                    <PageState icon=IconName::Search title="Không tìm thấy thành viên này" title_id="profile-heading">
+                        <LinkButton variant=ButtonVariant::Tonal href="/members">
+                            "Về Thành viên"
+                        </LinkButton>
+                    </PageState>
                 }.into_any(),
                 None => view! {
                     <div id="profile-heading" class="vk-admin-focus-anchor" tabindex="-1">
@@ -615,6 +622,11 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
             view! {
                 <Button
                     id=offer.id()
+                    accessible_label=Signal::stored(match offer {
+                        ModeratorOffer::Appoint | ModeratorOffer::AppointAgain => format!("{} {name} làm Moderator", offer.label()),
+                        ModeratorOffer::Renew => format!("Gia hạn quyền Moderator của {name}"),
+                        ModeratorOffer::Revoke | ModeratorOffer::SetTerm => format!("{} Moderator của {name}", offer.label()),
+                    })
                     variant=offer.variant(only)
                     has_popup="dialog"
                     state
@@ -655,38 +667,38 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                     </Heading>
                     {bot.then(|| view! { " "<BotLabel profile=true /> })}
                 </div>
-                <p id="profile-handle" class="vk-admin-person__handle">
-                    {member.handle.as_ref().map_or_else(|| "Chưa có địa chỉ".to_owned(), |h| format!("@{h}"))}
+                <p class="vk-admin-person__handle vk-admin-profile-head__facts">
+                    <span id="profile-handle">
+                        {member.handle.as_ref().map_or_else(|| "Chưa có địa chỉ".to_owned(), |h| format!("@{h}"))}
+                    </span>
+                    // A bot states it on its account card.
+                    {(!bot).then(|| view! {
+                        <span id="profile-standing" data-standing=member.standing.clone()>{standing_label(&member.standing)}</span>
+                    })}
                 </p>
             </div>
         </header>
 
-        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
-            <section id="profile-account" aria-labelledby="profile-account-title">
-                <Stack gap=Space::S3>
-                    <Heading level=HeadingLevel::H2 id="profile-account-title">"Tài khoản"</Heading>
-                    <dl id="profile-facts" class="vk-admin-pairs">
-                        {bot.then(|| view! {
+        {bot.then(|| view! {
+            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg>
+                <section id="profile-account" aria-labelledby="profile-account-title">
+                    <Stack gap=Space::S3>
+                        <Heading level=HeadingLevel::H2 id="profile-account-title">"Tài khoản"</Heading>
+                        <dl id="profile-facts" class="vk-admin-pairs">
                             <div>
                                 <dt>"Loại tài khoản"</dt>
                                 <dd id="profile-kind">"Bot"</dd>
                             </div>
-                        })}
-                        <div>
-                            <dt>"Trạng thái"</dt>
-                            <dd id="profile-standing" data-standing=member.standing.clone()>{standing_label(&member.standing)}</dd>
-                        </div>
-                        <div>
-                            <dt>"Mã thành viên"</dt>
-                            <dd><code class="vk-admin-code">{member.principal_id.clone()}</code></dd>
-                        </div>
-                    </dl>
-                    {bot.then(|| view! {
+                            <div>
+                                <dt>"Trạng thái"</dt>
+                                <dd id="profile-standing" data-standing=member.standing.clone()>{standing_label(&member.standing)}</dd>
+                            </div>
+                        </dl>
                         <Text role=TypeRole::Body id="profile-bot-notice">{BOT_HOLDS_NO_ROLE}</Text>
-                    })}
-                </Stack>
-            </section>
-        </Surface>
+                    </Stack>
+                </section>
+            </Surface>
+        })}
 
         {(!bot).then(|| view! {
             <div class="vk-admin-profile-grid">
@@ -723,11 +735,13 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                                         SeatStatus::None if deleted => ().into_any(),
                                         SeatStatus::None => view! {
                                             <Button id="action-add-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
+                                                accessible_label=Signal::stored(format!("Cấp ghế Admin cho {}", seat_name.get_value()))
                                                 on_press=move |_| desk.ask(Action::AddSeat, Ask::AddSeat(seat_name.get_value()))
-                                            >"Cấp ghế Admin"</Button>
+                                            >"Cấp ghế"</Button>
                                         }.into_any(),
                                         SeatStatus::Held => view! {
                                             <Button id="action-remove-seat" variant=ButtonVariant::Tonal has_popup="dialog" state
+                                                accessible_label=Signal::stored(format!("Thu hồi ghế Admin của {}", seat_name.get_value()))
                                                 on_press=move |_| desk.ask(Action::RemoveSeat, Ask::RemoveSeat {
                                                     name: seat_name.get_value(),
                                                     own: is_self,
@@ -737,6 +751,7 @@ fn Profile(desk: ProfileDesk, member: api::Member, open_last_seat: Callback<()>)
                                         // Only its holder can give up the last seat, in its own flow.
                                         SeatStatus::Only if is_self => view! {
                                             <Button id="action-last-seat" variant=ButtonVariant::Tonal state
+                                                accessible_label=Signal::stored(format!("Thu hồi ghế cuối của {}", seat_name.get_value()))
                                                 on_press=move |_| open_last_seat.run(())
                                             >"Thu hồi ghế cuối"</Button>
                                         }.into_any(),
@@ -892,6 +907,7 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
                     <OptionCards
                         id="member-action-term"
                         legend="Thời hạn"
+                        inline=true
                         options=desk.terms()
                         value=desk.term
                         disabled=busy
