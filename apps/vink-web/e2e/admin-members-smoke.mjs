@@ -131,7 +131,7 @@ const BOT_RULE = 'Bot không thể làm Moderator hoặc giữ ghế Admin.';
 const ROLE_PARTS = '#profile-moderator, #profile-seat, #moderator-groups, [id^="action-"]';
 
 /** The operator CLI is the only way to make a bot; the App then declares its kind by itself. */
-function createBot(name) {
+export function createBot(name) {
   const said = execFileSync(process.env.VINK_E2E_APP_BIN, ['bot', 'create', randomUUID(), name],
     { env: process.env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   const id = /^created bot ([0-9a-f-]{36}) /m.exec(said)?.[1];

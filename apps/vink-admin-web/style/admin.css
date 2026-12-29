@@ -2077,3 +2077,95 @@ body {
 .vk-admin-days td {
   font-variant-numeric: tabular-nums;
 }
+
+/* D5 uses the available column width, including when the text scale changes. */
+.vk-admin-page:has(.vk-admin-bot-case) {
+  container-type: inline-size;
+}
+
+.vk-admin-bot-case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-4);
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+
+@container (min-width: 60rem) {
+  .vk-admin-bot-case {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: var(--vk-space-6);
+  }
+}
+
+.vk-admin-bot-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+.vk-admin-bot-case :is(article, section, details) {
+  background: var(--vk-surface-container-low);
+  padding: min(5cqi, var(--vk-space-6));
+  border-radius: var(--vk-radius-lg);
+}
+
+.vk-admin-bot-case article { background: var(--vk-surface); }
+.vk-admin-bot-case article > .vk-admin-snapshot { margin-block-start: var(--vk-space-3); }
+.vk-admin-bot-case .vk-admin-poem { font-size: 1.125rem; line-height: 1.65; }
+.vk-admin-bot-case :is(h2, p) { margin: 0; }
+.vk-admin-bot-case h2 { font-size: 1.125rem; font-weight: 650; }
+.vk-admin-bot-case .vk-admin-person { flex-wrap: wrap; gap: var(--vk-space-2); }
+.vk-admin-bot-case .vk-admin-person strong { min-inline-size: 0; }
+.vk-admin-bot-owner,
+.vk-admin-bot-case summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-1);
+  font-weight: 600;
+}
+
+.vk-admin-bot-owner { flex-wrap: wrap; }
+.vk-admin-bot-case details { padding-block: 0; }
+.vk-admin-bot-case summary { cursor: pointer; min-block-size: 3rem; }
+.vk-admin-bot-case summary::-webkit-details-marker { display: none; }
+.vk-admin-bot-case details[open] { padding-block-end: var(--vk-space-4); }
+.vk-admin-bot-case details[open] summary svg { transform: rotate(180deg); }
+.vk-admin-bot-case .vk-admin-facts { grid-template-columns: minmax(0, 1fr); }
+.vk-admin-bot-case .vk-admin-pill { gap: var(--vk-space-1); }
+.vk-admin-bot-case .vk-admin-summary { font-size: var(--vk-type-caption-size); }
+.vk-admin-bot-case .vk-ui-group { grid-template-columns: minmax(0, 1fr); }
+.vk-admin-bot-case .vk-ui-group > .vk-ui-segmented { grid-area: 1 / 1; order: 0; }
+.vk-admin-bot-case .vk-ui-group > legend {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.vk-admin-bot-case .vk-ui-segmented__target:not(:has(:checked)) {
+  background: var(--vk-surface-container-high);
+}
+
+.vk-admin-bot-case .vk-ui-action__note:not(.vk-ui-visually-hidden) {
+  order: -1;
+  background: var(--vk-warning-container);
+  color: var(--vk-on-warning-container);
+  padding: var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+  font-size: var(--vk-type-body-size);
+  text-align: start;
+}
+
+.vk-admin-bot-case :is(.vk-ui-button, .vk-ui-action) {
+  max-inline-size: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-bot-case :is(button, input, textarea, summary, [tabindex]) {
+  scroll-margin-block: 6rem;
+}

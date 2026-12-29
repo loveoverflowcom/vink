@@ -9,7 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { mailedCode, fill, q } from './auth-smoke.mjs';
 import { ageStaffSessions, shortenStaffSessions } from './staff-session.mjs';
 import { dialogFits, dialogSays, escapeReturnsFocus } from './admin-dialog.mjs';
-import { overtakenAuthority } from './admin-members-smoke.mjs';
+import { randomUUID } from 'node:crypto';
+import { createBot, overtakenAuthority } from './admin-members-smoke.mjs';
 import { Wire, call, post, enter, enterAdmin, newDraft, pickFormTag, returnedToDesk } from './publication-author-smoke.mjs';
 
 export async function setInput(page, selector, value) {
@@ -333,6 +334,8 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     check(concludeWire.count('POST', concludePath) === 0, '#927 AC-02: no conclude request before an outcome is picked');
     await staff.click('label:has(#work-case-decision-reject)');
     await staff.waitFor(q('#work-case-reason'), 'reject reveals the policy reason field');
+    check(await staff.eval("!document.querySelector('#work-level, .vk-admin-bot-label, #work-reason-kind')"),
+      '#1292 AC-06: member case keeps the policy form without bot-specific options');
     await staff.click('#work-case-conclude');
     await staff.waitFor(
       "document.querySelector('#work-case-reason')?.getAttribute('aria-invalid') === 'true'",
@@ -355,6 +358,8 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   );
   const pubA = await (await fetch(`${base}/api/v1/works/${workA}/publication`)).json().catch(() => null);
   check(pubA && pubA.revision_id === revA, '#880 AC-02: approved workA is now live publicly at exact revision');
+
+  await botCases(staff, staff2, origin, revA, check);
 
   // ---- AC-03: Appeal 5m step-up conclusion + Proactive work correction 5m step-up -----------
   const titleB = `[Mẫu] Kiểm duyệt #880 — Phản đối B ${stamp}`;
@@ -625,4 +630,227 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     Wire, origin, account: admin1Account, adminName: 'Quản trị Một 880 [Mẫu]',
     principal: principalAuthor, name: 'Tác giả 880 [Mẫu]', ctx, check,
   });
+}
+
+// D5 needs only a submitted, immutable revision. Copy the synthetic submission's content and
+// digest into a new work in this phase's dedicated database. No bot credential is issued.
+function botFixture(source, level) {
+  const db = new URL(process.env.DATABASE_URL);
+  assert.equal(db.pathname, '/vink_admin_moderation_scratch_web');
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname));
+  assert.match(source, /^[0-9a-f-]{36}$/);
+  const sql = input => execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
+    env: {
+      ...process.env, PGDATABASE: db.pathname.slice(1), PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+      PGPORT: db.port, PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password),
+    }, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+  const bot = createBot('Bản tin Sách mới');
+  const work = randomUUID(), rev = randomUUID(), id = randomUUID();
+  assert.ok(['admin', 'moderator'].includes(level));
+  sql(`
+    BEGIN;
+    INSERT INTO works(id,owner_id) VALUES ('${work}','${bot}');
+    INSERT INTO revisions(id,work_id,title,document,content_hash,created_by)
+      SELECT '${rev}','${work}',title,document,content_hash,'${bot}' FROM revisions WHERE id='${source}';
+    INSERT INTO work_publications(work_id,audience,lifecycle,generation,intent_revision_id,intent_generation,
+        ever_public,public_epoch,policy_version,min_review_level)
+      VALUES ('${work}','public','active',2,'${rev}',2,'{}',0,1,'${level}');
+    INSERT INTO work_revision_moderation(work_id,revision_id,moderation,decision_version,policy_version,review_level)
+      VALUES ('${work}','${rev}','pending',1,1,'moderator');
+    INSERT INTO moderation_cases(id,subject_kind,work_id,revision_id,content_digest,decision_version,
+        target_content_owner,target_work_owner,origin,version,state)
+      SELECT '${id}','work_revision',work_id,id,content_hash,1,'${bot}','${bot}','human_policy',1,'queued'
+      FROM revisions WHERE id='${rev}';
+    COMMIT;`);
+  return {
+    id, work, rev, path: `/api/v1/staff/moderation/works/cases/${id}`,
+    suspend: () => execFileSync(process.env.VINK_E2E_APP_BIN, ['principal', 'suspend', bot, 'verify #1292'], { stdio: 'pipe' }),
+    raise: () => sql(`UPDATE work_publications SET min_review_level='admin' WHERE work_id='${work}'`),
+  };
+}
+
+async function caseLayout(page, state, target, check) {
+  const failures = [];
+  try {
+    for (const width of [390, 768, 1280]) for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
+      await page.viewport(width, 900);
+      await page.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+      await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+      const fits = await page.eval(`(() => {
+        const root = document.documentElement;
+        const owner = document.querySelector('#work-snapshot').getBoundingClientRect();
+        const side = document.querySelector('#work-decision').getBoundingClientRect();
+        const wide = [...document.querySelectorAll('.vk-admin-bot-case *')].filter(el => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && (box.left < -1 || box.right > root.clientWidth + 1);
+        });
+        return root.scrollWidth <= innerWidth && !wide.length &&
+          (innerWidth === 1280 && '${scale}' === '100' ? side.left >= owner.right : side.top >= owner.bottom);
+      })()`);
+      if (!fits) failures.push(`${width}/${scale}/${theme}`);
+      await page.eval(`document.querySelector('${target}').scrollIntoView({ block: 'center', behavior: 'instant' })`);
+      await page.capture(`admin-1292-${state}-${width}x900-${scale}-${theme}`, {
+        scenario: '#1292-admin-bot-case', state, target,
+        requestedScene: { width, height: 900, scale, theme: 'system' }, emulatedColorScheme: theme,
+        boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+      });
+    }
+  } finally {
+    await page.eval("document.documentElement.style.removeProperty('font-size')");
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+  }
+  check(!failures.length, `#1292 AC-07: ${state} fits light/dark at 390/768/1280 and 100/200% root text ${failures.join(', ')}`);
+}
+
+async function botCases(staff, staff2, origin, source, check) {
+  const focus = (page, id) => page.waitFor(`document.activeElement?.id === '${id}'`, 'focus on ' + id);
+  const pick = (page, id) => page.click('label:has(#' + id + ')');
+  const message = 'Cần dẫn nguồn cho đoạn cuối.';
+  const kept = `document.querySelector('#work-author-message')?.value === ${JSON.stringify(message)}`;
+  const blocked = `document.querySelector('#work-case-conclude')?.getAttribute('aria-disabled') === 'true' &&
+    document.querySelector('#work-case-conclude').getAttribute('aria-describedby')?.includes('work-case-conclude-note') &&
+    document.querySelector('#work-case-conclude-note')?.textContent.includes('bot đang bị đình chỉ')`;
+  const claim = async (page, item) => {
+    await page.goto(origin + '/moderation');
+    await page.waitFor(q('#mod-item-case-' + item.id), 'pending bot work in Staff queue');
+    await page.click('#mod-item-case-' + item.id);
+    await page.waitFor(q('#work-case-claim'), 'bot claim');
+    await page.click('#work-case-claim');
+    await page.waitFor(q('#work-verdict'), 'bot claimed');
+    await focus(page, 'work-actions-title');
+  };
+  const result = async (page, title) => {
+    await page.waitFor(`document.querySelector('#work-actions-title')?.textContent === '${title}'`, title);
+    await focus(page, 'work-actions-title');
+  };
+  const first = botFixture(source, 'admin');
+  first.suspend();
+  await claim(staff, first);
+  check(await staff.eval(`document.querySelector('#work-level').innerText.includes('Cần Admin duyệt') &&
+    document.querySelector('#work-decision').innerText.includes('Chỉ Admin có phiên Staff') &&
+    document.querySelector('#work-snapshot .vk-admin-bot-label')?.innerText.trim() === 'Bot' &&
+    !document.querySelector('#work-case-conclude, #work-reason-kind')`),
+    '#1292 AC-02: Staff shows the work floor above a moderator submission, with no preselected verdict');
+  await staff.key('Tab');
+  await focus(staff, 'work-case-release');
+  await staff.key('Tab');
+  await focus(staff, 'work-verdict-approve');
+  await staff.key('Space');
+  await staff.waitFor(blocked, 'suspended approval has linked copy');
+  const { nodes } = await staff.send('Accessibility.getFullAXTree');
+  check(nodes.some(n => n.role?.value === 'button' && n.name?.value === 'Duyệt và công khai' &&
+    n.description?.value.includes('bot đang bị đình chỉ') && n.properties.some(p => p.name === 'disabled' && p.value.value)),
+    '#1292 AC-03: the disabled approval and its reason reach Chrome accessibility');
+  await caseLayout(staff, 'suspended', '#work-approval-block', check);
+  await staff.eval("document.querySelector('#work-verdict-approve').focus()");
+  await staff.key('ArrowRight');
+  await focus(staff, 'work-verdict-reject');
+  await staff.waitFor(q('#work-author-message'), 'bot message field after Reject');
+  await staff.click('#work-case-conclude');
+  await focus(staff, 'work-reason-kind-policy');
+  await staff.key('ArrowRight');
+  await focus(staff, 'work-reason-kind-editorial');
+  await staff.click('#work-case-conclude');
+  await focus(staff, 'work-author-message');
+  await staff.key('Enter');
+  await setInput(staff, '#work-author-message', message);
+  await pick(staff, 'work-reason-kind-policy');
+  await pick(staff, 'work-reason-kind-editorial');
+  await pick(staff, 'work-verdict-approve');
+  await staff.waitFor(blocked, 'still suspended');
+  await pick(staff, 'work-verdict-reject');
+  await staff.waitFor(kept, 'message survives both kinds and both verdicts');
+  await staff.click('#work-case-notes summary');
+  await setInput(staff, '#work-note-input', 'Ghi chú riêng.');
+  await staff.click('#work-note-submit');
+  await staff.waitFor(`document.querySelector('#work-case-version')?.textContent === 'v3' && ${kept}`, 'note reload retains the message');
+  await caseLayout(staff, 'editorial', '#work-author-message', check);
+  await staff.eval("document.querySelector('#work-author-message').focus()");
+  await staff.key('Tab');
+  await focus(staff, 'work-case-conclude');
+  await staff.key('Enter');
+  await result(staff, 'Đã từ chối');
+  const history = async item => (await call(staff, '/api/v1/staff/moderation/history/works/' + item.work))
+    .body.events.filter(e => e.case_id === item.id && e.revision_id === item.rev);
+  const decisions = await history(first);
+  check(decisions.length === 1 && decisions[0].reason_kind === 'editorial' && decisions[0].reason === message,
+    '#1292 AC-03/04: suspended bot rejected once, history contains editorial and only the author message');
+
+  const second = botFixture(source, 'moderator');
+  await claim(staff, second);
+  await staff.waitFor("document.querySelector('#work-level')?.innerText.includes('Moderator duyệt được')", 'moderator level');
+  await pick(staff, 'work-verdict-approve');
+  await staff.waitFor("document.querySelector('#work-case-conclude')?.getAttribute('aria-disabled') !== 'true'", 'approval initially enabled');
+  second.suspend();
+  const late = new Wire(staff);
+  try {
+    await staff.click('#work-case-conclude');
+    await staff.waitFor(blocked, 'standing refreshed after 409');
+    await focus(staff, 'work-approval-block');
+    check(late.responses.some(r => r.path === second.path + '/conclude' && r.status === 409) &&
+      late.count('GET', second.path) === 1 && late.count('POST', second.path + '/conclude') === 1,
+    '#1292 AC-03: suspension during review explains the refusal and re-reads without retry');
+  } finally { await late.close(); }
+  await pick(staff, 'work-verdict-reject');
+  await pick(staff, 'work-reason-kind-policy');
+  await setInput(staff, '#work-author-message', message);
+  const lost = new Wire(staff);
+  lost.drop = { method: 'POST', suffix: second.path + '/conclude' };
+  await lost.enable(['*' + lost.drop.suffix]);
+  try {
+    await staff.click('#work-case-conclude');
+    await focus(staff, 'work-action-notice');
+    await staff.waitFor(`document.querySelector('#work-reconcile')?.innerText.includes('Kiểm tra lại') && ${kept}`, 'lost ACK retains the message');
+    await staff.eval("document.querySelector('#work-case-conclude').click()");
+    await staff.click('#work-reconcile');
+    await result(staff, 'Đã từ chối');
+    const events = await history(second);
+    check(lost.dropped === 1 && lost.count('POST', second.path + '/conclude') === 1 &&
+      events.length === 1 && events[0].reason_kind === 'policy' && await staff.eval(kept),
+    '#1292 AC-03/05: rejection committed despite lost response, no replay, message retained');
+  } finally { await lost.close(); }
+
+  const race = botFixture(source, 'moderator');
+  await claim(staff, race);
+  await pick(staff, 'work-verdict-reject');
+  await pick(staff, 'work-reason-kind-editorial');
+  await setInput(staff, '#work-author-message', message);
+  race.raise();
+  await staff.click('#work-case-reload');
+  await staff.waitFor(`document.querySelector('#work-level')?.innerText.includes('Cần Admin duyệt') &&
+    document.querySelector('#work-reason-kind-editorial')?.checked && ${kept}`, 'raised work floor preserves the Admin claim and draft');
+  await focus(staff, 'work-actions-title');
+  await staff2.goto(origin + '/moderation/cases/' + race.id);
+  await staff2.waitFor(q('#work-case-takeover'), 'other Admin sees the same case');
+  await staff2.click('#work-case-takeover');
+  await submitReasonDialog(staff2, 'Đối chiếu bản gửi trước khi duyệt.', {
+    title: 'Tiếp quản bài này?', consequence: 'Quản trị Một 880 [Mẫu] sẽ mất lượt duyệt.', label: 'Lý do nội bộ', max: 240,
+  }, check);
+  await staff2.waitFor(q('#work-verdict'), 'second Admin owns this case');
+  const fence = new Wire(staff);
+  try {
+    await staff.click('#work-case-conclude');
+    await focus(staff, 'work-action-notice');
+    await staff.waitFor(`document.querySelector('#work-case-conclude')?.getAttribute('aria-disabled') === 'true' && ${kept}`, 'stale decision locked');
+    await staff.eval("document.querySelector('#work-case-conclude').click()");
+    await staff.click('#work-reconcile');
+    await staff.waitFor(`Boolean(document.querySelector('#work-case-takeover')) && ${kept}`, 'read-only copy after takeover');
+    await focus(staff, 'work-actions-title');
+    await pick(staff2, 'work-verdict-approve');
+    await staff2.click('#work-case-conclude');
+    await result(staff2, 'Đã duyệt và công khai');
+    await staff.click('#work-case-reload');
+    await result(staff, 'Đã duyệt và công khai');
+    const events = await history(race);
+    check(fence.count('POST', race.path + '/conclude') === 1 && events.length === 1 && events[0].action === 'approve' &&
+      await staff.eval(kept + " && !document.querySelector('#work-case-conclude')"),
+    '#1292 AC-05/07: second Admin took over and approved once, stale Admin sees the result and keeps unsent text');
+    await staff.click('#work-return');
+    await staff.waitFor("location.pathname === '/moderation' && document.activeElement?.id === 'mod-heading'", 'Back focuses queue heading after removal');
+  } finally { await fence.close(); }
 }

@@ -1241,6 +1241,8 @@ pub enum WorkRejectionKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct ModerationEvent {
+    pub actor: Option<PersonRef>,
+    pub actor_role: Option<String>,
     pub reason_kind: Option<WorkRejectionKind>,
     pub revision_id: Option<String>,
     pub decision_version: Option<i64>,
@@ -1332,6 +1334,7 @@ pub struct NoteRecord {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct CaseDetail {
+    pub avatar: Option<AvatarRef>,
     pub review_level: Option<String>,
     pub author_kind: Option<String>,
     /// `active` or `suspended`; absent from an App that does not send it yet.
@@ -1430,8 +1433,18 @@ impl CaseVerdict {
     }
 }
 
+/// Only known reasons can be sent. History may also carry an unknown future value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RejectionChoice {
+    Policy,
+    Editorial,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ConcludeCaseRequest {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason_kind: Option<RejectionChoice>,
     pub expected_version: i64,
     pub verdict: CaseVerdict,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1518,6 +1531,7 @@ impl proto::Decode for CaseDetail {
                 })
                 .collect::<Option<_>>()?,
             viewer_is_admin: value.viewer_is_admin,
+            avatar: value.avatar.map(AvatarRef::from),
             id: value.id,
             review_level: value.review_level,
             author_kind: value.author_kind,
@@ -1733,6 +1747,8 @@ impl proto::Decode for ModerationHistory {
                         _ => None,
                     });
                     ModerationEvent {
+                        actor: event.actor.map(PersonRef::from),
+                        actor_role: event.actor_role,
                         revision_id: event.revision_id,
                         decision_version: event.decision_version,
                         case_id: event.case_id,
@@ -1813,7 +1829,13 @@ impl proto::Encode for TakeoverCaseRequest {
 impl proto::Encode for ConcludeCaseRequest {
     fn encode(&self) -> Vec<u8> {
         proto::shared::moderation::v1::ConcludeCaseRequest {
-            reason_kind: None,
+            reason_kind: self.reason_kind.map(|kind| {
+                use proto::shared::common::v1::WorkRejectionKind as Wire;
+                match kind {
+                    RejectionChoice::Policy => Wire::Policy as i32,
+                    RejectionChoice::Editorial => Wire::Editorial as i32,
+                }
+            }),
             expected_version: Some(self.expected_version),
             verdict: Some(self.verdict.as_str().to_owned()),
             reason: self.reason.clone(),
@@ -2179,19 +2201,12 @@ pub async fn takeover_work_case(
 
 pub async fn conclude_work_case(
     case_id: &str,
-    expected_version: i64,
-    verdict: CaseVerdict,
-    reason: Option<String>,
+    body: ConcludeCaseRequest,
 ) -> Result<ConcludeCaseOutcome, Failure> {
     let path = format!(
         "{MODERATION_WORK_CASES}/{}/conclude",
         encode_query_component(case_id)
     );
-    let body = ConcludeCaseRequest {
-        expected_version,
-        verdict,
-        reason,
-    };
     request_typed_path(
         &proto::operations::STAFF_MODERATION_CONCLUDE_CASE,
         &path,
@@ -2895,6 +2910,30 @@ mod tests {
     }
 
     #[test]
+    fn bot_rejection_sends_the_selected_kind_in_both_codecs() {
+        use prost::Message;
+        use proto::Encode;
+        use proto::shared::common::v1::WorkRejectionKind as Wire;
+        use proto::shared::moderation::v1::ConcludeCaseRequest as Request;
+        for (kind, name, tag) in [
+            (RejectionChoice::Policy, "policy", Wire::Policy),
+            (RejectionChoice::Editorial, "editorial", Wire::Editorial),
+        ] {
+            let request = ConcludeCaseRequest {
+                expected_version: 7,
+                verdict: CaseVerdict::Rejected,
+                reason: Some("Cần sửa.".into()),
+                reason_kind: Some(kind),
+            };
+            assert_eq!(serde_json::to_value(&request).unwrap()["reason_kind"], name);
+            let sent = Request::decode(request.encode().as_slice()).unwrap();
+            assert_eq!(sent.reason_kind, Some(tag as i32));
+            assert_eq!(sent.expected_version, Some(7));
+            assert_eq!(sent.reason, request.reason);
+        }
+    }
+
+    #[test]
     fn work_history_reads_rejection_kinds_in_both_codecs() {
         use WorkRejectionKind as Kind;
         use proto::shared::common::v1::WorkRejectionKind as Wire;
@@ -3067,6 +3106,7 @@ mod tests {
                 .unwrap();
         assert_eq!(
             ConcludeCaseRequest {
+                reason_kind: None,
                 expected_version: conclude.expected_version.unwrap(),
                 verdict: match conclude.verdict.as_deref() {
                     Some("approved") => CaseVerdict::Approved,

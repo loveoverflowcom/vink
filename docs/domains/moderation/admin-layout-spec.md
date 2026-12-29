@@ -465,7 +465,8 @@ Phạm vi [#1277](https://github.com/loveoverflowcom/vink/issues/1277), lát 02B
 Phần này đặt lên bố cục hàng chờ, màn duyệt ([#1352](https://github.com/loveoverflowcom/vink/issues/1352)) và [hồ sơ thành viên](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353), không tạo bố cục thứ hai.
 Quy tắc thuộc [MOD-17](README.md#mod-17) và [đặc tả tài khoản bot](../accounts/bot-accounts.md).
 
-- D4, D5 · Hàng chờ và chi tiết ca ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `NOT_IMPLEMENTED`.
+- D4 · Hàng chờ ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `NOT_IMPLEMENTED`.
+- D5 · Chi tiết ca ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `web` trong [Vink Admin](../../../apps/vink-admin-web/src/moderation/work_case_page/bot.rs).
 - D7 · Danh sách và hồ sơ thành viên ([#1293](https://github.com/loveoverflowcom/vink/issues/1293)) — `web` trong [Vink Admin](../../../apps/vink-admin-web/src/members).
 
 ### Trạng thái duyệt phần bot

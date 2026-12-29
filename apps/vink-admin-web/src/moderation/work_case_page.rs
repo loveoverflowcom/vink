@@ -1,6 +1,8 @@
 //! `/moderation/cases/:case_id`: work moderation case detail, snapshot, claim/release/escalate/
 //! takeover/conclude (version-fenced CAS), internal notes, and revision-scoped work history.
 
+mod bot;
+
 use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
@@ -15,8 +17,8 @@ use super::shared::{
     WorkHistorySection,
 };
 use super::state::{
-    CaseConclusionError, InFlightGuard, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_conclusion,
-    case_origin_label, case_state_label, group_work_history, internal_note_error,
+    CaseConclusionError, InFlightGuard, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_origin_label,
+    case_state_label, decision_request, group_work_history, internal_note_error,
 };
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, CaseVerdict, Failure};
@@ -63,6 +65,13 @@ pub fn WorkCasePage() -> impl IntoView {
     let reason_input = RwSignal::new(String::new());
     let reason_error = RwSignal::new(None::<String>);
 
+    let reason_kind = RwSignal::new(None::<String>);
+    let kind_error = RwSignal::new(None::<String>);
+    let raised = RwSignal::new(false);
+    let history_failed = RwSignal::new(false);
+    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let locked = Signal::derive(move || stale.get() || busy.get() || loading.get());
+
     let drafts = Drafts::get();
     let dialog_spec = RwSignal::new(None::<Ask>);
     // Unsent text of this case returns after signing in again; the effect below must not clear it.
@@ -72,8 +81,8 @@ pub fn WorkCasePage() -> impl IntoView {
     drafts.keep(kept("note"), note_input);
     drafts.keep(kept("message"), reason_input);
 
-    let load_case = move |cid: String, clear_notice: bool| {
-        if cid.is_empty() {
+    let load_case = move |cid: String, focus: Option<&'static str>| {
+        if cid.is_empty() || busy.get_untracked() {
             return;
         }
         let Some(scope) = store.session.scope() else {
@@ -83,13 +92,17 @@ pub fn WorkCasePage() -> impl IntoView {
         read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
-        if clear_notice {
+        if focus.is_some()
+            && !action_notice
+                .with_untracked(|n| n.as_ref().is_some_and(|n| n.tone == Tone::Success))
+        {
             action_notice.set(None);
         }
         leptos::task::spawn_local(async move {
             let reply = api::get_work_case(&cid).await;
             if loading.is_disposed()
                 || store.session.scope().as_ref() != Some(&scope)
+                || case_id.get_untracked() != cid
                 || read_seq.get_value() != seq
             {
                 return;
@@ -100,46 +113,69 @@ pub fn WorkCasePage() -> impl IntoView {
                 store.session.refused(err);
                 return;
             }
-            match reply {
-                Ok(case) => {
-                    let work_id = case.work_id.clone();
-                    detail.set(Some(case));
-                    stale.set(false);
+            let case = match reply {
+                Ok(case) if case.id == cid && case.viewer_is_admin => case,
+                Ok(_) => {
                     loading.set(false);
-                    let hist_reply = api::get_work_history(&work_id).await;
-                    if !history.is_disposed()
-                        && store.session.scope().as_ref() == Some(&scope)
-                        && read_seq.get_value() == seq
-                        && let Ok(h) = hist_reply
-                    {
-                        history.set(Some(h));
-                    }
-                }
-                Err(err) => {
-                    loading.set(false);
-                    if let Some(mut cur) = detail.get_untracked()
-                        && err == Failure::NotFound
-                    {
-                        let existing_work_id = cur.work_id.clone();
-                        cur.state = "concluded".into();
-                        cur.document = None;
-                        cur.images.clear();
-                        detail.set(Some(cur));
-                        stale.set(false);
-                        let hist_reply = api::get_work_history(&existing_work_id).await;
-                        if !history.is_disposed()
-                            && store.session.scope().as_ref() == Some(&scope)
-                            && read_seq.get_value() == seq
-                            && let Ok(h) = hist_reply
-                        {
-                            history.set(Some(h));
-                        }
-                        return;
-                    }
                     detail.set(None);
                     history.set(None);
-                    load_error.set(Some(LoadProblem::from(&err)));
+                    load_error.set(Some(LoadProblem::from(&Failure::Forbidden)));
+                    return;
                 }
+                Err(err) => {
+                    // A rejected or withdrawn snapshot can leave read scope. Only its exact
+                    // Staff history event can distinguish a verdict from a withdrawal.
+                    if let Some(mut old) = detail.get_untracked()
+                        && err == Failure::NotFound
+                        && old.id == cid
+                    {
+                        old.state = "concluded".into();
+                        old.document = None;
+                        old.images.clear();
+                        old.notes.clear();
+                        old
+                    } else {
+                        loading.set(false);
+                        detail.set(None);
+                        history.set(None);
+                        load_error.set(Some(LoadProblem::from(&err)));
+                        return;
+                    }
+                }
+            };
+            let bot = case.author_kind.as_deref() == Some("bot");
+            raised.set(
+                bot && case.state == "queued"
+                    && case.review_level.as_deref() == Some("admin")
+                    && detail.with_untracked(|d| {
+                        d.as_ref()
+                            .is_some_and(|prev| prev.review_level.as_deref() == Some("moderator"))
+                    }),
+            );
+            if bot && case.state == "concluded" {
+                store.evict_case(&cid);
+            }
+            let work_id = case.work_id.clone();
+            history.set(None);
+            history_failed.set(false);
+            detail.set(Some(case));
+            stale.set(false);
+            loading.set(false);
+            if bot && let Some(id) = focus {
+                crate::focus_target(id);
+            }
+            let reply = api::get_work_history(&work_id).await;
+            if history.is_disposed()
+                || store.session.scope().as_ref() != Some(&scope)
+                || case_id.get_untracked() != cid
+                || read_seq.get_value() != seq
+            {
+                return;
+            }
+            match reply {
+                Ok(h) if h.work_id == work_id => history.set(Some(h)),
+                Err(err) if err.ends_session() => store.session.refused(&err),
+                _ => history_failed.set(true),
             }
         });
     };
@@ -153,11 +189,13 @@ pub fn WorkCasePage() -> impl IntoView {
         load_error.set(None);
         note_error.set(None);
         choice.set(None);
+        reason_kind.set(None);
+        kind_error.set(None);
         choice_error.set(None);
         reason_error.set(None);
         dialog_spec.set(None);
         in_flight.update(InFlightGuard::clear);
-        load_case(cid, true);
+        load_case(cid, None);
     });
 
     let go_back = move || {
@@ -170,6 +208,10 @@ pub fn WorkCasePage() -> impl IntoView {
         if close_dialog {
             dialog_spec.set(None);
         }
+        let bot = detail.with_untracked(|d| {
+            d.as_ref()
+                .is_some_and(|c| c.author_kind.as_deref() == Some("bot"))
+        });
         match result {
             Ok(msg) => {
                 stale.set(false);
@@ -179,10 +221,40 @@ pub fn WorkCasePage() -> impl IntoView {
                     message: msg,
                     reconcile: false,
                 }));
-                load_case(cid, false);
+                load_case(cid, Some("work-actions-title"));
             }
             Err(err) if err.ends_session() => {
                 store.session.refused(&err);
+            }
+            Err(Failure::AuthorSuspended) if bot => {
+                // Re-read the authoritative standing; never replay the approval.
+                stale.set(true);
+                load_case(cid, Some("work-approval-block"));
+            }
+            Err(err) if bot => {
+                let uncertain = err.write_outcome_uncertain();
+                let conflict = err.is_stale_lock()
+                    || matches!(
+                        err,
+                        Failure::NotClaimant
+                            | Failure::EscalatedToAdmin
+                            | Failure::Forbidden
+                            | Failure::Recused
+                            | Failure::AccountDisabled
+                    );
+                stale.set(uncertain || conflict);
+                action_notice.set(Some(ActionNotice {
+                    tone: Tone::Warning,
+                    message: if uncertain {
+                        "Chưa rõ đã gửi được chưa. Chữ bạn viết vẫn còn.".into()
+                    } else if conflict {
+                        "Người khác vừa xử lý bài này. Chữ bạn viết vẫn còn.".into()
+                    } else {
+                        err.message()
+                    },
+                    reconcile: uncertain,
+                }));
+                crate::focus_target("work-action-notice");
             }
             Err(err) if err.write_outcome_uncertain() => {
                 stale.set(true);
@@ -206,8 +278,21 @@ pub fn WorkCasePage() -> impl IntoView {
         }
     };
 
+    // Even an Enter on a form or a dialog that was already open must obey the fence.
+    let writable = move || {
+        if locked.get_untracked() {
+            return None;
+        }
+        let case = detail.get_untracked()?;
+        (case.id == case_id.get_untracked() && case.viewer_is_admin && case.state != "concluded")
+            .then_some(case)
+    };
+    let finish = move |ticket: &super::state::WriteTicket, cid: &str| {
+        case_id.get_untracked() == cid && in_flight.try_update(|g| g.finish(ticket)) == Some(true)
+    };
+
     let run_claim = move |_| {
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
         let Some(scope) = store.session.scope() else {
@@ -224,16 +309,16 @@ pub fn WorkCasePage() -> impl IntoView {
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            if !finish(&ticket, &cid) {
+                return;
+            }
             let mapped = reply.map(|_| "Đã nhận duyệt bài này.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
 
     let run_release = move || {
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
         let Some(scope) = store.session.scope() else {
@@ -250,9 +335,9 @@ pub fn WorkCasePage() -> impl IntoView {
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            if !finish(&ticket, &cid) {
+                return;
+            }
             if reply.is_ok() {
                 reason_input.set(String::new());
             }
@@ -262,7 +347,7 @@ pub fn WorkCasePage() -> impl IntoView {
     };
     // Only a typed message is worth a question; without one the case goes back at once.
     let ask_release = move |_| {
-        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+        if locked.get_untracked() {
             return;
         }
         if reason_input.with_untracked(|text| text.trim().is_empty()) {
@@ -273,7 +358,7 @@ pub fn WorkCasePage() -> impl IntoView {
     };
 
     let run_escalate = move |_| {
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
         let Some(scope) = store.session.scope() else {
@@ -290,31 +375,47 @@ pub fn WorkCasePage() -> impl IntoView {
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            if !finish(&ticket, &cid) {
+                return;
+            }
             let mapped = reply.map(|_| "Đã chuyển cho Admin.".to_owned());
             finish_write(cid, mapped, false);
         });
     };
 
     let run_conclude = move |_| {
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
+        if case.claimed_by.as_ref() != store.session.principal().as_ref() {
+            return;
+        }
         let raw_reason = reason_input.get_untracked();
-        let (verdict, reason) =
-            match case_conclusion(choice.get_untracked().as_deref(), &raw_reason) {
-                Ok(plan) => plan,
-                Err(CaseConclusionError::NoChoice) => {
-                    choice_error.set(Some("Chọn kết quả cho bản gửi.".into()));
-                    return;
+        let request = match decision_request(
+            &case,
+            choice.get_untracked().as_deref(),
+            reason_kind.get_untracked().as_deref(),
+            &raw_reason,
+        ) {
+            Ok(request) => request,
+            Err(CaseConclusionError::NoChoice) => {
+                choice_error.set(Some("Chọn kết quả cho bản gửi.".into()));
+                return;
+            }
+            Err(CaseConclusionError::NoKind) => {
+                kind_error.set(Some("Chọn loại lý do.".into()));
+                crate::focus_target("work-reason-kind-policy");
+                return;
+            }
+            Err(CaseConclusionError::Reason(message)) => {
+                reason_error.set(Some(message.into()));
+                if case.author_kind.as_deref() == Some("bot") {
+                    crate::focus_target("work-author-message");
                 }
-                Err(CaseConclusionError::Reason(message)) => {
-                    reason_error.set(Some(message.into()));
-                    return;
-                }
-            };
+                return;
+            }
+            Err(CaseConclusionError::Blocked) => return,
+        };
         let Some(scope) = store.session.scope() else {
             return;
         };
@@ -323,18 +424,20 @@ pub fn WorkCasePage() -> impl IntoView {
         let Some(ticket) = ticket else { return };
         action_notice.set(None);
         let cid = case.id.clone();
-        let ver = case.version;
+        let verdict = request.verdict;
         leptos::task::spawn_local(async move {
-            let reply = api::conclude_work_case(&cid, ver, verdict, reason).await;
+            let reply = api::conclude_work_case(&cid, request).await;
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            if !finish(&ticket, &cid) {
+                return;
+            }
             if reply.is_ok() {
                 store.evict_case(&cid);
-                reason_input.set(String::new());
+                if reason_input.get_untracked() == raw_reason {
+                    reason_input.set(String::new());
+                }
                 if let Some(mut cur) = detail.get_untracked() {
                     cur.state = "concluded".into();
                     detail.set(Some(cur));
@@ -350,7 +453,7 @@ pub fn WorkCasePage() -> impl IntoView {
 
     // Takeover names who loses the case. The App sends an id, so the name is read when asked.
     let ask_takeover = move |_| {
-        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+        if locked.get_untracked() {
             return;
         }
         let Some((cid, holder)) =
@@ -372,7 +475,7 @@ pub fn WorkCasePage() -> impl IntoView {
             }
             let mut current = false;
             in_flight.update(|g| current = g.finish(&ticket));
-            if !current {
+            if !current || case_id.get_untracked() != cid {
                 return;
             }
             match reply {
@@ -393,7 +496,7 @@ pub fn WorkCasePage() -> impl IntoView {
             run_release();
             return;
         }
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
         let Some(scope) = store.session.scope() else {
@@ -411,16 +514,16 @@ pub fn WorkCasePage() -> impl IntoView {
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
+            if !finish(&ticket, &cid) {
+                return;
+            }
             finish_write(cid, mapped, true);
         });
     });
 
     let on_note_submit = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
-        let Some(case) = detail.get_untracked() else {
+        let Some(case) = writable() else {
             return;
         };
         let raw = note_input.get_untracked();
@@ -443,10 +546,10 @@ pub fn WorkCasePage() -> impl IntoView {
             if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
-            if reply.is_ok() {
+            if !finish(&ticket, &cid) {
+                return;
+            }
+            if reply.is_ok() && note_input.get_untracked() == raw {
                 note_input.set(String::new());
             }
             let mapped = reply.map(|_| "Đã thêm ghi chú nội bộ.".to_owned());
@@ -467,12 +570,11 @@ pub fn WorkCasePage() -> impl IntoView {
         })
     });
 
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
-    let locked = Signal::derive(move || stale.get() || busy.get());
-
     let btn_state = Signal::derive(move || {
         if busy.get() {
             ActionState::pending("Đang lưu")
+        } else if loading.get() {
+            ActionState::pending("Đang đọc")
         } else if stale.get() {
             ActionState::disabled("Cần đọc lại ca sau xung đột 409")
         } else {
@@ -502,13 +604,13 @@ pub fn WorkCasePage() -> impl IntoView {
                     variant=ButtonVariant::Outlined
                     leading=IconName::Refresh
                     state=Signal::derive(move || {
-                        if loading.get() {
+                        if loading.get() || busy.get() {
                             ActionState::pending("Đang đọc")
                         } else {
                             ActionState::Enabled
                         }
                     })
-                    on_press=move |_| load_case(case_id.get_untracked(), true)
+                    on_press=move |_| load_case(case_id.get_untracked(), Some("work-actions-title"))
                 >"Đọc lại ca"</Button>
             </div>
 
@@ -524,7 +626,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     id="work-case-load-error"
                     problem
                     missing="Không tìm thấy bài đang duyệt này"
-                    on_retry=Callback::new(move |_| load_case(case_id.get_untracked(), true))
+                    on_retry=Callback::new(move |_| load_case(case_id.get_untracked(), Some("work-actions-title")))
                     on_back=Callback::new(move |_| go_back())
                 />
             })}
@@ -543,11 +645,24 @@ pub fn WorkCasePage() -> impl IntoView {
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();
                 let doc = case.document.clone().map(|doc| review.render(doc, &title, format!("works/cases/{}", case.id), &case.images));
+                if case.author_kind.as_deref() == Some("bot") {
+                    return bot::page(case, title, doc, review, is_claimant, is_self_author, bot::Controls {
+                        choice, reason_kind, kind_error, reason_input, reason_error, note_input, note_error,
+                        note_count, stale, locked, btn_state, action_notice, history, history_failed, raised,
+                        claim: Callback::new(run_claim),
+                        release: Callback::new(ask_release),
+                        takeover: Callback::new(ask_takeover),
+                        conclude: Callback::new(run_conclude),
+                        note: Callback::new(on_note_submit),
+                        reload: Callback::new(move |()| load_case(case_id.get_untracked(), Some("work-actions-title"))),
+                        back: Callback::new(move |()| go_back()),
+                    }).into_any();
+                }
                 let notes = case.notes.clone();
                 let rev_for_facts = case.revision_id.clone().unwrap_or_else(|| "—".into());
                 let rev_short: String = rev_for_facts.chars().take(8).collect();
                 let case_short: String = case.id.chars().take(8).collect();
-                let rev_for_history = case.revision_id.unwrap_or_default();
+                let rev_for_history = case.revision_id.clone().unwrap_or_default();
                 let origin_pill_kind = match case.origin.as_str() {
                     "retries_exhausted" | "evaluator_uncertain" | "invalid_output" => "warn",
                     _ => "neutral",
@@ -578,7 +693,7 @@ pub fn WorkCasePage() -> impl IntoView {
                         <StaleBanner
                             id="work-stale-notice"
                             visible=stale
-                            on_reload=Callback::new(move |_| load_case(case_id.get_untracked(), true))
+                            on_reload=Callback::new(move |_| load_case(case_id.get_untracked(), Some("work-actions-title")))
                         />
 
                         {is_self_author.then(|| view! {
@@ -647,7 +762,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                 <ActionNoticeView
                                                     id="work-action-notice"
                                                     notice=action_notice
-                                                    on_reconcile=Callback::new(move |_| load_case(case_id.get_untracked(), false))
+                                                    on_reconcile=Callback::new(move |_| load_case(case_id.get_untracked(), Some("work-actions-title")))
                                                 />
 
                                                 {if !is_open {
@@ -862,7 +977,7 @@ pub fn WorkCasePage() -> impl IntoView {
                             </div>
                         </div>
                     </Stack>
-                }
+                }.into_any()
             })}
 
             <AskDialog
