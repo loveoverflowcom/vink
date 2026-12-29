@@ -120,7 +120,7 @@ tối đa 100 chủ thể). App không lưu email vào PostgreSQL.
 - `deleted` ghi nhận tài khoản đã xóa. App bỏ qua truy vấn email nếu đã nhận biên nhận xóa. Trong lúc chờ đồng bộ, Identity cũng trả `deleted` từ biên nhận của mình.
 - Khi phiên Staff và ghế Admin đã được xác thực nhưng truy vấn email lỗi, thiếu kết quả hoặc quá hạn, trang vẫn trả 200 với `unavailable`. Nếu chưa xác thực được phiên vì Identity không phản hồi, App giữ lỗi 503 của cửa Staff.
 - App kiểm lại ghế sau khi chờ Identity. Phiên bị từ chối trả 401, tài khoản bị khóa hoặc mất ghế trả 403. Không trả email trong các lỗi này.
-- Hướng sản phẩm đang ghi ở đề xuất [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) (`PENDING`, chưa có signoff).
+- Quy tắc nhận diện theo [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) đã được chủ sản phẩm duyệt ([`PRODUCT_CONFIRMED`](../../decisions/signoffs/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml)).
 
 ## Khoảng trống đã đối chiếu
 

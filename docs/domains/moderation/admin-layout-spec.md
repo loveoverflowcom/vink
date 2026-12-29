@@ -373,7 +373,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
   Page #profile-page
     BackLink “Thành viên”
     Header — không nền thẻ: ảnh, H1 #profile-heading (thêm “(Bạn)” khi là chính mình), #profile-email-row (`#profile-email` + nút `#profile-copy-email` khi đã xác minh), #profile-handle, #profile-standing.
-      Tên và email đã xác minh là thông tin nhận diện chính (`VDR-ADMIN-MEMBER-IDENTITY@r1` đang `PENDING`). `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
+      Tên và email đã xác minh là thông tin nhận diện chính (`VDR-ADMIN-MEMBER-IDENTITY@r1`, `PRODUCT_CONFIRMED`). `@địa chỉ` có thể thay đổi nên chỉ là thông tin phụ.
       Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”. Mã thành viên đầy đủ nằm trong khối gập `#profile-reference` (“Thông tin đối chiếu”) kèm nút `#profile-copy-id`; không lấy UUID thay email.
     Hai thẻ cạnh nhau khi đủ chỗ; trạng thái là nhãn ở cuối dòng tiêu đề, có chữ và biểu tượng
       Card #profile-moderator — #moderator-status, #moderator-notice, các nút
@@ -937,7 +937,7 @@ hiện là mẫu riêng của Admin.
 
 ## Quy tắc nhận diện và hiển thị mã (#1445)
 
-Hướng sản phẩm được đề xuất trong [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) (**`PENDING`**, chưa có signoff của chủ sản phẩm).
+Chủ sản phẩm đã duyệt [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions/proposals/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml) ngày 29/12/2026 ([`PRODUCT_CONFIRMED`](../../decisions/signoffs/moderation/VDR-ADMIN-MEMBER-IDENTITY.r1.toml)).
 
 - **Thứ bậc nhận diện (Thành viên và Phản hồi):**
   - Danh sách thành viên (`#members-list`), hồ sơ thành viên (`#profile-page`) và đầu trang chi tiết phản hồi (`#fb-reporter`) hiện **tên hiển thị** và **email đã xác minh** làm nhận diện chính. `@địa chỉ` do người dùng tự sửa nằm ở dòng phụ nhỏ và nhạt hơn. Khi chưa có địa chỉ, danh sách và hồ sơ ghi “Chưa có địa chỉ”. Chi tiết phản hồi bỏ phần này trên dòng thông tin hồ sơ.
