@@ -231,28 +231,33 @@ pub fn TwoStepSignIn(
             handle.clear();
         }
     });
-    let show_step = move |next: Step| {
-        let show = move || {
+    let show_step = move |next: Step, message: Option<String>| {
+        let show = move |message: Option<String>| {
             if next != Step::Code {
                 expires.set(None);
             }
             step.set(next);
+            // A closed challenge belongs to the new step. The outgoing form is inert.
+            if message.is_some() {
+                error.set(message);
+            }
         };
         #[cfg(target_arch = "wasm32")]
-        if !dialog
-            && let Ok(handle) = set_timeout_with_handle(
+        if !dialog {
+            let delayed_message = message.clone();
+            if let Ok(handle) = set_timeout_with_handle(
                 move || {
                     motion.set(Some("enter"));
-                    show();
+                    show(delayed_message);
                 },
                 STEP_LEAVE,
-            )
-        {
-            motion.set(Some("leave"));
-            leave_timeout.set_value(Some(handle));
-            return;
+            ) {
+                motion.set(Some("leave"));
+                leave_timeout.set_value(Some(handle));
+                return;
+            }
         }
-        show();
+        show(message);
     };
     let wrong_password = RwSignal::new(false);
     let report_failure = move |failure: Failure| {
@@ -361,17 +366,17 @@ pub fn TwoStepSignIn(
                 Ok(sent) => {
                     password.clear();
                     expires.set(Some(sent.expires_at));
-                    show_step(Step::Code);
+                    show_step(Step::Code, None);
                 }
                 Err(failure) => report_failure(failure),
             }
         });
     };
 
-    let reset_step = move || {
+    let reset_step = move |message| {
         code.clear();
         code_error.set(None);
-        show_step(Step::Password);
+        show_step(Step::Password, message);
     };
     let send_code = move || {
         if !can_submit() || !code.ready() {
@@ -407,18 +412,16 @@ pub fn TwoStepSignIn(
                     on_signed_in.run(());
                 }
                 Ok(_) => {
-                    reset_step();
-                    error.set(Some(Failure::Ineligible.message()));
+                    reset_step(Some(Failure::Ineligible.message()));
                 }
                 Err(Failure::Ineligible) if dialog => session.refused(&Failure::Ineligible),
                 Err(Failure::ChallengeClosed) if dialog => {
-                    reset_step();
+                    reset_step(None);
                     step.set(Step::Expired);
                     session.refresh();
                 }
                 Err(failure @ (Failure::ChallengeClosed | Failure::Ineligible)) => {
-                    reset_step();
-                    error.set(Some(failure.sign_in_message()));
+                    reset_step(Some(failure.sign_in_message()));
                 }
                 Err(Failure::CodeRejected) => {
                     code_error.set(Some(Failure::CodeRejected.sign_in_message()));
@@ -583,14 +586,15 @@ pub fn TwoStepSignIn(
                         </div>
                         {move || (dialog && code_error.get().is_some()).then(|| view! {
                             <Button id="reauth-restart" variant=ButtonVariant::Text state=secondary
-                                on_press=move |_| reset_step()>"Lấy mã mới"</Button>
+                                on_press=move |_| reset_step(None)>"Lấy mã mới"</Button>
                         })}
                         <div class="vk-admin-auth-actions vk-admin-auth-actions--code">
                             {(!dialog).then(|| view! { <Button id=format!("{id}-back") variant=ButtonVariant::Text
                                 leading=IconName::ArrowBack state=secondary
                                 on_press=move |_| {
+                                    if leaving() { return; }
                                     if !retry_wait.get_untracked() { error.set(None); }
-                                    reset_step();
+                                    reset_step(None);
                                 }>"Quay lại"</Button> })}
                             {cancel()}
                             <Button id=format!("{id}-code-submit") kind=ButtonKind::Submit state=state
