@@ -1568,7 +1568,7 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 #read-toc-sheet {
   inset: 0 0 0 auto;
   box-sizing: border-box;
-  inline-size: min(20rem, calc(100vw - 56px));
+  inline-size: min(20rem, calc(100% - 56px));
   max-inline-size: none;
   block-size: 100dvh;
   max-block-size: none;

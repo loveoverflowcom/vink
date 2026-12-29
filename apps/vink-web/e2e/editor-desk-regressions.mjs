@@ -1035,6 +1035,8 @@ async function localStructure(page, { args, check }) {
   await page.send('Emulation.setEmulatedMedia', {features:[{name:'prefers-reduced-motion',value:'reduce'}]});
   await touchChoice(page, '#read-toc-open');
   await page.waitFor("document.querySelector('#read-toc-sheet:modal')", 'mobile reading drawer');
+  check(await page.eval(`document.querySelector('#read-toc-sheet').getBoundingClientRect().left >= 56`),
+    'at least 56px of scrim remain with large text and a vertical scrollbar');
   check(await page.eval(`[document.documentElement, document.querySelector('#read-toc-sheet'),
     document.querySelector('.read-drawer')].every(el => el.scrollWidth <= el.clientWidth)`), 'no scroll across at 320/200%');
   check(await page.eval(`matchMedia('(prefers-reduced-motion: reduce)').matches &&
