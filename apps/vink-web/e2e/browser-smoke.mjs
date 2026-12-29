@@ -1319,7 +1319,8 @@ async function launchChrome(existingProfile) {
   if (process.env.CI || process.env.VINK_CHROME_NO_SANDBOX) flags.push('--no-sandbox');
   // Headless Chrome can report hover:none even when CDP injects mouse events. Mouse probes
   // use Blink's hover-capable fine pointer types (hover = 2, fine = 4).
-  if (['main', 'appearance-shell', 'bottom-navigation', 'author-search'].includes(args.phase)) {
+  // Editor also verifies the mouse-only Enter hint on desktop topic suggestions (#1435).
+  if (['main', 'appearance-shell', 'bottom-navigation', 'author-search', 'editor'].includes(args.phase)) {
     flags.push('--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4');
   }
   // #234 measures a new SSR document with back_forward navigation timing, not a BFCache hit.
@@ -6501,6 +6502,8 @@ async function draftTags(page, workId) {
   await page.capture('1435-topic-empty');
   await checkTopicFieldLayout(page);
   await topicAboveKeyboard(page);
+  check(await page.eval("matchMedia('(hover: hover) and (pointer: fine) and (min-width: 1024px)').matches"),
+    '#1435 the desktop topic field has a hover-capable fine pointer for its Enter hint');
   // Unaccented words find the accented name. The match is bold and the first row is marked.
   await typeTopic(page, 'do');
   await page.waitFor(`${TOPIC_ACTIVE}?.textContent.startsWith('Đô thị')`, 'suggestions for unaccented words');

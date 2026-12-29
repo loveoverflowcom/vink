@@ -10,7 +10,7 @@ thay phần tương ứng của r5. [Ảnh và nguồn 28 khung trên Drive](htt
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Thiết kế | Đã duyệt r5. Bảng bên và nút đầu trang: chủ sản phẩm chốt kiểu thiết kế bằng lời ngày 29/12/2026 ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)) |
+| Thiết kế | Đã duyệt r5 ngày 28/12. Ngày 29/12/2026, chủ sản phẩm chốt bằng lời thiết kế bảng bên và nút đầu trang ([#1435](https://github.com/loveoverflowcom/vink/issues/1435)). [#1440](https://github.com/loveoverflowcom/vink/pull/1440) cập nhật riêng bố cục mục lục đọc ở nhóm D. Ảnh và lời duyệt r5 thuộc bản gốc. |
 | Quy tắc tên tác phẩm mà nhóm B, C dùng | [VDR-DOCUMENT-SOURCE-FORMAT@r4](../../decisions/proposals/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) [ACCEPTED](../../decisions/signoffs/content/VDR-DOCUMENT-SOURCE-FORMAT.r4.toml) |
 | Một nút lưu và gửi duyệt | [VDR-EDITOR-SAVE-PROJECTION@r6](../../decisions/proposals/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) [ACCEPTED](../../decisions/signoffs/editor/VDR-EDITOR-SAVE-PROJECTION.r6.toml) |
 | Triển khai | Product Web trong [#1425](https://github.com/loveoverflowcom/vink/issues/1425), cùng [Editor R4](editor-layout.md) và [trang đọc](../public-reading/design.md) |
@@ -39,12 +39,15 @@ Bàn viết
    └─ W3.3 Mục lục: tên bài → cây đề mục (cuộn) → hàng ghim cuối: Thêm chương, tổng số từ
 
 Trang đọc (Xem nháp / Công khai)
-├─ R1 Cột mục lục (chỉ khi đủ rộng)
-├─ R2 Bài: Quay lại → tên bài → tác giả → nút Mục lục (khi hẹp) → thân bài
-└─ R3 Nút nổi “mục đang đọc” (chỉ khi hẹp)
+├─ R1 Hàng trên: Quay lại → Mục lục (hẹp) → ⋯ (xem nháp)
+│  ├─ Thông báo về bản đang đọc (công khai, nếu có)
+│  └─ Cột mục lục bên phải (đủ rộng)
+└─ R2 Bài: tên bài → tác giả hoặc thời điểm sửa nháp
+   ├─ R3 Nút nổi “mục đang đọc” và ngăn mục lục (hẹp)
+   └─ Thân bài hoặc trạng thái nháp trống
 ```
 
-Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và R1 thành bảng trượt mở bằng nút, đóng thì trả focus về nút đã mở.
+Thứ tự đọc và Tab theo đúng thứ tự trên. Khi hẹp, W3 và mục lục ở R1 thành bảng trượt mở bằng nút, đóng thì trả focus về nút đã mở.
 
 ## Nút duy nhất ở đầu trang (W1)
 
@@ -133,12 +136,17 @@ Bảng bên không có nút lưu hay gửi. Nhãn nói đúng việc sẽ làm:
 
 ## D. Mục lục khi đọc (R1–R3)
 
-- Hiện khi có từ hai đề mục, không tính tên bài. Ít hơn thì không có nút và không chừa cột.
+> **Cập nhật 29/12/2026:** chủ sản phẩm yêu cầu đưa mục lục sang bên phải, dùng ngăn trượt khi hẹp và làm nhãn
+> “Mục lục” nhẹ hơn, có biểu tượng menu. Phần này thay vị trí cột trái và bảng dưới của bản duyệt r5.
+
+- Hiện khi có từ hai đề mục, không tính tên bài. Không có hoặc chỉ có một đề mục thì không có nút, ngăn hay cột.
 - Mục lục lấy từ đúng bản đang mở. Trang công khai không chứa đề mục nào chỉ có trong nháp, kể cả trong HTML SSR.
-- Đủ rộng: cột trái 15rem, cách bài 40 px, dính khi cuộn. Ngưỡng là vùng nội dung chứa đủ cột, khoảng cách và cột chữ (57rem + 40 px). Thu gọn chỉ còn nút, cột chữ không xê dịch.
-- Hẹp: nút “Mục lục · N mục” ngay dưới tác giả, mở bảng dưới. Cuộn qua nút rồi cuộn ngược lên thì hiện nút nổi ghi tên mục đang đọc. Cuộn xuống thì ẩn.
+- Đủ rộng: cột phải 15rem, cách bài 40 px, bắt đầu ngang tên bài, dính khi cuộn. Ngưỡng là vùng nội dung chứa đủ cột, khoảng cách và cột chữ (57rem + 40 px). Thu gọn chỉ còn nút, cột chữ không xê dịch.
+- Nhãn “Mục lục” có biểu tượng menu, không nền, màu `on-surface-variant`, nét thường, cách dòng đầu 12 px.
+- Hẹp: nút “Mục lục” ở hàng trên cùng, bên phải nút Quay lại. Vùng nội dung tới 32rem chỉ hiện biểu tượng, đích 44 px. Nút mở ngăn trượt từ bên phải, cao hết màn, rộng 20rem và luôn chừa ít nhất 56 px. Chạm ra ngoài, nút Đóng hoặc Escape đóng ngăn và trả focus về nút mở.
+- Cuộn qua nút rồi cuộn ngược lên thì hiện nút nổi ghi tên mục đang đọc. Cuộn xuống thì ẩn. Mở từ nút nổi rồi đóng mà không chọn mục thì focus về nút nổi.
 - Dòng đầu là “Đầu bài”, không lặp tên bài. Hiện hai cấp đầu, cấp sâu hơn chỉ mở trong nhánh đang đọc.
-- Bấm mục: tới đúng đề mục, cách mép trên 24 px, focus vào đề mục, bảng đóng.
+- Bấm mục: tới đúng đề mục, cách mép trên 24 px, focus vào đề mục, ngăn đóng.
 - Lịch sử: nhảy nhiều mục chỉ thêm một bước. Quay lại lần đầu về chỗ đang đọc trước khi nhảy, lần sau mới rời trang.
 
 **Cỡ chữ đề mục, áp cho mọi trang đọc Markdown**
@@ -156,7 +164,7 @@ Bảng bên không có nút lưu hay gửi. Nhãn nói đúng việc sẽ làm:
 | Bảng bên khi viết | Cột bên phải, thu được | Bảng trượt bên phải, đóng bằng × | Bảng dưới, cao tối đa 82%, đóng bằng ×, nằm trên bàn phím ảo |
 | Gợi ý chủ đề | Nổi ngay dưới ô | Trong bảng, đẩy phần dưới xuống | Trong bảng, đẩy phần dưới xuống |
 | Thanh soạn | Một hàng | Một hàng | Một hàng tới 320 px, hai hàng khi chữ 200% |
-| Mục lục đọc | Cột trái khi đủ chỗ | Nút và bảng trượt | Nút, bảng dưới, nút nổi |
+| Mục lục đọc | Cột phải khi đủ chỗ, nếu thiếu dùng ngăn bên phải | Ngăn bên phải, nút nổi | Ngăn bên phải, nút nổi. Nút trên cùng chỉ hiện biểu tượng khi vùng đọc ≤ 32rem |
 
 Ở 320 px với chữ 200%: không cuộn ngang, chữ dài xuống dòng.
 

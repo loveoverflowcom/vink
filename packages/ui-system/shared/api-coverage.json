@@ -1203,8 +1203,8 @@
       },
       {
         "owner": "apps/vink-web/src/pages/reader_outline.rs",
-        "reason": "Mục lục của bản đang đọc, gồm cột bên và bảng trên màn hình hẹp.",
-        "families": "#read-toc-open #read-toc-sheet .read-floating .vk-read-mobile .vk-read-rail"
+        "reason": "Mục lục của bản đang đọc, gồm cột bên phải và ngăn trượt trên màn hình hẹp.",
+        "families": "#read-toc-open #read-toc-sheet .read-drawer .read-floating .vk-read-mobile .vk-read-rail .vk-read-toggle @vk-read-drawer-in"
       },
       {
         "owner": "apps/vink-web/src/pages/work_info.rs",
@@ -1289,7 +1289,7 @@
       {
         "owner": "apps/vink-web/src/pages/mod.rs",
         "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
-        "families": "#reader-return .vk-public-row .vk-reader-endorsement .vk-reader-page .vk-reader__header"
+        "families": "#reader-return .vk-public-row .vk-read-bar .vk-reader-endorsement .vk-reader-page .vk-reader__header"
       },
       {
         "owner": "apps/vink-web/src/pages/profile/browser/handle.rs",
@@ -1348,8 +1348,8 @@
       },
       {
         "owner": "apps/vink-web/src/pages/draft_read.rs",
-        "reason": "Hàng thao tác, tiêu đề, trạng thái riêng tư và nội dung trống khi xem nháp.",
-        "families": "#draft-read-back #draft-read-bar #draft-read-empty #draft-read-header #draft-read-meta"
+        "reason": "Hàng thao tác, tiêu đề, trạng thái riêng tư khi xem nháp.",
+        "families": "#draft-read-back #draft-read-bar #draft-read-header #draft-read-meta"
       },
       {
         "owner": "apps/vink-web/src/pages/submitted_revision.rs",
