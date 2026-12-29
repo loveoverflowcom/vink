@@ -136,6 +136,27 @@ export async function newDraft(page, base, title, body, beforeWriting) {
   return work;
 }
 
+// Independent counts for #1436. The moderator has no queue access yet at this point.
+function publicationCounts(work) {
+  const db = new URL(process.env.DATABASE_URL);
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname) ||
+      db.pathname !== '/vink_verify_web_publication' || !/^[0-9a-f-]{36}$/.test(work)) {
+    throw new Error('Expected a local publication scratch database and a work UUID');
+  }
+  const result = execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1', '-v', 'work=' + work], {
+    env: {
+      ...process.env, PGDATABASE: db.pathname.slice(1), PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+      PGPORT: db.port, PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password),
+    },
+    input: `SELECT (SELECT count(*) FROM revisions WHERE work_id = :'work'),
+                   (SELECT count(*) FROM work_metadata_snapshots WHERE work_id = :'work'),
+                   (SELECT count(*) FROM moderation_cases WHERE work_id = :'work');`,
+    encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const [revisions, metadata, cases] = result.trim().split('|').map(Number);
+  return { revisions, metadata, cases };
+}
+
 /** #533: drive the actual editor and count publication writes independently of its copy. */
 async function submissionStructure(author, base, check) {
   let pending;
@@ -147,7 +168,42 @@ async function submissionStructure(author, base, check) {
     await author.waitFor(EDITOR_READY, 'local editor');
     await author.typeInBody('Mưa');
     await author.waitStatus('saved');
-    await author.eval("document.querySelector('.cm-content').cmTile.root.view.dispatch({changes:{from:0,to:3}})");
+    await author.waitFor("document.querySelector('#publication')?.dataset.phase === 'ready'", 'first private draft');
+    const id = await author.eval("location.pathname.split('/').pop()");
+    await author.viewport(1440, 900);
+    const saves = new Wire(author);
+    await choose(author, 'public');
+    const assertPrivate = async (kind, count) => {
+      const state = await stateOf(author, id);
+      const facts = {
+        writes: saves.count('PUT', '/drafts/' + id),
+        snapshots: saves.count('POST', '/snapshots'),
+        submissions: saves.count('POST', '/publication/request-public'),
+        ...publicationCounts(id),
+      };
+      console.log('1436 private ' + kind, JSON.stringify(facts));
+      check(facts.writes === count && facts.snapshots === 0 && facts.submissions === 0 &&
+        facts.revisions === 0 && facts.metadata === 0 && facts.cases === 0 &&
+        state.revisions.length === 0 && state.audience === 'private' && !state.pointer && !state.intent,
+        kind + ' only saves the private draft even with Công khai selected');
+    };
+    await author.typeInBody(' rơi');
+    await author.waitStatus('saved');
+    await assertPrivate('autosave', 1);
+    await author.typeInBody(' nhẹ');
+    await author.key('s', author.mod);
+    await author.waitStatus('saved');
+    await assertPrivate('shortcut', 2);
+    await author.typeInBody(' trên hiên.');
+    check(await author.eval("document.querySelector('#audience-visibility-public').checked"), 'public choice remains selected');
+    await author.click('#back-to-desk');
+    await author.waitFor("location.pathname === '/desk'", 'private flush before leaving');
+    await assertPrivate('departure', 3);
+    await saves.close();
+    await author.goto(base + '/desk/' + id);
+    await author.waitFor(EDITOR_READY + " && document.querySelector('#publication')?.dataset.phase === 'ready'", 'reopen private draft');
+    check(await author.body() === 'Mưa rơi nhẹ trên hiên.', 'three private writes reload exactly');
+    await author.eval("{const v=document.querySelector('.cm-content').cmTile.root.view;v.dispatch({changes:{from:0,to:v.state.doc.length}})}");
     await author.waitFor(EDITOR_READY + " && document.querySelector('#publication')?.dataset.phase === 'ready'", 'new editor and publication facts');
     const work = await author.eval("location.pathname.split('/').pop()");
     await openPanel(author);
@@ -187,6 +243,9 @@ async function submissionStructure(author, base, check) {
     await author.click('#publication-retry');
     await waitPhase(author, 'reconciled', 'short poem submitted after snapshot replay', 30000);
     const confirmed = await stateOf(author, work);
+    const counts = publicationCounts(work);
+    check(counts.revisions === 1 && counts.metadata === 1 && counts.cases === 1,
+      'explicit submission alone creates one revision, metadata snapshot and review case');
     check(confirmed.revisions.length === 1 && confirmed.revisions[0].moderation === 'pending' && !confirmed.pointer && confirmed.intent?.revision_id === confirmed.revisions[0].revision_id &&
       wire.count('POST', '/snapshots') === 2 && wire.count('POST', '/publication/request-public') === 1, format + ' one revision and one reviewed intent');
     check((await author.draft(work)).document.source.endsWith('u\u031b\u0301'), 'NFD poem roundtrips exactly');
@@ -885,15 +944,15 @@ export async function publicationAuthor(page, { args, check, openPage }) {
     snapshot: wire.count('POST', '/snapshots'),
     submit: wire.count('POST', '/publication/request-public'),
   });
+  await holdEditorDebounce(author);
   await pickFormTag(author);
   await author.waitFor(`document.querySelector('${PUBLICATION}')?.dataset.phase === 'ready'`, 'the region has read the state');
   check(await author.eval("document.querySelector('#audience-visibility-public').checked && document.querySelector('#publication-status').innerText === 'Chỉ mình bạn thấy cho đến khi bài được duyệt.'"),
     'a new draft starts on Công khai and says it is still private');
   const before = await stateOf(author, work);
   check(before.audience === 'private' && before.revisions.length === 0 && !before.pointer, 'the server shows a private draft with no revision before the submission');
-  // This case submits both dirty fields. Hold only the text debounce until
-  // the press. editorAutosave separately verifies the real 1.5 s timer.
-  await holdEditorDebounce(author);
+  // Both edits remain pending until the explicit press. The real shared 3 s
+  // timer runs in submissionStructure and editorAutosave.
   await author.typeInBody(`\n\n${LINE_1B}`);
   const original = await author.body();
   const row = '#outline-jump-' + original.indexOf('## Bến cũ');

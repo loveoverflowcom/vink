@@ -28,6 +28,12 @@ pub enum Failure {
     Unexpected,
 }
 
+impl Failure {
+    pub fn retryable(self) -> bool {
+        matches!(self, Self::Offline | Self::Network | Self::Unavailable)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SaveRejection {
     Conflict { current_version: i64 },
@@ -122,9 +128,12 @@ impl EditorSession {
         }
     }
 
-    pub fn created_before_retry(&mut self, ticket: SaveTicket) {
-        if self.in_flight == Some(ticket) && self.base_version == 0 {
-            self.base_version = 1;
+    /// A read confirmed the previously sent document, not the newer edit
+    /// being saved. A failed follow-up must retain this recovered fence.
+    pub fn confirmed_before_retry(&mut self, ticket: SaveTicket, version: i64) {
+        if self.in_flight == Some(ticket) && ticket.expected_version.checked_add(1) == Some(version)
+        {
+            self.base_version = version;
         }
     }
 
@@ -396,6 +405,54 @@ impl DraftSession {
             && !self.text.has_unsaved_text()
             && self.tags_unsaved()
             && !self.pictures.has_unsaved()
+    }
+
+    /// Only edits move the deadline. In particular, a slow reply must not add
+    /// three more seconds to the wait for a newer selection or paragraph.
+    pub fn autosave_key(&self) -> Option<(u64, u64)> {
+        let dirty = (!self.text.is_empty() && self.text.has_unsaved_text())
+            || (self.text.acknowledged_version() > 0 && self.tags_unsaved());
+        dirty.then(|| {
+            (
+                self.text.edits(),
+                self.tags.as_ref().map_or(0, TagSession::edits),
+            )
+        })
+    }
+
+    pub fn needs_retry(&self) -> bool {
+        matches!(self.text.status(), SaveStatus::Failed(reason) if reason.retryable())
+            || matches!(self.tag_status(), Some(TagStatus::Failed(reason)) if reason.retryable())
+    }
+
+    pub fn can_flush(&self) -> bool {
+        !self.not_saved()
+            && !self.only_local_tags()
+            && !(self.text.has_unsaved_text() && self.text.is_empty())
+            && self.pictures.waiting() == 0
+            && !self.held_by_pictures()
+    }
+
+    pub fn autosave_parts(&self, retry: bool) -> (bool, bool) {
+        let text = self.text.autosave_edit().is_some()
+            || (retry && matches!(self.text.status(), SaveStatus::Failed(f) if f.retryable()));
+        let tags = match self.tag_status() {
+            Some(TagStatus::Unsaved) => true,
+            Some(TagStatus::Failed(f)) => retry && f.retryable(),
+            _ => false,
+        };
+        (
+            text && self.text.can_save(),
+            tags && self.text.acknowledged_version() > 0,
+        )
+    }
+
+    pub fn begin_autosave(&mut self, retry: bool) -> DraftTicket {
+        let (text, tags) = self.autosave_parts(retry);
+        DraftTicket {
+            text: text.then(|| self.text.begin_save()).flatten(),
+            tags: tags.then(|| self.start_tags()).flatten(),
+        }
     }
 
     /// Take the latest selection after the create ACK, even if the author changed it during POST.
@@ -697,6 +754,65 @@ impl<T: Copy + Eq + std::fmt::Debug> LeaveGuard<T> {
 mod tests {
     use super::*;
     use crate::tag_state::{Selection, TagRejection};
+
+    #[test]
+    fn autosave_tracks_edits_independently_of_replies_and_waits_for_creation() {
+        let mut s = DraftSession::loaded(0);
+        s.tags.as_mut().unwrap().add_theme("one").unwrap();
+        assert_eq!(s.autosave_key(), None);
+        assert!(!s.can_flush());
+        assert!(s.begin_autosave(false).is_empty());
+        s.text.edited();
+        let key = s.autosave_key();
+        let create = s.begin_autosave(false);
+        assert_eq!(s.autosave_key(), key);
+        assert!(create.tags.is_none());
+        s.tags.as_mut().unwrap().choose_form(Some("poem".into()));
+        let newer = s.autosave_key();
+        assert_ne!(key, newer);
+        s.text.save_succeeded(create.text.unwrap(), 1);
+        assert_eq!(s.autosave_key(), newer);
+        let tags = s.begin_autosave(false);
+        assert!(tags.text.is_none() && tags.tags.is_some());
+        assert!(s.begin_autosave(false).is_empty());
+        s.text.edited();
+        let text = s.begin_autosave(false);
+        assert!(text.text.is_some() && text.tags.is_none());
+        assert!(s.can_flush());
+    }
+
+    #[test]
+    fn autosave_retries_only_transient_failures_with_a_permit() {
+        for reason in [
+            Failure::Network,
+            Failure::Offline,
+            Failure::Unavailable,
+            Failure::Forbidden,
+            Failure::Invalid,
+            Failure::Unauthenticated,
+            Failure::Unexpected,
+        ] {
+            let mut s = draft(true, true);
+            let both = s.begin_autosave(false);
+            s.text
+                .save_rejected(both.text.unwrap(), SaveRejection::Failed(reason));
+            s.tags.as_mut().unwrap().save_rejected(
+                both.tags.unwrap(),
+                crate::tag_state::TagRejection::Failed(reason),
+            );
+            s.text.edited();
+            assert!(!s.can_flush());
+            assert!(s.begin_autosave(false).is_empty());
+            let retry = s.begin_autosave(true);
+            let allowed = matches!(
+                reason,
+                Failure::Network | Failure::Offline | Failure::Unavailable
+            );
+            assert_eq!(retry.text.is_some(), allowed);
+            assert_eq!(retry.tags.is_some(), allowed);
+            assert!(s.begin_autosave(true).is_empty());
+        }
+    }
 
     #[test]
     fn clearing_a_local_draft_does_not_hold_navigation() {

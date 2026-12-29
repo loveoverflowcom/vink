@@ -785,7 +785,7 @@ async function refusedSave(page, check, traffic, draft) {
   await page.waitFor(`!${leaveDialog}?.open`, 'back to fix the reference');
   await place(page, 'Thêm chữ.', 'Thêm chữ.'.length);
   await insert(page, ' Gõ tiếp.');
-  await sleep(2500);
+  await sleep(3250);
   check(writes() === sent, 'typing on does not send the refused reference again');
   await page.click('#publication-pictures');
   await page.waitFor(`document.activeElement.closest('.vk-image-slot[data-state="unusable"]') && document.activeElement.textContent === 'Bỏ ảnh'`,
@@ -952,7 +952,7 @@ export async function firstDraftImages(page, { args, check }) {
   check(shown.every(({ words: state }) => state === 'Thêm tiêu đề hoặc vài chữ để lưu ảnh.') && await page.eval(`document.querySelector('.vk-editor-placeholder').hidden`),
     'the card asks for a title or a few words ' + JSON.stringify(shown));
   await page.capture('editor-images-needs-text-390', { requiredTargets: ['.vk-image-slot'] });
-  await sleep(2000);
+  await sleep(3250);
   await page.key('s', page.mod);
   await sleep(300);
   const writes = () => traffic.requests.filter(({ method, path }) => ['POST', 'PUT'].includes(method) && path.startsWith('/api/v1/drafts'));

@@ -1296,7 +1296,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         confirmed.with_value(|saved| s.text.observe_source(&source, saved));
     };
     #[cfg(feature = "browser")]
-    let first_write = StoredValue::new(None::<crate::contract::DocumentDto>);
+    let unconfirmed = StoredValue::new(None::<crate::contract::DocumentDto>);
     #[cfg(feature = "browser")]
     let canonicalize = {
         let navigate = leptos_router::hooks::use_navigate();
@@ -1329,7 +1329,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     let tab = crate::account::Session::current();
     #[cfg(feature = "browser")]
     let edit_scope = StoredValue::new((None::<String>, false));
-    let edited = move || {
+    let leave_open = RwSignal::new(false);
+    let mark_edit = move || {
+        // An author who resumes editing while a silent departure is waiting
+        // keeps the editor. The outstanding acknowledgement still settles.
+        if !leave_open.get_untracked() && leave.with_untracked(|g| g.pending().is_some()) {
+            leave.update(LeaveGuard::stay);
+        }
         empty_hint.set(false);
         end_saved_hint();
         #[cfg(feature = "browser")]
@@ -1338,6 +1344,9 @@ fn Editor(draft: Draft) -> impl IntoView {
             tab.standing
                 .with_untracked(|s| *s == crate::session::Standing::Unknown),
         ));
+    };
+    let edited = move || {
+        mark_edit();
         session.update(|s| {
             s.text.edited();
             if !composing.get_untracked() {
@@ -1345,7 +1354,6 @@ fn Editor(draft: Draft) -> impl IntoView {
             }
         });
     };
-    let leave_open = RwSignal::new(false);
     let last_field = StoredValue::new(Field::Body);
     let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
@@ -1571,8 +1579,9 @@ fn Editor(draft: Draft) -> impl IntoView {
     }
     let heading_menu_open = RwSignal::new(false);
     let former_title = RwSignal::new(None::<(u64, String)>);
-    // Normal text autosave stays quiet (#593 AC-12). An edit the timer will send hides the
+    // Normal autosave stays quiet (#593 AC-12). An edit the timer will send hides the
     // readout for a grace period; a send the timer started shows progress only once slow.
+    let quiet_wait = RwSignal::new(false);
     let quiet_autosave = RwSignal::new(false);
     #[cfg(feature = "browser")]
     let quiet_send_timer: StoredValue<Option<TimeoutHandle>, LocalStorage> =
@@ -1608,13 +1617,17 @@ fn Editor(draft: Draft) -> impl IntoView {
         settle_leave();
     };
     let send_tags = move |ticket: TagTicket| {
-        let Some(request) = session.with_untracked(|s| {
-            let selection = s.tags.as_ref()?.submitted(ticket)?;
-            Some(crate::contract::SaveDraftTagsRequest {
-                expected_version: ticket.expected_version,
-                form: selection.form.clone(),
-                themes: selection.themes.clone(),
-            })
+        let Some((request, readback)) = session.with_untracked(|s| {
+            let tags = s.tags.as_ref()?;
+            let selection = tags.submitted(ticket)?;
+            Some((
+                crate::contract::SaveDraftTagsRequest {
+                    expected_version: ticket.expected_version,
+                    form: selection.form.clone(),
+                    themes: selection.themes.clone(),
+                },
+                tags.needs_readback(),
+            ))
         }) else {
             return;
         };
@@ -1627,16 +1640,54 @@ fn Editor(draft: Draft) -> impl IntoView {
                 let current = || {
                     scope.is_some() && tab.profile_scope.try_get_untracked() == Some(scope.clone())
                 };
-                if leave.try_with_untracked(LeaveGuard::released) != Some(false)
-                    || session.try_with_untracked(|s| s.in_flight().tags) != Some(Some(ticket))
-                {
+                let live = || {
+                    leave.try_with_untracked(LeaveGuard::released) == Some(false)
+                        && session.try_with_untracked(|s| s.in_flight().tags) == Some(Some(ticket))
+                };
+                if !live() {
                     return;
+                }
+                if readback && current() {
+                    let result = crate::api::load_draft_tags(&id).await;
+                    if !live() {
+                        return;
+                    }
+                    let focused = active_element_id_is("save");
+                    let write = session.try_update(|s| {
+                        let Some(tags) = s.tags.as_mut() else {
+                            return false;
+                        };
+                        let reason = match result {
+                            _ if !current() => Failure::Unauthenticated,
+                            Ok(stored) if stored.work_id == id => {
+                                labels.update(|l| {
+                                    l.learn(stored.form.iter().chain(stored.themes.iter()))
+                                });
+                                return tags.reconcile(
+                                    ticket,
+                                    stored.version,
+                                    crate::ui::adapters::tag_selection(&stored),
+                                );
+                            }
+                            Ok(_) => Failure::Unexpected,
+                            Err(error) => failure(&error),
+                        };
+                        tags.read_failed(ticket, reason);
+                        false
+                    });
+                    if write != Some(true) {
+                        after_ack(focused);
+                        return;
+                    }
                 }
                 let outcome = if current() {
                     crate::api::save_draft_tags(&id, &request).await
                 } else {
                     Err(ApiError::Unauthenticated)
                 };
+                if !live() {
+                    return;
+                }
                 let outcome = if current() {
                     outcome
                 } else {
@@ -1648,11 +1699,22 @@ fn Editor(draft: Draft) -> impl IntoView {
                         return;
                     };
                     match outcome {
-                        Ok(saved) => tags.save_succeeded(
-                            ticket,
-                            saved.version,
-                            Selection::new(saved.form, saved.themes),
-                        ),
+                        Ok(saved)
+                            if saved.work_id == id
+                                && ticket.expected_version.checked_add(1)
+                                    == Some(saved.version)
+                                && saved.form == request.form
+                                && saved.themes == request.themes =>
+                        {
+                            tags.save_succeeded(
+                                ticket,
+                                saved.version,
+                                Selection::new(saved.form, saved.themes),
+                            )
+                        }
+                        Ok(_) => {
+                            tags.save_rejected(ticket, TagRejection::Failed(Failure::Unexpected))
+                        }
                         Err(ApiError::TagConflict {
                             current_version,
                             stored,
@@ -1677,11 +1739,11 @@ fn Editor(draft: Draft) -> impl IntoView {
             });
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (request, settle_leave);
+        let _ = (request, readback, settle_leave);
     };
     // Sends the text as it is now. The ticket was taken in the same turn, so it covers exactly
     // this text. The outcome settles the session first; only then may the leave intent go.
-    let send_text = move |ticket: SaveTicket, reconcile: bool| {
+    let send_text = move |ticket: SaveTicket, reconcile: bool, auto: bool| {
         let request = save_request(ticket.expected_version, &body.snapshot());
         if !vink_markdown_text::name::has_draft_text(&request.document.source) {
             session.update(|s| {
@@ -1694,119 +1756,123 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
         #[cfg(feature = "browser")]
         {
-            let sent_source = request.document.source.clone();
+            let sent = request.document.clone();
             let id = work_id.get_value();
             let scope = tab.profile_scope.get_untracked();
             leptos::task::spawn_local(async move {
                 use crate::desk_state::SaveRejection;
-                // A missing response may hide a committed write. Keep the expected version:
-                // an advanced server version needs the existing explicit conflict recovery.
-                let ready = if reconcile && ticket.expected_version > 0 {
-                    match crate::api::load_draft(id.clone()).await {
-                        Ok(current) if current.version != ticket.expected_version => {
-                            Err(ApiError::VersionConflict {
-                                current_version: current.version,
-                            })
-                        }
-                        Ok(_) => Ok(()),
-                        Err(error) => Err(error),
-                    }
-                } else {
-                    Ok(())
+                let live = || {
+                    session.try_with_untracked(|s| s.text.in_flight()) == Some(Some(ticket))
+                        && leave.try_with_untracked(LeaveGuard::released) == Some(false)
                 };
-                // A GET can outlive the editor or an explicit discard. Never start a new
-                // mutation after that boundary. Staying only cancels navigation, not saving.
-                if !session
-                    .try_with_untracked(|s| s.text.in_flight() == Some(ticket))
-                    .unwrap_or(false)
-                    || leave
-                        .try_with_untracked(LeaveGuard::released)
-                        .unwrap_or(true)
-                {
+                let same_scope = || {
+                    scope.is_some() && tab.profile_scope.try_get_untracked() == Some(scope.clone())
+                };
+                if !live() {
                     return;
                 }
-                let same_scope = || tab.profile_scope.try_get_untracked() == Some(scope.clone());
-                let outcome = match ready {
-                    Ok(()) if !same_scope() || scope.is_none() => Err(ApiError::Unauthenticated),
-                    Ok(()) if ticket.expected_version == 0 => {
-                        let first = first_write
-                            .get_value()
-                            .unwrap_or_else(|| request.document.clone());
-                        first_write.set_value(Some(first.clone()));
-                        let result = match tab.principal.get_untracked() {
-                            Some(author) => {
-                                crate::api::create_draft(id.clone(), author, first.clone()).await
-                            }
-                            None => Err(ApiError::Unauthenticated),
-                        };
+                // A failed GET must never turn the newer unsent buffer into evidence
+                // of a prior write. Remember only documents actually dispatched.
+                let mut put_started = false;
+                let outcome = async {
+                    if !same_scope() {
+                        return Err(ApiError::Unauthenticated);
+                    }
+                    let mut request = request;
+                    let creating = ticket.expected_version == 0;
+                    let previous = unconfirmed.get_value();
+                    let mut recovered = None;
+                    if (reconcile && !creating) || previous.is_some() {
+                        let result = crate::api::load_draft(id.clone()).await;
+                        if !live() || !same_scope() {
+                            return Err(ApiError::Unauthenticated);
+                        }
                         match result {
-                            Ok(_) if !same_scope() => Err(ApiError::Unauthenticated),
-                            Ok(saved)
-                                if saved.work_id == id
-                                    && saved.version == 1
-                                    && saved.document == first =>
+                            Ok(stored) if stored.work_id != id => {
+                                return Err(ApiError::Unexpected { status: 200 });
+                            }
+                            Ok(stored)
+                                if !creating && stored.version == ticket.expected_version =>
                             {
-                                if session.try_with_untracked(|s| s.text.in_flight())
-                                    != Some(Some(ticket))
-                                    || leave.try_with_untracked(LeaveGuard::released) != Some(false)
-                                {
-                                    return;
-                                }
-                                first_write.set_value(None);
-                                canonicalize.run(id.clone());
-                                if request.document == first {
-                                    Ok(crate::contract::SavedDraft {
-                                        work_id: id,
-                                        version: 1,
-                                        updated_at: saved.updated_at,
-                                        image_ids: saved
-                                            .images
-                                            .into_iter()
-                                            .map(|image| image.asset_id)
-                                            .collect(),
-                                    })
-                                } else {
-                                    // Recovery confirmed the older POST. The newer buffer still needs a CAS.
-                                    confirmed.set_value(first.source);
-                                    session.update(|s| s.text.created_before_retry(ticket));
-                                    crate::api::save_draft(
-                                        id,
-                                        crate::contract::SaveDraftRequest {
-                                            expected_version: 1,
-                                            ..request
-                                        },
-                                    )
-                                    .await
-                                }
+                                // The original version is still current. The conditional PUT is safe.
                             }
-                            Ok(_) => Err(ApiError::Unexpected { status: 201 }),
-                            Err(error) => {
-                                if matches!(
-                                    error,
-                                    ApiError::Invalid { .. } | ApiError::ImagesUnusable { .. }
-                                ) {
-                                    first_write.try_set_value(None);
-                                }
-                                Err(error)
+                            Ok(stored)
+                                if ticket.expected_version.checked_add(1)
+                                    == Some(stored.version)
+                                    && previous.as_ref() == Some(&stored.document) =>
+                            {
+                                recovered = Some(stored)
                             }
+                            Ok(stored) => {
+                                return Err(ApiError::VersionConflict {
+                                    current_version: stored.version,
+                                });
+                            }
+                            Err(ApiError::NotFound) if creating => (),
+                            Err(error) => return Err(error),
                         }
                     }
-                    Ok(()) => crate::api::save_draft(id, request).await,
-                    Err(error) => Err(error),
-                };
+                    if creating && recovered.is_none() {
+                        let author = tab
+                            .principal
+                            .get_untracked()
+                            .ok_or(ApiError::Unauthenticated)?;
+                        let first = previous.unwrap_or_else(|| request.document.clone());
+                        unconfirmed.set_value(Some(first.clone()));
+                        let saved =
+                            crate::api::create_draft(id.clone(), author, first.clone()).await?;
+                        if !live() || !same_scope() {
+                            return Err(ApiError::Unauthenticated);
+                        }
+                        if saved.work_id != id || saved.version != 1 || saved.document != first {
+                            return Err(ApiError::Unexpected { status: 201 });
+                        }
+                        recovered = Some(saved);
+                    }
+                    if let Some(saved) = recovered {
+                        if creating {
+                            canonicalize.run(id.clone());
+                        }
+                        if saved.document == request.document {
+                            return Ok(crate::contract::SavedDraft {
+                                work_id: id.clone(),
+                                version: saved.version,
+                                updated_at: saved.updated_at,
+                                image_ids: saved
+                                    .images
+                                    .into_iter()
+                                    .map(|image| image.asset_id)
+                                    .collect(),
+                            });
+                        }
+                        confirmed.set_value(saved.document.source);
+                        session.update(|s| s.text.confirmed_before_retry(ticket, saved.version));
+                        request.expected_version = saved.version;
+                    }
+                    let expected = request.expected_version;
+                    put_started = true;
+                    let saved = crate::api::save_draft(id.clone(), request).await?;
+                    if saved.work_id != id || expected.checked_add(1) != Some(saved.version) {
+                        return Err(ApiError::Unexpected { status: 200 });
+                    }
+                    Ok(saved)
+                }
+                .await;
+                if !live() {
+                    return;
+                }
                 let outcome = if same_scope() {
                     outcome
                 } else {
                     Err(ApiError::Unauthenticated)
                 };
-                // The editor may have closed while the request was in flight.
-                if session.try_with_untracked(|s| s.text.in_flight()) != Some(Some(ticket)) {
-                    return;
+                if !matches!(&outcome, Err(error) if crate::tag_state::uncertain(failure(error))) {
+                    unconfirmed.set_value(None);
                 }
                 let was_save_focused = active_element_id_is("save");
                 let refused = match &outcome {
                     Err(ApiError::ImagesUnusable { asset_ids }) if asset_ids.is_empty() => {
-                        confirmed.with_value(|saved| malformed_additions(&sent_source, saved))
+                        confirmed.with_value(|saved| malformed_additions(&sent.source, saved))
                     }
                     Err(ApiError::ImagesUnusable { asset_ids }) => asset_ids.clone(),
                     _ => Vec::new(),
@@ -1817,7 +1883,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                         let newer = s.text.has_pending_newer_edits();
                         s.text.save_succeeded(ticket, saved.version);
                         s.pictures.acknowledged(&saved.image_ids);
-                        confirmed.set_value(sent_source);
+                        confirmed.set_value(sent.source);
                         if newer && !composing.get_untracked() {
                             observe_body(s);
                         }
@@ -1833,9 +1899,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                         .text
                         .save_rejected(ticket, SaveRejection::Failed(Failure::Invalid)),
                     Err(error) => {
+                        let reason = failure(&error);
+                        if put_started && crate::tag_state::uncertain(reason) {
+                            unconfirmed.set_value(Some(sent));
+                        }
                         s.pictures.refused(&refused);
-                        s.text
-                            .save_rejected(ticket, SaveRejection::Failed(failure(&error)));
+                        s.text.save_rejected(ticket, SaveRejection::Failed(reason));
                         // It may have left the text while the request was in flight.
                         if !refused.is_empty() && !composing.get_untracked() {
                             observe_body(s);
@@ -1844,6 +1913,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                 });
                 if applied.is_some() {
                     if created
+                        && (!auto || leave.with_untracked(|g| g.pending().is_some()))
                         && same_scope()
                         && leave.try_with_untracked(LeaveGuard::released) == Some(false)
                         && let Some(tags) = session.try_update(DraftSession::start_tags).flatten()
@@ -1858,13 +1928,13 @@ fn Editor(draft: Draft) -> impl IntoView {
             });
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (request, work_id, reconcile, settle_leave);
+        let _ = (request, work_id, reconcile, auto, settle_leave);
     };
-    // Sends exactly the selection the ticket recorded. A lost answer is reconciled by the next
-    // explicit save with the same expected version (TAG-PR-03 CHOICE-03), never resent here.
-    let send = move |ticket: DraftTicket, reconcile: bool| {
+    // After a manual create, flush the dependent selection immediately. For
+    // autosave the shared idle deadline also governs edits made during POST.
+    let send = move |ticket: DraftTicket, reconcile: bool, auto: bool| {
         if let Some(text) = ticket.text {
-            send_text(text, reconcile);
+            send_text(text, reconcile, auto);
         }
         if let Some(tags) = ticket.tags {
             send_tags(tags);
@@ -1877,7 +1947,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         end_quiet_autosave();
         let reconcile = reconcile_after_failure();
         if let Some(ticket) = session.try_update(DraftSession::begin_save) {
-            send(ticket, reconcile);
+            send(ticket, reconcile, false);
         }
     };
     let save_manual = move || {
@@ -1896,7 +1966,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             .try_update(DraftSession::begin_manual_save)
             .flatten()
         {
-            send(ticket, reconcile);
+            send(ticket, reconcile, false);
         } else if session.with_untracked(|s| {
             matches!(s.text.status(), SaveStatus::Saved { version } if version > 0)
                 && matches!(s.tag_status(), Some(TagStatus::Saved { .. }))
@@ -1923,54 +1993,71 @@ fn Editor(draft: Draft) -> impl IntoView {
             );
             quiet_send_timer.set_value(timer.ok());
         };
+        let waiting_edit = Memo::new(move |_| session.with(DraftSession::autosave_key));
         let candidate = Memo::new(move |_| {
-            let edit = session.with(|s| s.text.autosave_edit())?;
+            let edit = waiting_edit.get()?;
             let scope = tab.profile_scope.get()?;
             let route = params.read().get("id");
             let same_draft = route.as_deref() == Some(&work_id.get_value())
                 || (route.as_deref() == Some("new") && draft.version == 0);
-            // The draft read can beat the initial account check. Keep that edit and
-            // re-read this private draft under the confirmed account before sending it.
+            // An edit may precede the first session answer. Re-read under the
+            // confirmed account, never under another scope or after disposal.
             let (typed_as, needs_readback) = edit_scope.get_value();
             (same_draft
                 && (needs_readback || typed_as.as_ref() == Some(&scope))
                 && !composing.get()
-                && !leave_open.get()
+                && leave.with(|g| g.pending().is_none() && !g.released())
                 && body.state.get() == BodyState::Ready)
                 .then_some((edit, scope, needs_readback))
         });
+        // Expiry remains valid while an earlier request finishes. A reply
+        // unlocks its lane but cannot move the deadline or queue a duplicate.
+        let due = RwSignal::new(None);
         Effect::new(move |_| {
+            due.set(None);
             let Some(key) = candidate.get() else { return };
-            let timer = set_timeout_with_handle(
+            if let Ok(timer) = set_timeout_with_handle(
                 move || {
-                    if candidate.try_get_untracked().flatten().as_ref() != Some(&key)
-                        || body.is_composing()
-                        || leave.with_untracked(LeaveGuard::released)
-                    {
-                        return;
-                    }
-                    if let Some(ticket) = session.try_update(|s| s.text.begin_save()).flatten() {
-                        quiet_send();
-                        send_text(ticket, key.2);
-                    }
+                    due.try_set(Some(key));
                 },
-                std::time::Duration::from_millis(1500),
-            );
-            if let Ok(timer) = timer {
+                std::time::Duration::from_secs(3),
+            ) {
                 on_cleanup(move || timer.clear());
+            }
+        });
+
+        let retry = retry_permit(session);
+        Effect::new(move |_| {
+            let Some(key) = due.get() else { return };
+            if candidate.get().as_ref() != Some(&key) || body.is_composing() {
+                return;
+            }
+            let permit = retry.get();
+            if session.with(|s| s.autosave_parts(permit)) == (false, false) {
+                return;
+            }
+            let reconcile = key.2 || reconcile_after_failure();
+            if let Some(ticket) = session.try_update(|s| s.begin_autosave(permit)) {
+                if permit {
+                    retry.set(false);
+                }
+                quiet_send();
+                send(ticket, reconcile, true);
             }
         });
         // Each edit the timer will send restarts the grace. If the timer cannot send (open
         // composition, leave dialog, unconfirmed account), “Chưa lưu” appears once it ends.
-        let waiting_edit = Memo::new(move |_| session.with(|s| s.text.autosave_edit()));
         Effect::new(move |_| {
-            if waiting_edit.get().is_none() {
+            // The author may edit during a slow request. Its progress clock
+            // must not end the grace period for that newer edit.
+            let waiting = waiting_edit.get().is_some();
+            quiet_wait.set(waiting);
+            if !waiting {
                 return;
             }
-            quiet_autosave.set(true);
             let timer = set_timeout_with_handle(
                 move || {
-                    quiet_autosave.try_set(false);
+                    quiet_wait.try_set(false);
                 },
                 QUIET_AUTOSAVE_GRACE,
             );
@@ -2028,10 +2115,60 @@ fn Editor(draft: Draft) -> impl IntoView {
             .flatten()
             .flatten();
         if let Some(ticket) = ticket {
-            send(ticket, reconcile);
+            send(ticket, reconcile, false);
         }
         settle_leave();
     };
+    // Only the toolbar's Bàn viết link flushes. Back/Forward, the rail and
+    // other destinations keep their existing explicit choice.
+    let back_to_desk = move |event: leptos::ev::MouseEvent| {
+        if event.default_prevented()
+            || event.button() != 0
+            || event.meta_key()
+            || event.ctrl_key()
+            || event.shift_key()
+            || event.alt_key()
+        {
+            return;
+        }
+        let held =
+            leave.try_update(|g| session.with_untracked(|s| g.request(s, &desk_return.href())));
+        if held == Some(true) {
+            event.prevent_default();
+            remember_scroll(page_scroll);
+            if session.with_untracked(DraftSession::can_flush)
+                && !composing.get_untracked()
+                && !body.is_composing()
+            {
+                end_quiet_autosave();
+                save_and_leave();
+            } else {
+                leave_open.set(true);
+            }
+        }
+    };
+    // If an older request was already in flight, its ACK may have
+    // unblocked the last edit. Drain it through the same leave guard.
+    Effect::new(move |_| {
+        if leave_open.get() {
+            return;
+        }
+        let Some(LeaveStage::Choosing {
+            notice: Some(notice),
+        }) = leave.with(|g| g.pending().map(|i| i.stage))
+        else {
+            return;
+        };
+        if notice == LeaveNotice::NewerEdits
+            && session.with_untracked(DraftSession::can_flush)
+            && !composing.get_untracked()
+            && !body.is_composing()
+        {
+            save_and_leave();
+        } else {
+            leave_open.set(true);
+        }
+    });
     let discard_and_leave = move || {
         if let Some(destination) = leave.try_update(LeaveGuard::discard).flatten() {
             leave_open.set(false);
@@ -2151,8 +2288,14 @@ fn Editor(draft: Draft) -> impl IntoView {
     // mutate the polite live region. The acknowledged version stays in optional detail.
     let slot_facts = Memo::new(move |_| {
         let tags_read = tag_load.get();
-        let quiet = quiet_autosave.get();
-        session.with(|s| SaveSlotFacts::from_session(s, tags_read, quiet))
+        session.with(|s| {
+            let quiet = if s.in_flight().is_empty() {
+                quiet_wait.get()
+            } else {
+                quiet_autosave.get()
+            };
+            SaveSlotFacts::from_session(s, tags_read, quiet)
+        })
     });
     let slot_view = Memo::new(move |_| {
         let mut view = project_save_slot(&slot_facts.get());
@@ -2338,7 +2481,8 @@ fn Editor(draft: Draft) -> impl IntoView {
             <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
             <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
                 <div class="vk-editor-topbar__left">
-                    <a id="back-to-desk" class="vk-editor-heading__back" href=DeskReturn::current().href()>
+                    <a id="back-to-desk" class="vk-editor-heading__back" href=desk_return.href()
+                        data-vink-managed-navigation="" on:click=back_to_desk>
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
                         <span>"Bàn viết"</span>
                     </a>
@@ -2773,7 +2917,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 <div on:focusin=move |_| last_field.set_value(Field::Tags)>
                                     {view! {
                                         <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
-                                            on_save=Callback::new(move |()| save()) tag_load=tag_load />
+                                            on_save=Callback::new(move |()| save()) on_edit=Callback::new(move |()| mark_edit()) tag_load=tag_load />
                                     }.into_any()}
                                 </div>
                                 <Show when=move || persisted.get() fallback=move || view! {
@@ -3312,7 +3456,50 @@ impl SaveSlotAction {
     }
 }
 
-/// How long after the last edit the autosave timer (1.5 s) owns an unsaved change silently.
+/// Two delayed retries per outage. An online event wakes the same scheduler
+/// (including its idle, composition, scope and leave guards). Typing does not
+/// buy another retry. A confirmed recovery clears the budget.
+#[cfg(feature = "browser")]
+fn retry_permit(session: RwSignal<DraftSession>) -> RwSignal<bool> {
+    let permit = RwSignal::new(false);
+    let attempts = StoredValue::new(0_usize);
+    let failed = Memo::new(move |_| session.with(DraftSession::needs_retry));
+    let idle = Memo::new(move |_| session.with(|s| s.in_flight().is_empty()));
+    let online = window_event_listener(leptos::ev::online, move |_| {
+        if failed.get_untracked() {
+            permit.set(true);
+        }
+    });
+    on_cleanup(move || online.remove());
+    Effect::new(move |_| {
+        if !failed.get() {
+            permit.set(false);
+            if idle.get() {
+                attempts.set_value(0);
+            }
+            return;
+        }
+        if permit.get() || !window().navigator().on_line() {
+            return;
+        }
+        if let Some(seconds) = [4, 12].get(attempts.get_value())
+            && let Ok(timer) = set_timeout_with_handle(
+                move || {
+                    if window().navigator().on_line() && failed.try_get_untracked() == Some(true) {
+                        attempts.update_value(|n| *n += 1);
+                        permit.try_set(true);
+                    }
+                },
+                std::time::Duration::from_secs(*seconds),
+            )
+        {
+            on_cleanup(move || timer.clear());
+        }
+    });
+    permit
+}
+
+/// How long after the last edit the autosave timer owns an unsaved change silently.
 #[cfg(feature = "browser")]
 const QUIET_AUTOSAVE_GRACE: std::time::Duration = std::time::Duration::from_millis(5000);
 /// An autosave send slower than this shows “Đang lưu”; quicker ones finish without a flash.
@@ -3467,22 +3654,27 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
         _ => None,
     };
     let recover = |label, target| Recover { label, target };
-    // Normal text autosave of an acknowledged draft with confirmed tags shows nothing (#593
-    // AC-12): an edit waiting for the timer keeps its Save action, a quick send shows no
-    // progress. First save, tag changes and every problem stay visible below.
+    // No progress flash for either part. A failure, conflict or pending
+    // tag read is never hidden by a quiet edit in the other part.
     let quiet = facts.quiet_autosave
-        && !facts.first_send
-        && matches!(facts.tags, Some(TagStatus::Saved { .. }));
+        && matches!(
+            facts.text,
+            SaveStatus::Unsaved | SaveStatus::Saving | SaveStatus::Saved { .. }
+        )
+        && matches!(
+            facts.tags,
+            Some(TagStatus::Saved { .. } | TagStatus::Unsaved | TagStatus::Saving)
+        );
     let (status_text, state, action) = match (&facts.text, &facts.tags) {
         (SaveStatus::Saved { version: 0 }, Some(TagStatus::Unsaved)) => (
             "Chưa có nội dung để lưu.",
             SaveSlotState::Unsaved,
             SaveSlotAction::None,
         ),
-        (SaveStatus::Saving, Some(TagStatus::Saved { .. })) if quiet => {
+        (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) if quiet => {
             ("", SaveSlotState::Saving, SaveSlotAction::Idle)
         }
-        (SaveStatus::Unsaved, Some(TagStatus::Saved { .. })) if quiet => {
+        (SaveStatus::Unsaved, _) | (_, Some(TagStatus::Unsaved)) if quiet => {
             ("", SaveSlotState::Unsaved, save)
         }
         (SaveStatus::Saving, _) | (_, Some(TagStatus::Saving)) => (
@@ -4027,9 +4219,9 @@ mod editor_presentation_tests {
         );
     }
 
-    /// Quiet autosave only covers text the timer owns; explicit and abnormal states stay visible.
+    /// Quiet autosave covers text and metadata the timer owns; explicit and abnormal states stay visible.
     #[test]
-    fn quiet_autosave_hides_only_normal_text_autosave() {
+    fn quiet_autosave_covers_both_parts_but_never_a_problem() {
         let saved_tags = Some(TagStatus::Saved { version: 2 });
         let quiet = |text, tags: Option<TagStatus>, first_send| {
             project_save_slot(&SaveSlotFacts {
@@ -4072,17 +4264,19 @@ mod editor_presentation_tests {
         let blocked = project_save_slot(&facts(SaveStatus::Unsaved, saved_tags.clone()));
         assert_eq!(blocked.status_text, "Chưa lưu");
 
-        // First save is always explicit.
+        // The first save keeps its private action while waiting.
         let first = quiet(SaveStatus::Unsaved, saved_tags.clone(), true);
-        assert_eq!(first.status_text, "Chưa lưu");
+        assert_eq!(first.status_text, "");
         assert_eq!(first.action, SaveSlotAction::save(true));
         let first_pending = quiet(SaveStatus::Saving, saved_tags.clone(), true);
-        assert_eq!(first_pending.status_text, "Đang lưu");
+        assert_eq!(first_pending.status_text, "");
 
-        // Tag changes, tag loading and every problem ignore the quiet window.
+        for text in [SaveStatus::Saved { version: 1 }, SaveStatus::Unsaved] {
+            assert_eq!(quiet(text, Some(TagStatus::Unsaved), false).status_text, "");
+            assert_eq!(quiet(text, Some(TagStatus::Saving), false).status_text, "");
+        }
+        // Tag loading and every problem ignore the quiet window.
         for (text, tags, label) in [
-            (SaveStatus::Unsaved, Some(TagStatus::Unsaved), "Chưa lưu"),
-            (SaveStatus::Saving, Some(TagStatus::Saving), "Đang lưu"),
             (SaveStatus::Unsaved, None, "Chưa lưu"),
             (
                 SaveStatus::Failed(Failure::Network),

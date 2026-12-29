@@ -110,6 +110,7 @@ pub struct TagSession {
     base_version: i64,
     saved: Selection,
     current: Selection,
+    edits: u64,
     requests: u64,
     in_flight: Option<(TagTicket, Selection)>,
     /// Sent selections whose outcome is unknown since the last confirmed version.
@@ -125,6 +126,7 @@ impl TagSession {
             base_version: version,
             saved: selection.clone(),
             current: selection,
+            edits: 0,
             requests: 0,
             in_flight: None,
             unconfirmed: Vec::new(),
@@ -194,6 +196,7 @@ impl TagSession {
     /// A refusal names a tag; once that tag is gone (or the themes fit again) it no longer
     /// describes the selection. Failures stay until the next save, like text failures.
     fn edited(&mut self) {
+        self.edits += 1;
         if self
             .refusal
             .as_ref()
@@ -209,6 +212,44 @@ impl TagSession {
             (_, Some(tag_id)) => self.current.contains(tag_id),
             (_, None) => false,
         }
+    }
+
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
+    pub fn needs_readback(&self) -> bool {
+        !self.unconfirmed.is_empty()
+    }
+
+    /// A failed GET never submitted this ticket. Do not add the author's newer
+    /// choice to the set of writes the server might have seen.
+    pub fn read_failed(&mut self, ticket: TagTicket, reason: Failure) {
+        if self.in_flight() == Some(ticket) {
+            self.in_flight = None;
+            self.failure = Some(reason);
+        }
+    }
+
+    /// Only the original version may be retried. At the next version accept
+    /// exactly a possible prior write, leaving any newer local choice dirty.
+    pub fn reconcile(&mut self, ticket: TagTicket, version: i64, stored: Selection) -> bool {
+        if self.in_flight() != Some(ticket) {
+            return false;
+        }
+        if ticket.expected_version == version && stored == self.saved {
+            if self.submitted(ticket) != Some(&stored) {
+                return true;
+            }
+        } else if version.checked_sub(1) != Some(ticket.expected_version)
+            || !self.unconfirmed.contains(&stored)
+        {
+            self.in_flight = None;
+            self.conflict = Some((version, stored));
+            return false;
+        }
+        self.save_succeeded(ticket, version, stored);
+        false
     }
 
     /// Starts a save of the current selection, unless one is in flight or a conflict is open.
@@ -319,13 +360,11 @@ impl TagSession {
             }
         } else if let Some(refusal) = &self.refusal {
             TagStatus::Refused(refusal.clone())
-        } else if let Some(failure) = self.failure.filter(|failure| uncertain(*failure)) {
+        } else if let Some(failure) = self.failure {
             TagStatus::Failed(failure)
         } else if !self.unconfirmed.is_empty() {
             // A later refusal does not tell us whether a prior request committed.
             TagStatus::Failed(Failure::Unexpected)
-        } else if let Some(failure) = self.failure {
-            TagStatus::Failed(failure)
         } else if self.current == self.saved {
             TagStatus::Saved {
                 version: self.base_version,
@@ -486,6 +525,39 @@ mod tests {
             tag_id: tag.map(str::to_string),
             successor_id: None,
         }
+    }
+
+    #[test]
+    fn readback_never_confirms_an_unsent_choice_or_a_later_matching_version() {
+        for (version, choice) in [(3, "new"), (4, "sent")] {
+            let mut tags = TagSession::loaded(2, Selection::default());
+            tags.choose_form(Some("sent".into()));
+            let sent = tags.begin_save().unwrap();
+            tags.save_rejected(sent, TagRejection::Failed(Failure::Network));
+            tags.choose_form(Some("new".into()));
+            let read = tags.begin_save().unwrap();
+            tags.read_failed(read, Failure::Network);
+            let retry = tags.begin_save().unwrap();
+            assert!(!tags.reconcile(read, 3, sel(Some("sent"), &[])));
+            assert_eq!(tags.in_flight(), Some(retry));
+            assert!(!tags.reconcile(retry, version, sel(Some(choice), &[])));
+            assert!(matches!(tags.status(), TagStatus::Conflict { .. }));
+        }
+    }
+
+    #[test]
+    fn readback_allows_only_the_original_fence_or_the_exact_lost_write() {
+        let mut tags = TagSession::loaded(2, Selection::default());
+        tags.choose_form(Some("sent".into()));
+        let sent = tags.begin_save().unwrap();
+        tags.save_rejected(sent, TagRejection::Failed(Failure::Offline));
+        tags.choose_form(Some("new".into()));
+        let retry = tags.begin_save().unwrap();
+        assert!(tags.reconcile(retry, 2, Selection::default()));
+        assert!(!tags.reconcile(retry, 3, sel(Some("sent"), &[])));
+        assert_eq!(tags.current(), &sel(Some("new"), &[]));
+        assert_eq!(tags.status(), TagStatus::Unsaved);
+        assert_eq!(tags.begin_save().unwrap().expected_version, 3);
     }
 
     #[test]
