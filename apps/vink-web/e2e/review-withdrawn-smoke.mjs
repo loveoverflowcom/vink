@@ -51,33 +51,7 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     const paused = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: automation.body.version, mode: 'paused', reason: 'verify web O-17' });
     check(paused.status === 200 && paused.body.mode === 'paused', 'the admin pauses automation with a reason');
   }
-  const draft = await post(author, '/api/v1/drafts', {work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}});
-  check(draft.status === 201, 'the author creates a draft');
-  const work = draft.body.work_id;
-  const saved = await api(author, `/api/v1/drafts/${work}`, { method: 'PUT', body: JSON.stringify({ expected_version: draft.body.version, document: { format: 'markdown', source: SOURCE } }) });
-  check(saved.status === 200, 'the author saves the draft');
-  const tags = await api(author, `/api/v1/drafts/${work}/tags`);
-  const snapshot = await post(author, `/api/v1/works/${work}/snapshots`, { command_key: `o17-snapshot-${work}`, expected_draft_version: saved.body.version, expected_metadata_version: tags.body.version });
-  check(snapshot.status === 201, 'the author captures the exact snapshot');
-  const revision = snapshot.body.revision_id;
-  const state = await api(author, `/api/v1/works/${work}/publication/state`);
-  const requested = await post(author, `/api/v1/works/${work}/publication/request-public`, { command_key: `o17-public-${work}`, revision_id: revision, expected_generation: state.body.generation });
-  check(requested.status === 200, 'the author asks to make it public');
-
-  // 2. The admin approves it from the human queue.
-  const queue = await api(staff, '/api/v1/staff/moderation/works/queue');
-  const queued = queue.body.find((c) => c.work_id === work && c.revision_id === revision);
-  check(queued?.origin === 'automation_paused', 'a paused submission waits in the human queue');
-  const detail = await api(staff, `/api/v1/staff/moderation/works/cases/${queued.id}`);
-  check(detail.status === 200 && detail.body.document.source === SOURCE, 'the reviewer reads the exact submitted snapshot');
-  const casePath = `/api/v1/moderation/works/cases/${queued.id}`;
-  const denied = await post(author, casePath + '/claim', { expected_version: detail.body.version });
-  check([403, 404].includes(denied.status), 'the author cannot claim their own review case');
-  const staffCasePath = `/api/v1/staff/moderation/works/cases/${queued.id}`;
-  const claim = await post(staff, staffCasePath + '/claim', { expected_version: detail.body.version });
-  check(claim.status === 200, 'the authorized admin claims the exact queued case');
-  const approval = await post(staff, staffCasePath + '/conclude', { expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt bản đã gửi' });
-  check(approval.status === 200 && (await api(admin, `/api/v1/works/${work}/publication`)).status === 200, 'the authorized conclusion publishes the revision');
+  const { work, revision } = await publishFixture(author, admin, staff, post, check);
 
   // A comment from the author, approved by the admin (a comment moderator grant from the
   // endorsement phase), stays after the rejection.
@@ -497,10 +471,106 @@ export async function reviewWithdrawnPage(page, { args, staff, check, openPage, 
     'another reader no longer receives the removed comment or old metadata');
 
   await reviewImages(page, author.base, check);
+  await withdrawWithPendingRevision(page, author, admin, staff, post, check);
 
   // Leave automation enabled for later phases.
   const now = await api(staff, '/api/v1/staff/moderation/automation');
   const enabled = await post(staff, '/api/v1/staff/moderation/automation/mode', { expected_version: now.body.version, mode: 'enabled', reason: 'verify web O-17 done' });
   check(enabled.status === 200, 'the admin re-enables automation');
 
+}
+
+async function publishFixture(author, admin, staff, post, check) {
+  const draft = await post(author, '/api/v1/drafts', {work_id: crypto.randomUUID(), document: {format: 'markdown', source: 'Mưa'}});
+  check(draft.status === 201, 'the author creates a draft');
+  const work = draft.body.work_id;
+  const { revision, version } = await submitSnapshot(author, work, draft.body.version, SOURCE, post, check);
+
+  // 2. The admin approves it from the human queue.
+  const queue = await api(staff, '/api/v1/staff/moderation/works/queue');
+  const queued = queue.body.find((c) => c.work_id === work && c.revision_id === revision);
+  check(queued?.origin === 'automation_paused', 'a paused submission waits in the human queue');
+  const detail = await api(staff, `/api/v1/staff/moderation/works/cases/${queued.id}`);
+  check(detail.status === 200 && detail.body.document.source === SOURCE, 'the reviewer reads the exact submitted snapshot');
+  const casePath = `/api/v1/moderation/works/cases/${queued.id}`;
+  const denied = await post(author, casePath + '/claim', { expected_version: detail.body.version });
+  check([403, 404].includes(denied.status), 'the author cannot claim their own review case');
+  const staffCasePath = `/api/v1/staff/moderation/works/cases/${queued.id}`;
+  const claim = await post(staff, staffCasePath + '/claim', { expected_version: detail.body.version });
+  check(claim.status === 200, 'the authorized admin claims the exact queued case');
+  const approval = await post(staff, staffCasePath + '/conclude', { expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt bản đã gửi' });
+  check(approval.status === 200 && (await api(admin, `/api/v1/works/${work}/publication`)).status === 200, 'the authorized conclusion publishes the revision');
+
+  return { work, revision, version };
+}
+
+// #1281 AC-05: use a separate work so the single-revision appeal above remains covered.
+async function withdrawWithPendingRevision(page, author, reader, staff, post, check) {
+  const { work, revision, version } = await publishFixture(author, reader, staff, post, check);
+  const url = `${reader.base}/w/${work}/o-17-mau-bai-tho-se-bi-go`;
+  const pendingTitle = 'Bản hai chưa công khai';
+  const pendingLine = 'Dòng riêng chỉ có ở bản hai.';
+  const reason = 'Thu hồi riêng bản đầu vì vi phạm.';
+  const { revision: pending } = await submitSnapshot(author, work, version, `# ${pendingTitle}\n\n${pendingLine}`, post, check);
+  check(pending !== revision, '#1281 second snapshot is distinct');
+  await page.goto(url);
+  await page.waitFor(`document.querySelector('#reader-paper')?.innerText.includes('${LINE}')`, '#1281 original URL still shows revision one');
+
+  const moderation = `/api/v1/staff/moderation/works/${work}`;
+  const target = await api(staff, moderation + '/post-review');
+  check(target.status === 200 && target.body.expected_revision_id === revision, '#1281 Staff targets revision one');
+  const removed = await post(staff, moderation + '/unpublish', {
+    expected_revision_id: revision, expected_decision_version: target.body.expected_decision_version, reason,
+  });
+  check(removed.status === 200, '#1281 Staff withdraws revision one');
+
+  const desk = `${author.base}/desk?review=${work}`;
+  await page.goto(desk);
+  await page.waitFor(`document.querySelector('#desk-review[open] #review-submitted')?.getAttribute('href') === '/desk/${work}/revisions/${pending}'`,
+    '#1281 Desk opens revision two');
+  const status = "document.querySelector('#desk-review-content .vk-review-status__label').innerText";
+  check(await page.eval(`${status} === 'Chờ duyệt' && !document.querySelector('#desk-review-content .vk-review-message__text')?.innerText.includes('${reason}')`),
+    '#1281 revision two is pending without the withdrawal reason');
+  await page.capture('desk-pending-second');
+  await page.goto(`${desk}&revision=${revision}&decision=${removed.body.decision_version}`);
+  await page.waitFor(`document.querySelector('#desk-review-content .vk-review-message__text')?.innerText === '${reason}'`,
+    '#1281 author sees the withdrawal reason on revision one');
+  check(await page.eval(`${status} === 'Từ chối' && document.querySelector('#review-submitted')?.getAttribute('href') === '/desk/${work}/revisions/${revision}'`),
+    '#1281 rejection belongs to revision one');
+  await page.capture('desk-withdrawn-first');
+
+  const response = await fetch(url);
+  const html = await response.text();
+  await page.goto(url);
+  await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.body.innerText.includes('${NOTICE}')`,
+    '#1281 old URL shows the withdrawal notice');
+  const dom = await page.eval('document.documentElement.outerHTML');
+  check(response.ok && html.includes(NOTICE) && [TITLE, LINE, pendingTitle, pendingLine, reason].every(
+    text => !html.includes(text) && !dom.includes(text)),
+    '#1281 neither SSR nor hydrated Reader discloses either manuscript or the reason');
+  await page.capture('reader-withdrawn-pending-second');
+}
+
+async function submitSnapshot(author, work, version, source, post, check) {
+  const path = `/api/v1/works/${work}`;
+  const saved = await api(author, `/api/v1/drafts/${work}`, {
+    method: 'PUT',
+    body: JSON.stringify({ expected_version: version, document: {
+      format: 'markdown', source,
+    } }),
+  });
+  check(saved.status === 200, 'the author saves the draft');
+  const tags = await api(author, `/api/v1/drafts/${work}/tags`);
+  const snapshot = await post(author, path + '/snapshots', {
+    command_key: crypto.randomUUID(), expected_draft_version: saved.body.version,
+    expected_metadata_version: tags.body.version,
+  });
+  const revision = snapshot.body.revision_id;
+  check(snapshot.status === 201 && Boolean(revision), 'the author captures the exact snapshot');
+  const state = await api(author, path + '/publication/state');
+  const submitted = await post(author, path + '/publication/request-public', {
+    command_key: crypto.randomUUID(), revision_id: revision, expected_generation: state.body.generation,
+  });
+  check(submitted.status === 200, 'the author submits the snapshot');
+  return { revision, version: saved.body.version };
 }
