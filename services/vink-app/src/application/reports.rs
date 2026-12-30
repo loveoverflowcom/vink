@@ -8,8 +8,19 @@ use super::{
 use crate::domain::{
     abuse::Network,
     ids::PrincipalId,
-    reports::{ReportReviewer, Resolution, Submission},
+    reports::{CommentTargetState, ReportReviewer, Resolution, Submission, WorkTargetState},
 };
+
+pub struct ReportTarget {
+    pub work_title: Option<String>,
+    pub work_title_matches_reported_revision: Option<bool>,
+    pub work_author: Option<StaffPerson>,
+    pub comment_author: Option<StaffPerson>,
+    pub work_state: Option<WorkTargetState>,
+    pub comment_state: Option<CommentTargetState>,
+    pub public_work_is_readable: bool,
+    pub public_work_title: Option<String>,
+}
 
 pub struct ReportSummary {
     pub id: Uuid,
@@ -22,6 +33,7 @@ pub struct ReportSummary {
     pub status: String,
     pub version: i64,
     pub created_at: OffsetDateTime,
+    pub target: Option<ReportTarget>,
 }
 
 pub struct ReportDetail {

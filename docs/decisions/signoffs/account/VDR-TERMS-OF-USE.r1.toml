@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-TERMS-OF-USE"
+revision = 1
+sha256 = "2e38b31429469301eaf66b74a95fc47d7c555c4af8970dac0f91545747b98630"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời trong phiên Codex ngày 30/12/2026 về toàn văn hai trang pháp lý (#1238), sau khi nhận bản đọc và câu hỏi ký riêng cho VDR-TERMS-OF-USE@r1, SHA-256 2e38b31429469301eaf66b74a95fc47d7c555c4af8970dac0f91545747b98630:
+“Duyệt toàn văn VDR-TERMS-OF-USE@r1 theo SHA đã nêu”
+Chủ sản phẩm chọn “Có hiệu lực từ ngày Vink công bố bản chính thức, ghi ngày cụ thể khi phát hành”. Chữ ký xác nhận toàn văn, chưa cho phép phát hành hoặc bật Google.
+"""

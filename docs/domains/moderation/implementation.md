@@ -495,8 +495,8 @@ nội dung bản đã nộp ([mục 3.2](#32-openai-omni-moderation)).
 ### Mức duyệt tối thiểu theo tác phẩm và chặn đăng bài bot (#1282)
 
 Mức triển khai `persistence-api` + worker cho lát 06B của [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269)
-([MOD-17](README.md#mod-17)). Đề xuất [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml)
-và [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) vẫn `PENDING`, chưa có signoff.
+([MOD-17](README.md#mod-17)). Quyết định [VDR-REVIEW-LEVEL@r2](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r2.toml)
+và [VDR-BOT-ACCOUNT@r3](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r3.toml) đã được duyệt ngày 30/12/2026.
 
 - **Lưu trữ (`20270112000000_work_review_level.sql`, CHOICE-01 A):** thêm `work_publications.min_review_level`
   (đơn điệu `automatic < moderator < admin` qua trigger `work_publications_min_review_level_monotonic`),
@@ -508,7 +508,7 @@ và [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.to
 - **Hàng chờ người (CHOICE-02 A):** tái dùng `CaseOrigin::HumanPolicy` (`'human_policy'`) kết hợp với
   `review_level`. Mọi lượt gửi của tài khoản `bot` hoặc tác phẩm/bản gửi ở mức khác `automatic` đi thẳng
   vào hàng chờ người ở mọi chế độ (`mock`, `hybrid`, `manual`, `openai-moderation`).
-  Theo mặc định Q2, [#1286](https://github.com/loveoverflowcom/vink/issues/1286) yêu cầu bot gửi
+  Theo Q2, [#1286](https://github.com/loveoverflowcom/vink/issues/1286) yêu cầu bot gửi
   `review_level` và từ chối thành viên chỉ định mức. Chỉ phát lại lệnh cũ đúng biên nhận mới
   cho phép bot bỏ mức. Xem [hạn mức](../publication/implementation.md#hạn-mức-nộp-bài-của-bot).
 - **Chặn con trỏ công khai (CHOICE-03 A + B):** `apply_pointer_effect` gọi `verify_pointer_review_level`
@@ -553,9 +553,9 @@ tách cursor Staff và Product kể cả khi cùng một người dùng hai phi�
 
 ### Từ chối bài bot vì lý do biên tập (#1285)
 
-[MOD-17](README.md#mod-17) và Q8 tách biên tập khỏi chính sách. App áp dụng N13 đã chốt và mặc định
-[N6, N7](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) trong khi
-hai đề xuất `VDR-BOT-ACCOUNT@r2` và `VDR-REVIEW-LEVEL@r1` còn `PENDING`.
+[MOD-17](README.md#mod-17) và Q8 tách biên tập khỏi chính sách. App áp dụng N13 và
+[N6, N7](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) theo
+`VDR-BOT-ACCOUNT@r3` và `VDR-REVIEW-LEVEL@r2`.
 
 - Khi kết luận, App kiểm loại tài khoản của chủ bài và trạng thái đúng revision trong giao dịch.
   Chỉ chấp nhận `editorial` khi bác bản bot đang chờ. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#lý-do-từ-chối-bài-bot)

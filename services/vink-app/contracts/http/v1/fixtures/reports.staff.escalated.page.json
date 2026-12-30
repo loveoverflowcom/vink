@@ -10,7 +10,19 @@
       "reason": "spam",
       "status": "escalated",
       "version": 2,
-      "created_at": "2026-12-04T12:00:00Z"
+      "created_at": "2026-12-04T12:00:00Z",
+      "target": {
+        "work_title": "[Mẫu] Mưa trên phố cũ",
+        "work_title_matches_reported_revision": true,
+        "work_author": {
+          "principal_id": "11111111-1111-4111-8111-111111111111",
+          "display_name": "Tác giả thử",
+          "handle": "tac-gia-thu",
+          "standing": "active"
+        },
+        "work_state": "reported_revision_public",
+        "work_public_path": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"
+      }
     }
   ],
   "next_cursor": null

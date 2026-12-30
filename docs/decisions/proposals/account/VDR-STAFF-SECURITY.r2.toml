@@ -1,0 +1,44 @@
+version = 1
+id = "VDR-STAFF-SECURITY"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "4da6ae375b998317fb4bf1dda28bce6b407defc0940b8ef7b1e53dfd9d0dd937"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Tham số bảo mật của phiên Vink Admin (Staff)"
+resolution = """
+Đăng nhập Vink Admin cần hai yếu tố của tài khoản hiện có: mật khẩu, rồi yếu tố thứ hai.
+Admin chưa bật TOTP: yếu tố thứ hai là mã một lần Identity gửi tới email đã xác minh của tài khoản.
+Admin đã bật TOTP: yếu tố thứ hai là mã ứng dụng xác thực, thay cho mã email. Mã dự phòng thay được mã ứng dụng ở mọi chỗ của Vink Admin: đăng nhập, xác thực lại, và xác thực riêng khi thu hồi ghế Admin cuối. Không gửi mã email cho Admin đã bật TOTP.
+Identity chỉ cấp phiên Staff sau yếu tố thứ hai. Mã email, mã ứng dụng hay mã dự phòng một mình không mở phiên Staff; bằng chứng của bước Staff không mở phiên Product. Tài khoản chỉ có mã email (không mật khẩu) không đăng nhập được Vink Admin.
+Phiên Staff có TTL tuyệt đối 8 giờ, không gia hạn trượt; Product giữ 30 ngày.
+Thao tác quản trị nhạy cảm chỉ được nhận trong 5 phút sau lần đăng nhập đủ hai yếu tố gần nhất, dù là đăng nhập đầu hay xác thực lại, và dù yếu tố thứ hai là mã email, mã ứng dụng hay mã dự phòng; quá hạn thì xác thực lại đủ hai yếu tố và nhận phiên Staff mới. Thao tác nhạy cảm: thay đổi grant/nhóm quyền, ghế Admin, bật lại kiểm duyệt tự động và kết luận phản đối. Không cần xác thực lại: dừng khẩn cấp MOD-14, nhận/trả/tiếp quản ca và thao tác kiểm duyệt thông thường. Thu hồi ghế Admin cuối cần xác thực lại riêng cho chính thao tác đó. Backend thực thi theo từng thao tác, kiểm quyền hiện hành tại commit và ghi audit.
+Cloudflare Access ở lát này chỉ gồm runbook và cấu hình edge cho admin.vink.forum, chưa kích hoạt production; App không đọc header Access. Việc App xác minh JWT của Access để mở cho lát kích hoạt.
+"""
+rationale = """
+Giữ TTL 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm và phạm vi Cloudflare Access của r1, theo lựa chọn ngày 02/12/2026 tại
+https://github.com/loveoverflowcom/vink/issues/747. r2 thêm mã ứng dụng và mã dự phòng vào yếu tố thứ hai theo T3, T19 của #1452
+và R9 của #1453. Mã email phụ thuộc hộp thư, nơi cũng nhận mã đặt lại mật khẩu, nên Admin đã có ứng dụng không cần mã email nữa.
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này.
+Đánh đổi của T19 và R9, khác với đề xuất ban đầu: người có cả mật khẩu và một mã dự phòng của Admin đổi được quyền và ghế
+Admin ngay. Email báo khi mã được dùng giúp phát hiện, không chặn trước. Mã vừa dùng không dùng lại được, nên Admin có thể phải
+chờ mã kế tiếp khi xác thực lại ngay sau đăng nhập.
+"""
+requires = [
+    "USER-08@r4",
+    "VDR-AUTH-RECOVERY-CODES@r1",
+    "VDR-AUTH-TOTP@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "ACC-07",
+    "ACC-08",
+    "ADM-01",
+    "D-05",
+    "MOD-14",
+    "VDR-COMMUNITY-MODERATION",
+]

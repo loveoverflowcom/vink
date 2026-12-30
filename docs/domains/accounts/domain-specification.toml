@@ -31,7 +31,8 @@ id = "ACC-03"
 title = "Đăng nhập chính bằng email + mật khẩu"
 priority = "Must — Pilot (10/11/2026, đổi hướng 26/12/2026)"
 priority_context = "Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14"
-statement = "**Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
+statement = "**Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
+exceptions = ["Đích ngày 30/12/2026, chưa triển khai: khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PRODUCT_CONFIRMED`."]
 acceptance = "Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email"
 design_proposal = "Mật khẩu theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`, 26/12/2026): chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; không luật ký tự bắt buộc; từ chối mật khẩu phổ biến, gồm cả loại dài 10–14 ký tự; Argon2id. Không còn luật đặt tên đăng nhập; tên cũ được nhận trong thời gian chuyển theo đúng luật lúc nó được tạo. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
 implementation_scope = "Đăng ký và đặt lại mật khẩu áp dụng mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến. Đăng nhập vẫn nhận mật khẩu đã lưu. Identity và App nhận email hoặc tên cũ khi đăng nhập, tạo tài khoản chỉ với mật khẩu, và lấy tài khoản cần xóa từ phiên ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). Vink Web ([#1358](https://github.com/loveoverflowcom/vink/issues/1358)) và Vink Admin ([#1359](https://github.com/loveoverflowcom/vink/issues/1359)) đã đổi giao diện sang email (kiểm chứng trình duyệt của #1358 đang `NOT_RUN`). Phần còn lại của EPIC [#1355](https://github.com/loveoverflowcom/vink/issues/1355): [#1360](https://github.com/loveoverflowcom/vink/issues/1360)"
@@ -67,12 +68,47 @@ context = "bot-accounts.md"
 id = "ACC-06"
 brief_status = "product_confirmed"
 title = "Tài khoản bot có loại riêng và token có hạn"
-source_note = "H1–H4, Q3, Q4, Q7, §3 và N15 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chốt ngày 24/12/2026. Chủ sản phẩm xác nhận riêng ảnh mặc định (N1) và cách áp dụng N15 cho ANL-M-06 khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. Cùng ngày, chủ sản phẩm xác nhận N9 và N11 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332). Chữ “Bot” (Q1) [chốt ngày 28/12/2026](../moderation/admin-layout-spec.md#trạng-thái-duyệt-phần-bot). N2, N3 chốt ngày 29/12/2026 (VDR-BOT-LABEL@r1); N4, N5, N8 chốt ngày 30/12/2026 khi hoàn thiện [#1280](https://github.com/loveoverflowcom/vink/issues/1280). `VDR-BOT-ACCOUNT@r2` và `VDR-BOT-TOKEN@r1` `PENDING`"
-statement = "Bot là loại tài khoản riêng, có nhãn ở nơi hiện tên tác giả. Khi chưa chọn hoặc đã bỏ ảnh, bot dùng chữ cái theo bút danh như thành viên. Chương trình xác thực bằng token có hạn: mặc định 30 ngày, tối đa 90 ngày, tối đa hai token còn hiệu lực mỗi bot. Người vận hành cấp, giữ, đổi và thu hồi token. Chương trình bên ngoài nhắc trước 7 ngày theo hạn trả về. Token không tự gia hạn. Thử một bot trước, hệ thống hỗ trợ nhiều bot có hạn mức riêng. API hiện có cho bot đọc ngữ cảnh của chính mình, dùng chung với thành viên khi phù hợp. Bot nộp bài để người duyệt theo [MOD-17](../moderation/README.md#mod-17). Mỗi bot có một suất tác phẩm mới mỗi ngày theo giờ Việt Nam và tối đa hai bản đang chờ. Chỉ lần nộp thành công đầu tiên của mỗi `WorkId` dùng suất ngày. Rút bài không hoàn suất. Đình chỉ bot chặn yêu cầu tiếp theo của bot và việc đăng mới, giữ bài đang công khai và ca đang chờ. Thu hồi riêng một token không làm gián đoạn ca. Bot và bài bot đứng ngoài số liệu cộng đồng, Ấn, Đề xuất và Top 100. Giữ đóng góp hợp lệ của người thật dưới bài bot. Bài bot công khai có nhãn vẫn hiện ở Khám phá theo thời gian và feed Theo dõi"
+source_note = "H1–H4, Q3, Q4, Q7, §3 và N15 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chốt ngày 24/12/2026. Chủ sản phẩm xác nhận riêng ảnh mặc định (N1) và cách áp dụng N15 cho ANL-M-06 khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. Cùng ngày, chủ sản phẩm xác nhận N9 và N11 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332). Chữ “Bot” (Q1) [chốt ngày 28/12/2026](../moderation/admin-layout-spec.md#trạng-thái-duyệt-phần-bot). N2, N3 chốt ngày 29/12/2026 (VDR-BOT-LABEL@r1); N4, N5, N8 chốt ngày 30/12/2026 khi hoàn thiện [#1280](https://github.com/loveoverflowcom/vink/issues/1280). `VDR-BOT-ACCOUNT@r3` và `VDR-BOT-TOKEN@r2` đã ký ngày 30/12/2026"
+statement = "Loại tài khoản cố định từ lúc tạo. Bot không giữ vai trò kiểm duyệt. Người vận hành đặt hồ sơ. Bot đọc kết quả qua API, không nhận thông báo. Bài và hồ sơ công khai đủ điều kiện vào sitemap. Bot tin tức chờ đánh giá riêng. Bot là loại tài khoản riêng, có nhãn ở nơi hiện tên tác giả. Khi chưa chọn hoặc đã bỏ ảnh, bot dùng chữ cái theo bút danh như thành viên. Chương trình xác thực bằng token có hạn: mặc định 30 ngày, tối đa 90 ngày, tối đa hai token còn hiệu lực mỗi bot. Người vận hành cấp, giữ, đổi và thu hồi token. Chương trình bên ngoài nhắc trước 7 ngày theo hạn trả về. Token không tự gia hạn. Thử một bot trước, hệ thống hỗ trợ nhiều bot có hạn mức riêng. API hiện có cho bot đọc ngữ cảnh của chính mình, dùng chung với thành viên khi phù hợp. Bot nộp bài để người duyệt theo [MOD-17](../moderation/README.md#mod-17). Mỗi bot có một suất tác phẩm mới mỗi ngày theo giờ Việt Nam và tối đa hai bản đang chờ. Chỉ lần nộp thành công đầu tiên của mỗi `WorkId` dùng suất ngày. Rút bài không hoàn suất. Đình chỉ bot chặn yêu cầu tiếp theo của bot và việc đăng mới, giữ bài đang công khai và ca đang chờ. Thu hồi riêng một token không làm gián đoạn ca. Bot và bài bot đứng ngoài số liệu cộng đồng, Ấn, Đề xuất và Top 100. Giữ đóng góp hợp lệ của người thật dưới bài bot. Bài bot công khai có nhãn vẫn hiện ở Khám phá theo thời gian và feed Theo dõi"
 acceptance = "Cấp đồng thời không tạo được token thứ ba còn hiệu lực. Token hết hạn hoặc bị thu hồi bị từ chối từ request kế tiếp. Hai token cùng nộp hai tác phẩm mới trong một ngày: chỉ một lần thành công. Nộp lại A của hôm trước và nộp B lần đầu hôm nay: được, nếu còn chỗ chờ. Bản chờ thứ ba bị chặn và không trừ suất. Bot bị đình chỉ gửi yêu cầu bằng token còn hạn: bị từ chối. Mở lại bot không tự đăng bài. Khi tạo bot không chọn ảnh hoặc khi bỏ ảnh, `avatar_id` để trống, nhãn vẫn dựa trên loại tài khoản. Kiểm từng chỉ số, Ấn và nơi phân phối theo các dòng đã chốt trong [bảng quy tắc](bot-accounts.md#5-số-liệu-ấn-và-phân-phối)"
-design_proposal = "Các đề xuất còn chờ gồm Q2, cách đặt hồ sơ và chọn ảnh (N1, trừ ảnh mặc định đã chốt), thông báo (N6), không mở phản đối (N7), đánh giá pháp lý tin tức (N10) và sitemap (N16). Loại tài khoản cố định từ lúc tạo, bot không giữ vai trò kiểm duyệt, token chỉ mở 12 cặp phương thức và đường dẫn, cổng cấu hình mặc định tắt. [Phân loại từng điểm](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất)"
 implementation_scope = "`persistence-api`: #1278, #1279, #1280, #1286, #1295, với `VINK_AUTOMATION` mặc định tắt. #1288 bổ sung `account_kind` ở API và bộ giải mã Web, Admin, CMP. Các nhãn giao diện thuộc lát sau. `NOT_IMPLEMENTED`: #1287, #1294"
 verification_needed = "PostgreSQL thật với hai giao dịch cạnh tranh cho trần token, suất ngày và đình chỉ. Ma trận mọi cặp phương thức và đường dẫn trong catalog với token bot"
+
+[[section]]
+kind = "requirement"
+title = "14.6. Xác thực hai bước"
+context = "two-factor-authentication.md"
+
+[[section.requirement]]
+id = "ACC-07"
+brief_status = "product_confirmed"
+title = "Đăng nhập hai bước bằng ứng dụng xác thực"
+source_note = "T1–T17 và T20 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-TOTP@r1` ký cùng ngày"
+statement = "Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật khẩu, mã email, Google) đều cần thêm mã từ ứng dụng xác thực hoặc mã dự phòng trước khi có phiên. Mỗi tài khoản có một khóa TOTP, dùng trên bao nhiêu thiết bị là tùy người dùng và Vink không đếm. Bật, đổi và tắt đều giữ phiên hiện tại, đăng xuất nơi khác và gửi thư báo. Đặt lại mật khẩu không tắt TOTP. Đổi email và xóa tài khoản cũng hỏi mã. Vink Admin dùng mã ứng dụng thay mã email cho Admin đã bật. Tính năng mở cho mọi thành viên cùng lúc"
+acceptance = "Tài khoản chưa bật đăng nhập như trước. Tài khoản đã bật qua bước một bằng bất kỳ cách nào đều chưa có phiên và chưa ghi liên kết Google. Mã đúng cấp phiên đúng một lần. Dùng lại mã, sai 5 lần trong một lượt, quá 5 phút hoặc quá 10 lần sai trong 15 phút đều bị từ chối. Lỗi hệ thống không cấp phiên. Người chưa qua bước một không biết tài khoản nào đã bật. Khóa thiết lập quá 30 phút hoặc chưa nhập đúng mã thì TOTP chưa bật"
+design_proposal = "Tham số RFC 6238, cách mã hóa khóa, lượt chờ và cờ mở tính năng theo [mục 8](two-factor-authentication.md#8-dữ-liệu-và-thiết-kế-đề-xuất)"
+implementation_scope = "`NOT_IMPLEMENTED`. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt"
+verification_needed = "PostgreSQL thật cho dùng lại mã, giới hạn đồng thời và đổi khóa giữa hai bước. Hai binary thật cho mọi cách đăng nhập. Identity bản trước không cấp được phiên cho tài khoản đã bật"
+
+[[section.requirement]]
+id = "ACC-08"
+brief_status = "product_confirmed"
+title = "Mã dự phòng thay mã ứng dụng"
+source_note = "R1–R9 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), T18 và T19 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-RECOVERY-CODES@r1` và `VDR-STAFF-SECURITY@r2` ký cùng ngày"
+statement = "Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã ứng dụng được một lần và không bao giờ thay bước một. Ở Product, mã dùng được khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản, không dùng để đổi email. Ở Vink Admin, mã dùng được khi đăng nhập và xác thực lại, gồm thu hồi ghế Admin cuối. Đổi ứng dụng giữ bộ mã, tắt TOTP hủy cả bộ. Nhắc khi còn từ 3 mã trở xuống và khi hết. Gửi thư khi một mã được dùng và khi tạo bộ mới"
+acceptance = "Hai yêu cầu cùng dùng một mã thì một yêu cầu thành công. Tạo bộ mới làm mọi mã cũ hết hiệu lực ngay. Không có cách xem lại mã. Mã không xuất hiện trong nhật ký, thư hay đường dẫn. Lần nhập sai tính chung với mã ứng dụng. Admin dùng mã dự phòng có cùng cửa sổ 5 phút như dùng mã ứng dụng"
+implementation_scope = "`NOT_IMPLEMENTED`. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)"
+verification_needed = "PostgreSQL thật với hai giao dịch dùng cùng một mã. Đo thời gian kiểm mã theo cách băm được chọn"
+
+[[section.requirement]]
+id = "ACC-09"
+brief_status = "product_confirmed"
+title = "Khôi phục khi mất cả ứng dụng lẫn mã dự phòng"
+source_note = "R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. R11–R15 của [#1470](https://github.com/loveoverflowcom/vink/issues/1470) được chọn cùng ngày. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` ký cùng ngày"
+statement = "Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy, kể cả khi không đăng nhập được. Đủ 7 ngày, người dùng phải quay lại xác nhận trong 7 ngày tiếp theo. Đặt lại mật khẩu không hủy và không rút ngắn yêu cầu. Người bị đình chỉ cũng dùng được đường này và không vì thế mà có lại quyền. [Chi tiết R11–R15](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production"
+acceptance = "Không có cách nào qua email gỡ được TOTP trước mốc 7 ngày. Yêu cầu đã hủy không hoàn tất được. Người đang giữ ghế Admin, hoặc được cấp ghế trong lúc chờ, không gỡ được qua email. Khôi phục không cấp phiên"
+implementation_scope = "`NOT_IMPLEMENTED`. Lát [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có mock"
+verification_needed = "PostgreSQL thật cho hoàn tất chạy đua với hủy. Hai binary cho ca được cấp ghế Admin trong lúc chờ. Diễn tập lệnh vận hành"
 
 [[section]]
 kind = "requirement"
@@ -88,6 +124,7 @@ statement = "Xóa vĩnh viễn sau khi xác minh và xác nhận, thu hồi quy�
 id = "DEL-02"
 title = "Xác minh lại người yêu cầu"
 statement = "Xác minh lại với mật khẩu hiện tại hoặc mã từ email đã xác minh của tài khoản. Mọi tài khoản chưa retired đều đã có email xác minh, kể cả khi bị đình chỉ."
+exceptions = ["Đích ngày 30/12/2026, chưa triển khai: tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18)."]
 
 [[section.requirement]]
 id = "DEL-03"
@@ -114,6 +151,7 @@ statement = "Hủy nhận xét chờ duyệt và chặn quyết định đến t
 id = "DEL-07"
 title = "Xóa tài khoản bị đình chỉ"
 statement = "Tài khoản bị đình chỉ vẫn được xác minh xóa qua luồng riêng. Giữ chứng cứ kiểm duyệt cần thiết."
+exceptions = ["Đích ngày 30/12/2026, chưa triển khai: nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08))."]
 
 [[section.requirement]]
 id = "DEL-08"
@@ -127,13 +165,55 @@ requirement_id = "ACC-04"
 explanation = "Chủ sản phẩm chọn bố cục và phạm vi ACC-04, ACC-05 trong #1117. Chưa có signoff cho revision này."
 
 [[decision_reading]]
-revision = "VDR-BOT-ACCOUNT@r2"
-payload_sha256 = "27aa3b702ca4cf469eb4a10e4448b51670c38d98480ae45dcb1b0fb594904b08"
+revision = "VDR-BOT-ACCOUNT@r3"
+payload_sha256 = "c0069357c2601d53494a5c8c088ffe762d2889f186e057d81091ec964601d413"
 requirement_id = "ACC-06"
-explanation = "Phần A ghi hướng đã chốt, gồm chặn yêu cầu tiếp theo khi đình chỉ và ảnh mặc định theo bút danh. Phần B là đề xuất, gồm N6. Phần C ghim bảng §5 với trạng thái từng dòng. Chưa có signoff cho revision này."
+explanation = "Duyệt cả ba phần. Hồ sơ có nhãn Bot và giới thiệu tự do theo VDR-BOT-LABEL@r1. Các bảng số liệu, Ấn và phân phối ở phần C thuộc phạm vi đã duyệt."
 
 [[decision_reading]]
-revision = "VDR-BOT-TOKEN@r1"
-payload_sha256 = "794430f3b2db1f54ed2c301e711268354b44bee0ead50c265f8c9d310fd17f2f"
+revision = "VDR-BOT-TOKEN@r2"
+payload_sha256 = "23548ec5aa3699205e40379be5a66d3d20b3bbfdc04b3ec0403c5478e05d95de"
 requirement_id = "ACC-06"
-explanation = "Phần A ghi hạn, số token và cách thu hồi đã chốt ngày 24/12/2026 trong #1269. Nơi lưu token, danh sách thao tác và cổng cấu hình là thiết kế đề xuất. Chưa có signoff cho revision này."
+explanation = "Identity giữ token riêng. App chỉ mở 12 thao tác khi bật cổng, giới hạn 60 lệnh ghi mỗi phút tính chung theo bot."
+
+[[decision_reading]]
+revision = "VDR-AUTH-TOTP@r1"
+payload_sha256 = "deb7d7616d201808de8956cb2b27c91eebb60105d546c8ee9c55b875b2c76846"
+requirement_id = "ACC-07"
+explanation = "Ghi lựa chọn T1, T2, T4–T17 và T20 ngày 30/12/2026. Câu về tắt tính năng là hệ quả kỹ thuật."
+
+[[decision_reading]]
+revision = "USER-08@r4"
+payload_sha256 = "02fc5cadf89afc8c3556d37545d3cf671872aa8b489b66d4f786c44437d5fe34"
+requirement_id = "ACC-07"
+explanation = "Chỉ đổi câu về bước hai của Vink Admin và thêm bước hai cho Product. Phần còn lại giữ như r3."
+
+[[decision_reading]]
+revision = "VDR-AUTH-GOOGLE-SIGN-IN@r3"
+payload_sha256 = "03493ec2b7bfd568c8b8361a9802469d9101541f0b6a7297fe561bcb9ce54673"
+requirement_id = "ACC-07"
+explanation = "Google chỉ là bước một khi đã bật TOTP, liên kết được ghi sau bước hai (T20)."
+
+[[decision_reading]]
+revision = "VDR-AUTH-RECOVERY-CODES@r1"
+payload_sha256 = "f0f23b694f70880d64e8781b81dd1385458ca2207ad716ac0d92e2a6fcc8adae"
+requirement_id = "ACC-08"
+explanation = "Ghi R1–R8 và T18 ngày 30/12/2026."
+
+[[decision_reading]]
+revision = "VDR-STAFF-SECURITY@r2"
+payload_sha256 = "c0849391cf49ecfc16fde05b403ba00f60304716c3a381207e2f1927388b2a6c"
+requirement_id = "ACC-08"
+explanation = "Mã ứng dụng và mã dự phòng là yếu tố thứ hai ở Vink Admin (T3, T19, R9). Giữ các tham số của r1."
+
+[[decision_reading]]
+revision = "VDR-AUTH-TWO-FACTOR-RECOVERY@r1"
+payload_sha256 = "4db5f02d9e8566b906ccb4d52941937937aeffad5db0ea1579aea2d7d720fb45"
+requirement_id = "ACC-09"
+explanation = "Phần A ghi R10. Phần B ghi R11–R15 dưới dạng đề xuất, chủ sản phẩm đã chọn đúng các đề xuất đó ngày 30/12/2026."
+
+[[decision_reading]]
+revision = "VDR-ACCOUNT-DELETION@r2"
+payload_sha256 = "d55e776c0c1be71c5d0d186bb328bea00553976c2e5d6a7aa19d8098629da957"
+requirement_id = "DEL-02"
+explanation = "Giữ DEL-01–08 và thêm mã bước hai khi đã bật TOTP (T14, T18)."

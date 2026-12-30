@@ -27,7 +27,7 @@ mật độc lập, chưa có người chịu trách nhiệm vận hành auth.
 Ranh giới database/process có từ trước: [identity-postgres-boundaries](../../architecture/identity-database-boundaries.md).
 
 **Record (11/11/2026):** quyết định auth authority tra tại `D-05@r1` (`PROVISIONAL`). Phương thức
-đăng nhập chính tra tại `USER-08@r3`. Tài liệu này giữ spike, so sánh, đường production, blocker
+đăng nhập chính tra tại `USER-08@r4`. Tài liệu này giữ spike, so sánh, đường production, blocker
 trước khi Accepted và hiện trạng code.
 
 <!-- vdr: active D-05@r1 -->
@@ -411,14 +411,16 @@ không có HTTP cấp token, refresh token hay token cho thành viên.
   thái principal là quyết định của App ([#1280](https://github.com/loveoverflowcom/vink/issues/1280),
   [cách App xử lý](bot-accounts.md#app-xử-lý-token-bot)). Cổng `VINK_AUTOMATION` mặc định tắt.
 
-Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
-`PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
+<!-- vdr: active VDR-BOT-TOKEN@r2 -->
+
+Thiết kế theo [VDR-BOT-TOKEN@r2](../../decisions/proposals/account/VDR-BOT-TOKEN.r2.toml),
+`ACCEPTED`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
 [N9 và N11](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) ngày 25/12/2026 khi rà
 [#1332](https://github.com/loveoverflowcom/vink/pull/1332).
 
 ## 13. Đổi hướng 26/12/2026: email + mật khẩu, bỏ tên đăng nhập
 
-<!-- vdr: active USER-08@r3 -->
+<!-- vdr: active USER-08@r4 -->
 <!-- vdr: active O-12@r5 -->
 
 **Quyết định (`PRODUCT_CONFIRMED`, USER-08 → ACC-03):** email đã xác minh + mật khẩu là đăng nhập chính của Vink Web và
@@ -442,6 +444,10 @@ production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
   với tài khoản chỉ đặt mật khẩu.
 - **Xóa tài khoản.** Có phiên thì chỉ cần `password`; tài khoản lấy từ phiên. Email hoặc tên của người khác gửi kèm bị từ
   chối như sai mật khẩu và chỉ tính vào tài khoản của phiên.
+
+**Bước hai (đích ngày 30/12/2026, chưa triển khai).** Thành viên tự bật TOTP, khi đó mật khẩu, mã email và Google đều chỉ là bước
+một. Khóa, mã dự phòng và lượt chờ thuộc Identity; ghế Admin và cờ mở tính năng thuộc App.
+[Đặc tả](two-factor-authentication.md), [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) `PRODUCT_CONFIRMED` ngày 30/12/2026.
 
 Lát còn lại: [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin; cửa Staff của App hiện chỉ nhận `username`), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).
 

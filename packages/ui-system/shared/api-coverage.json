@@ -250,7 +250,7 @@
       "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "Select",
       "entry": "field.select",
-      "consumer": "apps/vink-admin-web/src/feedback/detail_page.rs"
+      "consumer": "apps/vink-admin-web/src/system/audit_page.rs"
     },
     {
       "renderer": "leptos",
@@ -1082,7 +1082,7 @@
       {
         "owner": "apps/vink-web/src/pages/legal.rs",
         "reason": "Trang chính sách, khối Về Vink và liên kết pháp lý: hàng ghép, bảng nhãn–giá trị và bố cục theo khổ màn.",
-        "families": ".vk-about .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__pending .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top"
+        "families": ".vk-about .vk-about__intro .vk-about__links .vk-auth-legal .vk-legal .vk-legal__facts .vk-legal__header .vk-legal__home .vk-legal__next .vk-legal__section .vk-legal__summary .vk-legal__text .vk-legal__top"
       },
       {
         "owner": "apps/vink-web/src/account.rs",

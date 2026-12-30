@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-REVIEW-LEVEL"
+revision = 2
+sha256 = "326f7274aea0b96a45144c74f4f1f75267fa37d056f83d465f0589b5dc9b0fe6"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời trong phiên Codex ngày 30/12/2026 về Google Auth và Bot (#1269) sau khi xem danh sách ba bản kèm SHA-256, mục 2 là VDR-REVIEW-LEVEL@r2:
+“Duyệt cả 3 bản theo SHA đã nêu, ghi signoff vào repo luôn.”
+Phạm vi gồm toàn văn bản này. Việc mở production, cấp token thật và vận hành bot tin tức cần quyết định riêng.
+"""

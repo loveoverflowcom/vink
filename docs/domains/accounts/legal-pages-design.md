@@ -10,7 +10,7 @@
 | Chiều | Trạng thái |
 | --- | --- |
 | Giao diện | R3.3 đã duyệt. Ngày 28/12/2026 chủ sản phẩm duyệt [lối vào gọn](#lối-vào-gọn) thay khối Về Vink ở Khám phá và thêm lối vào trên CMP, rồi duyệt [hai lối vào của Tài khoản](#lối-vào-trong-tài-khoản) theo [R5](personal-library.md). |
-| Nội dung pháp lý | **Chưa duyệt.** Ngay dưới H1 ghi “Bản nháp · Chưa có hiệu lực”. Nền vàng đánh dấu thông tin chưa xác nhận bằng lời dành cho người đọc |
+| Nội dung pháp lý | Chủ sản phẩm đã ký toàn văn hai bản r1 ngày 30/12/2026. Chưa công bố bản chính thức. Ngay dưới H1 ghi “Bản nháp · Chưa có hiệu lực”. |
 | Triển khai | Có trong [`pages/legal.rs`](../../../apps/vink-web/src/pages/legal.rs), mặc định mở bản nháp trên cả App và CSR. [Lối vào gọn](#lối-vào-gọn) có ở cuối Khám phá, trang thẻ và [mẫu Tài khoản CMP](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/AccountSample.kt) ([#1406](https://github.com/loveoverflowcom/vink/issues/1406)). |
 
 ## Cờ bản nháp
@@ -21,7 +21,7 @@ Khi tắt trên App, `/privacy` và `/terms` trả 404, không nơi nào dẫn t
 vẫn còn câu giới thiệu. CSR bỏ liên kết và hiện trang không tìm thấy sau khi ứng dụng khởi động.
 
 Việc mở bản nháp không phải là phê duyệt nội dung hay ghi nhận đồng ý. Hai trang mang `noindex` và chưa có trong sitemap. Chỉ bỏ cờ, bỏ `noindex` và thêm vào sitemap sau khi
-người có thẩm quyền điền chỗ chờ và xác nhận toàn văn, gồm các thời hạn lưu.
+đã ký toàn văn, kiểm tra điều kiện phát hành và ghi ngày công bố bản chính thức.
 
 ## Bố cục
 
@@ -52,8 +52,11 @@ Screen #page-account (/me), khách và người chưa đặt bút danh
 | Về Vink ở Khám phá | [Chân trang phẳng](#lối-vào-gọn), liên kết bên phải nếu đủ chỗ | Liên kết xuống dưới theo bề rộng thực của cột |
 | Liên kết ở `/me` | [Hai liên kết gạch chân](#lối-vào-trong-tài-khoản) dưới form | Neo xuống đáy, trên thanh dưới |
 
-Tóm tắt và bảng thông tin chuyển sang cách xếp hẹp khi cột nội dung còn tối đa
-45,5rem, kể cả khi thanh điều hướng chiếm chỗ trên máy tính bảng hoặc người đọc phóng chữ.
+Bốn ý tóm tắt nằm trong một khối bo góc, cách nhau 2px theo cả hai chiều.
+Biểu tượng ở tiêu đề mục và tóm tắt dùng màu `primary` của Vink. Trên màn rộng,
+đoạn văn thẳng với chữ của tiêu đề mục, biểu tượng nằm bên trái.
+Khi cột nội dung còn tối đa 45,5rem, đoạn văn dùng hết chiều ngang, tóm tắt và bảng
+thông tin xếp dọc, kể cả khi thanh điều hướng chiếm chỗ hoặc người đọc phóng chữ.
 Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc.
 
 ## Lối vào trong Tài khoản
@@ -121,20 +124,57 @@ Trên CMP:
   xác nhận đủ 16 tuổi, kể cả qua Google. Đọc công khai không hỏi tuổi. Nội dung bản nháp không triển khai
   bước xác nhận khi đăng ký. Vẫn hoãn thu thập ngày sinh.
 
-## Chỗ chờ người có thẩm quyền
+## Toàn văn và điều kiện công bố
 
-| Chỗ chờ | Trang |
-| --- | --- |
-| Tên đơn vị vận hành, email hỗ trợ, ngày hiệu lực | Cả hai |
-| Nơi đặt máy chủ, phạm vi dùng Cloudflare, dịch vụ kiểm duyệt ngoài nếu đang bật | Chính sách |
-| Số ngày giữ bản sao lưu, cách báo khi thay đổi lớn | Chính sách |
-| Phạm vi cho phép với tác phẩm, quy tắc cộng đồng, luật áp dụng | Điều khoản |
+<!-- vdr: active VDR-PRIVACY-POLICY@r1 -->
+<!-- vdr: active VDR-TERMS-OF-USE@r1 -->
+
+| Trang | Toàn văn và chữ ký | Phạm vi |
+| --- | --- | --- |
+| /privacy | [VDR-PRIVACY-POLICY@r1](../../decisions/proposals/account/VDR-PRIVACY-POLICY.r1.toml) · [Đã ký](../../decisions/signoffs/account/VDR-PRIVACY-POLICY.r1.toml) | Dữ liệu tài khoản, Google, cookie, bên xử lý, quyền của người dùng, thời hạn lưu và xóa |
+| /terms | [VDR-TERMS-OF-USE@r1](../../decisions/proposals/account/VDR-TERMS-OF-USE.r1.toml) · [Đã ký](../../decisions/signoffs/account/VDR-TERMS-OF-USE.r1.toml) | Độ tuổi, quyền tác giả, quy tắc cộng đồng, kiểm duyệt, Bot và giải quyết tranh chấp |
+
+Chủ sản phẩm xác nhận ngày 30/12/2026 trong phiên Codex về #1238 rằng máy chủ ở Việt Nam,
+hiện không chuyển nội dung cho bên ngoài kiểm duyệt và dùng địa chỉ hỗ trợ `vink.forum@gmail.com`.
+Phạm vi đã duyệt trước khi trình ký gồm các mốc lưu trữ, thông báo trước 7 ngày khi thay đổi lớn,
+quyền sử dụng tác phẩm, quy tắc cộng đồng, luật áp dụng và đoạn về Bot. Mỗi trang có một quyết định
+riêng cho toàn văn. Mục `resolution` bao gồm cả tiêu đề, tóm tắt và các mục nội dung.
+
+### Kiểm tra trước khi công bố
+
+Các bước dưới đây còn cần bằng chứng vận hành. Hai mốc 30 ngày và 7 ngày là cam kết trong bản r1.
+
+- **Bản sao dự phòng.** [Tác vụ hằng ngày](../../../infra/production/backup.sh) chỉ dọn theo số lượng
+  sau lần sao lưu thành công. Giữ tối đa bảy bộ và dọn theo tuổi độc lập với việc tạo bộ mới.
+  Kiểm kê cả [bản sao khi bảo trì và cơ sở dữ liệu dùng để quay lui](../../../infra/cloudflare/production/maintenance.py),
+  tệp dở dang và bản sao ngoài máy chủ nếu có. Tính hạn từ khi tạo, đặt lịch dọn có khoảng dự phòng,
+  cảnh báo trước hạn khi không dọn được và xử lý bản đang cần để phục hồi trước khi hết hạn.
+  Trên môi trường cô lập, thử khi chỉ còn một bộ, khi sao lưu lỗi kéo dài và khi hết hạn giữa hai lần chạy.
+  Xác nhận không còn bản quá 30 ngày và [khôi phục không làm sống lại dữ liệu đã xóa](account-deletion.md).
+- **Thông báo thay đổi lớn.** Diễn tập một lần thay đổi với bản đang áp dụng và bản sắp áp dụng.
+  Đăng trên Vink hoặc gửi email, nêu phần thay đổi và ngày áp dụng. Lưu nội dung, phiên bản, kênh và
+  thời điểm thông báo thực tế. Nếu chưa đủ 7 ngày thì lùi ngày áp dụng. Theo câu chữ r1, mốc này áp dụng
+  cho thay đổi lớn sau khi công bố, không tạo thời gian chờ cho lần công bố đầu tiên.
+- **Bên kiểm soát dữ liệu.** Xác nhận tên cá nhân hoặc tổ chức quyết định mục đích và phương tiện xử lý,
+  vai trò thực tế, kênh hỗ trợ và bên nhận dữ liệu. Với từng mục đích cần xin đồng ý, kiểm tra người dùng
+  biết bên chịu trách nhiệm, loại dữ liệu, mục đích, quyền và nghĩa vụ trước khi chọn. Kiểm tra cả trường hợp
+  từ chối và rút lại, không chọn sẵn. Phải tra lại được ai đã đồng ý, lúc nào và với nội dung nào.
+  Đối chiếu [Điều 2 và 9 Luật 91/2025/QH15](https://congbao.chinhphu.vn/van-ban/luat-so-91-2025-qh15-45578.htm)
+  và [Điều 6 Nghị định 356/2025/NĐ-CP](https://congbao.chinhphu.vn/van-ban/nghi-dinh-so-356-2025-nd-cp-468371.htm).
+- **Yêu cầu của người dùng.** Thử tiếp nhận và xử lý yêu cầu tại hộp thư hỗ trợ. Phân biệt hạn
+  [dọn tài khoản](account-deletion.md) từ lúc chấp nhận, tuổi mỗi bản sao và thời hạn xử lý yêu cầu xóa
+  dữ liệu hợp lệ theo khoản 4 Điều 5 của Nghị định trên. Rà soát pháp lý các trường hợp có bên xử lý khác
+  hoặc cần gia hạn. Kiểm chứng bước tự xác nhận đủ 16 tuổi khi tạo tài khoản bằng email và Google.
+
+Khi phát hành, ghi ngày công bố cụ thể thay nhãn bản nháp và kiểm hai URL bằng phiên khách.
+Nếu sửa toàn văn, tạo revision mới và ký đúng SHA, giữ nguyên bản đã ký. Việc ký toàn văn không tự
+bật Google, cấp quyền vận hành bot hoặc cấp quyền sử dụng riêng đối với bất kỳ tác phẩm nào.
 
 ## Kiểm chứng
 
 `cargo xtask verify web --scenario appearance` chạy bằng trình duyệt khách không cookie trên App thật: hai trang mặc định trả 200,
 tắt cờ trả 404 và ẩn liên kết. Các ca kiểm bao gồm neo `#google`, trang thẻ, điều hướng, 320 CSS px và chữ 200%. Scenario `standalone` kiểm bản CSR cùng hai
-liên kết dưới form thật. Unit Web kiểm nhãn bản nháp và nội dung chờ xác nhận.
+liên kết dưới form thật. Unit Web kiểm nhãn bản nháp, email hỗ trợ và đối chiếu toàn văn với từng quyết định.
 
 Bản CSR qua Pages chỉ có nội dung sau khi JavaScript chạy. Trước khi dùng `/privacy` cho consent của Google, cần kiểm lại
 bằng URL thật ([#1239](https://github.com/loveoverflowcom/vink/issues/1239)).

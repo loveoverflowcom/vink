@@ -13,8 +13,8 @@ Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục
 | ADM-01@r3 — bổ nhiệm Moderator độc lập với ghế Admin | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
-| [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
-| [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) — đăng nhập bằng email + mật khẩu, rồi mã email; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (26/12/2026). Đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359) |
+| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) — tham số Q14: mật khẩu + yếu tố thứ hai, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PRODUCT_CONFIRMED` (30/12/2026). Mã email, 8 giờ và 5 phút đã áp dụng. Mã ứng dụng và mã dự phòng chưa triển khai, theo [đích](two-factor-authentication.md#2-việc-nào-cần-gì) |
+| [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) — đăng nhập bằng email + mật khẩu, rồi bước hai; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (30/12/2026). Phần đã có từ r3 đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Bước hai bằng TOTP chưa triển khai |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định
@@ -219,7 +219,7 @@ nhận hậu quả và xác thực lại. Commit ghi audit và lần gọi sau k
 lại ghế. Đề xuất cho lát vận hành: diễn tập bootstrap/recovery bằng `vink-app admin add|remove|list`
 với quyền operator độc lập khỏi UI, cookie và Cloudflare Access; kiểm cả trường hợp không còn ghế.
 
-Đã triển khai trong lát Vink Admin (tham số theo VDR-STAFF-SECURITY@r1, `PENDING`): MFA mật
+Đã triển khai trong lát Vink Admin (tham số theo VDR-STAFF-SECURITY@r2): MFA mật
 khẩu + mã email, phiên Staff 8 giờ, xác thực lại 5 phút cho thao tác nhạy cảm, CSP và header
 bảo mật của host. [Runbook edge](../../../infra/production/admin-edge.md) chuẩn bị Cloudflare
 Access và origin cho `admin.vink.forum`, chưa kích hoạt. Còn mở trước production:

@@ -950,6 +950,7 @@ impl ToProto for ReportReceipt {
 
 impl From<&SummaryDto> for reports_pb::ReportSummary {
     fn from(summary: &SummaryDto) -> Self {
+        debug_assert!(summary.target.is_none());
         Self {
             report_id: summary.report_id.to_string(),
             kind: summary.kind.clone(),

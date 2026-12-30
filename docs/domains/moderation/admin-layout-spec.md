@@ -253,20 +253,19 @@ Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài kho
 (`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
 Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
 
-Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01, A-16). LayoutSpec vẫn ở `DESIGN_PROPOSED`, chưa có xác nhận của chủ sản phẩm cho màn này.
+Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01 của #881, A-16). Cập nhật #1459 theo đề xuất R4 (`#1462`, `DESIGN_PROPOSED`, chưa có chữ ký duyệt giao diện của chủ sản phẩm): bỏ ô nhập phiên bản quyết định nội bộ và dialog cũ, thay bằng khu Kết luận trực tiếp theo năm trạng thái cùng liên kết “Về báo cáo” qua tham số `?from=/feedback/escalated/:id` đã kiểm tra (`CHOICE-01` của #1459). Quy tắc đóng báo cáo “Sửa sai → Từ chối” và “Đóng do nội dung đã thay đổi” thuộc #1461 (chưa triển khai ở đây).
 
 ```text
-LayoutSpec: Vink Admin · Phản hồi r1 — bộ lọc loại/trạng thái → hộp tiếp nhận → trang chi tiết riêng → xử lý (selected theo #832/#835; chủ sản phẩm chưa duyệt)
-Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc, mở đúng phản hồi, đọc lý do chuyển lên, ghi cách xử lý
-  (đã xử lý / bỏ qua) và thấy danh sách cập nhật (bản nháp Preview `#admin/feedback*` đã gỡ ở #881/#882; màn thật nằm ở `apps/vink-admin-web/src/feedback/`).
-Intent: một hộp, hai nguồn phân biệt bằng nhãn loại; lời người gửi chỉ có ở trang chi tiết; lý do chuyển lên đứng trước lời người gửi;
-  quyết định nằm sau khi đọc; xung đột 409 khóa quyết định tới khi “Đọc lại”.
-Sources: develop@5c5c22f (lịch sử r1); services/vink-app/src/http/reports.rs, services/vink-app/src/persistence/reports.rs, docs/api/staff.md,
-  fixture `reports.staff.{feedback,escalated}.{page,detail,resolve.*}.json`, community-moderation-v1.md, #800.
-References: không có mốc được duyệt. Giống: shell bốn nhóm, Lavender sáng/tối, Be Vietnam Pro, mẫu danh sách–chi tiết
-  và dialog lý do của PR 1–2. Được đổi: nhãn loại, bố cục khối lý do chuyển lên, cách hiển thị kết quả.
+LayoutSpec: Vink Admin · Phản hồi (cập nhật #1459 theo R4) — bỏ nhập phiên bản quyết định → dẫn đúng trang kiểm duyệt → quay về đúng báo cáo (DESIGN_PROPOSED; chủ sản phẩm chưa duyệt giao diện R4)
+Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc, mở đúng phản hồi, đọc lý do chuyển lên, xử lý nội dung
+  bên trang Kiểm duyệt & AI rồi quay lại đúng báo cáo để ghi kết luận.
+Intent: gỡ nội dung và đóng báo cáo là hai lệnh riêng; không bắt Admin hiểu số phiên bản nội bộ; chỉ hiện nút kết luận mà trạng thái
+  dữ liệu cho phép; giữ lý do viết dở trong bộ nhớ trang theo tài khoản (không ghi vào storage hay URL).
+Sources: apps/vink-admin-web/src/feedback/{state.rs,detail_page.rs,mod.rs}, apps/vink-admin-web/src/moderation/{mod.rs,work_page.rs,work_case_page.rs,comment_page.rs},
+  apps/vink-admin-web/src/drafts.rs, services/vink-app/src/persistence/reports.rs (`recorded_action`), #1459, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
+References: R4 HTML prototype SHA-256 `46fd06715cc18a6a4e333a771d9b3803c6fdc96ba2c111f8342aa43510890a17` (`DESIGN_PROPOSED`, #1462).
 
-Screen #admin — trong vùng cuộn #adm-main
+Screen #admin — trong vùng cuộn #main
   Column #feedback-page — hộp tiếp nhận
     Region #feedback-heading — H1 “Phản hồi” + mô tả hai nguồn; nút “Đọc lại hộp” (#fb-reload)
     Column #fb-queue-section — H2 “Hộp tiếp nhận”
@@ -279,59 +278,60 @@ Screen #admin — trong vùng cuộn #adm-main
         Region #fb-more — “Tải thêm” | ListEnd
 
   Column #feedback-detail-page — chi tiết một phản hồi
-    Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi” (#fb-reload-detail)
+    Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi / báo cáo” (#fb-reload-detail)
     Region #feedback-detail-heading — H1 “<loại> · <lý do>”
-    InlineNotice #fb-stale-notice — sau 409: khóa quyết định, nút “Đọc lại”
+    InlineNotice #fb-stale-notice — khi đọc lại sau 409 hoặc mất ACK bị lỗi: khóa quyết định, nút “Đọc lại báo cáo” (#fb-stale-reload)
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
     Region #fb-status — StatusBadge trạng thái + phiên bản CAS
     Region #fb-reporter — tên người gửi (liên kết hồ sơ), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` và mã hồ sơ rút gọn (`…xxxxxxxx`)
-    DescriptionList #fb-facts — loại, lý do, đối tượng liên kết rút gọn, phiên bản đã thấy
+    DescriptionList #fb-facts — loại, lý do, đối tượng liên kết rút gọn (`#fb-goto-work` / `#fb-goto-comment` mang `?from=` khi là báo cáo chuyển lên), phiên bản đã thấy
     Disclosure #fb-reference (“Thông tin đối chiếu”, gập sẵn) — mã đầy đủ của hồ sơ, người gửi, tác phẩm, bản gửi, nhận xét, người xử lý và quyền theo từng phiên bản. Mỗi mã có nút sao chép riêng.
     Surface #fb-escalation (chỉ báo cáo nội dung) — H2 “Lý do chuyển lên Admin”: lý do của Moderator, hoặc “Người chuyển lên không ghi lý do”;
       người chuyển + thời điểm
     Surface #fb-details — H2 “Lời người gửi”: chi tiết người gửi viết, hoặc “Người gửi không viết thêm chi tiết”
-    Surface #fb-actions — H2 “Cách xử lý”
-      Region #fb-outcome (tabindex -1) → #fb-notice — kết quả, chưa rõ, xung đột (nút “Đọc lại”)
-      - Khi còn chờ: “Ghi đã xử lý” (Filled) | “Bỏ qua” (Outlined) mở #fb-resolve-dialog (nút thử [Mẫu] 409 của Preview đã gỡ ở #881)
-      - Khi đã đóng: InlineNotice Info + DescriptionList #fb-resolution (kết quả, người xử lý, lúc, lý do, phiên bản quyết định liên quan)
+    Surface #fb-actions — H2 “Kết luận” (`#fb-actions-heading`, `tabindex="-1"`)
+      Region #fb-outcome (tabindex -1) → #fb-notice — thông báo kết quả / lỗi gửi không gắn với trường
+      - Tự né (`#fb-recused`): “Bạn là người gửi. Cần quản trị viên khác kết luận.” (không hiện ô nhập hay nút)
+      - Phản hồi tài khoản đang mở: ô “Lý do kết luận” (`#fb-resolve-reason` + `#fb-resolve-rule`) + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text); không có “Mở trang kiểm duyệt”
+      - Báo cáo chuyển lên đang mở (năm trạng thái, không có ô nhập phiên bản):
+        1. Chưa có quyết định phù hợp: “Chưa có quyết định gỡ.” / “Chưa có quyết định ẩn hoặc gỡ.” + nút chính “Mở trang kiểm duyệt” (`#fb-open-moderation`, `<a>` mang `?from=/feedback/escalated/:id`) + “Bỏ qua báo cáo” (`#fb-open-dismiss`; mở ô “Lý do bỏ qua” + “Bỏ qua báo cáo” Filled + “Thôi”)
+        2. Có một quyết định phù hợp: thẻ `#fb-candidates` nền thành công (hành động: “Đã thu hồi bản bị báo cáo” / “Đã ẩn nhận xét” / “Đã gỡ nhận xét”, ảnh đại diện, tên người xử lý, vai trò, thời điểm) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
+        3. Có nhiều quyết định phù hợp: nhóm radio `#fb-candidates` (“Chọn quyết định làm căn cứ”, mỗi mục gồm hành động, người, vai trò, giờ thiết bị như thẻ đơn (dự phòng có nhãn UTC); không dùng nhãn “v…”) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
+        4. Không tải được lịch sử: `#fb-candidates` lỗi “Chưa tải được quyết định.” + “Thử lại” (`#fb-candidates-retry`, Tonal) + “Bỏ qua báo cáo” (`#fb-open-dismiss`); không nói “chưa có quyết định” và không hiện “Ghi đã xử lý”
+        5. Người khác vừa kết luận / mất ACK: tự đọc lại hồ sơ (không tự gửi lần hai); nếu đã ghi đúng kết luận của mình thì xóa nháp. Nếu người khác đã ghi thì hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) trên thẻ `#fb-resolution`, giữ lý do đang viết trong `<details id="fb-unsent-draft" open>` (“Lý do bạn đang viết”) kèm nút “Sao chép” (`#fb-copy-draft`). Nếu đọc lại lỗi thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
+      - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, vai trò/“Bạn”, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal)
     Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (chuyển lên, đã xử lý, bỏ qua; người thực hiện, lý do, phiên bản) | #fb-history-empty
 
-  Overlay #fb-resolve-dialog — AlertDialog “Ghi đã xử lý” / “Bỏ qua”
-    - Ngữ cảnh: mã phản hồi + phiên bản kỳ vọng; giải thích 409 không ghi gì
-    - #fb-resolve-error — lỗi máy chủ sửa được trong dialog (422 `disposition`, 409 `report_decision_mismatch`)
-    - TextField #fb-resolve-reason (bắt buộc, một dòng ≤ 240 ký tự) + bộ đếm #fb-resolve-rule
-    - TextField #fb-resolve-related (chỉ “Ghi đã xử lý” báo cáo nội dung): phiên bản quyết định đã ghi ở Kiểm duyệt & AI
-    - Hủy (Text) + Xác nhận (Filled)
+  Trang kiểm duyệt đích (`/moderation/works/:id`, `/moderation/cases/:id`, `/moderation/comments/:id`)
+    - Khi `?from=` là đường dẫn báo cáo chuyển lên hợp lệ trong Vink Admin (`/feedback/escalated/<id>`): liên kết quay lại đổi thành “Về báo cáo” (`show_destination=true`) và giữ `?from=` khi mở ca can thiệp hoặc mở trang tác phẩm từ ca.
+    - Khi mở từ hàng chờ hoặc URL thường (hoặc `?from=` trỏ ra ngoài Vink Admin): bỏ qua `?from=`, giữ nút quay lại “Kiểm duyệt & AI”.
 
-Hierarchy: trang chi tiết đọc theo thứ tự trạng thái → sự kiện → lý do chuyển lên → lời người gửi → cách xử lý → lịch sử;
-  Admin đọc đủ trước khi tới nút quyết định. Kết quả (#fb-notice) nằm ngay trên nút trong khu “Cách xử lý”.
+Hierarchy: trang chi tiết đọc theo thứ tự trạng thái → sự kiện → lý do chuyển lên → lời người gửi → kết luận → lịch sử;
+  khu Kết luận chỉ hiện trạng thái, người, giờ, ô lý do và nút (không lặp lại tooltip hay đoạn hướng dẫn dư).
 Sizing: nội dung tối đa 64 rem; mã dùng `.vk-admin-code` (`overflow-wrap: anywhere`); lời người gửi là `pre` xuống dòng tự nhiên.
-Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhóm chip xếp dọc, chip tự xuống dòng; nút hành động `flex-wrap`.
-Scroll: cuộn chính ở `#adm-main`; mở chi tiết lưu `scroll_top` và mục focus vào `fb_queue` để Back trả đúng chỗ.
-Overlays: Escape đóng khi không đang gửi và trả focus về nút đã mở; gửi thành công hoặc lỗi cần giải thích ở trang thì đóng dialog
-  và đưa focus về #fb-outcome (nút mở dialog không còn khi phản hồi đã đóng).
-Themes: sáng/tối dùng token role; trạng thái phân biệt bằng chữ trong nhãn, không chỉ màu.
+Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhóm chip xếp dọc, chip tự xuống dòng; nút hành động xếp dọc và rộng hết cột trong thẻ Kết luận. Khi vùng nội dung hồ sơ hẹp dưới 48 rem, dữ kiện, Kết luận và lịch sử lần lượt xếp một cột cả trên màn hình rộng. Khi cột Kết luận hẹp dưới 16 rem, thẻ giảm đệm ngang, ảnh đại diện, nút radio và biểu tượng xác nhận nằm trên chữ để giữ trọn từ khi tăng cỡ chữ.
+Scroll: cuộn chính theo cửa sổ; mở chi tiết lưu `scroll_y` và mục focus vào `fb_queue` để Back trả đúng chỗ.
+Themes: sáng/tối dùng token role `--vk-*` có sẵn; không chép mã màu viết thẳng.
 States & Interaction:
-  - Ghi thành công: chi tiết thay bằng bản máy chủ trả; hàng trong danh sách được vá tại chỗ (giữ vị trí kể cả khi không còn khớp bộ lọc).
-  - Người khác vừa xử lý (409 `report_version_stale` / `report_closed`): đóng dialog, bật cờ stale, khóa nút, hiện #fb-stale-notice;
-    “Đọc lại” tải bản mới và cho thấy ai đã xử lý.
-  - Mất kết nối khi ghi: chưa rõ kết quả, không có “Gửi lại”; “Đọc lại” cho biết thay đổi đã ghi hay chưa.
-  - Hết phiên / mất quyền: dừng toàn màn, xóa dữ liệu phản hồi khỏi màn (cổng chung của PR 1).
-Accessibility: mỗi trang đúng một H1 (`#feedback-heading`, `#feedback-detail-heading`, `tabindex="-1"`); nhóm chip có nhãn;
-  danh sách là `ul`; kết quả và tóm tắt qua vùng polite; không chuyển focus vì đọc xong hay phản hồi muộn.
-Invariants: tại 320 px và 200% chữ không cuộn ngang trong `#adm-main`; danh sách không chứa
-  lời người gửi hay mã người gửi; một lần ghi cho mỗi lần xác nhận.
-Compare: 1440, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển động; các trạng thái ở bảng dưới.
+  - “Về danh sách” sau vòng kiểm duyệt mở lại danh sách báo cáo chuyển lên. Nếu hồ sơ đã được người khác đóng trong lúc đi kiểm duyệt, giữ riêng lý do chưa gửi trong thẻ sao chép.
+  - Ghi thành công: cập nhật trạng thái tại chỗ, xóa nháp lý do của báo cáo, đọc lại hồ sơ và đưa focus về `#fb-resolution`.
+  - Quay lại từ trang kiểm duyệt qua “Về báo cáo”: đọc lại hồ sơ không tải lại trang, giữ lý do viết dở trong bộ nhớ trang (`Drafts`) đúng tài khoản và đưa focus về `#fb-actions-heading`.
+  - `report_decision_mismatch` (409): giữ nguyên lý do đang viết, báo một câu ngắn ở `#fb-resolve-error` và đọc lại hồ sơ một lần để cập nhật quyết định hoặc hiển thị kết luận mới nhất.
+  - Người khác vừa xử lý (`report_version_stale` / `report_closed`) hoặc mất kết nối khi ghi: giữ lý do, khóa nút, tự đọc lại một lần (không tự gửi lại `POST /resolve`). Nếu vẫn chưa đọc được thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
+  - Hết phiên / mất quyền: dừng toàn màn, xóa dữ liệu phản hồi và nháp khỏi màn (`Drafts` theo cổng phiên).
+Accessibility: mỗi trang đúng một H1 (`#feedback-heading`, `#feedback-detail-heading`, `tabindex="-1"`); nhóm chip và nhóm radio có nhãn;
+  danh sách là `ul`; kết quả và tóm tắt qua vùng polite; không chuyển focus vì tải nền hay phản hồi muộn (chỉ chuyển khi người dùng vừa ghi kết luận hoặc vừa bấm “Về báo cáo”).
+Invariants: tại 320, 390, 834, 1280 px và 200% chữ không cuộn ngang trong `#main`; danh sách không chứa
+  lời người gửi hay mã người gửi; không ghi lý do nháp vào `localStorage`, `sessionStorage` hay URL; một lần ghi cho mỗi lần xác nhận.
+Compare: 1280, 834, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển động; năm trạng thái khu Kết luận.
 ```
 
 ### Vị trí lý do, kết quả và thông báo khi hồ sơ vừa đổi
 
-- **Lý do chuyển lên:** khối `#fb-escalation`, ngay sau dữ kiện và trước lời người gửi, chỉ với báo cáo tác phẩm/nhận xét. Lấy từ mục
-  `escalated` trong `staff.history`; mục không có lý do hiện câu “Người chuyển lên không ghi lý do” thay vì để trống.
-- **Lý do của Admin:** ô `#fb-resolve-reason` trong dialog, lưu vào lịch sử. Phiên bản quyết định liên quan (`#fb-resolve-related`) chỉ hiện
-  khi ghi đã xử lý một báo cáo nội dung, theo `Disposition::validate` của App.
-- **Kết quả:** `#fb-notice` ngay trên nút quyết định; khi đã đóng, `#fb-resolution` thay chỗ các nút. Hàng trong hộp hiện cùng nhãn trạng thái.
-- **Hồ sơ vừa đổi:** `#fb-stale-notice` ngay dưới H1, trên mọi dữ kiện; nút quyết định khóa tới khi “Đọc lại” thành công.
+- **Lý do chuyển lên:** khối `#fb-escalation`, chỉ với báo cáo tác phẩm/nhận xét. Lấy từ mục `escalated` trong `staff.history`; mục không có lý do hiện câu “Người chuyển lên không ghi lý do” thay vì để trống.
+- **Lý do của Admin:** ô `#fb-resolve-reason` ngay trong thẻ Kết luận (giữ nháp trong bộ nhớ trang qua `Drafts`, theo tài khoản). Không còn ô nhập phiên bản quyết định; Admin chọn từ danh sách quyết định hợp lệ mà App trả về qua lịch sử.
+- **Kết quả:** `#fb-notice` nằm ở đầu khu Kết luận; khi đã đóng, `#fb-resolution` thay chỗ biểu mẫu kèm nút “Về danh sách”.
+- **Hồ sơ vừa đổi / mất ACK:** tự đọc lại hồ sơ; nếu người khác đã đóng thì hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) kèm tên người đó và khối `#fb-unsent-draft` (“Lý do bạn đang viết”). Nếu đọc lại lỗi thì `#fb-stale-notice` và nút “Đọc lại báo cáo” ở ngay dưới đầu trang giữ khóa thao tác.
 
 | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- |
@@ -340,11 +340,14 @@ Compare: 1440, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển đ
 | Không khớp bộ lọc | Empty `NoResults` nêu hai bộ lọc + “Xóa bộ lọc” | Về Tất cả loại · Mọi trạng thái |
 | Lỗi đọc hộp | Panel lỗi có “Thử lại”; nếu đã có trang trước thì giữ hàng đã tải | Thử lại đúng cursor |
 | Phản hồi muộn | Bị bỏ khi bộ lọc đã đổi hoặc đã mở báo cáo khác (kể cả mở lại cùng báo cáo — ABA) | — |
-| Đang gửi quyết định | Nút Xác nhận Pending; lần bấm thứ hai không tạo yêu cầu; Escape bị chặn | Chờ phản hồi |
-| Lỗi sửa được (422 `disposition`, 409 `report_decision_mismatch`, lý do sai) | Lỗi trong dialog, dialog giữ nguyên | Sửa rồi xác nhận lại |
-| Người khác vừa xử lý (409) | `#fb-stale-notice`, nút khóa | “Đọc lại” |
-| Chưa rõ kết quả | `#fb-notice` cảnh báo, không có “Gửi lại” | “Đọc lại” |
-| Hết phiên / mất quyền | Cổng `#adm-gate-expired` / `#adm-gate-lost`; dữ liệu phản hồi bị xóa | Đăng nhập lại |
+| Chưa có quyết định phù hợp | “Chưa có quyết định gỡ.” / “…ẩn hoặc gỡ.” + “Mở trang kiểm duyệt” (Filled) + “Bỏ qua báo cáo” (Text) | Mở trang kiểm duyệt hoặc bỏ qua |
+| Có một quyết định phù hợp | Thẻ quyết định (hành động, người, vai trò, giờ) + ô lý do + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text) | Ghi kết luận |
+| Có nhiều quyết định phù hợp | Nhóm radio “Chọn quyết định làm căn cứ” + ô lý do + “Ghi đã xử lý” + “Bỏ qua báo cáo” | Chọn rồi ghi kết luận |
+| Lỗi tải lịch sử đối tượng | “Chưa tải được quyết định.” + “Thử lại” (Tonal) + “Bỏ qua báo cáo” (Text), không hiện “Ghi đã xử lý” | “Thử lại” |
+| Đang gửi quyết định | Nút đang bấm Pending; nút còn lại khóa; lần bấm thứ hai không tạo yêu cầu | Chờ phản hồi |
+| Lỗi sửa được (`report_decision_mismatch`, `invalid`, lý do trống) | Lỗi ngắn tại `#fb-resolve-error` hoặc dưới `#fb-resolve-reason`, giữ nguyên lý do; mismatch tự tải lại danh sách quyết định | Sửa / chọn lại rồi gửi |
+| Người khác vừa xử lý (`report_version_stale` / `report_closed`) hoặc mất ACK | Tự đọc lại không gửi lần hai; nếu đã đóng bởi người khác thì hiện “Kết luận của bạn chưa được ghi.” + tên người + “Lý do bạn đang viết” | Đọc lại báo cáo nếu lần tự đọc lại lỗi |
+| Hết phiên / mất quyền | Cổng `#adm-gate-expired` / `#adm-gate-lost`; dữ liệu phản hồi và nháp trong `Drafts` bị xóa | Đăng nhập lại |
 
 ## LayoutSpec · R3: Tổng quan, hồ sơ, Hệ thống, hộp thoại và trạng thái trang (#1353)
 
@@ -524,7 +527,7 @@ Cùng ngày, sau khi đặc tả được viết, chủ sản phẩm trả lời
 | 8 | Chữ và hành vi đánh dấu † bên dưới | D4, D5, D7 |
 | 9 | Ẩn nhãn mức trong lúc ca ở trạng thái đã chuyển Admin. Mức đã lưu không đổi | D4, D5 |
 
-Các mục 3–9 thắng ảnh ở chỗ khác nhau. Các lời duyệt này không ký `VDR-BOT-ACCOUNT@r2` hay `VDR-REVIEW-LEVEL@r1`; cả hai vẫn `PENDING`.
+Các mục 3–9 thắng ảnh ở chỗ khác nhau. Các lời duyệt này không ký `VDR-BOT-ACCOUNT@r2` hay `VDR-REVIEW-LEVEL@r1`; quyết định hiện hành là [VDR-BOT-ACCOUNT@r3](../../decisions/signoffs/account/VDR-BOT-ACCOUNT.r3.toml) và [VDR-REVIEW-LEVEL@r2](../../decisions/signoffs/moderation/VDR-REVIEW-LEVEL.r2.toml).
 Dấu † là chỗ ảnh không vẽ: đã duyệt theo chữ ở đây, chưa có ảnh để đối chiếu.
 
 ```text
@@ -864,8 +867,8 @@ liên kết hàng k (nếu còn; không thì #members-heading)        #last-seat
 Rail "Phản hồi" → #fb-reload → #fb-kind-filters → #fb-status-filters → liên kết #fb-item-{id} hàng k → “Tải thêm”
          │ mở hàng k
          ▼
-#feedback-detail-heading (tabindex -1) → BackLink về hộp phản hồi / “Đọc lại phản hồi” → “Ghi đã xử lý” | “Bỏ qua”
-         │ Back / BackLink về hộp phản hồi                                 │ xác nhận xong → #fb-outcome
+#feedback-detail-heading (tabindex -1) → BackLink về hộp phản hồi / “Đọc lại báo cáo” → khu Kết luận (“Mở trang kiểm duyệt” | thẻ/nhóm quyết định + “Ghi đã xử lý” | “Bỏ qua báo cáo”)
+         │ Back / BackLink về hộp phản hồi                                 │ ghi xong → #fb-resolution; “Về báo cáo” → #fb-actions-heading
          ▼
 liên kết #fb-item-{id} vừa mở (nếu còn; không thì #feedback-heading)
 
@@ -873,11 +876,11 @@ Rail "Kiểm duyệt & AI" → #mod-automation (MOD-14 / Works policy) → #mod-
          │ mở ca tác phẩm / phản đối / nhận xét
          ▼
 #work-heading | #appeal-heading | #comment-heading (tabindex -1) → nút “Đọc lại” → hành động → lịch sử ca
-         │ Back / BackLink “Kiểm duyệt & AI”
+         │ Back / BackLink “Kiểm duyệt & AI” (hoặc “Về báo cáo” khi `?from=` hợp lệ)
          ▼
 liên kết #mod-item-{id} vừa mở (nếu còn trong danh sách; không thì #moderation-heading)
 
-Dialog hành động (#member-action-dialog / #mod-action-dialog / #fb-resolve-dialog): mở → ô lý do (hoặc Select hạn) → Hủy/Xác nhận; đóng → nút đã mở dialog
+Dialog hành động (#member-action-dialog / #mod-action-dialog): mở → ô lý do (hoặc Select hạn) → Hủy/Xác nhận; đóng → nút đã mở dialog
 
 Rail "Hệ thống" → … → #system-analytics-link → #main (đầu trang Thống kê) → BackLink “Hệ thống” → #analytics-period
          (mũi tên đổi kỳ) → “Đọc lại” → các khối (chỉ liên kết traffic nhận focus)

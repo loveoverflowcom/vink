@@ -11970,6 +11970,69 @@
               "label": "optional",
               "proto3_optional": false,
               "oneof": null
+            },
+            "11": {
+              "name": "target",
+              "wire_type": ".vink.staff.reports.v1.ReportTarget",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "ReportTarget": {
+          "fields": {
+            "1": {
+              "name": "work_title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "2": {
+              "name": "work_title_matches_reported_revision",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "work_author",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "comment_author",
+              "wire_type": ".vink.staff.moderation.v1.StaffPersonRef",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "work_state",
+              "wire_type": ".vink.staff.reports.v1.WorkTargetState",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "comment_state",
+              "wire_type": ".vink.staff.reports.v1.CommentTargetState",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "work_public_path",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -12062,11 +12125,35 @@
         }
       },
       "enums": {
+        "CommentTargetState": {
+          "values": {
+            "0": "COMMENT_TARGET_STATE_UNSPECIFIED",
+            "1": "COMMENT_TARGET_STATE_PUBLIC",
+            "2": "COMMENT_TARGET_STATE_HIDDEN",
+            "3": "COMMENT_TARGET_STATE_REMOVED_BY_MODERATION",
+            "4": "COMMENT_TARGET_STATE_REMOVED_BY_AUTHOR",
+            "5": "COMMENT_TARGET_STATE_PENDING_REVIEW",
+            "6": "COMMENT_TARGET_STATE_UNKNOWN"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
         "ReportDisposition": {
           "values": {
             "0": "REPORT_DISPOSITION_UNSPECIFIED",
             "1": "REPORT_DISPOSITION_DISMISSED",
             "2": "REPORT_DISPOSITION_ACTIONED"
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "WorkTargetState": {
+          "values": {
+            "0": "WORK_TARGET_STATE_UNSPECIFIED",
+            "1": "WORK_TARGET_STATE_REPORTED_REVISION_PUBLIC",
+            "2": "WORK_TARGET_STATE_REPORTED_REVISION_WITHDRAWN",
+            "3": "WORK_TARGET_STATE_NEWER_REVISION_PUBLIC",
+            "4": "WORK_TARGET_STATE_NOT_PUBLIC"
           },
           "reserved_numbers": [],
           "reserved_names": []

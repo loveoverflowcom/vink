@@ -1,0 +1,46 @@
+version = 1
+id = "VDR-ACCOUNT-DELETION"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "981e3b8068a17363df79b72b6ebf0490f621e7eece874634a6a486df03c39caa"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Xóa tài khoản vĩnh viễn sau xác minh"
+resolution = """
+DEL-01..08 theo PRD §14.7 và #297. Mật khẩu hiện tại hoặc mã từ email đã xác minh là bằng chứng trong luồng xóa riêng, kể cả khi tài khoản bị đình chỉ. Tài khoản đã bật TOTP cần thêm mã ứng dụng xác thực hoặc một mã dự phòng. Identity thu hồi mọi phiên và giải phóng thông tin đăng nhập, gồm khóa TOTP, bộ mã dự phòng và yêu cầu khôi phục đang chờ. Đăng ký lại tạo tài khoản mới và principal mới. Handle và alias đã dùng tiếp tục được giữ trong namespace.
+App ghi hàng rào, thu hồi hồ sơ và Theo dõi hai chiều, gỡ tác phẩm, dọn dữ liệu sở hữu và lượt xem, thu hồi Thấm/Ưng và hủy nhận xét chờ. Giữ bản ghi tối thiểu phục vụ binding, truy vết kiểm duyệt và chống replay. Nhận xét công khai còn hợp lệ giữ chữ, được ghi là “Tài khoản đã xóa”. Xóa ngay khi xác minh và xác nhận; dọn dữ liệu chính ngay nếu có thể, tối đa 30 ngày. Giữ nguyên chính sách cho tác phẩm đã bị kiểm duyệt gỡ và các bản sao lưu hạ tầng.
+"""
+rationale = """
+Giữ nguyên DEL-01..08 đã chốt ngày 26/11/2026 tại https://github.com/loveoverflowcom/vink/issues/297, với nguồn liên miền
+https://github.com/loveoverflowcom/vink/issues/284 và https://github.com/loveoverflowcom/vink/issues/288. r2 thêm bước hai theo T14 và
+T18 của #1452. Nếu không hỏi mã, người vào được hộp thư vẫn xóa được tài khoản. Nhận cả mã dự phòng, vì người bị đình chỉ không giữ
+phiên Product nên không vào được trang quản lý để tắt TOTP trước khi xóa.
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này.
+Nguồn: https://github.com/loveoverflowcom/vink/issues/1452. Đặc tả: docs/domains/accounts/account-deletion.md.
+"""
+requires = [
+    "VDR-AUTH-RECOVERY-CODES@r1",
+    "VDR-AUTH-TOTP@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "ACC-03",
+    "ACC-07",
+    "ACC-08",
+    "DEL-01",
+    "DEL-02",
+    "DEL-03",
+    "DEL-04",
+    "DEL-05",
+    "DEL-06",
+    "DEL-07",
+    "DEL-08",
+    "PUB-04",
+    "PUB-05",
+    "SOC-LIFE-02",
+    "VIEW-11",
+]

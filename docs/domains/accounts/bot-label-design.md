@@ -28,7 +28,7 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 ## Nguồn và lựa chọn
 
 - Đối chiếu mã nguồn ban đầu tại [develop@77b72a9a](https://github.com/loveoverflowcom/vink/tree/77b72a9ab20178ca97bb67278031da8e4d317ad8), rà lại tại `fe65495b`.
-- [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) vẫn `PENDING`. Với N2 và N3 áp dụng quyết định riêng ở trên.
+- [VDR-BOT-ACCOUNT@r3](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r3.toml) giữ nguyên N2 và N3 đã duyệt ở trên.
 - Bản thiết kế r1: [thư mục Drive `vink-1276-bot-label-r1`](https://drive.google.com/drive/folders/1ngRKAjeiRqw_Ccdr9SR87XS-U-phe7U9).
   Ảnh và bản xem dùng dữ liệu mẫu, không phải ảnh chụp ứng dụng.
 - Bản r1 minh họa hình thức D1. Khi có khác biệt, áp dụng quyết định đã ký.
@@ -183,7 +183,7 @@ Hai dòng ★ giữ nguyên, không thêm nhãn. Cột cuối nêu nơi dự ki�
 | Tuyển tập và từng dòng tác phẩm trên hồ sơ (`ProfileWorkItem`) | Không lặp tên tác giả. Phần đầu hồ sơ dùng W06 |
 | Avatar ở shell, Tài khoản, Bàn viết, Giao diện; các màn bản nháp và bản gửi | Chỉ danh tính của người đang đăng nhập; bot không nhận phiên Product |
 | Reader khi tác giả tự ẩn hoặc xóa bài | Không hiện danh tính. Khác với trang thu hồi W05 và danh sách riêng W13–W14 |
-| Tiêu đề tab, mô tả meta, JSON-LD | Không vẽ nhãn. JSON-LD không khai bot là `Person` (N16, đề xuất), thuộc #1289 |
+| Tiêu đề tab, mô tả meta, JSON-LD | Không vẽ nhãn. JSON-LD không khai bot là `Person` (N16), thuộc #1289 |
 
 ## D8 · CMP Reader
 

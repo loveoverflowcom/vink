@@ -1,0 +1,64 @@
+version = 1
+id = "VDR-AUTH-TOTP"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Xác thực hai bước bằng ứng dụng xác thực (TOTP)"
+resolution = """
+Thành viên tự chọn bật bước hai bằng ứng dụng xác thực. Người không bật đăng nhập như trước.
+
+Đăng nhập
+- Bước hai áp dụng cho mọi cách đăng nhập: mật khẩu, mã email và Google. Bước một không cấp phiên.
+- Sau bước một, người dùng có 5 phút để nhập mã. Với Google, thời gian này không quá hạn của giao dịch Google.
+- Sai 5 lần thì đăng nhập lại từ đầu. Mỗi tài khoản tối đa 10 lần sai trong 15 phút, tính chung với mã dự phòng.
+- Mã vừa dùng không dùng lại được, kể cả ở thiết bị khác.
+- Người chưa qua bước một không biết được tài khoản nào đã bật.
+- Chưa làm “Tin cậy thiết bị này”.
+
+Khóa và thiết bị
+- Mỗi tài khoản có một khóa TOTP. Người dùng dùng khóa đó trên bao nhiêu thiết bị là tùy họ. Vink không đếm, không giới hạn
+  và không hiện tên hay số thiết bị.
+- Khóa thiết lập sống 30 phút. Chưa nhập đúng mã thì chưa bật gì.
+- Bật xong thì không xem lại được khóa hay QR. Muốn có khóa mới thì đổi ứng dụng.
+
+Bật, đổi và tắt
+- Bật cần mật khẩu, hoặc mã email nếu tài khoản không có mật khẩu.
+- Đổi ứng dụng và tắt cần xác nhận như khi bật, cộng mã ứng dụng hoặc mã dự phòng.
+- Khi đổi, khóa cũ còn dùng được tới lúc mã của khóa mới đúng. Từ lúc đó mọi thiết bị dùng khóa cũ hết hiệu lực.
+- Bật, đổi và tắt đều giữ phiên hiện tại, đăng xuất các thiết bị khác và gửi email báo.
+- Đặt lại mật khẩu không tắt TOTP. Đăng nhập sau đó vẫn cần mã.
+- Đổi email và xóa tài khoản cần mã khi TOTP đang bật.
+
+Mở tính năng
+- Mở cho mọi thành viên cùng lúc.
+- Không mở trên production trước khi có mã dự phòng và đường khôi phục khi mất cả hai.
+- Tắt tính năng chỉ chặn thiết lập mới. Tài khoản đã bật vẫn cần bước hai và vẫn tắt được TOTP.
+"""
+rationale = """
+Ai có mật khẩu hoặc vào được hộp thư đều đăng nhập được, nên bước hai phải bao mọi cách đăng nhập. Nếu chỉ áp dụng cho mật
+khẩu, người khác vòng qua mã email hoặc Google.
+
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này. Mục mở tính năng: chủ sản phẩm chọn mở cho mọi người cùng lúc, còn điều kiện về mã
+dự phòng và khôi phục lấy từ phần ràng buộc của #1452. Câu cuối của mục này là hệ quả kỹ thuật, để tắt tính năng không gỡ
+bảo vệ của người đã bật.
+
+Hai lựa chọn khác với đề xuất ban đầu ở #1452: khóa thiết lập sống 30 phút thay vì 10 phút, và mở cho mọi người cùng lúc
+thay vì mở cho Admin trước. Không đếm thiết bị giúp Vink không phải quản lý danh sách, vì ứng dụng xác thực phổ biến đã tự
+đồng bộ. Đổi lại, mất một máy thì phải đổi khóa cho mọi máy.
+
+TOTP không chặn được trang giả mạo hỏi cả mật khẩu lẫn mã. Passkey chặn được và nằm ngoài quyết định này.
+Nguồn: https://github.com/loveoverflowcom/vink/issues/1452. Đặc tả: docs/domains/accounts/two-factor-authentication.md.
+"""
+requires = [
+    "USER-08@r4",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "ACC-03",
+    "ACC-07",
+    "D-05",
+    "DEL-02",
+    "O-11",
+]

@@ -1,0 +1,46 @@
+version = 1
+id = "USER-08"
+revision = 4
+
+[base]
+revision = 3
+sha256 = "3ae26304f77b2359c3c4a3ebf1c5cb2eaf309a2e310fa24f12b78269a12ea0d7"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng nhập chính bằng email và mật khẩu, thêm bước hai khi đã bật TOTP"
+resolution = """
+Đăng nhập chính của Vink Web và Vink Admin là email đã xác minh và mật khẩu. Mã email là phương thức dự phòng của
+Product. Google là phương thức bổ sung của Product. Vink Admin không nhận Google và luôn
+cần bước hai sau mật khẩu: mã ứng dụng xác thực hoặc mã dự phòng nếu tài khoản đã bật TOTP, mã email nếu chưa bật.
+
+Với tài khoản đã bật TOTP, mật khẩu, mã email và Google đều chỉ là bước một. Vink chỉ cấp phiên sau bước hai, theo
+VDR-AUTH-TOTP.
+
+Vink không còn tên đăng nhập. Mỗi người có một địa chỉ công khai `@handle` và một bút danh. Không dùng `@handle` để
+đăng nhập. Không cho biết `@handle` thuộc email nào. Lỗi đăng nhập không cho biết email có tài khoản hay không.
+
+Người đang có phiên không phải nhập lại email: xóa tài khoản và xác thực lại trong Vink Admin lấy tài khoản từ phiên.
+
+Thời gian chuyển: tài khoản tạo trước quyết định này vẫn đăng nhập được bằng tên đăng nhập cũ trong 30 ngày, tính từ
+ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật
+nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận tên cũ và xóa tên đăng
+nhập đã lưu. Tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản.
+"""
+rationale = """
+Giữ nguyên hướng email và mật khẩu, việc bỏ tên đăng nhập và thời gian chuyển 30 ngày của r3. Chỉ đổi câu về bước hai của
+Vink Admin và thêm vai trò của bước hai ở Product, vì r3 ghi Vink Admin luôn cần mã email, trái với lựa chọn T3 của #1452.
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này.
+Tài khoản chưa bật TOTP đăng nhập như r3. Đánh đổi: người dùng mã email đã bật TOTP phải nhập hai mã liên tiếp.
+Nguồn: https://github.com/loveoverflowcom/vink/issues/1452. Đặc tả: docs/domains/accounts/two-factor-authentication.md.
+"""
+related_ids = [
+    "ACC-03",
+    "ACC-07",
+    "D-05",
+    "DEL-03",
+    "SOC-HDL-01",
+    "SOC-ID-02",
+    "VDR-AUTH-TOTP",
+]

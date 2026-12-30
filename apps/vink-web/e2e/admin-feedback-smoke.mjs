@@ -1,6 +1,10 @@
 // Real-stack Chromium verification for Issue #881 (Vink Admin Phản hồi: Staff feedback lane and
 // Moderator-escalated content reports) against live `vink-app`, `vink-identity`, the loopback
 // `admin-host` and a dedicated scratch PostgreSQL (`vink_admin_feedback_scratch_web`).
+import { randomUUID } from 'node:crypto';
+import { q } from './auth-smoke.mjs';
+import { createBot } from './admin-members-smoke.mjs';
+import { requestBody } from './protobuf-request.mjs';
 import { copyIdentity, longEmail } from './admin-identity.mjs';
 import { checkTabs } from './visual-evidence.mjs';
 import assert from 'node:assert/strict';
@@ -173,6 +177,275 @@ async function report(page, body) {
   return res.body.report_id;
 }
 
+function observeVersions(page, path) {
+  const versions = [];
+  const listener = ({ sessionId, method, params }) => {
+    if (sessionId !== page.sessionId || method !== 'Network.requestWillBeSent') return;
+    const { request } = params;
+    if (request.method === 'POST' && new URL(request.url).pathname === path) {
+      // ResolveReportRequest, field 4. Retain only the selected version, never the reason.
+      versions.push(requestBody(request, { 4: ['related_decision_version', 'int'] })?.related_decision_version);
+    }
+  };
+  page.cdp.listeners.push(listener);
+  return () => {
+    page.cdp.listeners = page.cdp.listeners.filter(l => l !== listener);
+    return versions;
+  };
+}
+
+async function confirmReason(page, button, reason) {
+  await page.waitFor(q(button), button);
+  await page.click(button);
+  await page.waitFor(q('#mod-action-reason'), 'moderation reason dialog');
+  await setInput(page, '#mod-action-reason', reason);
+  await page.click('#mod-action-confirm');
+}
+
+async function tabTo(page, selector) {
+  for (let i = 0; i < 40; i++) {
+    if (await page.eval(`document.activeElement.matches(${JSON.stringify(selector)})`)) return;
+    await page.key('Tab');
+  }
+  assert.fail('Tab did not reach ' + selector);
+}
+
+async function checkDraft(page, reason, check) {
+  check(await page.eval(`(() => {
+    const reason = ${JSON.stringify(reason)};
+    return [location.href, JSON.stringify(localStorage), JSON.stringify(sessionStorage)]
+      .every(value => !value.includes(reason) && !value.includes(encodeURIComponent(reason)));
+  })()`), '#1459 AC-07: neither storage nor URL contains the unsent reason');
+}
+
+async function reportLayout(page, state, target, check) {
+  const scenario = '#1459-admin-feedback';
+  const focus = { unavailable: '#fb-actions-heading', multiple: '#fb-candidates input:checked', closed: '#fb-resolution' }[state];
+  try {
+    for (const width of [320, 390, 834, 1280]) {
+      await page.viewport(width, 900);
+      for (const scale of [100, 200]) {
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+        for (const theme of ['light', 'dark']) {
+          await page.send('Emulation.setEmulatedMedia', {
+            features: [{ name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' }],
+          });
+          await page.eval('document.fonts.ready');
+          await frame(page);
+          await page.eval(`document.querySelector('${target}').scrollIntoView({block:'center', behavior:'instant'})`);
+          await frame(page);
+          const fits = await page.eval(`(() => {
+            const root = document.documentElement;
+            const panel = document.getElementById('fb-actions');
+            return innerWidth === ${width} && parseFloat(getComputedStyle(root).fontSize) === ${16 * scale / 100}
+              && [root, document.querySelector('#main'), panel, document.querySelector('${target}')]
+                .every(el => el.scrollWidth <= el.clientWidth + 1)
+              && document.querySelector('.vk-admin-detail-area--evidence').clientWidth >= 7 * parseFloat(getComputedStyle(root).fontSize)
+              && [...panel.querySelectorAll('.vk-admin-decision-person__text')].every(el => el.clientWidth >= 4 * parseFloat(getComputedStyle(root).fontSize))
+              && !panel.querySelector('[role=tooltip], #fb-resolve-related')
+              && panel.innerText.split('Chọn quyết định làm căn cứ').length <= 2;
+          })()`);
+          const name = `admin-feedback-1459-${state}-${width}x900-${scale}-${theme}`;
+          if (focus) assert.ok(await page.eval(`document.activeElement.matches('${focus}')`), name + ': focus on ' + focus);
+          if (state === 'single' || state === 'multiple') {
+            const matches = await page.eval(`(() => {
+              const panel = document.getElementById('fb-candidates');
+              const probe = document.createElement('span');
+              probe.hidden = true;
+              panel.append(probe);
+              try {
+                const uses = (el, bg, fg) => {
+                  probe.style.backgroundColor = 'var(--vk-' + bg + ')';
+                  probe.style.color = 'var(--vk-' + fg + ')';
+                  const token = getComputedStyle(probe), actual = getComputedStyle(el);
+                  return token.backgroundColor === actual.backgroundColor && token.color === actual.color;
+                };
+                if (panel.dataset.count === '1') return uses(panel, 'success-container', 'on-success-container');
+                const options = [...panel.querySelectorAll('.vk-ui-choice__target')];
+                return options.length === 2 && options.every(el => el.querySelector(':checked')
+                  ? uses(el, 'primary-container', 'on-primary-container')
+                  : uses(el, 'surface-container-high', 'on-surface'));
+              } finally { probe.remove(); }
+            })()`);
+            assert.ok(matches, name + ': decision card and picker use the theme colors');
+          }
+          assert.ok(fits, name + ': fits without overflow, compressed actor, manual version field or duplicate prompt');
+          const context = await page.capture(name, {
+            scenario, state, target, requestedScene: { width, height: 900, scale, theme: 'system' },
+            emulatedColorScheme: theme, boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+          });
+          assert.equal(context.effectiveTheme, theme, name);
+        }
+      }
+    }
+    check(true, `#1459 AC-10/12: ${state} fits 4 widths × 2 text sizes × 2 themes`);
+  } finally {
+    await page.eval("document.documentElement.style.removeProperty('font-size')");
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+    await frame(page);
+  }
+}
+
+async function escalateContent(mod, reporter, kind, target) {
+  const id = await report(reporter, { kind, target_id: target, reason: 'spam', details: 'Mẫu #1459', command_key: randomUUID() });
+  const path = '/api/v1/moderation/reports/' + id;
+  const detail = await call(mod, path);
+  assert.equal(detail.status, 200);
+  const result = await post(mod, path + '/resolve', {
+    expected_version: detail.body.version, disposition: 'escalated', reason: 'Đối chiếu nội dung.', related_decision_version: null,
+  });
+  assert.equal(result.status, 200);
+  return id;
+}
+
+async function openModeration(staff, origin, id, target) {
+  await staff.goto(origin + '/feedback/escalated/' + id);
+  await staff.waitFor(q('#fb-open-moderation a'), 'empty conclusion');
+  const before = await staff.eval('performance.timeOrigin');
+  await staff.click('#fb-open-moderation a');
+  await staff.waitFor(`location.pathname === '${target}' && new URL(location.href).searchParams.get('from') === '/feedback/escalated/${id}'`, 'same report and correct moderation target');
+  return before;
+}
+
+async function returnToReport(staff, id, button, before) {
+  await staff.waitFor(`document.querySelector('${button}')?.textContent.includes('Về báo cáo')`, 'return link');
+  await staff.click(button);
+  await staff.waitFor(`location.pathname === '/feedback/escalated/${id}' && document.activeElement.id === 'fb-actions-heading'`, 'return to conclusion');
+  assert.equal(await staff.eval('performance.timeOrigin'), before, 'round trip did not replace the document');
+}
+
+async function commentRoundTrip(staff, staff2, origin, author, mod, reporter, workId, check) {
+  const created = await post(author, `/api/v1/works/${workId}/discussion/comments`, {
+    target_id: null, body_format: 'plain', body: 'Nhận xét mẫu cho hai quyết định.', command_key: randomUUID(),
+  });
+  assert.equal(created.status, 201);
+  const comment = created.body.comment_id;
+  await staff.goto(origin + '/moderation');
+  await staff.waitFor(q('#automation-mode'), 'queue ready');
+  await staff.click('#mod-tab-comments');
+  await staff.waitFor(q('#mod-item-comment-' + comment), 'comment in queue');
+  await staff.click('#mod-item-comment-' + comment);
+  await staff.waitFor(q('#comment-approve'), 'review queued comment');
+  check(await staff.eval("document.querySelector('#comment-back').textContent.includes('Kiểm duyệt & AI')"), '#1459 AC-06: queue keeps its own back link');
+  await staff.click('#comment-approve');
+  await staff.waitFor(q('#comment-hide'), 'approved comment');
+  const id = await escalateContent(mod, reporter, 'content_comment', comment);
+  const target = '/moderation/comments/' + comment;
+  const before = await openModeration(staff, origin, id, target);
+  await confirmReason(staff, '#comment-hide', 'Ẩn nhận xét mẫu đầu tiên.');
+  await staff.waitFor(q('#comment-restore'), 'first hide committed');
+  await returnToReport(staff, id, '#comment-back', before);
+  await staff.waitFor("document.querySelector('#fb-candidates')?.innerText.includes('Đã ẩn nhận xét')", 'one decision after hide');
+  const historyPath = '/api/v1/staff/moderation/history/comments/' + comment;
+  const first = (await call(staff2, historyPath)).body.events.find(e => e.action === 'hide');
+  assert.ok(first.moderation_version > 0);
+  const wire = new Wire(staff);
+  const resolvePath = escalatedPath + '/' + id + '/resolve';
+  const versions = observeVersions(staff, resolvePath);
+  await wire.enable(['*' + historyPath, '*' + resolvePath]);
+  try {
+    // Let an old history arrive after a newer read for the very same report.
+    wire.holdResponse = { method: 'GET', suffix: historyPath };
+    await staff.click('#fb-reload-detail');
+    await wire.heldAnswer();
+    await staff2.goto(origin + target);
+    await confirmReason(staff2, '#comment-restore', 'Xem lại nhận xét mẫu.');
+    await confirmReason(staff2, '#comment-hide', 'Ẩn lần nữa sau khi xem lại.');
+    await staff2.waitFor(q('#comment-restore'), 'second hide committed');
+    await staff.click('#fb-reload-detail');
+    await staff.waitFor("document.querySelectorAll('#fb-candidates input').length === 2", 'two recorded decisions');
+    await wire.releaseAnswer();
+    await frame(staff);
+    const { nodes } = await staff.send('Accessibility.getFullAXTree');
+    const group = nodes.filter(n => n.role?.value === 'radiogroup' && n.name?.value === 'Chọn quyết định làm căn cứ');
+    check(group.length === 1 && await staff.eval(`(() => {
+      const picker = document.querySelector('#fb-candidates');
+      return picker.querySelectorAll('input').length === 2 && Number(picker.querySelector('input:checked')?.value) === ${first.moderation_version}
+        && !/\\bv\\d+\\b/.test(picker.innerText) && ['Một', 'Hai'].every(n => picker.innerText.includes('Quản trị ' + n))
+        && [...picker.querySelectorAll('label')].every(l => /Đã ẩn nhận xét.*\\d\\d:\\d\\d/.test(l.innerText));
+    })()`), '#1459 AC-03: late history ignored, picker keeps the eligible choice and both labels without version numbers');
+    await tabTo(staff, '#fb-candidates input:checked');
+    await staff.key('ArrowUp');
+    assert.ok(await staff.eval("document.querySelector('#fb-candidates input').checked"), 'keyboard selects the latest decision');
+    await staff.key('ArrowDown');
+    assert.equal(await staff.eval("Number(document.querySelector('#fb-candidates input:checked').value)"), first.moderation_version);
+    await reportLayout(staff, 'multiple', '#fb-candidates', check);
+    await staff.key('Tab');
+    assert.equal(await staff.eval('document.activeElement.id'), 'fb-resolve-reason');
+    await staff.send('Input.insertText', { text: 'Chọn lần ẩn đầu tiên.' });
+    await staff.key('Tab');
+    assert.equal(await staff.eval('document.activeElement.id'), 'fb-action-actioned');
+    wire.drop = { method: 'POST', suffix: resolvePath };
+    await staff.key('Enter');
+    await staff.waitFor("document.querySelector('#fb-resolution time') && document.activeElement.id === 'fb-resolution'", 'lost ACK read back and focused');
+    const history = (await call(staff2, escalatedPath + '/' + id)).body.staff.history;
+    assert.deepEqual(versions(), [first.moderation_version]);
+    check(wire.dropped === 1 && wire.count('POST', resolvePath) === 1 && history.length === 2
+      && history.at(-1).related_decision_version === first.moderation_version
+      && await staff.eval("!document.querySelector('#fb-unsent-draft')"),
+    '#1459 AC-03/05/08/10: keyboard selection sends older hide, lost ACK reads one committed resolution without replay');
+  } finally {
+    await wire.close();
+  }
+}
+
+async function botWork(staff, source) {
+  const db = new URL(process.env.DATABASE_URL);
+  assert.equal(db.pathname, '/vink_admin_feedback_scratch_web');
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname));
+  const bot = createBot('Bản tin mẫu 1459');
+  const work = randomUUID(), rev = randomUUID(), id = randomUUID();
+  assert.match(source, /^[0-9a-f-]{36}$/);
+  execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
+    env: { ...process.env, PGDATABASE: db.pathname.slice(1), PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+      PGPORT: db.port, PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password) },
+    input: `BEGIN;
+      INSERT INTO works(id,owner_id) VALUES ('${work}','${bot}');
+      INSERT INTO revisions(id,work_id,title,document,content_hash,created_by)
+        SELECT '${rev}','${work}',title,document,content_hash,'${bot}' FROM revisions WHERE id='${source}';
+      INSERT INTO work_publications(work_id,audience,lifecycle,generation,intent_revision_id,intent_generation,
+        ever_public,public_epoch,policy_version,min_review_level)
+        VALUES ('${work}','public','active',2,'${rev}',2,'{}',0,1,'moderator');
+      INSERT INTO work_revision_moderation(work_id,revision_id,moderation,decision_version,policy_version,review_level)
+        VALUES ('${work}','${rev}','pending',1,1,'moderator');
+      INSERT INTO moderation_cases(id,subject_kind,work_id,revision_id,content_digest,decision_version,
+        target_content_owner,target_work_owner,origin,version,state)
+        SELECT '${id}','work_revision',work_id,id,content_hash,1,'${bot}','${bot}','human_policy',1,'queued'
+        FROM revisions WHERE id='${rev}';
+      COMMIT;`, stdio: 'pipe',
+  });
+  const path = '/api/v1/staff/moderation/works/cases/' + id;
+  const claim = await post(staff, path + '/claim', { expected_version: 1 });
+  assert.equal(claim.status, 200);
+  const approval = await post(staff, path + '/conclude', { expected_version: claim.body.version, verdict: 'approved', reason: null });
+  assert.equal(approval.status, 200);
+  return { workId: work, revisionId: rev };
+}
+
+async function caseRoundTrip(staff, origin, mod, reporter, work, bot, check) {
+  const id = await escalateContent(mod, reporter, 'content_work', work.workId);
+  const before = await openModeration(staff, origin, id, '/moderation/works/' + work.workId);
+  const open = '#work-open-case-' + work.revisionId;
+  await staff.waitFor(q(open), 'intervention available');
+  await staff.click(open);
+  await staff.waitFor(q('#work-case-claim'), 'intervention opened');
+  assert.ok(await staff.eval(`document.querySelector('#work-case-back').textContent.includes('Về báo cáo')
+    && new URL(document.querySelector('#work-case-to-work').href).searchParams.get('from') === '/feedback/escalated/${id}'`));
+  await staff.click('#work-case-claim');
+  const reject = bot ? '#work-verdict-reject' : '#work-case-decision-reject';
+  await staff.waitFor(q(reject), 'intervention claimed');
+  await staff.click('label:has(' + reject + ')');
+  const reason = bot ? '#work-author-message' : '#work-case-reason';
+  await staff.waitFor(q(reason), 'reason for rejecting the public revision');
+  await setInput(staff, reason, 'Vi phạm quy tắc nội dung.');
+  await staff.click('#work-case-conclude');
+  await staff.waitFor(bot ? q('#work-return') : "document.querySelector('#work-case-state')?.textContent.includes('Đã kết luận')", 'case closed');
+  await returnToReport(staff, id, bot ? '#work-return' : '#work-case-back', before);
+  await staff.waitFor("document.querySelector('#fb-candidates')?.innerText.includes('Đã thu hồi bản bị báo cáo')", 'intervention appears on report');
+  check(true, '#1459 AC-05: real withdrawal through ' + (bot ? 'bot' : 'member') + ' case returns to the same report');
+}
+
 export async function adminFeedbackPhase(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase admin-feedback needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-feedback needs VINK_E2E_APP_BIN');
@@ -336,46 +609,95 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await coldStaff.waitFor("location.pathname === '/feedback' && " + summaryReady('escalated'),
     'explicit Back from a cold deep link opens its source lane');
 
-  // ---- AC-02: related decision must be a recorded action; mismatch keeps the inline form editable -----
+  // ---- AC-02: no manual decision-version field; open moderation -> unpublish -> return to report -----
   await staff.click(`#fb-item-${workReport}`);
-  await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '0'", 'no recorded decision yet');
+  await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.state === 'empty' && Boolean(document.querySelector('#fb-open-moderation a'))", 'no recorded decision yet');
+  check(
+    await staff.eval("!document.querySelector('#fb-action-actioned') && !document.querySelector('#fb-resolve-related') && Boolean(document.querySelector('#fb-open-dismiss'))"),
+    '#1459 AC-01: escalated report without eligible decision shows Mở trang kiểm duyệt + Bỏ qua báo cáo, without Ghi đã xử lý or #fb-resolve-related',
+  );
+  await reportLayout(staff, 'empty', '#fb-open-moderation', check);
   const workResolvePath = escalatedPath + '/' + workReport + '/resolve';
   const workWire = new Wire(staff);
-  await workWire.enable(['*' + workResolvePath]);
-  for (const action of ['actioned', 'dismissed']) {
-    await staff.click('#fb-action-' + action);
-    await staff.waitFor("document.querySelector('#fb-resolve-reason')?.getAttribute('aria-invalid') === 'true' && document.activeElement?.id === 'fb-resolve-reason'",
-      'missing reason is announced and focused for ' + action);
-  }
-  check(workWire.count('POST', workResolvePath) === 0, '#928 AC-03: both dispositions require a reason before sending');
+  const workVersions = observeVersions(staff, workResolvePath);
+  await workWire.enable(['*' + workResolvePath, '*/api/v1/staff/moderation/history/works/' + workId]);
+  await staff.click('#fb-open-dismiss');
+  await staff.waitFor("Boolean(document.querySelector('#fb-action-dismissed')) && document.activeElement?.id === 'fb-resolve-reason'", 'inline dismiss opens and focuses reason');
+  await staff.click('#fb-action-dismissed');
+  await staff.waitFor("document.querySelector('#fb-resolve-reason')?.getAttribute('aria-invalid') === 'true' && document.activeElement?.id === 'fb-resolve-reason'",
+    'missing reason is announced and focused for dismissed');
+  check(workWire.count('POST', workResolvePath) === 0, '#928 AC-03: dismiss requires a reason before sending');
   await setInput(staff, '#fb-resolve-reason', 'Đã gỡ bản công khai vi phạm.');
-  await setInput(staff, '#fb-resolve-related', '99');
-  await staff.click('#fb-action-actioned');
-  await staff.waitFor(
-    "document.querySelector('#fb-resolve-related')?.getAttribute('aria-invalid') === 'true' && document.activeElement?.id === 'fb-resolve-related' && document.querySelector('#fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'",
-    'report_decision_mismatch keeps the inline form editable with the reason',
-  );
-  check(true, '#881 AC-03: report_decision_mismatch lets the Admin pick another decision');
+  await staff.click('#fb-cancel-dismiss');
+  await staff.waitFor("Boolean(document.querySelector('#fb-open-moderation a'))", 'canceling dismiss returns to Mở trang kiểm duyệt');
 
+  // A second Admin can conclude a different report while its draft owner is away.
+  const away = 'cccccccc-0000-4000-8000-000000000003';
+  await staff2.goto(origin + '/feedback/escalated/' + away);
+  await staff2.waitFor(q('#fb-open-dismiss'), 'another report without a decision');
+  await staff2.click('#fb-open-dismiss');
+  await staff2.waitFor(q('#fb-resolve-reason'), 'draft before another Admin closes it');
+  const kept = '  Nháp lúc đang hậu kiểm.  ';
+  await setInput(staff2, '#fb-resolve-reason', kept);
+  await staff2.click('#fb-cancel-dismiss');
+  const awayOrigin = await staff2.eval('performance.timeOrigin');
+  await staff2.click('#fb-open-moderation a');
+  await staff2.waitFor(q('#work-unpublish-btn'), 'draft owner in moderation');
+  const otherPath = escalatedPath + '/' + away;
+  const closedAway = await post(staff, otherPath + '/resolve', {
+    expected_version: (await call(staff, otherPath)).body.version,
+    disposition: 'dismissed', reason: 'Đã có báo cáo trùng.', related_decision_version: null,
+  });
+  assert.equal(closedAway.status, 200);
+  await returnToReport(staff2, away, '#work-back', awayOrigin);
+  check(await staff2.eval(`document.querySelector('#fb-draft-note')?.textContent === ${JSON.stringify(kept)}
+    && !document.querySelector('#fb-resolve-reason')`), '#1459 AC-07/08: closed while away keeps the exact unsent text separately');
+
+  const beforeModeration = await staff.eval('performance.timeOrigin');
+  await tabTo(staff, '#fb-open-moderation a.vk-ui-button--filled');
+  await staff.key('Enter');
+  await staff.waitFor(
+    `location.pathname === '/moderation/works/${workId}' && document.querySelector('#work-back')?.textContent.includes('Về báo cáo')`,
+    'moderation page shows Về báo cáo when opened from an escalated report',
+  );
+  await staff.waitFor(q('#work-unpublish-btn'), 'post-review available');
+  await checkDraft(staff, 'Đã gỡ bản công khai vi phạm.', check);
   const postReview = await call(staff, `/api/v1/staff/moderation/works/${workId}/post-review`);
   assert.equal(postReview.status, 200, 'post-review readable');
-  const unpublished = await post(staff, `/api/v1/staff/moderation/works/${workId}/unpublish`, {
-    expected_revision_id: postReview.body.expected_revision_id,
-    expected_decision_version: postReview.body.expected_decision_version,
-    reason: 'Hậu kiểm rút bản công khai sau báo cáo #881.',
-  });
-  assert.equal(unpublished.status, 200, `unpublish ${JSON.stringify(unpublished.body)}`);
-  const decisionVersion = unpublished.body.decision_version ?? postReview.body.expected_decision_version + 1;
+  await confirmReason(staff, '#work-unpublish-btn', 'Hậu kiểm rút bản công khai sau báo cáo #881.');
+  await staff.waitFor("document.querySelector('#work-action-notice')?.textContent.includes('Đã thu hồi bản công khai')", 'withdrawal recorded by Admin');
+  const historyPath = '/api/v1/staff/moderation/history/works/' + workId;
+  const history = (await call(staff2, historyPath)).body.events;
+  const decisionVersion = history.find(e => e.publicly_withdrawn && e.revision_id === revisionId).decision_version;
+  assert.ok(decisionVersion > postReview.body.expected_decision_version);
 
-  await staff.click('#fb-reload-detail');
-  await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '1'", 'the withdrawal is offered as the related decision');
-  await staff.eval(`(() => {
-    const select = document.getElementById('fb-resolve-candidate');
-    select.value = ${JSON.stringify(String(decisionVersion))};
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  workWire.failBefore = { method: 'GET', suffix: historyPath };
+  await tabTo(staff, '#work-back');
+  await staff.key('Enter');
+  await staff.waitFor(`location.pathname === '/feedback/escalated/${workReport}' && document.activeElement.id === 'fb-actions-heading'
+    && document.querySelector('#fb-candidates')?.dataset.state === 'failed'`, 'history unavailable on return');
+  assert.equal(await staff.eval('performance.timeOrigin'), beforeModeration);
+  check(await staff.eval(`document.querySelector('#fb-candidates').innerText.includes('Chưa tải được quyết định.')
+    && !document.querySelector('#fb-actions').innerText.includes('Chưa có quyết định')
+    && !document.querySelector('#fb-action-actioned') && !!document.querySelector('#fb-open-dismiss')
+    && document.querySelector('#fb-candidates-retry').textContent.includes('Thử lại')`),
+  '#1459 AC-04: failed read offers retry and dismissal, never empty or actioned');
+  await reportLayout(staff, 'unavailable', '#fb-candidates', check);
+  await tabTo(staff, '#fb-candidates-retry');
+  await staff.key('Enter');
+  await staff.waitFor(
+    `location.pathname === '/feedback/escalated/${workReport}' && document.querySelector('#fb-candidates')?.dataset.count === '1' && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')`,
+    'Về báo cáo returns to the report and immediately shows the withdrawal decision',
+  );
   check(await staff.eval("document.getElementById('fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'"),
-    '#928 AC-03: selecting the valid decision preserves the existing reason');
+    '#1459 AC-07: returning from moderation preserves the unsent reason in memory');
+  await checkDraft(staff, 'Đã gỡ bản công khai vi phạm.', check);
+  check(await staff.eval(`(() => {
+    const card = document.querySelector('#fb-candidates');
+    return card.innerText.includes('Quản trị Một 881 [Mẫu]') && card.innerText.includes('Quản trị viên')
+      && !!card.querySelector('time[datetime]') && !document.querySelector('#fb-resolve-related');
+  })()`), '#1459 AC-02/04: retry loads the name, role and time without a manual version');
+  await reportLayout(staff, 'single', '#fb-candidates', check);
 
   // The form prevents invalid requests locally. Deliver the checked-in provider error as a
   // synthetic transport fixture to verify the component's reaction to HTTP 422.
@@ -394,18 +716,40 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     'synthetic HTTP 422 leaves the reason intact and focuses the inline error');
   workWire.hold = { method: 'POST', suffix: workResolvePath };
   await staff.click('#fb-action-actioned');
+  const mismatch = await workWire.heldRequest();
+  const priorReads = workWire.count('GET', escalatedPath + '/' + workReport);
+  workWire.hold = null;
+  workWire.held = null;
+  await staff.send('Fetch.fulfillRequest', {
+    requestId: mismatch, responseCode: 409,
+    responseHeaders: [{ name: 'content-type', value: 'application/protobuf' }],
+    body: readFileSync(new URL('../../../services/vink-app/contracts/http/v1/fixtures/error.report_decision_mismatch.pb', import.meta.url)).toString('base64'),
+  });
+  await staff.waitFor(`document.querySelector('#fb-resolve-error')?.textContent.includes('không còn khớp')
+    && document.querySelector('#fb-candidates')?.dataset.count === '1'
+    && document.querySelector('#fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'
+    && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') !== 'true'`, 'decision mismatch reconciled');
+  check(workWire.count('GET', escalatedPath + '/' + workReport) === priorReads + 1 && workWire.count('POST', workResolvePath) === 2,
+    '#1459 AC-08: synthetic decision mismatch triggers one report read and never resubmits');
+  workWire.hold = { method: 'POST', suffix: workResolvePath };
+  await staff.click('#fb-action-actioned');
   await workWire.heldRequest();
   await staff.waitFor("document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'",
     'in-flight request locks both dispositions');
   await staff.eval("document.getElementById('fb-action-actioned').click(); document.getElementById('fb-action-dismissed').click()");
   await frame(staff);
-  check(workWire.count('POST', workResolvePath) === 3, '#928 AC-03: repeat activation sends only one request after the two refusal cases');
+  check(workWire.count('POST', workResolvePath) === 3, '#928 AC-03: repeat activation sends only one request after the refusal case');
   await workWire.release();
   await staff.waitFor(
-    `document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && document.querySelector('#fb-resolution')?.textContent.includes('v${decisionVersion}')`,
+    `document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && document.querySelector('#fb-resolution')?.textContent.includes('Đã xử lý')`,
     'escalated report actioned with the related decision',
   );
   await workWire.close();
+  assert.deepEqual(workVersions(), [decisionVersion, decisionVersion, decisionVersion], 'each explicit attempt sent the chosen decision');
+  await staff.waitFor("document.activeElement.id === 'fb-resolution' && !!document.querySelector('#fb-resolution time')", 'committed, read back and focused');
+  await reportLayout(staff, 'closed', '#fb-resolution', check);
+  await staff.click('#fb-back-list');
+  await staff.waitFor("location.pathname === '/feedback' && " + summaryReady('escalated'), 'return to escalation inbox, not moderation');
   const settledWork = await call(staff2, `/api/v1/staff/moderation/reports/${workReport}`);
   const lastWork = settledWork.body.staff.history.at(-1);
   check(
@@ -420,15 +764,17 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   // ---- AC-02: self-recusal on own feedback ---------------------------------------------------
   await staff.goto(origin + `/feedback/accounts/${f3}`);
   await staff.waitFor("Boolean(document.querySelector('#fb-recused')) && !document.querySelector('#fb-action-actioned')", 'own feedback is recused');
-  check(true, '#881 AC-02: an Admin cannot resolve feedback they filed');
+  check(await staff.eval("!document.querySelector('#fb-open-moderation, #fb-action-dismissed, #fb-resolve-reason')"),
+    '#1459 AC-09: self-recusal blocks both actions');
+  await reportLayout(staff, 'recused', '#fb-recused', check);
 
-  // ---- AC-03 & #928 AC-04: two sessions on one report lock on 409, read back, and keep unsent draft ----
+  // ---- AC-03 & #1459 AC-08: two sessions on one report auto read-back on 409 and keep unsent draft ----
   const escalatedConflictId = 'cccccccc-0000-4000-8000-000000000002';
   const escalatedConflictUrl = origin + '/feedback/escalated/' + escalatedConflictId;
   await staff.goto(escalatedConflictUrl);
   await staff2.goto(escalatedConflictUrl);
-  await staff.waitFor("document.querySelector('#fb-resolve-related')?.value === " + JSON.stringify(String(decisionVersion)),
-    'a cold read prefills the related decision from the exact object history');
+  await staff.waitFor("document.querySelector('#fb-candidates')?.dataset.count === '1' && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')",
+    'a cold read shows the eligible withdrawal decision without manual version input');
   await staff2.waitFor("Boolean(document.querySelector('#fb-action-dismissed'))", 'second Staff sees the escalated report open');
   await setInput(staff2, '#fb-resolve-reason', 'Đã chuyển nhóm kỹ thuật.');
   await staff2.click('#fb-action-dismissed');
@@ -436,30 +782,27 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const conflictPath = escalatedPath + '/' + escalatedConflictId;
   const conflictWire = new Wire(staff);
   await conflictWire.enable(['*' + conflictPath + '*']);
+  conflictWire.failBefore = { method: 'GET', suffix: conflictPath };
   await setInput(staff, '#fb-resolve-reason', 'Đã sửa lỗi tải trang.');
   await staff.click('#fb-action-dismissed');
   await staff.waitFor(
-    "Boolean(document.querySelector('#fb-stale-reload')) && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'",
-    'staff1 gets 409 stale lock with explicit Đọc lại báo cáo before readback',
+    "Boolean(document.querySelector('#fb-stale-reload')) && document.querySelectorAll('#fb-stale-notice .vk-admin-conflict-banner__desc').length === 2",
+    '409 triggers auto read-back; failed read-back keeps the stale banner with Đọc lại báo cáo',
   );
-  check(conflictWire.count('GET', conflictPath) === 0, '#928 AC-04: definite 409 locks before an explicit GET');
   await captureFeedback(staff, '09-conflict', check, '#fb-stale-notice');
-  conflictWire.failBefore = { method: 'GET', suffix: conflictPath };
-  await staff.click('#fb-stale-reload');
-  await staff.waitFor("document.querySelectorAll('#fb-stale-notice .vk-admin-conflict-banner__desc').length === 2 && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true'",
-    'failed readback keeps the lock and explains the failure');
   await staff.click('#fb-stale-reload');
   await staff.waitFor(
-    `document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && document.querySelector('#fb-resolution')?.textContent.includes('…${principalAdmin2.slice(-8)}') && document.querySelector('#fb-reference')?.textContent.includes('${principalAdmin2}') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')`,
-    'staff1 reads back Admin Hai conclusion and preserves unsent draft separately',
+    "document.querySelector('#fb-status')?.dataset.fbStatus === 'dismissed' && Boolean(document.querySelector('#fb-conflict-unwritten')) && document.querySelector('#fb-resolution')?.textContent.includes('Quản trị Hai 881 [Mẫu]') && document.querySelector('#fb-draft-note')?.textContent.includes('Đã sửa lỗi tải trang.')",
+    'staff1 reads back Admin Hai conclusion by display name and preserves unsent draft separately',
   );
   check(conflictWire.count('GET', conflictPath) === 2 && conflictWire.count('POST', conflictPath + '/resolve') === 1,
-    '#928 AC-04: readback retries the same lane/ID without resending the conclusion');
+    '#1459 AC-08: readback retries the same lane/ID without resending the conclusion');
   await conflictWire.close();
   check(await staff.eval("Boolean(document.querySelector('#fb-resolution time[datetime]'))")
     && await staff.eval("!document.querySelector('#fb-resolution')?.textContent.includes('Đã sửa lỗi tải trang.')"),
   '#928 AC-04: server conclusion shows its timestamp; the local reason lives in a separate draft');
   await captureFeedback(staff, '09-readback', check, '#fb-resolution');
+  await reportLayout(staff, 'conflict', '#fb-draft-note', check);
 
   // Simulate a browser refusing clipboard permission while preserving the native selection API.
   await staff.eval("Object.defineProperty(navigator.clipboard, 'writeText', { configurable: true, value: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) })");
@@ -476,35 +819,28 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     '#881 AC-03: two sessions on one report record exactly one resolution',
   );
 
-  // ---- AC-04: lost acknowledgement after resolve is read back from the record ---------------
+  // ---- AC-04: lost acknowledgement after resolve is automatically read back from the record ---------------
   await staff.goto(origin + `/feedback/accounts/${f1}`);
   await staff.waitFor(`document.querySelector('#fb-details-body')?.textContent.includes(${JSON.stringify(secret)})`, 'f1 detail shows private words in the Staff session');
+  check(await staff.eval("!document.querySelector('#fb-open-moderation') && !!document.querySelector('#fb-action-actioned') && !!document.querySelector('#fb-action-dismissed')"),
+    '#1459 AC-09: ordinary account feedback keeps both dispositions without moderation');
   const resolveWire = new Wire(staff);
   const resolvePath = `/api/v1/staff/feedback/${f1}/resolve`;
   await resolveWire.enable(['*' + resolvePath]);
   resolveWire.failBefore = { method: 'POST', suffix: resolvePath };
   await setInput(staff, '#fb-resolve-reason', 'Đã ẩn email khỏi hồ sơ công khai.');
   await staff.click('#fb-action-actioned');
-  await staff.waitFor("Boolean(document.querySelector('#fb-stale-reload'))", 'unknown result before delivery');
-  await staff.click('#fb-stale-reload');
   await staff.waitFor("document.querySelector('#fb-notice')?.textContent.includes('chưa được ghi') && document.querySelector('#fb-resolve-reason')?.value === 'Đã ẩn email khỏi hồ sơ công khai.' && document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') !== 'true' && !document.querySelector('#fb-unsent-draft')",
-    'unchanged App state reopens the form with the same reason');
+    'unchanged App state reopens the form with the same reason after auto read-back');
   check(resolveWire.count('POST', resolvePath) === 1, '#928 AC-04: the NotWritten readback does not resend automatically');
   resolveWire.drop = { method: 'POST', suffix: resolvePath };
   await staff.click('#fb-action-actioned');
-  await staff.waitFor("document.querySelector('#fb-stale-notice')?.textContent.includes('Chưa rõ')", 'lost answer is reported as unknown');
-  check(
-    await staff.eval("document.querySelector('#fb-action-actioned')?.getAttribute('aria-disabled') === 'true' && document.querySelector('#fb-action-dismissed')?.getAttribute('aria-disabled') === 'true'"),
-    '#877 AC-04: lost acknowledgement locks resolution buttons until read-back',
+  await staff.waitFor(
+    "document.querySelector('#fb-notice')?.textContent.includes('Đã ghi kết luận') && document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && !document.querySelector('#fb-unsent-draft')",
+    'reading again automatically proves the lost resolution was recorded',
   );
   check(resolveWire.dropped === 1 && resolveWire.count('POST', resolvePath) === 2, '#881 AC-04: each explicit confirmation sends one resolve request');
-  await captureFeedback(staff, '14-unknown-ack', check, '#fb-stale-notice');
   await resolveWire.close();
-  await staff.click('#fb-stale-reload');
-  await staff.waitFor(
-    "document.querySelector('#fb-notice')?.textContent.includes('kết luận của bạn đã được ghi') && document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned' && !document.querySelector('#fb-unsent-draft')",
-    'reading again proves the lost resolution was recorded',
-  );
   const persisted = await call(staff2, feedbackPath + '/' + f1);
   check(persisted.status === 200 && persisted.body.staff.history.length === 1
     && persisted.body.staff.history[0].actor_id === principalAdmin1,
@@ -527,14 +863,11 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     lostConflict.drop = { method: 'POST', suffix: concurrentResolve };
     await setInput(staff, '#fb-resolve-reason', 'Lý do chưa ghi của phiên đầu.');
     await staff.click('#fb-action-actioned');
-    await staff.waitFor("document.querySelector('#fb-stale-notice')?.textContent.includes('Chưa rõ')",
-      'the first Staff loses the response to its write');
-    await staff.click('#fb-stale-reload');
-    await staff.waitFor("document.querySelector('#fb-notice')?.textContent.includes('một kết luận khác') && document.querySelector('#fb-draft-note')?.textContent.includes('Lý do chưa ghi của phiên đầu.')",
-      'Other readback keeps the unsent draft separate');
+    await staff.waitFor("Boolean(document.querySelector('#fb-conflict-unwritten')) && document.querySelector('#fb-draft-note')?.textContent.includes('Lý do chưa ghi của phiên đầu.')",
+      'Other auto read-back shows unwritten warning and keeps the unsent draft separate');
     check(lostConflict.dropped === 1 && lostConflict.count('POST', concurrentResolve) === 1
       && await staff.eval("document.querySelector('#fb-resolution')?.textContent.includes('Đã kết thúc từ phiên thứ hai.')"),
-    '#928 AC-04: Other readback shows the winning conclusion without replaying the write');
+    '#1459 AC-08: Other readback shows the winning conclusion without replaying the write');
   } finally {
     await lostConflict.close();
   }
@@ -572,6 +905,29 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     await lateWire.close();
   }
 
+  for (const from of ['', 'https://outside.invalid/', '//outside.invalid', '/feedback/escalated/a%2F..', '/feedback/escalated/a#b', 'duplicate']) {
+    const query = from === 'duplicate' ? '?from=a&from=/feedback/escalated/report' : from ? '?from=' + encodeURIComponent(from) : '';
+    await staff.goto(origin + '/moderation/works/' + workId + query);
+    await staff.waitFor("document.querySelector('#work-back')?.textContent.includes('Kiểm duyệt & AI')", 'invalid or absent report target');
+    assert.equal(await staff.eval("document.querySelector('#work-back').getAttribute('href')"), '/moderation');
+    await staff.click('#work-back');
+    await staff.waitFor("location.pathname === '/moderation'", 'cold back stays on the Admin host');
+  }
+  check(true, '#1459 AC-06: direct and malformed return destinations stay on the queue');
+  const member = await submitPublicWork(author, base, '[Mẫu] Ca can thiệp ' + stamp, 'Bài có nhận xét mẫu.');
+  const queue = await call(mod, '/api/v1/moderation/works/queue');
+  const item = queue.body.find(c => c.work_id === member.workId);
+  const casePath = '/api/v1/moderation/works/cases/' + item.id;
+  const claim = await post(mod, casePath + '/claim', { expected_version: item.version });
+  const approvedMember = await post(mod, casePath + '/conclude', {
+    expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt để kiểm thử ca can thiệp.',
+  });
+  assert.equal(approvedMember.status, 200);
+  await commentRoundTrip(staff, staff2, origin, author, mod, reporter, member.workId, check);
+  await caseRoundTrip(staff, origin, mod, reporter, member, false, check);
+  const bot = await botWork(staff, revisionId);
+  await caseRoundTrip(staff, origin, mod, admin2Product, bot, true, check);
+
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
   await staff.goto(origin + `/feedback/accounts/${workReport}`);
   await staff.waitFor("Boolean(document.querySelector('#fb-read-error')) && !document.querySelector('#fb-facts')", 'wrong lane is a 404');
@@ -579,10 +935,11 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
 
   // Sign-out through the actual Staff endpoint in another tab leaves this document in place,
   // so the next report read exercises the real 401 response and removes its private draft.
-  const anotherFeedback = '/feedback/accounts/bbbbbbbb-0000-4000-8000-000000000001';
+  const anotherFeedback = '/feedback/escalated/cccccccc-0000-4000-8000-000000000001';
   await staff.goto(origin + anotherFeedback);
   await staff.waitFor("Boolean(document.querySelector('#fb-resolve-reason'))", 'open feedback before the Staff session ends');
   await setInput(staff, '#fb-resolve-reason', 'Ghi chú riêng trước khi đổi phiên');
+  await checkDraft(staff, 'Ghi chú riêng trước khi đổi phiên', check);
   const logout = await call(coldStaff, '/api/v1/staff/auth/session', { method: 'DELETE' });
   assert.equal(logout.status, 204, 'Staff session actually ended');
   const expired = new Wire(staff);
@@ -590,7 +947,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     await staff.click('#fb-reload-detail');
     await staff.waitFor("document.querySelector('#admin-session')?.dataset.state === 'expired' && !document.querySelector('#fb-details') && !document.querySelector('#fb-resolve-reason') && !document.querySelector('#fb-unsent-draft')",
       'Staff 401 removes the private detail and draft');
-    check(expired.responses.some(response => response.status === 401 && response.path.startsWith(feedbackPath + '/')),
+    check(expired.responses.some(response => response.status === 401 && response.path.startsWith(escalatedPath + '/')),
       '#928 AC-02: the report read received a real 401');
   } finally {
     await expired.close();

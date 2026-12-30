@@ -208,6 +208,25 @@ mod tests {
             let queue = fixture::<reports::ReportQueue>(&format!("{prefix}.page"));
             let detail = fixture::<reports::ReportDetail>(&format!("{prefix}.detail"));
             assert_eq!(detail.report.as_ref(), queue.items.first());
+            if lane == "feedback" {
+                assert!(queue.items[0].target.is_none());
+                assert!(detail.report.as_ref().unwrap().target.is_none());
+            } else {
+                let target = queue.items[0].target.as_ref().unwrap();
+                assert_eq!(target.work_title.as_deref(), Some("[Mẫu] Mưa trên phố cũ"));
+                assert_eq!(target.work_title_matches_reported_revision, Some(true));
+                assert!(target.work_author.is_some());
+                assert_eq!(
+                    target.work_state(),
+                    reports::WorkTargetState::ReportedRevisionPublic
+                );
+                assert_eq!(
+                    target.work_public_path.as_deref(),
+                    Some("/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu")
+                );
+                assert!(target.comment_state.is_none());
+                assert!(target.comment_author.is_none());
+            }
             assert!(!detail.staff.unwrap().reporter_id.is_empty());
             let cmd =
                 fixture::<reports::ResolveReportRequest>(&format!("{prefix}.resolve.request"));
