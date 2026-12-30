@@ -7,7 +7,7 @@ khi mất cả hai). **Đây là đích, chưa có mã.** Đăng nhập đang ch
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R10, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). R11–R15 là đề xuất. Bảy bản quyết định ở [mục 9](#9-quyết-định-chờ-ký) đều `PENDING` |
+| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-chờ-ký) đều `PENDING` |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `NOT_IMPLEMENTED`. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
 | Bằng chứng | `NOT_RUN`. Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
@@ -104,15 +104,18 @@ TOTP là phương thức bước hai duy nhất. Khi có thêm phương thức k
 **Người giữ ghế Admin** (đã chốt): không dùng đường email. Người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ. Lệnh
 có nhật ký và gửi thư báo.
 
-Các chi tiết sau là **đề xuất**, chờ trả lời ở [#1470](https://github.com/loveoverflowcom/vink/issues/1470):
+Chi tiết của đường email, chủ sản phẩm chọn cùng ngày ([#1470](https://github.com/loveoverflowcom/vink/issues/1470)):
 
-| ID | Đề xuất |
+| ID | Lựa chọn |
 | --- | --- |
 | R11 | Hết 7 ngày, TOTP không tự gỡ. Người dùng quay lại trong 7 ngày tiếp theo, qua bước một và nhập mã email mới |
 | R12 | Hủy bằng liên kết trong thư không cần đăng nhập, bằng phiên đang có, hoặc tự hủy khi qua được bước hai |
 | R13 | Gửi thư lúc yêu cầu, trước mốc 7 ngày một ngày, lúc hủy và lúc gỡ xong |
 | R14 | Đặt lại mật khẩu không hủy và không rút ngắn. Đổi email, đổi ứng dụng, tắt TOTP hoặc xóa tài khoản thì hủy |
 | R15 | Người bị đình chỉ được khôi phục, quyền đã bị đình chỉ không mở lại. Tài khoản bị vô hiệu hóa ở Identity thì không |
+
+Gỡ xong thì mọi thiết bị bị đăng xuất, bộ mã dự phòng bị hủy và người dùng đăng nhập lại. Được cấp ghế Admin trong lúc chờ thì yêu
+cầu bị đóng.
 
 App đọc ghế Admin hiện hành khi mở yêu cầu và khi hoàn tất. Identity không gọi App và không biết ai là Admin. Đánh đổi đã biết: ai
 giữ được hộp thư đủ 7 ngày mà chủ tài khoản không để ý vẫn gỡ được TOTP.
@@ -127,7 +130,7 @@ giữ được hộp thư đủ 7 ngày mà chủ tài khoản không để ý v
 - **Xóa tài khoản** xóa khóa, bộ mã, lượt chờ và yêu cầu khôi phục cùng thông tin đăng nhập.
 - **Bản cũ.** Identity bản trước không được cấp phiên cho tài khoản đã bật. App phải lên trước Identity.
 - **Mở tính năng.** Mặc định tắt. Khi mở thì mở cho mọi thành viên cùng lúc (T4), sau khi mục 7 có đủ mã, giao diện và diễn tập.
-  Tắt lại chỉ chặn thiết lập mới, không bỏ bước hai của người đã bật.
+  Tắt lại chỉ chặn thiết lập mới, không bỏ bước hai của người đã bật (chủ sản phẩm chọn ngày 30/12/2026).
 
 Lược đồ, API, tiêu chí nghiệm thu và lựa chọn kỹ thuật còn mở nằm ở các issue của từng lát.
 
@@ -147,7 +150,7 @@ Tra SHA-256 bằng `cargo xtask decision query <ID>`. Bản đang có hiệu l�
 | --- | --- | --- |
 | [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) | T1, T2, T4–T17, T20 | Chưa có |
 | [VDR-AUTH-RECOVERY-CODES@r1](../../decisions/proposals/account/VDR-AUTH-RECOVERY-CODES.r1.toml) | R1–R8, T18 | Chưa có |
-| [VDR-AUTH-TWO-FACTOR-RECOVERY@r1](../../decisions/proposals/account/VDR-AUTH-TWO-FACTOR-RECOVERY.r1.toml) | R10, và đề xuất R11–R15 | Chưa có |
+| [VDR-AUTH-TWO-FACTOR-RECOVERY@r1](../../decisions/proposals/account/VDR-AUTH-TWO-FACTOR-RECOVERY.r1.toml) | R10–R15. Phần B của r1 ghi R11–R15 là đề xuất vì được soạn trước khi có câu trả lời; nội dung trùng với lựa chọn | Chưa có |
 | [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) | Bước hai của Vink Admin không chỉ là mã email | `USER-08@r3` |
 | [VDR-AUTH-GOOGLE-SIGN-IN@r3](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r3.toml) | Google chỉ là bước một, liên kết sau bước hai | `VDR-AUTH-GOOGLE-SIGN-IN@r2` |
 | [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) | T3, T19, R9 | Chưa có, r1 cũng chưa ký |

@@ -188,15 +188,14 @@ Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã
 
 ### ACC-09 · Khôi phục khi mất cả ứng dụng lẫn mã dự phòng
 
-**VDR-AUTH-TWO-FACTOR-RECOVERY@r1 · PENDING** — Phần A ghi R10 đã chọn. Phần B là đề xuất R11–R15. Chưa có signoff cho revision này.
+**VDR-AUTH-TWO-FACTOR-RECOVERY@r1 · PENDING** — Phần A ghi R10. Phần B ghi R11–R15 dưới dạng đề xuất, chủ sản phẩm đã chọn đúng các đề xuất đó ngày 30/12/2026. Chưa có signoff cho revision này.
 
-Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy. Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production
+Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy, kể cả khi không đăng nhập được. Đủ 7 ngày, người dùng phải quay lại xác nhận trong 7 ngày tiếp theo. Đặt lại mật khẩu không hủy và không rút ngắn yêu cầu. Người bị đình chỉ cũng dùng được đường này và không vì thế mà có lại quyền. [Chi tiết R11–R15](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production
 
 - **Nghiệm thu** — Không có cách nào qua email gỡ được TOTP trước mốc 7 ngày. Yêu cầu đã hủy không hoàn tất được. Người đang giữ ghế Admin, hoặc được cấp ghế trong lúc chờ, không gỡ được qua email. Khôi phục không cấp phiên
-- **Đề xuất UX và dữ liệu** — R11–R15 là đề xuất, chờ trả lời: [danh sách](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai)
 - **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Lát [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có mock
 - **Bằng chứng cần có** — PostgreSQL thật cho hoàn tất chạy đua với hủy. Hai binary cho ca được cấp ghế Admin trong lúc chờ. Diễn tập lệnh vận hành
-- **Mốc truy vết trong nguồn** — R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` `PENDING`
+- **Mốc truy vết trong nguồn** — R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. R11–R15 của [#1470](https://github.com/loveoverflowcom/vink/issues/1470) được chọn cùng ngày. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` `PENDING`
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
 ## 14.7. Xóa tài khoản

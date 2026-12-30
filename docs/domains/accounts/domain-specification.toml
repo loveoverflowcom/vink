@@ -104,10 +104,9 @@ verification_needed = "PostgreSQL thật với hai giao dịch dùng cùng một
 id = "ACC-09"
 brief_status = "product_confirmed"
 title = "Khôi phục khi mất cả ứng dụng lẫn mã dự phòng"
-source_note = "R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` `PENDING`"
-statement = "Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy. Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production"
+source_note = "R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. R11–R15 của [#1470](https://github.com/loveoverflowcom/vink/issues/1470) được chọn cùng ngày. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` `PENDING`"
+statement = "Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy, kể cả khi không đăng nhập được. Đủ 7 ngày, người dùng phải quay lại xác nhận trong 7 ngày tiếp theo. Đặt lại mật khẩu không hủy và không rút ngắn yêu cầu. Người bị đình chỉ cũng dùng được đường này và không vì thế mà có lại quyền. [Chi tiết R11–R15](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production"
 acceptance = "Không có cách nào qua email gỡ được TOTP trước mốc 7 ngày. Yêu cầu đã hủy không hoàn tất được. Người đang giữ ghế Admin, hoặc được cấp ghế trong lúc chờ, không gỡ được qua email. Khôi phục không cấp phiên"
-design_proposal = "R11–R15 là đề xuất, chờ trả lời: [danh sách](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai)"
 implementation_scope = "`NOT_IMPLEMENTED`. Lát [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có mock"
 verification_needed = "PostgreSQL thật cho hoàn tất chạy đua với hủy. Hai binary cho ca được cấp ghế Admin trong lúc chờ. Diễn tập lệnh vận hành"
 
@@ -211,7 +210,7 @@ explanation = "Mã ứng dụng và mã dự phòng là yếu tố thứ hai ở
 revision = "VDR-AUTH-TWO-FACTOR-RECOVERY@r1"
 payload_sha256 = "4db5f02d9e8566b906ccb4d52941937937aeffad5db0ea1579aea2d7d720fb45"
 requirement_id = "ACC-09"
-explanation = "Phần A ghi R10 đã chọn. Phần B là đề xuất R11–R15. Chưa có signoff cho revision này."
+explanation = "Phần A ghi R10. Phần B ghi R11–R15 dưới dạng đề xuất, chủ sản phẩm đã chọn đúng các đề xuất đó ngày 30/12/2026. Chưa có signoff cho revision này."
 
 [[decision_reading]]
 revision = "VDR-ACCOUNT-DELETION@r2"
