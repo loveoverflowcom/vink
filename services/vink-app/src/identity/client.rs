@@ -26,6 +26,7 @@ pub use crate::config::RpcCodec;
 use crate::domain::principal::AUTOMATION_AUTHORITY;
 
 mod deletion;
+pub(crate) mod factors;
 mod google;
 mod recovery;
 mod statistics;
@@ -310,6 +311,7 @@ pub enum VerifyRegistration {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SignIn {
+    Pending(IssuedChallenge),
     Authenticated(IssuedSession),
     RegistrationRequired(IssuedRegistrationSession),
     Refused(ChallengeRefusal),
@@ -336,6 +338,7 @@ pub enum PasswordRegisterError {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PasswordLoginOutcome {
+    Pending(IssuedChallenge),
     Authenticated(IssuedSession),
     InvalidCredentials,
     AccountDisabled,
@@ -345,6 +348,7 @@ pub enum PasswordLoginOutcome {
 /// handle of the code Identity mailed to the account's verified address; no session exists yet.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StaffFirstFactor {
+    Pending(IssuedChallenge),
     CredentialRejected,
     SecondFactor(IssuedChallenge),
     InvalidCredentials,
@@ -528,6 +532,7 @@ enum WireVerification {
 /// The part of `session` this consumer reads: the purpose (#744) and the expiry (#747).
 #[derive(Debug, Deserialize)]
 struct WireSessionFacts {
+    second_factor: Option<String>,
     #[serde(default)]
     id: Option<String>,
     #[serde(default)]
@@ -871,6 +876,12 @@ impl IdentityClient {
             return Err(error_for(status, media, &bytes));
         }
         let malformed = CallError::Unavailable(Failure::MalformedResponse);
+        if let Some(pending) = factors::pending(media, &bytes, purpose)? {
+            if purpose != SessionPurpose::Product {
+                return Err(malformed);
+            }
+            return Ok(SignIn::Pending(pending));
+        }
         let parsed = match media {
             Some(RpcCodec::Json) => {
                 serde_json::from_slice::<WireSignIn>(&bytes).map_err(|_| malformed)?
@@ -887,9 +898,10 @@ impl IdentityClient {
                 session,
                 factors,
             } => {
-                let both = ["password", "email_code"]
-                    .iter()
-                    .all(|factor| factors.iter().any(|named| named == factor));
+                let both = factors.len() == 2
+                    && ["password", "email_code"]
+                        .iter()
+                        .all(|factor| factors.iter().any(|named| named == factor));
                 if purpose == SessionPurpose::Staff && !both {
                     self.discard_staff(&session.credential).await;
                     return Err(CallError::Unavailable(Failure::FactorsUnconfirmed));
@@ -1160,6 +1172,11 @@ impl IdentityClient {
             .await?;
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
+        if let Some(pending) = factors::pending(media, &bytes, SessionPurpose::Product)
+            .map_err(PasswordLoginError::Call)?
+        {
+            return Ok(PasswordLoginOutcome::Pending(pending));
+        }
         match decode_password_sign_in(media, bytes).ok_or(malformed)? {
             WirePasswordSignIn::Authenticated { subject, session } => {
                 Ok(PasswordLoginOutcome::Authenticated(
@@ -1246,6 +1263,11 @@ impl IdentityClient {
     ) -> Result<StaffFirstFactor, PasswordLoginError> {
         let malformed =
             PasswordLoginError::Call(CallError::Unavailable(Failure::MalformedResponse));
+        if let Some(pending) = factors::pending(media, &bytes, SessionPurpose::Staff)
+            .map_err(PasswordLoginError::Call)?
+        {
+            return Ok(StaffFirstFactor::Pending(pending));
+        }
         match decode_password_sign_in(media, bytes).ok_or(malformed)? {
             WirePasswordSignIn::SecondFactorRequired {
                 challenge,
@@ -1646,6 +1668,9 @@ fn decode_verification(
                 authenticated_at,
                 session,
             }) => {
+                factors::check_verified_method(
+                    session.as_ref().and_then(|s| s.second_factor.as_deref()),
+                )?;
                 let echoed = session.as_ref().and_then(|facts| facts.purpose.as_deref());
                 if !purpose.confirmed_by(echoed) {
                     return Err(CallError::Unavailable(Failure::PurposeUnconfirmed));
@@ -1673,6 +1698,18 @@ fn decode_verification(
             Err(_) => Err(malformed()),
         },
         RpcCodec::Protobuf => {
+            let extended =
+                rpc_pb::FactorVerificationResponse::decode(bytes).map_err(|_| malformed())?;
+            if extended.authenticated.is_some() && extended.rejected.is_some() {
+                return Err(malformed());
+            }
+            factors::check_verified_method(
+                extended
+                    .authenticated
+                    .as_ref()
+                    .and_then(|a| a.session.as_ref())
+                    .and_then(|s| s.second_factor.as_deref()),
+            )?;
             let pb = rpc_pb::VerifyCredentialResponse::decode(bytes).map_err(|_| malformed())?;
             use rpc_pb::verify_credential_response::Outcome;
             match pb.outcome.ok_or_else(malformed)? {

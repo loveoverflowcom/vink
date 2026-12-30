@@ -13,7 +13,7 @@
 //! that carries `Origin` must carry the Staff origin, and unsafe methods must carry it.
 //!
 //! Sign-in (#747 Q14) needs two factors of an existing account: the password
-//! (`POST /staff/auth/login`), then the code Identity mails to the account's verified address
+//! (`POST /staff/auth/login`), then TOTP or a recovery code for enrolled accounts, email otherwise
 //! (`POST /staff/auth/sign-in/complete`). It never registers or provisions an account or
 //! principal, and no Product session is ever exchanged for a Staff one. Identity issues Staff
 //! sessions for eight hours. New Staff sessions also need `VINK_STAFF_SIGN_IN` (production
@@ -399,15 +399,33 @@ impl FromProto for StaffComplete {
 }
 
 #[derive(Serialize)]
-#[serde(transparent)]
-pub(in crate::http) struct StaffChallenge(ChallengeSent);
+pub(in crate::http) struct StaffChallenge {
+    #[serde(flatten)]
+    challenge: ChallengeSent,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    methods: Vec<&'static str>,
+}
+
+impl StaffChallenge {
+    fn new(expires_at: OffsetDateTime, enrolled: bool) -> Self {
+        Self {
+            challenge: ChallengeSent { expires_at },
+            methods: if enrolled {
+                crate::identity::client::factors::METHODS.to_vec()
+            } else {
+                vec![]
+            },
+        }
+    }
+}
 
 impl ToProto for StaffChallenge {
-    type Proto = pb::ChallengeSent;
+    type Proto = crate::http::proto::vink::staff::factor::v1::ChallengeSent;
 
     fn to_proto(&self) -> Self::Proto {
-        pb::ChallengeSent {
-            expires_at: rfc3339(self.0.expires_at),
+        Self::Proto {
+            expires_at: rfc3339(self.challenge.expires_at),
+            methods: self.methods.iter().map(|m| m.to_string()).collect(),
         }
     }
 }
@@ -505,7 +523,7 @@ fn clear_staff(name: &str) -> HeaderValue {
 }
 
 /// `POST /staff/auth/login`: the first factor (#747 Q14). A verified password makes Identity
-/// mail a code to the account's verified address; the handle goes into the Staff host's
+/// choose TOTP/recovery or mail a code. The handle goes into the Staff host's
 /// challenge cookie and the answer is `202` with its expiry. No session yet.
 async fn login(
     State(state): State<AppState>,
@@ -519,6 +537,7 @@ async fn login(
     let identifier =
         one_identifier(request.email, request.username)?.ok_or_else(identifier_required)?;
     challenge_response(
+        false,
         client
             .start_staff_sign_in(&identifier, &request.password)
             .await,
@@ -538,6 +557,7 @@ async fn reauthenticate(
     admit(&state, &parts, &STAFF_LOGIN).await?;
     let request: StaffReauthentication = wire_json(parts, body).await?;
     challenge_response(
+        true,
         client
             .start_staff_reauthentication(&credential, None, &request.password)
             .await,
@@ -545,12 +565,23 @@ async fn reauthenticate(
 }
 
 fn challenge_response(
+    reauth: bool,
     result: Result<StaffFirstFactor, PasswordLoginError>,
 ) -> Result<Response, ApiError> {
-    let challenge = second_factor(result)?;
+    let (challenge, enrolled) = second_factor(result)?;
+    // A replacement login may also carry a previous Staff session. Only reauth binds it.
+    let handle = if enrolled {
+        format!(
+            "{}{}",
+            if reauth { "reauth." } else { "factor." },
+            challenge.handle
+        )
+    } else {
+        challenge.handle
+    };
     let set = cookie(
         STAFF_CHALLENGE_COOKIE,
-        &challenge.handle,
+        &handle,
         "Strict",
         seconds_until(challenge.expires_at),
     )
@@ -558,19 +589,18 @@ fn challenge_response(
     Ok((
         StatusCode::ACCEPTED,
         [(header::SET_COOKIE, set)],
-        Wired(StaffChallenge(ChallengeSent {
-            expires_at: challenge.expires_at,
-        })),
+        Wired(StaffChallenge::new(challenge.expires_at, enrolled)),
     )
         .into_response())
 }
 
 fn second_factor(
     result: Result<StaffFirstFactor, PasswordLoginError>,
-) -> Result<crate::identity::client::IssuedChallenge, ApiError> {
+) -> Result<(crate::identity::client::IssuedChallenge, bool), ApiError> {
     match result {
         Ok(StaffFirstFactor::CredentialRejected) => Err(ApiError::Unauthenticated),
-        Ok(StaffFirstFactor::SecondFactor(challenge)) => Ok(challenge),
+        Ok(StaffFirstFactor::SecondFactor(challenge)) => Ok((challenge, false)),
+        Ok(StaffFirstFactor::Pending(challenge)) => Ok((challenge, true)),
         Ok(StaffFirstFactor::InvalidCredentials) => Err(ApiError::InvalidCredentials),
         Ok(StaffFirstFactor::AccountDisabled) => Err(ApiError::AccountDisabled),
         Err(PasswordLoginError::InvalidIdentifier | PasswordLoginError::InvalidPassword) => {
@@ -606,7 +636,7 @@ pub(in crate::http) async fn start_last_seat(
         return Err(ApiError::CaseConflict("not_last_seat"));
     }
     let identifier = one_identifier(request.email, request.username)?;
-    let challenge = second_factor(
+    let (challenge, enrolled) = second_factor(
         staff_client(&state)?
             .start_staff_reauthentication(&credential, identifier.as_ref(), &request.password)
             .await,
@@ -614,18 +644,23 @@ pub(in crate::http) async fn start_last_seat(
     let expires_at = challenge
         .expires_at
         .min(OffsetDateTime::now_utc() + REAUTHENTICATION_WINDOW);
+    let handle = if enrolled {
+        format!("reauth.{}", challenge.handle)
+    } else {
+        challenge.handle
+    };
     moderation_store::staff::begin_last_seat_intent(
         state.vink.store().pool(),
         admin.principal,
         target,
         &session,
-        &challenge.handle,
+        &handle,
         expires_at,
     )
     .await?;
     Ok((
         StatusCode::ACCEPTED,
-        Wired(StaffChallenge(ChallengeSent { expires_at })),
+        Wired(StaffChallenge::new(expires_at, enrolled)),
     ))
 }
 
@@ -656,17 +691,13 @@ pub(in crate::http) async fn last_seat_proof(
     .await?
     .ok_or(ApiError::ReauthenticationRequired)?;
     let client = staff_client(state)?;
-    let issued = match client
-        .complete_staff_challenge(&handle, code, previous_credential(parts)?.as_deref())
-        .await
-        .map_err(unavailable)?
-    {
-        SignIn::Authenticated(issued) => issued,
-        SignIn::Refused(ChallengeRefusal::InvalidCode) => return Err(ApiError::CodeRejected),
-        SignIn::Refused(_) | SignIn::RegistrationRequired(_) => {
-            return Err(ApiError::ChallengeClosed);
-        }
-    };
+    let issued = redeem(
+        client,
+        &handle,
+        code,
+        previous_credential(parts)?.as_deref(),
+    )
+    .await?;
     if !client
         .revoke_for(&issued.credential, SessionPurpose::Staff)
         .await
@@ -684,6 +715,63 @@ pub(in crate::http) async fn last_seat_proof(
     }
 }
 
+/// The private handle selects a single RPC. Never try email after a failed second factor.
+async fn redeem(
+    client: &IdentityClient,
+    handle: &str,
+    code: &str,
+    previous: Option<&str>,
+) -> Result<IssuedSession, ApiError> {
+    use crate::identity::client::factors::{Answer, Request as FactorRequest};
+    let code: String = code.chars().filter(|c| !c.is_whitespace()).collect();
+    let digits = code.len() == 6 && code.bytes().all(|b| b.is_ascii_digit());
+    if let Some(challenge) = handle
+        .strip_prefix("factor.")
+        .or_else(|| handle.strip_prefix("reauth."))
+    {
+        let credential = if handle.starts_with("reauth.") {
+            Some(previous.ok_or(ApiError::ChallengeClosed)?)
+        } else {
+            None
+        };
+        let method = if digits { "totp" } else { "recovery_code" }.to_owned();
+        let factor = factors::normalize(factors::Proof { method, code })?;
+        let request = FactorRequest {
+            factor: Some(factor),
+            challenge: Some(challenge),
+            credential,
+            ..Default::default()
+        };
+        return match client
+            .factor("complete", SessionPurpose::Staff, request)
+            .await
+            .map_err(factors::refusal)?
+        {
+            Answer::Authenticated(session) => Ok(session),
+            _ => Err(ApiError::DependencyUnavailable),
+        };
+    }
+    if !digits {
+        return Err(ApiError::Validation {
+            field: "code",
+            message: "code must be the six digits from the email".into(),
+        });
+    }
+    match client
+        .complete_staff_challenge(handle, &code, previous)
+        .await
+        .map_err(unavailable)?
+    {
+        SignIn::Authenticated(issued) => Ok(issued),
+        SignIn::Refused(ChallengeRefusal::InvalidCode) => Err(ApiError::CodeRejected),
+        SignIn::Refused(ChallengeRefusal::AccountDisabled) => Err(ApiError::AccountDisabled),
+        SignIn::Refused(ChallengeRefusal::ChallengeClosed) | SignIn::RegistrationRequired(_) => {
+            Err(ApiError::ChallengeClosed)
+        }
+        SignIn::Pending(_) => Err(ApiError::DependencyUnavailable),
+    }
+}
+
 /// `POST /staff/auth/sign-in/complete`: the second factor, the code for the challenge of the
 /// password step. Only then does Identity issue the Staff session (both factors confirmed).
 async fn complete_sign_in(
@@ -696,17 +784,6 @@ async fn complete_sign_in(
     admit(&state, &parts, &STAFF_COMPLETE).await?;
     let handle = single_cookie(&parts.headers, STAFF_CHALLENGE_COOKIE).map(str::to_string);
     let StaffComplete(request) = wire_json(parts, body).await?;
-    let code: String = request
-        .code
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .collect();
-    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
-        return Err(ApiError::Validation {
-            field: "code",
-            message: "code must be the six digits from the email".into(),
-        });
-    }
     let cleared = |error: ApiError| {
         let mut response = error.into_response();
         response
@@ -717,21 +794,10 @@ async fn complete_sign_in(
     let Some(handle) = handle else {
         return Ok(cleared(ApiError::ChallengeClosed));
     };
-    let session = match client
-        .complete_staff_challenge(&handle, &code, previous.as_deref())
-        .await
-    {
-        Ok(SignIn::Authenticated(session)) => session,
-        Ok(SignIn::Refused(ChallengeRefusal::InvalidCode)) => return Err(ApiError::CodeRejected),
-        Ok(
-            SignIn::Refused(ChallengeRefusal::ChallengeClosed) | SignIn::RegistrationRequired(_),
-        ) => {
-            return Ok(cleared(ApiError::ChallengeClosed));
-        }
-        Ok(SignIn::Refused(ChallengeRefusal::AccountDisabled)) => {
-            return Ok(cleared(ApiError::AccountDisabled));
-        }
-        Err(error) => return Err(unavailable(error)),
+    let session = match redeem(client, &handle, &request.code, previous.as_deref()).await {
+        Ok(session) => session,
+        Err(e @ (ApiError::ChallengeClosed | ApiError::AccountDisabled)) => return Ok(cleared(e)),
+        Err(e) => return Err(e),
     };
     establish(&state, client, session, previous).await
 }
@@ -853,6 +919,62 @@ mod tests {
             .join("contracts/http/v1/fixtures")
             .join(name);
         serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn factor_challenge_is_compatible_and_every_sensitive_action_expires() {
+        use crate::domain::moderation::authority::{DirectoryFacts, ModerationDirectory};
+        use crate::http::proto_fixtures::assert_pair;
+        let now = time::macros::datetime!(2027-01-20 10:30 UTC);
+        let challenge = StaffChallenge::new(now, true);
+        assert_pair(
+            "staff.factor.challenge.json",
+            "staff.factor.challenge.pb",
+            &challenge,
+        );
+        use prost::Message;
+        let old =
+            pb::ChallengeSent::decode(challenge.to_proto().encode_to_vec().as_slice()).unwrap();
+        assert_eq!(old.expires_at, rfc3339(now));
+        let old: ChallengeSent =
+            serde_json::from_value(serde_json::to_value(challenge).unwrap()).unwrap();
+        assert_eq!(old.expires_at, now);
+        let principal = PrincipalId::from_uuid(Uuid::new_v4());
+        let seat = ModerationDirectory::restore(DirectoryFacts {
+            admins: vec![principal],
+            suspended: vec![],
+            grants: vec![],
+            groups: vec![],
+        })
+        .unwrap()
+        .require_admin(principal, now)
+        .unwrap();
+        let admin = StaffAdmin {
+            principal,
+            seat,
+            authenticated_at: now,
+            expires_at: now + time::Duration::hours(8),
+        };
+        use SensitiveOperation::*;
+        for op in [
+            GrantChange,
+            AdminSeatChange,
+            GroupChange,
+            AutomationResume,
+            AppealConclusion,
+            ProactiveCorrection,
+        ] {
+            admin
+                .require_recent_authentication(op, now + REAUTHENTICATION_WINDOW)
+                .unwrap();
+            assert!(matches!(
+                admin.require_recent_authentication(
+                    op,
+                    now + REAUTHENTICATION_WINDOW + time::Duration::milliseconds(1)
+                ),
+                Err(ApiError::ReauthenticationRequired)
+            ));
+        }
     }
 
     #[test]
@@ -1001,7 +1123,9 @@ mod tests {
         let challenge: ChallengeSent =
             serde_json::from_value(fixture("staff.login.second_factor.json")).unwrap();
         assert_eq!(
-            StaffChallenge(challenge).to_proto().encode_to_vec(),
+            StaffChallenge::new(challenge.expires_at, false)
+                .to_proto()
+                .encode_to_vec(),
             bytes("staff.auth.challenge.pb")
         );
         assert!(crate::http::wire::decode_proto::<StaffLogin>(&[]).is_err());

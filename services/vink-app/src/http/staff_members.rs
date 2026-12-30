@@ -397,9 +397,6 @@ async fn remove_seat(
         if !b.confirm_last_seat_revocation {
             return Err(ApiError::CaseConflict("last_seat_confirmation_required"));
         }
-        if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
-            return Err(invalid("code"));
-        }
         Some(staff::last_seat_proof(&state, admin, target, &session, &parts, &code).await?)
     } else {
         None

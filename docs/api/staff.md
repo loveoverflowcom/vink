@@ -17,25 +17,25 @@ Phiên Staff và ghế Admin hiện hành.
 
 ## `POST /api/v1/staff/auth/login`
 
-Email hoặc tên cũ và mật khẩu, chưa cấp phiên.
+Email hoặc tên cũ và mật khẩu, chưa cấp phiên · 202 vink.staff.factor.v1.ChallengeSent có methods khi đã bật.
 
 - `staff.auth.login` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
 - Điều kiện mount: `staff_origin`
-- Fixture: [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.login.request.email.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
+- Fixture: [staff.factor.challenge.json](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.json), [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.login.request.email.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/auth/v1/auth.proto) · Request `vink.staff.auth.v1.LoginRequest` · Success `vink.staff.auth.v1.ChallengeSent` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.auth.login.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.login.request.pb), [auth.login.request.email.pb](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb)
+- Fixture Protobuf · [staff.factor.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.pb), [staff.auth.login.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.login.request.pb), [auth.login.request.email.pb](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb)
 
 ## `POST /api/v1/staff/auth/reauthentication`
 
-Phiên Staff đang có ghế Admin và mật khẩu của chính phiên đó.
+Phiên Staff đang có ghế Admin và mật khẩu của chính phiên đó · 202 vink.staff.factor.v1.ChallengeSent có methods khi đã bật.
 
 - `staff.auth.reauthentication` · auth · NEW · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_auth_protobuf_matches_the_provider_contract`
 - Điều kiện mount: `staff_origin`
-- Fixture: [staff.auth.reauthentication.json](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.reauthentication.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
+- Fixture: [staff.factor.challenge.json](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.json), [staff.auth.reauthentication.json](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.reauthentication.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/auth/v1/auth.proto) · Request `vink.staff.auth.v1.ReauthenticationRequest` · Success `vink.staff.auth.v1.ChallengeSent` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.auth.reauthentication.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.reauthentication.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb), [staff.error.unauthenticated.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.unauthenticated.pb)
+- Fixture Protobuf · [staff.factor.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.pb), [staff.auth.reauthentication.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.reauthentication.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb), [staff.error.unauthenticated.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.unauthenticated.pb)
 
 ## `DELETE /api/v1/staff/auth/session`
 
@@ -61,7 +61,7 @@ Cookie Staff khi có, đọc lại trạng thái hiện hành.
 
 ## `POST /api/v1/staff/auth/sign-in/complete`
 
-Cookie challenge Staff và mã email, kiểm ghế Admin.
+Cookie challenge Staff và mã ứng dụng hoặc dự phòng khi đã bật, mã email khi chưa bật, kiểm ghế Admin.
 
 - `staff.auth.complete` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_sign_in_needs_both_factors_and_revokes_what_it_does_not_deliver`
@@ -94,7 +94,7 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút.
 
 ## `DELETE /api/v1/staff/admin-seats/{principal_id}`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối.
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối · nhận mã ứng dụng hoặc dự phòng khi đã bật, mã email khi chưa bật.
 
 - `staff.moderation.seat_remove` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/staff_members.rs)
 - Bộ lọc test: `staff_session::`
@@ -105,14 +105,14 @@ Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác
 
 ## `POST /api/v1/staff/admin-seats/{principal_id}/reauth`
 
-Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối.
+Phiên Staff và ghế Admin hiện hành, xác thực lại trong 5 phút, xác thực hai yếu tố riêng cho đích thu hồi ghế cuối · 202 vink.staff.factor.v1.ChallengeSent có methods khi đã bật.
 
 - `staff.moderation.seat_reauth` · moderation · NEW · [mã nguồn](../../services/vink-app/src/http/auth/staff.rs)
 - Bộ lọc test: `staff_session::`
 - Điều kiện mount: `staff_origin`
-- Fixture: [staff.auth.last_seat.json](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.last_seat.json), [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.login.request.email.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
+- Fixture: [staff.factor.challenge.json](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.json), [staff.auth.last_seat.json](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.last_seat.json), [auth.login.request.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.json), [auth.login.request.email.json](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.json), [staff.login.second_factor.json](../../services/vink-app/contracts/http/v1/fixtures/staff.login.second_factor.json), [error.invalid_credentials.json](../../services/vink-app/contracts/http/v1/fixtures/error.invalid_credentials.json)
 - [Schema](../../services/vink-app/contracts/http/v1/proto/vink/staff/auth/v1/auth.proto) · Request `vink.staff.auth.v1.LoginRequest` · Success `vink.staff.auth.v1.ChallengeSent` · Refusal `vink.staff.common.v1.ErrorEnvelope`
-- Fixture Protobuf · [staff.auth.last_seat.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.last_seat.pb), [staff.auth.login.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.login.request.pb), [auth.login.request.email.pb](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
+- Fixture Protobuf · [staff.factor.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.factor.challenge.pb), [staff.auth.last_seat.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.last_seat.pb), [staff.auth.login.request.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.login.request.pb), [auth.login.request.email.pb](../../services/vink-app/contracts/http/v1/fixtures/auth.login.request.email.pb), [staff.auth.challenge.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.auth.challenge.pb), [staff.error.invalid_credentials.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.invalid_credentials.pb), [staff.error.reauthentication_required.pb](../../services/vink-app/contracts/http/v1/fixtures/staff.error.reauthentication_required.pb)
 
 ## `GET /api/v1/staff/members`
 

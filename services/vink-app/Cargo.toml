@@ -70,3 +70,8 @@ proptest = "1.12.0"
 [[test]]
 name = "ssr_boundary"
 required-features = ["legacy-ssr"]
+
+[[example]]
+name = "app-reset-fixture"
+path = "examples/reset_fixture.rs"
+required-features = ["recovery-fixture", "api"]

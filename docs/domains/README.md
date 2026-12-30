@@ -8,7 +8,7 @@ README của mỗi miền được sinh từ TOML và kho quyết định. Trang
 
 | Miền | Tiền tố ID | Hiện trạng triển khai |
 | --- | --- | --- |
-| [Tài khoản và xác thực](accounts/README.md) | `ACC` `DEL` | [Auth Web](accounts/web-authentication.md) · [vận hành](accounts/authentication-operations.md) · [Google](accounts/google-sign-in.md) · [bot](accounts/bot-accounts.md) · [phiên Staff](accounts/staff-session.md) · [hai bước, chưa có mã](accounts/two-factor-authentication.md) |
+| [Tài khoản và xác thực](accounts/README.md) | `ACC` `DEL` | [Auth Web](accounts/web-authentication.md) · [vận hành](accounts/authentication-operations.md) · [Google](accounts/google-sign-in.md) · [bot](accounts/bot-accounts.md) · [phiên Staff](accounts/staff-session.md) · [hai bước, mặc định tắt](accounts/two-factor-authentication.md) |
 | [Bàn viết và trình soạn thảo](writing/README.md) | `WR` `UX-03` | [định dạng nguồn](writing/document-format-implementation.md) · [danh sách](writing/desk-pagination-implementation.md) · [phản hồi](writing/author-feedback-implementation.md) · [ảnh](writing/editor-images.md) |
 | [Xuất bản](publication/README.md) | `PUB` `AUD` | [runtime](publication/implementation.md) · [Web tác giả](publication/author-web.md) |
 | [Kiểm duyệt](moderation/README.md) | `MOD` | [runtime](moderation/implementation.md) · [route Product và Staff](moderation/staff-router.md) |

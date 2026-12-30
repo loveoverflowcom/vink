@@ -52,6 +52,7 @@ use crate::identity::client::{
 use crate::identity::{IdentityClient, Resolution, SESSION_COOKIE, bind, presented_credential};
 
 mod deletion;
+mod factors;
 pub(super) mod google;
 mod recovery;
 pub(super) mod staff;
@@ -87,6 +88,7 @@ pub(super) fn google_routes() -> Router<AppState> {
 
 pub fn routes() -> Router<AppState> {
     let negotiated = Router::new()
+        .merge(factors::routes())
         .route("/auth/sign-in/challenges", post(start_sign_in))
         .route("/auth/sign-in/complete", post(complete_sign_in))
         .route("/auth/password/register", post(register))
@@ -550,6 +552,7 @@ async fn complete_sign_in(
         return Ok(closed());
     };
     let session = match client.complete_sign_in(handle, &code).await {
+        Ok(SignIn::Pending(challenge)) => return factors::pending(challenge, true),
         Ok(SignIn::Authenticated(session)) => session,
         Ok(SignIn::RegistrationRequired(reg)) => {
             let clear_google = match google::cancel_pending_google(&state, &headers).await {
@@ -604,7 +607,8 @@ async fn complete_sign_in(
             return Err(error);
         }
     };
-    let mut response = establish_session(&state, client, session, previous, true).await?;
+    let mut response =
+        establish_session(&state, client, session, previous, Exchange::Email).await?;
     if clear_google {
         google::clear_google_cookies(response.headers_mut());
     }
@@ -829,7 +833,7 @@ async fn register(
             return Err(error);
         }
     };
-    let mut response = establish_session(&state, client, session, None, false).await?;
+    let mut response = establish_session(&state, client, session, None, Exchange::Direct).await?;
     let headers = response.headers_mut();
     headers.append(header::SET_COOKIE, clear(REGISTER_SESSION_COOKIE));
     headers.append(header::SET_COOKIE, clear(REGISTER_COOKIE));
@@ -905,6 +909,7 @@ async fn login(
     let identifier =
         one_identifier(request.email, request.username)?.ok_or_else(identifier_required)?;
     let session = match client.login_password(&identifier, &request.password).await {
+        Ok(PasswordLoginOutcome::Pending(challenge)) => return factors::pending(challenge, false),
         Ok(PasswordLoginOutcome::Authenticated(session)) => session,
         Ok(PasswordLoginOutcome::InvalidCredentials) => return Err(ApiError::InvalidCredentials),
         Ok(PasswordLoginOutcome::AccountDisabled) => return Err(ApiError::AccountDisabled),
@@ -930,7 +935,8 @@ async fn login(
             return Err(error);
         }
     };
-    let mut response = establish_session(&state, client, session, previous, false).await?;
+    let mut response =
+        establish_session(&state, client, session, previous, Exchange::Direct).await?;
     if clear_google {
         google::clear_google_cookies(response.headers_mut());
     }
@@ -983,13 +989,21 @@ async fn verified_email(
     }))
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Exchange {
+    Direct,
+    Email,
+    SecondFactor,
+}
+
 async fn establish_session(
     state: &AppState,
     client: &IdentityClient,
     session: IssuedSession,
     previous: Option<String>,
-    clear_challenge: bool,
+    exchange: Exchange,
 ) -> Result<Response, ApiError> {
+    let clear_challenge = exchange == Exchange::Email;
     let revoke = || async {
         if client.revoke(&session.credential).await.is_err() {
             // The credential never left the server; it cannot be presented by anyone.
@@ -1043,7 +1057,7 @@ async fn establish_session(
     if let Some(previous) = previous.filter(|previous| *previous != session.credential) {
         let push_session = deny_push_session(state, client, &previous).await;
         if client.revoke(&previous).await.is_err() {
-            if push_session {
+            if push_session || exchange == Exchange::SecondFactor {
                 revoke().await;
                 return Err(ApiError::DependencyUnavailable);
             }
@@ -1218,6 +1232,7 @@ async fn sign_out(
     // Cancel any pending Google sign-in first (even without a session cookie). Unconfirmed
     // cancellation keeps all cookies so the user can retry instead of hearing "signed out".
     let clear_google = google::cancel_pending_google(&state, &parts.headers).await?;
+    let clear_pending = factors::cancel_for_logout(&state, &parts.headers).await?;
     if let (Some(credential), Some(client)) = (presented_credential(&parts), state.sign_in.as_ref())
     {
         deny_push_session(&state, client, credential).await;
@@ -1229,6 +1244,9 @@ async fn sign_out(
     let mut response = StatusCode::NO_CONTENT.into_response();
     let headers = response.headers_mut();
     headers.append(header::SET_COOKIE, clear(SESSION_COOKIE));
+    if let Some(name) = clear_pending {
+        headers.append(header::SET_COOKIE, clear_with_same_site(name, "Strict"));
+    }
     if clear_google {
         google::clear_google_cookies(headers);
     }

@@ -39,6 +39,7 @@ struct Sent {
 pub(super) enum Confirm {
     /// A browser with a session sends only `password`; a guest also names the account.
     Password {
+        factor: Option<factors::Proof>,
         operation_id: Uuid,
         #[serde(default)]
         email: Option<String>,
@@ -47,6 +48,7 @@ pub(super) enum Confirm {
         password: String,
     },
     EmailCode {
+        factor: Option<factors::Proof>,
         operation_id: Uuid,
         challenge_id: Uuid,
         code: String,
@@ -104,17 +106,19 @@ impl FromProto for Start {
 }
 
 impl FromProto for Confirm {
-    type Proto = auth_pb::AccountDeletionConfirmRequest;
+    type Proto = factors::pb::DeletionRequest;
     fn from_proto(pb: Self::Proto) -> Result<Self, ApiError> {
-        use auth_pb::account_deletion_confirm_request::Method;
+        use factors::pb::deletion_request::Method;
         Ok(match required(pb.method, "method")? {
             Method::Password(proof) => Self::Password {
+                factor: pb.factor.map(Into::into),
                 operation_id: required_uuid(proof.operation_id, "operation_id")?,
                 email: proof.email,
                 username: proof.username,
                 password: required(proof.password, "password")?,
             },
             Method::EmailCode(proof) => Self::EmailCode {
+                factor: pb.factor.map(Into::into),
                 operation_id: required_uuid(proof.operation_id, "operation_id")?,
                 challenge_id: required_uuid(proof.challenge_id, "challenge_id")?,
                 code: required(proof.code, "code")?,
@@ -216,8 +220,9 @@ pub(super) async fn confirm(
         .map(str::to_owned);
     let net = network(&state, &parts).ok_or(ApiError::DependencyUnavailable)?;
     let request: Confirm = wire_json(parts, body).await?;
-    let (limit, proof) = match request {
+    let (limit, factor, proof) = match request {
         Confirm::Password {
+            factor,
             operation_id,
             email,
             username,
@@ -235,6 +240,7 @@ pub(super) async fn confirm(
             }
             (
                 &PASSWORD_LIMIT,
+                factor,
                 AccountDeletionProof::Password {
                     operation_id,
                     expected,
@@ -244,6 +250,7 @@ pub(super) async fn confirm(
             )
         }
         Confirm::EmailCode {
+            factor,
             operation_id,
             challenge_id,
             code,
@@ -253,6 +260,7 @@ pub(super) async fn confirm(
                 .ok_or(ApiError::ChallengeClosed)?;
             (
                 &CODE_LIMIT,
+                factor,
                 AccountDeletionProof::EmailCode {
                     operation_id,
                     expected,
@@ -265,7 +273,7 @@ pub(super) async fn confirm(
     };
     admit_network(&state, net, limit).await?;
     let operation = client
-        .confirm_account_deletion(proof)
+        .confirm_account_deletion(proof, factor.map(factors::normalize).transpose()?)
         .await
         .map_err(refusal)?;
 
@@ -364,7 +372,7 @@ mod tests {
             .unwrap(),
             serde_json::json!({ "state": "accepted" })
         );
-        use auth_pb::account_deletion_confirm_request::Method;
+        use factors::pb::deletion_request::Method;
         for (name, email, username) in [
             ("password.request", None, Some("trieu_nguyen")),
             ("password.request.session", None, None),
@@ -376,7 +384,8 @@ mod tests {
         ] {
             let password: Confirm = request(
                 &format!("auth.deletion.confirm.{name}.pb"),
-                auth_pb::AccountDeletionConfirmRequest {
+                factors::pb::DeletionRequest {
+                    factor: None,
                     method: Some(Method::Password(auth_pb::AccountDeletionPasswordProof {
                         operation_id: Some(OPERATION.into()),
                         username: username.map(str::to_owned),
@@ -387,6 +396,7 @@ mod tests {
             );
             let Confirm::Password {
                 operation_id,
+                factor: None,
                 email: decoded_email,
                 username: decoded_username,
                 password,
@@ -401,7 +411,8 @@ mod tests {
         }
         let code: Confirm = request(
             "auth.deletion.confirm.email_code.request.pb",
-            auth_pb::AccountDeletionConfirmRequest {
+            factors::pb::DeletionRequest {
+                factor: None,
                 method: Some(Method::EmailCode(auth_pb::AccountDeletionEmailCodeProof {
                     operation_id: Some(OPERATION.into()),
                     challenge_id: Some(CHALLENGE.into()),
@@ -420,11 +431,13 @@ mod tests {
             (
                 Confirm::EmailCode {
                     operation_id: a,
+                    factor: None,
                     challenge_id: b,
                     code: c,
                 },
                 Confirm::EmailCode {
                     operation_id: x,
+                    factor: None,
                     challenge_id: y,
                     code: z,
                 },
@@ -438,8 +451,6 @@ mod tests {
             },
         );
         assert_eq!(status.operation_id.to_string(), OPERATION);
-        assert!(
-            Confirm::from_proto(auth_pb::AccountDeletionConfirmRequest { method: None }).is_err()
-        );
+        assert!(Confirm::from_proto(factors::pb::DeletionRequest::default()).is_err());
     }
 }

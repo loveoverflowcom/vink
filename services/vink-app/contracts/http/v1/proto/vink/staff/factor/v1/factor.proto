@@ -1,0 +1,9 @@
+syntax = "proto3";
+
+package vink.staff.factor.v1;
+
+// Extends auth.v1.ChallengeSent. Absent methods mean email_code only.
+message ChallengeSent {
+  string expires_at = 1;
+  repeated string methods = 2;
+}

@@ -15,6 +15,11 @@ use crate::domain::follow::FollowDirection;
 #[allow(clippy::all, dead_code)]
 pub mod vink {
     pub mod staff {
+        pub mod factor {
+            pub mod v1 {
+                include!("generated/vink.staff.factor.v1.rs");
+            }
+        }
         pub mod analytics {
             pub mod v1 {
                 include!("generated/vink.staff.analytics.v1.rs");
@@ -42,6 +47,11 @@ pub mod vink {
         }
     }
     pub mod product {
+        pub mod factor {
+            pub mod v1 {
+                include!("generated/vink.product.factor.v1.rs");
+            }
+        }
         pub mod common {
             pub mod v1 {
                 include!("generated/vink.product.common.v1.rs");

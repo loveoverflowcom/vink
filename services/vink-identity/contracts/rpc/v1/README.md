@@ -37,7 +37,7 @@ Golden JSON and `.pb` fixtures live together in [fixtures](fixtures/).
 
 ## Bước hai ở Identity (#1467)
 
-RPC riêng, `Cache-Control: no-store`. Chưa mở ở App. Mật khẩu Product/Staff, mã email, Google và hoàn tất
+RPC riêng, `Cache-Control: no-store`. App #1468 đã đọc kết quả, mặc định tắt thiết lập. Mật khẩu Product/Staff, mã email, Google và hoàn tất
 liên kết Google có thể trả `200 second_factor_required` sau bước một. Kết quả gồm `challenge`,
 `methods` (`totp`, `recovery_code`), `purpose` và `expires_at` RFC3339. Chưa có phiên hay liên kết mới.
 Lượt chờ sống 5 phút, tối đa đến hạn Google. Staff đã bật dùng lượt này thay cho mã email.

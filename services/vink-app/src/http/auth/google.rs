@@ -476,6 +476,10 @@ pub(super) async fn callback(
         Err(GoogleCompleteError::Call(_)) => return redirect("unavailable", next, false, &[]),
     };
     match outcome {
+        GoogleCompleteOutcome::Pending(challenge) => match factors::pending_cookie(&challenge) {
+            Ok(set) => redirect("second_factor_required", next, true, &[set]),
+            Err(_) => redirect("unavailable", next, false, &[]),
+        },
         GoogleCompleteOutcome::Authenticated(session) => {
             establish_callback_session(&state, client, session, next).await
         }
@@ -592,6 +596,11 @@ pub(super) async fn link_complete(
         .complete_google_link(&google_cookie.handle, confirm_handle, &code)
         .await
     {
+        Ok(GoogleLinkOutcome::Pending(challenge)) => {
+            let mut response = factors::pending(challenge, false)?;
+            clear_google_cookies(response.headers_mut());
+            return Ok(with_security_headers(response));
+        }
         Ok(GoogleLinkOutcome::Authenticated(session)) => session,
         Ok(GoogleLinkOutcome::Refused(GoogleLinkRefusal::InvalidCode)) => {
             return Ok(with_security_headers(
@@ -612,7 +621,7 @@ pub(super) async fn link_complete(
     // T3 spent the code, so the attempt is over whatever the App decides about the new session:
     // keeping the cookies on a `503` would only let the person retype a dead code.
     Ok(
-        match establish_session(&state, client, session, None, false).await {
+        match establish_session(&state, client, session, None, Exchange::Direct).await {
             Ok(mut response) => {
                 clear_google_cookies(response.headers_mut());
                 with_security_headers(response)

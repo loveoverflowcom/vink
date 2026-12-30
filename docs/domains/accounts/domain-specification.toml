@@ -32,7 +32,7 @@ title = "Đăng nhập chính bằng email + mật khẩu"
 priority = "Must — Pilot (10/11/2026, đổi hướng 26/12/2026)"
 priority_context = "Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14"
 statement = "**Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có"
-exceptions = ["Identity đã áp dụng ở RPC riêng, App chưa mở — khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PRODUCT_CONFIRMED`."]
+exceptions = ["Identity và App đã áp dụng, thiết lập mặc định tắt — khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PRODUCT_CONFIRMED`."]
 acceptance = "Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email"
 design_proposal = "Mật khẩu theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml) (`PRODUCT_CONFIRMED`, 26/12/2026): chuẩn hóa NFKC rồi đếm 10–128 ký tự, mỗi Unicode code point là một ký tự; không luật ký tự bắt buộc; từ chối mật khẩu phổ biến, gồm cả loại dài 10–14 ký tự; Argon2id. Không còn luật đặt tên đăng nhập; tên cũ được nhận trong thời gian chuyển theo đúng luật lúc nó được tạo. Ngày 13/11/2026 chủ sản phẩm xác nhận khôi phục qua email trong luồng riêng (#181); phiên sau reset theo [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) còn `PENDING`, hiệu lực kho vẫn `O-11@r1 OPEN`"
 implementation_scope = "Đăng ký và đặt lại mật khẩu áp dụng mức 10–128 ký tự sau NFKC và từ chối mật khẩu phổ biến. Đăng nhập vẫn nhận mật khẩu đã lưu. Identity và App nhận email hoặc tên cũ khi đăng nhập, tạo tài khoản chỉ với mật khẩu, và lấy tài khoản cần xóa từ phiên ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). Vink Web ([#1358](https://github.com/loveoverflowcom/vink/issues/1358)) và Vink Admin ([#1359](https://github.com/loveoverflowcom/vink/issues/1359)) đã đổi giao diện sang email. [PR #1473](https://github.com/loveoverflowcom/vink/pull/1473) ghi kết quả kiểm chứng Web theo từng phiên bản mã. Bộ ảnh 07 vẫn chờ duyệt. Phần còn lại của EPIC [#1355](https://github.com/loveoverflowcom/vink/issues/1355): [#1360](https://github.com/loveoverflowcom/vink/issues/1360)"
@@ -87,7 +87,7 @@ source_note = "T1–T17 và T20 của [#1452](https://github.com/loveoverflowcom
 statement = "Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật khẩu, mã email, Google) đều cần thêm mã từ ứng dụng xác thực hoặc mã dự phòng trước khi có phiên. Mỗi tài khoản có một khóa TOTP, dùng trên bao nhiêu thiết bị là tùy người dùng và Vink không đếm. Bật, đổi và tắt đều giữ phiên hiện tại, đăng xuất nơi khác và gửi thư báo. Đặt lại mật khẩu không tắt TOTP. Đổi email và xóa tài khoản cũng hỏi mã. Vink Admin dùng mã ứng dụng thay mã email cho Admin đã bật. Tính năng mở cho mọi thành viên cùng lúc"
 acceptance = "Tài khoản chưa bật đăng nhập như trước. Tài khoản đã bật qua bước một bằng bất kỳ cách nào đều chưa có phiên và chưa ghi liên kết Google. Mã đúng cấp phiên đúng một lần. Dùng lại mã, sai 5 lần trong một lượt, quá 5 phút hoặc quá 10 lần sai trong 15 phút đều bị từ chối. Lỗi hệ thống không cấp phiên. Người chưa qua bước một không biết tài khoản nào đã bật. Khóa thiết lập quá 30 phút hoặc chưa nhập đúng mã thì TOTP chưa bật"
 design_proposal = "Tham số RFC 6238, cách mã hóa khóa, lượt chờ và cờ mở tính năng theo [mục 8](two-factor-authentication.md#8-dữ-liệu-và-thiết-kế-đề-xuất)"
-implementation_scope = "Identity đã có RPC riêng, chờ App và giao diện. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt"
+implementation_scope = "Identity và App đã có API, chờ giao diện và khôi phục. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt"
 verification_needed = "PostgreSQL thật cho dùng lại mã, giới hạn đồng thời và đổi khóa giữa hai bước. Hai binary thật cho mọi cách đăng nhập. Identity bản trước không cấp được phiên cho tài khoản đã bật"
 
 [[section.requirement]]
@@ -97,7 +97,7 @@ title = "Mã dự phòng thay mã ứng dụng"
 source_note = "R1–R9 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), T18 và T19 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-RECOVERY-CODES@r1` và `VDR-STAFF-SECURITY@r2` ký cùng ngày"
 statement = "Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã ứng dụng được một lần và không bao giờ thay bước một. Ở Product, mã dùng được khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản, không dùng để đổi email. Ở Vink Admin, mã dùng được khi đăng nhập và xác thực lại, gồm thu hồi ghế Admin cuối. Đổi ứng dụng giữ bộ mã, tắt TOTP hủy cả bộ. Nhắc khi còn từ 3 mã trở xuống và khi hết. Gửi thư khi một mã được dùng và khi tạo bộ mới"
 acceptance = "Hai yêu cầu cùng dùng một mã thì một yêu cầu thành công. Tạo bộ mới làm mọi mã cũ hết hiệu lực ngay. Không có cách xem lại mã. Mã không xuất hiện trong nhật ký, thư hay đường dẫn. Lần nhập sai tính chung với mã ứng dụng. Admin dùng mã dự phòng có cùng cửa sổ 5 phút như dùng mã ứng dụng"
-implementation_scope = "Identity đã có RPC riêng, chờ App và giao diện. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)"
+implementation_scope = "Identity và App đã có API, chờ giao diện và khôi phục. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)"
 verification_needed = "PostgreSQL thật với hai giao dịch dùng cùng một mã. Đo thời gian kiểm mã theo cách băm được chọn"
 
 [[section.requirement]]
@@ -124,7 +124,7 @@ statement = "Xóa vĩnh viễn sau khi xác minh và xác nhận, thu hồi quy�
 id = "DEL-02"
 title = "Xác minh lại người yêu cầu"
 statement = "Xác minh lại với mật khẩu hiện tại hoặc mã từ email đã xác minh của tài khoản. Mọi tài khoản chưa retired đều đã có email xác minh, kể cả khi bị đình chỉ."
-exceptions = ["Identity đã áp dụng ở RPC riêng, App chưa mở — tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18)."]
+exceptions = ["Identity và App đã áp dụng, thiết lập mặc định tắt — tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18)."]
 
 [[section.requirement]]
 id = "DEL-03"
@@ -151,7 +151,7 @@ statement = "Hủy nhận xét chờ duyệt và chặn quyết định đến t
 id = "DEL-07"
 title = "Xóa tài khoản bị đình chỉ"
 statement = "Tài khoản bị đình chỉ vẫn được xác minh xóa qua luồng riêng. Giữ chứng cứ kiểm duyệt cần thiết."
-exceptions = ["Identity đã áp dụng ở RPC riêng, App chưa mở — nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08))."]
+exceptions = ["Identity và App đã áp dụng, thiết lập mặc định tắt — nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08))."]
 
 [[section.requirement]]
 id = "DEL-08"

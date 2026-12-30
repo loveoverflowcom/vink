@@ -98,11 +98,12 @@ impl IdentityClient {
         Err(map_deletion_error(status, media, &bytes))
     }
 
-    pub async fn confirm_account_deletion(
+    pub(crate) async fn confirm_account_deletion(
         &self,
         proof: AccountDeletionProof,
+        factor: Option<factors::Proof>,
     ) -> Result<AccountDeletion, DeletionError> {
-        let (json_val, proto) = match proof {
+        let (mut json_val, proto) = match proof {
             AccountDeletionProof::Password {
                 operation_id,
                 expected,
@@ -160,6 +161,19 @@ impl IdentityClient {
                     )),
                 },
             ),
+        };
+        if let Some(proof) = &factor {
+            json_val["factor"] = serde_json::json!(proof);
+        }
+        use rpc_pb::{
+            account_deletion_confirm_request::Method as Old, factor_deletion_request::Method as New,
+        };
+        let proto = rpc_pb::FactorDeletionRequest {
+            method: proto.method.map(|m| match m {
+                Old::Password(v) => New::Password(v),
+                Old::EmailCode(v) => New::EmailCode(v),
+            }),
+            factor: factor.map(Into::into),
         };
         let body = self
             .encode_body(json_val, proto)
