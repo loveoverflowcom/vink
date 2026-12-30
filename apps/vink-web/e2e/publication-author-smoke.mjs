@@ -126,7 +126,6 @@ export async function enter(page, ctx, address, penName) {
  * through Product with both (an email-code-only account has no password to prove). */
 export async function enterAdmin(page, ctx, address, penName) {
   const local = address.split('@')[0].toLowerCase().replace(/[^a-z0-9]/g, '');
-  const username = ('qt' + local).slice(0, 28);
   const password = 'mat-khau-quan-tri-' + local.slice(-8) + '-2026';
   await openAccount(page, ctx.base, 'anonymous');
   await page.waitFor(q('#use-registration'), 'registration entry for ' + address);
@@ -139,7 +138,7 @@ export async function enterAdmin(page, ctx, address, penName) {
   await page.click('#pen-name-save');
   await page.waitFor(`${STANDING} === 'active'`, `active account ${penName}`);
   const principal = (await account(page)).body.principal_id;
-  return { principal, staff: { username, password, email: address } };
+  return { principal, staff: { password, email: address } };
 }
 
 export async function newDraft(page, base, title, body, beforeWriting) {
@@ -849,7 +848,7 @@ async function qualifyStaffBrowser(product, openTab, ctx, account, principal, ch
   }
   await signal(second, 'vink-admin-session');
   await adminState(first, 'active');
-  check(shortenStaffSessions() >= 1, 'scratch Identity set a near-term Staff deadline');
+  check(shortenStaffSessions(account.email) >= 1, 'scratch Identity set a near-term Staff deadline');
   const beforeExpiry = await adminReads(first);
   await signal(second, 'vink-admin-session');
   await first.waitFor('Number(' + ADMIN + '.dataset.reads) > ' + beforeExpiry + ' && ' + ADMIN + '.dataset.state === "active"',

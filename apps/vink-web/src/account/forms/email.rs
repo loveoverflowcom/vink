@@ -755,16 +755,7 @@ fn RegistrationAccountStage(
                         "Email này chưa có tài khoản Vink. Đặt mật khẩu để tạo tài khoản."
                     </p>
                 })}
-                <input
-                    type="email"
-                    name="email"
-                    autocomplete="username"
-                    value=move || address.get()
-                    readonly
-                    tabindex="-1"
-                    aria-hidden="true"
-                    class="vk-ui-visually-hidden"
-                />
+                <vink_ui::PasswordManagerEmail value=Signal::derive(move || address.get()) />
                 <TextField
                     id="password-register-password"
                     name="password"

@@ -424,7 +424,12 @@ mod tests {
         assert!(legacy_json.get("email").is_none());
 
         let built = PasswordCredentials::email("a@b.vn".into(), "secret".into());
-        assert!(serde_json::to_value(&built).unwrap().get("username").is_none());
+        assert!(
+            serde_json::to_value(&built)
+                .unwrap()
+                .get("username")
+                .is_none()
+        );
         let built_legacy = PasswordCredentials::legacy_username("old_user".into(), "secret".into());
         assert!(
             serde_json::to_value(&built_legacy)

@@ -659,7 +659,10 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
     let now = use_clock();
     let switch = Callback::new(move |next| {
         note.set(None);
-        if matches!(next, Mode::Register(None) | Mode::Recovery | Mode::GoogleConfirm) {
+        if matches!(
+            next,
+            Mode::Register(None) | Mode::Recovery | Mode::GoogleConfirm
+        ) {
             remembered_email.set(String::new());
         }
         #[cfg(feature = "browser")]
@@ -726,6 +729,7 @@ fn GuestLogin(
     let result = RwSignal::new(GuestResult::Ready);
     let state = session.action(operation, now);
     let waiting = session.retry_wait(operation, now);
+    let cooldown = Memo::new(move |_| waiting.get().is_some());
     let can_submit = move || result.get() == GuestResult::Ready;
     let password_error = field_error(password, error, secret_error);
     let email_error = Signal::derive(move || {
@@ -884,22 +888,14 @@ fn GuestLogin(
                 </div>
             })}
             <FormError error operation password_fields=true email_field=true waiting />
-            {move || match (error.get(), waiting.get()) {
-                (
-                    Some(AuthError::RateLimited {
-                        retry_after_seconds: Some(_),
-                    }),
-                    Some(seconds),
-                ) => Some(view! {
-                    <p class="vk-account-error" aria-live="off">
-                        {format!(
-                            "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
-                            crate::session::wait_text(seconds)
-                        )}
-                    </p>
-                }),
-                _ => None,
-            }}
+            {move || waiting.get().map(|seconds| view! {
+                <p id="password-login-cooldown" class="vk-account-error" aria-live="off">
+                    {format!(
+                        "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
+                        crate::session::wait_text(seconds)
+                    )}
+                </p>
+            })}
             {move || match result.get() {
                 GuestResult::Ready => ().into_any(),
                 GuestResult::CheckSession => view! {
@@ -911,7 +907,12 @@ fn GuestLogin(
             }}
             <div class="vk-account-actions gap-vk-2">
                 <Button id="password-login-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    state=Signal::derive(move || if can_submit() {
+                    described_by="password-login-cooldown"
+                    describe_when=Signal::derive(move || cooldown.get())
+                    state=Signal::derive(move || if cooldown.get() {
+                        // The linked countdown already explains why the button is disabled.
+                        ActionState::Disabled { reason: None }
+                    } else if can_submit() {
                         state.get()
                     } else {
                         ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
@@ -1536,14 +1537,7 @@ mod registration_tests {
         );
 
         for invalid in [
-            "@handle",
-            "@a.vn",
-            "a@",
-            "a@b",
-            "a@@b.vn",
-            "a@b..vn",
-            "a@-b.vn",
-            "a b@c.vn",
+            "@handle", "@a.vn", "a@", "a@b", "a@@b.vn", "a@b..vn", "a@-b.vn", "a b@c.vn",
         ] {
             assert_eq!(
                 parse_login_identifier(invalid),

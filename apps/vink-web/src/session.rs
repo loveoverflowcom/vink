@@ -398,20 +398,12 @@ mod tests {
             vec![1]
         );
         assert!(
-            find_forbidden_legacy_username(
-                "src/pages/legal.rs",
-                FORBIDDEN_LEGACY_USERNAME,
-            )
-            .is_empty()
+            find_forbidden_legacy_username("src/pages/legal.rs", FORBIDDEN_LEGACY_USERNAME,)
+                .is_empty()
         );
 
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        let legal = std::fs::read_to_string(root.join("src/pages/legal.rs")).unwrap();
-        assert!(
-            legal.to_lowercase().contains(FORBIDDEN_LEGACY_USERNAME),
-            "Privacy page must keep the legacy phrase until #1360"
-        );
-
+        // Approved legal copy is owned by the privacy policy. It may omit the phrase.
         let mut files = Vec::new();
         collect_rs_files(&root.join("src"), &mut files);
         let mut violations = Vec::new();

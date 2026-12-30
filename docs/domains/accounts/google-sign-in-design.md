@@ -5,7 +5,7 @@
 **References.**
 - Chủ sản phẩm duyệt R3.3 ngày 22/12/2026: [đặc tả đầy đủ phần A và D–H](https://github.com/loveoverflowcom/vink/issues/1240#issuecomment-7949313193), [thư mục thiết kế](https://drive.google.com/drive/folders/1VzYzQQ16R02lt-J5jbqsGm-I6A8fchhh).
 - Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) (`PRODUCT_CONFIRMED`).
-- **Triển khai (#1358):** ô đầu đã đổi thành Email (icon `Mail`, `autocomplete="username"`, `inputmode="email"`) và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu kèm ô email ẩn cho trình quản lý mật khẩu. Bộ ảnh thư mục 07 (`DESIGN_PROPOSED`) chờ duyệt digest và kiểm chứng trình duyệt vẫn `NOT_RUN`.
+- **Triển khai (#1358):** ô đầu đã đổi thành Email (icon `Mail`, `autocomplete="username"`, `inputmode="email"`) và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu kèm ô email ẩn cho trình quản lý mật khẩu. Bộ ảnh thư mục 07 (`DESIGN_PROPOSED`) chờ duyệt digest. Xem kết quả từng kịch bản và phần còn phải thử tay tại [PR #1473](https://github.com/loveoverflowcom/vink/pull/1473).
 - Đặc tả luồng và hợp đồng: [google-sign-in.md](google-sign-in.md) (mục 2, 6, 7), [password-authentication-design.md](password-authentication-design.md).
 - Trang `/privacy`, `/terms` và khối Về Vink: [legal-pages-design.md](legal-pages-design.md) (#1238, đã có sau `VINK_LEGAL_DRAFT`).
 

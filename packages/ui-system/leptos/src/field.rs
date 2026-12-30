@@ -2167,6 +2167,24 @@ mod tests {
     }
 }
 
+/// Pair a new password with the verified email without adding another edit or tab stop.
+/// Password managers need a real email input immediately before the password control.
+#[component]
+pub fn PasswordManagerEmail(#[prop(into)] value: Signal<String>) -> impl IntoView {
+    view! {
+        <input
+            type="email"
+            name="email"
+            autocomplete="username"
+            value=move || value.get()
+            readonly
+            tabindex="-1"
+            aria-hidden="true"
+            class="vk-ui-visually-hidden"
+        />
+    }
+}
+
 /// Native GET/POST plumbing. A hidden field has no visual or interactive counterpart in CMP.
 /// Its value is never a trusted identity or authority; the receiving application validates it.
 #[component]
@@ -2184,6 +2202,27 @@ pub fn HiddenField(
 mod segmented_tests {
     use super::*;
     use crate::tests::render;
+
+    #[test]
+    fn password_manager_email_is_read_only_and_outside_the_tab_order() {
+        let html = render(|| {
+            view! { <PasswordManagerEmail value=Signal::stored("a@example.test".to_owned()) /> }
+                .into_any()
+        });
+        assert_eq!(html.matches("<input").count(), 1, "{html}");
+        for attr in [
+            r#"type="email""#,
+            r#"name="email""#,
+            r#"autocomplete="username""#,
+            r#"value="a@example.test""#,
+            "readonly",
+            r#"tabindex="-1""#,
+            r#"aria-hidden="true""#,
+            "vk-ui-visually-hidden",
+        ] {
+            assert!(html.contains(attr), "{attr}: {html}");
+        }
+    }
 
     fn audience(disabled: bool) -> String {
         render(move || {

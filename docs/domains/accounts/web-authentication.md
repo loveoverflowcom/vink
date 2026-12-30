@@ -13,8 +13,15 @@ Tài khoản dùng mã email giữ nguyên bút danh, principal và bản nháp.
 Từ 26/12/2026, [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), [O-12@r5](../../decisions/proposals/account/O-12.r5.toml)
 và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 đã `PRODUCT_CONFIRMED`: đăng nhập bằng email + mật khẩu, bước 3 chỉ đặt mật khẩu 10–128 ký tự. [Ngoại lệ Google](google-sign-in.md)
-giữ nguyên, đã có code và mặc định tắt. **Trang này mô tả code hiện tại**, còn gửi `username` cho tới
-[#1358](https://github.com/loveoverflowcom/vink/issues/1358). App đã nhận email, và nhận bước 3 chỉ có mật khẩu ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). Bảng dưới giữ trạng thái lịch sử.
+giữ nguyên, đã có code và mặc định tắt. Web [#1358](https://github.com/loveoverflowcom/vink/issues/1358) chỉ gửi
+`username` khi người dùng nhập tên cũ trong thời gian chuyển. Ở bước 3, người dùng chỉ nhập mật khẩu. Web gửi kèm
+email đang hiển thị để [App và Identity](../../../services/vink-app/contracts/http/v1/README.md#sign-in-d-05)
+đối chiếu với cookie dùng chung giữa các tab.
+
+[USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) và
+[VDR-AUTH-GOOGLE-SIGN-IN@r3](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r3.toml)
+giữ quy tắc email trên và bổ sung [bước hai](two-factor-authentication.md) cho tài khoản đã bật TOTP.
+Đây là đích đã duyệt ngày 30/12/2026, nằm ngoài phần triển khai của #1358. Bảng dưới giữ trạng thái lịch sử.
 
 Đối soát tại base `7d9dc54f63a2b759cc5979007dd4f665fe0ec86f`; snapshot registry SHA-256
 `70a6a63ebbf19622599853050ca0910a3dbd99fdca9b4ceab4f87bfede908107`:

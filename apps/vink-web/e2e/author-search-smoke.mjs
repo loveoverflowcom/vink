@@ -349,7 +349,6 @@ async function provision(page, name, outbox) {
   const code = await mailedCode(outbox, email, new Set());
   const register = await post(ENDPOINTS.register, {
     email, code,
-    username: 'author_lookup_' + name,
     password: 'synthetic-browser-password-for-' + name,
   });
   if (register.status !== 200) throw new Error('password fixture registration: ' + register.status);

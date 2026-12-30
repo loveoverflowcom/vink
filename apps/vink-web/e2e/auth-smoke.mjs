@@ -308,6 +308,10 @@ export async function signOut(page, base) {
   };
   page.cdp.listeners.push(listener);
   if (!await page.eval("!!document.querySelector('#sign-out')")) await openSettings(page);
+  // Before a pen name is set, logout is inside the collapsed account disclosure.
+  if (await page.eval("!!document.querySelector('.vk-auth-exit:not([open]) #sign-out')")) {
+    await page.click('.vk-auth-exit summary');
+  }
   await page.click('#sign-out');
   await page.waitFor(`${STANDING} === 'anonymous'`, 'signed out');
   page.cdp.listeners.splice(page.cdp.listeners.indexOf(listener), 1);

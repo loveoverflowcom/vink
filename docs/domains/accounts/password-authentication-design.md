@@ -7,7 +7,7 @@ Mỗi bước cho thấy một việc chính có thể làm ngay.
 (`PRODUCT_CONFIRMED`, 26/12/2026) bỏ tên đăng nhập: màn đăng nhập dùng Email và Mật khẩu (`#password-login-email`,
 `inputmode="email"`, `autocomplete="username"`, vẫn nhận tên cũ không kèm gợi ý), bước 3 là “Tạo mật khẩu” chỉ có
 mật khẩu kèm `<input type="email" autocomplete="username" readonly>` ẩn cho trình quản lý mật khẩu. Bộ ảnh 07
-(`DESIGN_PROPOSED`) chờ chủ sản phẩm duyệt đúng digest và kiểm chứng trình duyệt vẫn `NOT_RUN`.
+(`DESIGN_PROPOSED`) chờ chủ sản phẩm duyệt đúng digest. Xem kết quả từng kịch bản và phần còn phải thử tay tại [PR #1473](https://github.com/loveoverflowcom/vink/pull/1473).
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
 

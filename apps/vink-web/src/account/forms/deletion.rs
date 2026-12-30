@@ -56,6 +56,7 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
         let standing = session.standing.get();
         if open.get() && receipt.with(Option::is_none) {
             if has_deletion_session(&standing) {
+                session_expired_midway.set(false);
                 was_signed_in.set(true);
             } else if was_signed_in.get_untracked()
                 && standing == crate::session::Standing::Anonymous
@@ -189,7 +190,7 @@ fn DeletionForm(
                 identifier.focus_on_mount(true);
             }
         } else if heading.get().is_some() && !focused_expired.get_value() {
-            focus("account-deletion-title");
+            focus("account-deletion-warning");
         }
     });
     let confirm = move |method: DeletionMethod, sent_without_email: bool| {
@@ -215,12 +216,15 @@ fn DeletionForm(
                     let _ = error.try_set(None);
                     let _ = receipt.try_set(Some(id));
                 }
-                Err(AuthError::InvalidEmail | AuthError::Unauthenticated)
+                Err(reason @ (AuthError::InvalidEmail | AuthError::Unauthenticated))
                     if sent_without_email =>
                 {
                     let _ = error.try_set(None);
                     let _ = session_expired_midway.try_set(true);
-                    session.refresh();
+                    // The auth lane already rereads the session after a 401.
+                    if reason == AuthError::InvalidEmail {
+                        session.refresh();
+                    }
                 }
                 Err(failure) => {
                     if failure == AuthError::InvalidCredentials {
@@ -258,18 +262,16 @@ fn DeletionForm(
         if email_mode.get_untracked() == use_email {
             return;
         }
-        if use_email {
-            if let Some(raw) = identifier.node.get_untracked().map(|node| node.value()) {
-                let trimmed = raw.trim();
-                if valid_email(trimmed) {
-                    remembered_email.set(trimmed.to_owned());
-                }
-            }
-        } else if let Some(raw) = email.node.get_untracked().map(|node| node.value()) {
+        // Do not restore an older address after someone edits or clears it.
+        let source = if use_email { identifier } else { email };
+        if let Some(node) = source.node.get_untracked() {
+            let raw = node.value();
             let trimmed = raw.trim();
-            if valid_email(trimmed) {
-                remembered_email.set(trimmed.to_owned());
-            }
+            remembered_email.set(if valid_email(trimmed) {
+                trimmed.to_owned()
+            } else {
+                String::new()
+            });
         }
         error.set(None);
         identifier_error.set(None);
@@ -307,8 +309,8 @@ fn DeletionForm(
         })
     });
     view! {
-        <section id="delete-account-form" class="vk-account-form" aria-labelledby="account-deletion-title">
-            <h2 id="account-deletion-title" node_ref=heading tabindex="-1">"Xóa vĩnh viễn tài khoản"</h2>
+        <section id="delete-account-form" class="vk-account-form" aria-labelledby="account-deletion-warning">
+            <h2 id="account-deletion-warning" node_ref=heading tabindex="-1">"Xóa vĩnh viễn tài khoản"</h2>
             <p>"Tác phẩm và bản nháp sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục."</p>
             <div class="vk-account-actions">
                 <Button id="account-delete-with-password" variant=ButtonVariant::Text state=idle

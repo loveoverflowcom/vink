@@ -73,8 +73,8 @@ pub use feedback::{
 };
 pub use field::{
     Checkbox, ChoiceOption, FieldMode, FieldVariant, FormSummary, HiddenField, OtpField,
-    RadioGroup, RadioOption, RadioTile, RadioVariant, SearchBar, SearchField, SearchVariant,
-    Select, SelectVariant, Switch, TextArea, TextField, TextFieldProps, TextInput, TextKind,
+    PasswordManagerEmail, RadioGroup, RadioOption, RadioTile, RadioVariant, SearchBar, SearchField,
+    SearchVariant, Select, SelectVariant, Switch, TextArea, TextField, TextInput, TextKind,
 };
 pub use href::{internal_path, safe_href};
 pub use icons::IconName;
