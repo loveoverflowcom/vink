@@ -48,6 +48,8 @@ pub struct Config {
     /// `VINK_AUTH_GOOGLE`: whether Google OIDC sign-in routes are open. Default `disabled` in
     /// every profile; requires `VINK_AUTH_SIGN_IN=enabled` and `VINK_IDENTITY_SOCKET`.
     pub auth_google_enabled: bool,
+    /// Allows setup only. Identity always enforces enrolled accounts.
+    pub auth_two_factor: bool,
     /// `VINK_AUTOMATION`: whether bot tokens are accepted (#1280). Default `disabled` in every
     /// profile; requires `VINK_IDENTITY_SOCKET`. No environment enables it before #1297.
     pub automation_enabled: bool,
@@ -354,6 +356,14 @@ impl Config {
                 false
             }
         };
+        let auth_two_factor = match value("VINK_AUTH_TWO_FACTOR").as_deref().map(str::trim) {
+            None | Some("disabled") => false,
+            Some("enabled") => true,
+            Some(_) => {
+                problems.push("VINK_AUTH_TWO_FACTOR: expected enabled or disabled".into());
+                false
+            }
+        };
         let auth_google_enabled = match value("VINK_AUTH_GOOGLE").as_deref().map(str::trim) {
             None | Some("disabled") => false,
             Some("enabled") => true,
@@ -488,6 +498,7 @@ impl Config {
                 identity,
                 sign_in_enabled,
                 auth_google_enabled,
+                auth_two_factor,
                 automation_enabled,
                 following_feed_enabled,
                 legal_draft,
@@ -919,6 +930,18 @@ mod tests {
             load(&pairs)
         };
         let production = with(&[]).unwrap();
+        assert!(!production.auth_two_factor);
+        assert!(
+            !with(&[("VINK_AUTH_TWO_FACTOR", "disabled")])
+                .unwrap()
+                .auth_two_factor
+        );
+        assert!(
+            with(&[("VINK_AUTH_TWO_FACTOR", "enabled")])
+                .unwrap()
+                .auth_two_factor
+        );
+        assert!(with(&[("VINK_AUTH_TWO_FACTOR", "yes")]).is_err());
         assert!(
             !production.sign_in_enabled,
             "closed by default in production"

@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **246 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **255 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,11 +12,11 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 33 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 140 |
+| Surface `product` | 149 |
 | Surface `staff` | 60 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 46 |
-| Nhóm `PR-03` | 47 |
+| Nhóm `PR-03` | 56 |
 | Nhóm `PR-04` | 45 |
 | Nhóm `PR-05` | 46 |
 | Nhóm `PR-06` | 60 |
@@ -25,7 +25,7 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 222 |
+| Trạng thái `protobuf_dual` | 231 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -105,6 +105,15 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.auth.reset_status` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.session` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
 | `product.auth.start` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/auth/v1/auth.proto |
+| `product.auth.two_factor.cancel` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.cancel_setup` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.complete` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.confirm` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.disable` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.regenerate` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.setup` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.status` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
+| `product.auth.two_factor.verification` | `product` | `vink-app` | `planned-web-1452, planned-web-1453` | `PR-03` | `protobuf_dual` | vink/product/factor/v1/factor.proto |
 | `product.follow.membership` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
 | `product.follow.own_followers` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/follow/v1/follow.proto |
 | `product.follow.own_following` | `product` | `vink-app` | `vink-web` | `PR-03` | `protobuf_dual` | vink/product/follow/v1/follow.proto |

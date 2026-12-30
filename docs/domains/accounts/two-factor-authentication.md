@@ -9,7 +9,7 @@ khi mất cả hai). **Identity đã có [RPC riêng](../../../services/vink-ide
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-có-hiệu-lực) đều `PRODUCT_CONFIRMED` ngày 30/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | Identity có TOTP và mã dự phòng. App và khôi phục khi mất cả hai còn ở #1468 và #1470. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
+| Triển khai | Identity và API Product, Staff đã hỗ trợ TOTP và mã dự phòng. App mặc định tắt thiết lập, khôi phục khi mất cả hai còn ở #1470. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
 | Bằng chứng | [Kiểm thử Identity trên PostgreSQL](../../../services/vink-identity/tests/postgres/second_factor.rs) và [hướng dẫn vận hành](authentication-operations.md). Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
 
 <!-- vdr: active VDR-AUTH-TOTP@r1 -->

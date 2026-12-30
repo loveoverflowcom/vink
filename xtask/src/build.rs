@@ -112,6 +112,33 @@ pub fn identity_google_fixture() -> Result<(), String> {
     Ok(())
 }
 
+/// The password reset constructors are intentionally unreachable from either serve command.
+pub fn reset_fixtures() -> Result<(), String> {
+    for (package, example, features) in [
+        ("vink-app", "app-reset-fixture", "api,recovery-fixture"),
+        (
+            "vink-identity",
+            "identity-reset-fixture",
+            "recovery-fixture",
+        ),
+    ] {
+        let mut cmd = server_cargo();
+        cmd.args([
+            "build",
+            "--locked",
+            "-p",
+            package,
+            "--no-default-features",
+            "--features",
+            features,
+            "--example",
+            example,
+        ]);
+        process::run(&mut cmd, example)?;
+    }
+    Ok(())
+}
+
 pub fn bundle(release: bool, perf_probe: bool, operation: Operation) -> Result<(), String> {
     let site = root().join("target/site");
     let pkg = site.join("pkg");

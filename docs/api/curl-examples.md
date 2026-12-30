@@ -1,6 +1,6 @@
 # Kịch bản gọi API Vink bằng `curl` trên stack scratch
 
-Tài liệu này mô tả 7 hành trình caller chạy trực tiếp bằng `curl` và `cargo xtask` trên môi trường **loopback + scratch DB** mà không cần trình duyệt, không cài công cụ ngoài (Hurl/Bruno/Postman) và không mở cổng TCP cho dịch vụ RPC nội bộ.
+Tài liệu này mô tả 8 hành trình caller chạy trực tiếp bằng `curl` và `cargo xtask` trên môi trường **loopback + scratch DB** mà không cần trình duyệt, không cài công cụ ngoài (Hurl/Bruno/Postman) và không mở cổng TCP cho dịch vụ RPC nội bộ.
 
 > [!IMPORTANT]
 > Chỉ chạy trên loopback và cơ sở dữ liệu scratch. Không dán mật khẩu, cookie phiên, challenge handle hoặc mã OTP vào nhật ký hay bản báo cáo.
@@ -532,11 +532,61 @@ curl -sS -i --unix-socket "$VINK_NOTIFICATIONS_INGEST_SOCKET" \
 
 ---
 
+## 8. Bật, đăng nhập và tắt xác thực hai bước
+
+**Tự tạo và dọn stack.** Từ gốc repo với `VINK_TEST_DATABASE_URL` trỏ tới PostgreSQL
+loopback riêng, có quyền tạo role và DB scratch, chạy lệnh sau. Cần Python 3, curl và psql.
+
+```bash
+python3.13 ./tools/local-budget run --low-disk -- cargo xtask verify api live --scenario two-factor
+```
+
+**Thử tay.** Trên cặp binary scratch riêng đã cấu hình khóa Identity theo
+[hướng dẫn vận hành](../domains/accounts/authentication-operations.md), bật
+`VINK_AUTH_TWO_FACTOR=enabled` và đăng nhập bằng mật khẩu trên App scratch.
+Đặt `VINK_BASE=http://127.0.0.1:<cổng App>` trong môi trường. Dùng một tài khoản thử
+đã có bút danh và chưa bật TOTP. Chạy từ gốc repo, nhập email và mật khẩu tại terminal riêng.
+Mọi lệnh HTTP dưới đây gọi [hàm http](../../xtask/src/identity/two_factor.py)
+qua `curl -q --noproxy '*' -si --max-time 12 -K -`. Hàm truyền Origin, cookie và JSON
+qua stdin, giữ header và dữ liệu trong bộ nhớ. Không dùng trace. Không ghi lại khóa hay mã.
+
+```bash
+python3.13 -B - <<'PY'
+import getpass, os, re
+from xtask.src.identity import two_factor as t
+t.origin = os.environ["VINK_BASE"]
+if not re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]+", t.origin):
+    raise SystemExit("Chỉ dùng loopback")
+mail = getpass.getpass("Email scratch: ")
+password = getpass.getpass("Mật khẩu scratch: ")
+jar = {}
+account = dict(email=mail, password=password)
+t.http(jar, t.AUTH + "/login", 200, account)
+status = t.http(jar, t.FACTOR, 200, method="GET")
+t.require(status["enabled_at"] is None and status["setup_available"], "Cần tài khoản chưa bật")
+key = t.http(jar, t.FACTOR + "/setup", 200, dict(password=password))["key"]
+codes = t.http(jar, t.FACTOR + "/setup/confirm", 200, dict(code=t.totp(key)))["recovery_codes"]
+t.require(len(set(codes)) == 10, "Thiếu mã")
+t.http(jar, t.AUTH + "/session", 204, method="DELETE")
+t.pending(jar, t.http(jar, t.AUTH + "/login", 202, account))
+t.complete(jar, t.backup(codes[0]))
+t.http(jar, t.FACTOR + "/disable", 204, dict(password=password, factor=t.backup(codes[1])))
+t.require(t.http(jar, t.FACTOR, 200, method="GET")["enabled_at"] is None, "Chưa tắt")
+t.http(jar, t.AUTH + "/session", 204, method="DELETE")
+print("PASS curl setup → logout → login → recovery code → disable")
+PY
+```
+
+Kỳ vọng 200 lúc bật, 202 khi mật khẩu đúng, 200 sau mã dự phòng, 204 khi tắt.
+Nếu gián đoạn, hủy tài khoản và DB scratch theo vòng đời của stack.
+
+---
+
 ## Đối chiếu nhanh với kiểm chứng tự động
 
 - Xem kế hoạch kiểm API không chạm DB/WASM/Chrome: `cargo xtask verify api --plan` (hoặc `--plan --json`)
 - Chạy hợp đồng thuần (provider + consumer): `cargo xtask verify api contract [--domain <d>]`
 - Chạy kiểm PostgreSQL theo miền: `cargo xtask verify api pg --domain <d>`
-- Chạy kiểm live hai/nhiều binary trên scratch DB: `cargo xtask verify api live --scenario <staff-session|password-cutover|google-sign-in|identity-rpc|notifications-gateway|notifications-web-push|all>`
+- Chạy kiểm live hai/nhiều binary trên scratch DB: `cargo xtask verify api live --scenario <staff-session|password-cutover|google-sign-in|two-factor|identity-rpc|notifications-gateway|notifications-web-push|all>`
 
 Tham khảo thêm: [Quy trình kiểm chứng theo phạm vi](../engineering/scoped-workflows.md) · [Thiết kế và kiểm chứng API](../engineering/api-engineering.md) · [Tra cứu API](README.md)

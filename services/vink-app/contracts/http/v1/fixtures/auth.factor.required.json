@@ -1,0 +1,8 @@
+{
+  "outcome": "second_factor_required",
+  "methods": [
+    "totp",
+    "recovery_code"
+  ],
+  "expires_at": "2027-01-20T10:30:00Z"
+}

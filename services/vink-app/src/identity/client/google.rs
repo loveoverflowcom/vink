@@ -51,6 +51,7 @@ pub enum GoogleCompleteRefusal {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoogleCompleteOutcome {
+    Pending(IssuedChallenge),
     Authenticated(IssuedSession),
     /// Carries Identity's exact `expires_at` (`min(challenge_expires_at, sign_in_expires_at)`).
     ConfirmRequired(IssuedChallenge),
@@ -73,6 +74,7 @@ pub enum GoogleLinkRefusal {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum GoogleLinkOutcome {
+    Pending(IssuedChallenge),
     Authenticated(IssuedSession),
     Refused(GoogleLinkRefusal),
 }
@@ -258,6 +260,11 @@ impl IdentityClient {
             (429, "rate_limited") => return Err(GoogleCompleteError::RateLimited),
             _ => return Err(GoogleCompleteError::Call(error_for(status, media, &bytes))),
         }
+        if let Some(pending) = super::factors::pending(media, &bytes, SessionPurpose::Product)
+            .map_err(GoogleCompleteError::Call)?
+        {
+            return Ok(GoogleCompleteOutcome::Pending(pending));
+        }
         let parsed = decode_google_complete(media, &bytes).map_err(GoogleCompleteError::Call)?;
         match parsed {
             WireGoogleComplete::Authenticated { subject, session } => {
@@ -307,6 +314,9 @@ impl IdentityClient {
             .await?;
         if status != StatusCode::OK {
             return Err(error_for(status, media, &bytes));
+        }
+        if let Some(pending) = super::factors::pending(media, &bytes, SessionPurpose::Product)? {
+            return Ok(GoogleLinkOutcome::Pending(pending));
         }
         match decode_google_link_complete(media, &bytes)? {
             WireGoogleLinkComplete::Authenticated { subject, session } => {

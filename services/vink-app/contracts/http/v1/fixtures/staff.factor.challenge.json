@@ -1,0 +1,7 @@
+{
+  "expires_at": "2027-01-20T10:30:00Z",
+  "methods": [
+    "totp",
+    "recovery_code"
+  ]
+}

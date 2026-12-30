@@ -132,6 +132,8 @@ pub struct AppState {
     /// Whether Google OIDC sign-in routes may start or complete flows (`VINK_AUTH_GOOGLE`).
     /// Off by default everywhere; requires `sign_in_enabled` and Identity capability.
     pub google_enabled: bool,
+    /// Only gates setup and confirmation. Identity always enforces an enrolled factor.
+    pub two_factor_setup: bool,
     /// Whether bot tokens are accepted at all (`VINK_AUTOMATION`, #1280). Off by default
     /// everywhere; while off, a request carrying one is refused, never served as a guest.
     pub automation_enabled: bool,
@@ -211,6 +213,7 @@ impl AppState {
             sign_in: None,
             sign_in_enabled: true,
             google_enabled: false,
+            two_factor_setup: false,
             automation_enabled: false,
             google_capabilities: Arc::default(),
             recovery_fixture: false,
@@ -281,6 +284,11 @@ impl AppState {
 
     pub fn with_sign_in_enabled(mut self, enabled: bool) -> Self {
         self.sign_in_enabled = enabled;
+        self
+    }
+
+    pub fn with_two_factor_setup(mut self, enabled: bool) -> Self {
+        self.two_factor_setup = enabled;
         self
     }
 
@@ -1175,6 +1183,7 @@ mod tests {
 /// client and router decide; only the server's answers are scripted.
 #[cfg(test)]
 mod identity_tests {
+    mod two_factor;
     use std::os::unix::fs::{MetadataExt, PermissionsExt};
     use std::path::{Path, PathBuf};
     use std::time::Duration;
@@ -1260,7 +1269,7 @@ mod identity_tests {
                     principal: principal(BOUND),
                     standing: Standing::Active,
                 })),
-                "suspended-subject" => Ok(Some(BoundPrincipal {
+                "suspended-subject" | SUSPENDED => Ok(Some(BoundPrincipal {
                     principal: principal(SUSPENDED),
                     standing: Standing::Suspended,
                 })),

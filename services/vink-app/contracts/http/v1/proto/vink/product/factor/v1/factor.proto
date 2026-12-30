@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package vink.product.factor.v1;
+
+import "vink/product/auth/v1/auth.proto";
+
+// Separate 202 outcome on password, email and Google link completion.
+// Tags 1-5 belong to the legacy SessionState, which must never decode a session here.
+message Required {
+  reserved 1 to 5;
+  string outcome = 6;
+  repeated string methods = 7;
+  string expires_at_rfc3339 = 8;
+}
+
+// Sign-in completion, also nested in management and deletion proofs.
+message Proof {
+  string method = 1;
+  string code = 2;
+}
+
+message ManagementProof {
+  optional string password = 1;
+  optional string email_code = 2;
+  optional Proof factor = 3;
+}
+
+message Status {
+  optional string enabled_at_rfc3339 = 1;
+  optional uint32 remaining = 2;
+  optional bool has_password = 3;
+  optional bool setup_available = 4;
+}
+
+message Setup {
+  string key = 1;
+  string expires_at_rfc3339 = 2;
+}
+
+// Only returned when enrolling or regenerating. Rotation gives 204.
+message Codes {
+  repeated string recovery_codes = 1;
+}
+
+// Wire compatible with AccountDeletionConfirmRequest (tags 1 and 2).
+message DeletionRequest {
+  oneof method {
+    vink.product.auth.v1.AccountDeletionPasswordProof password = 1;
+    vink.product.auth.v1.AccountDeletionEmailCodeProof email_code = 2;
+  }
+  optional Proof factor = 3;
+}

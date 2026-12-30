@@ -79,7 +79,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   không build WASM và không chạy Chrome. Miền hợp lệ: `all`, `auth`, `staff`, `publication`,
   `moderation`, `discussion`, `drafts`, `endorsement`, `discovery`, `notifications`, `collections`,
   `social`, `reports`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
-  `google-sign-in`, `notifications-gateway`, `notifications-web-push`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
+  `google-sign-in`, `two-factor`, `notifications-gateway`, `notifications-web-push`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
   không SSR). `google-sign-in` build thêm `vink-identity` với `google-fixture` và issuer giả
   [google-fixture-issuer](../../services/vink-identity/examples/google_fixture_issuer.rs), rồi build lại
   bản mặc định. Mọi lớp `contract`/`pg` đi qua `require_runnable` (từ chối 0 test khớp) và in bảng
@@ -483,3 +483,36 @@ Dùng `cargo xtask build preview`, `cargo xtask dev preview` và mở Thử bi�
 và package. [Ranh giới Web/Preview](web-preview-boundary.md) ghi chi tiết.
 
 `cargo xtask verify web --scenario evaluator-message` chạy riêng luồng tác giả đăng nhập bằng Identity, gửi tác phẩm trong Chrome, worker duyệt mặc định hoặc từ chối local, relay và Notifications với DB riêng, Gateway, Bàn viết và Reader. Chế độ capture mặc định giữ ảnh trước/sau. Hai DB ứng dụng và DB Identity là scratch; các tiến trình dùng socket riêng.
+
+## Diễn tập phiên bản hai bước
+
+`two-factor` chạy độc lập hoặc trong `all`. Cần Python 3, curl và psql trên PATH, PostgreSQL
+loopback riêng như các kịch bản live khác. Trình kiểm tạo hai DB scratch, khóa tạm, issuer
+Google cục bộ, App API và Identity native. Riêng bước đặt lại mật khẩu dùng hai chương trình
+`examples/*-reset-fixture` với handler, kho PostgreSQL và hộp thư cục bộ thật. Không bật đường
+reset trong binary phục vụ. Xem [curl](../api/curl-examples.md).
+
+Để thử cả tương thích hai chiều, lùi và phục hồi, cần thêm pg_dump cùng major và bản cũ
+ngay trước migration #1467. Chạy từ gốc repo trên checkout sạch, đặt `VINK_TEST_DATABASE_URL`
+trong môi trường riêng, không ghi URL vào log. Thư mục archive phải mới. Nếu đã build đúng
+SHA thì kiểm lại hash và dùng lại hai binary đó.
+
+```bash
+set -eo pipefail
+old=2304a39a176d0916d97d509eeace9c1bf104315e
+git rev-parse HEAD
+mkdir -p target
+mkdir target/v2304
+git archive "$old" | tar -xf - -C target/v2304
+(
+  cd target/v2304
+  python3.13 ./tools/local-budget run --low-disk -- cargo build --locked \
+    -p vink-app -p vink-identity --no-default-features --features vink-app/api --bins
+)
+VINK_TWO_FACTOR_DRILL=1 python3.13 ./tools/local-budget run --low-disk -- \
+  cargo xtask verify api live --scenario two-factor
+shasum -a 256 target/{v2304/target/,}debug/vink-{app,identity}
+```
+
+Xác nhận cả hai tổ hợp đều giữ tài khoản đối chứng hoạt động, cùng các chốt lùi schema,
+khóa bị thiếu, số mã ở bản khôi phục và kết quả sau cách ly. Chỉ ghi số liệu tổng hợp.

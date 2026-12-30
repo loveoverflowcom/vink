@@ -397,6 +397,11 @@ fn compile_prost_fds(
         // prost's derived Debug would include Staff credentials and verified email addresses,
         // including through the enclosing page or report. Keep both ends of each wire identical.
         let sensitive = [
+            ".vink.product.factor.v1.Proof",
+            ".vink.product.factor.v1.ManagementProof",
+            ".vink.product.factor.v1.Setup",
+            ".vink.product.factor.v1.Codes",
+            ".vink.product.factor.v1.DeletionRequest",
             ".vink.identity.rpc.v1.GoogleCompleteRequest",
             ".vink.identity.rpc.v1.SignInRegistrationRequired",
             ".vink.identity.rpc.v1.RevokeSessionRequest",

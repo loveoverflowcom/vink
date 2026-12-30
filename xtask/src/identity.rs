@@ -144,6 +144,7 @@ pub(crate) fn verify_live(scratch: &Scratch<'_>, scenario: &str) -> Result<(), S
         "staff-session" => run.staff_session_end_to_end(true)?,
         "password-cutover" => run.password_cutover_end_to_end()?,
         "google-sign-in" => run.google_end_to_end()?,
+        "two-factor" => run.two_factor()?,
         other => return Err(format!("unknown live identity scenario `{other}`")),
     }
     run.no_secrets_in_logs()
@@ -1381,6 +1382,31 @@ impl Run<'_> {
         println!(
             "==> App refuses the migrator credential (503 privileged) and an Identity socket served by another user"
         );
+        Ok(())
+    }
+
+    // Keep credentials off the command line. Only a fresh, provisioned loopback pair is passed.
+    fn two_factor(&self) -> Result<(), String> {
+        let s = self.scratch;
+        let mut child = Command::new("python3")
+            .args(["-I", "-B", "xtask/src/identity/two_factor.py"])
+            .current_dir(s.root)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let input = serde_json::json!({
+            "dir":self.dir,"socket":self.socket,"app":s.app_runtime,"identity":s.identity_runtime,
+            "admin":s.admin_identity,"migrator":s.identity_migrator,
+            "drill":std::env::var("VINK_TWO_FACTOR_DRILL").as_deref()==Ok("1")
+        });
+        let sent = serde_json::to_writer(child.stdin.take().expect("piped"), &input);
+        let status = child.wait().map_err(|e| e.to_string())?;
+        sent.map_err(|e| e.to_string())?;
+        if !status.success() {
+            return Err(format!("two-factor: {status}"));
+        }
         Ok(())
     }
 

@@ -13,8 +13,8 @@ Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục
 | ADM-01@r3 — bổ nhiệm Moderator độc lập với ghế Admin | `PRODUCT_CONFIRMED` ([kiểm duyệt](../moderation/implementation.md)) |
 | #747 Q01–Q05, Q13 | `PRODUCT_CONFIRMED` — Vink Admin riêng, Moderator trên Product với preset Works + Comments qua grants/groups |
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
-| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) — tham số Q14: mật khẩu + yếu tố thứ hai, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PRODUCT_CONFIRMED` (30/12/2026). Mã email, 8 giờ và 5 phút đã áp dụng. Identity đã hỗ trợ mã ứng dụng và mã dự phòng, theo [đặc tả](two-factor-authentication.md#2-việc-nào-cần-gì) |
-| [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) — đăng nhập bằng email + mật khẩu, rồi bước hai; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (30/12/2026). Phần đã có từ r3 đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Bước hai bằng TOTP đã có ở Identity, App chưa mở |
+| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) — tham số Q14: mật khẩu + yếu tố thứ hai, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PRODUCT_CONFIRMED` (30/12/2026). Mã email, 8 giờ và 5 phút đã áp dụng. Identity và App đã hỗ trợ mã ứng dụng và mã dự phòng, theo [đặc tả](two-factor-authentication.md#2-việc-nào-cần-gì) |
+| [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) — đăng nhập bằng email + mật khẩu, rồi bước hai; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (30/12/2026). Phần đã có từ r3 đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Identity và App đã hỗ trợ bước hai bằng TOTP, thiết lập mặc định tắt |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 Khi đã bật TOTP, sau mật khẩu Identity trả `second_factor_required` và không gửi mã email. Xác thực lại

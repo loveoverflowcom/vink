@@ -137,7 +137,7 @@ Hàng chờ nhận `limit` từ 1 đến 50, mặc định 20, và `cursor` từ
 | `POST /api/v1/works/{work_id}/snapshots` | `201` (`200` on replay) a revision frozen at exactly `expected_draft_version` + `expected_metadata_version`; a replay with the same `command_key` and versions returns the first revision even after the draft moved on | `401`, `403`, `404`, `409` `version_conflict` (`field`: `expected_draft_version` or `expected_metadata_version`, with `current_version`), `422` (`idempotency_key_reused`, `submission_validation_failed` for an untitled draft, `images_not_reviewable`, or `bot_images_forbidden`), `503` | [request](fixtures/snapshot.capture.request.json), [response](fixtures/snapshot.capture.response.json), [draft moved](fixtures/error.snapshot_draft_conflict.json), [tags moved](fixtures/error.snapshot_metadata_conflict.json), [names images](fixtures/error.images_not_reviewable.json) |
 | `POST /api/v1/works/{work_id}/publication/request-public` | `200` `submitted`/`waiting`/`published`/`reaffirmed` with the new `generation`; a replay (`replayed: true`) may omit `ticket_id`: read the state | `401`, `403`, `404` (`unknown_revision`), `409` (`version_conflict` with `field: expected_generation`, `revision_rejected`, `work_unavailable`, `review_level_requires_new_revision` when the public revision was approved below the level now required: create a new revision), `422`, `429`, `503` · [Bot nộp bài](#bot-nộp-bài) | [request](fixtures/publication.request_public.request.json), [response](fixtures/publication.request_public.response.json), [replayed](fixtures/publication.request_public.response.replayed.json), [stale](fixtures/error.generation_conflict.json), [rejected](fixtures/error.revision_rejected.json), [level raised](fixtures/error.review_level_requires_new_revision.json), [unknown](fixtures/error.unknown_revision.json), [inactive](fixtures/error.work_unavailable.json), [key reused](fixtures/error.publication_key_reused.json), [names images](fixtures/error.images_not_reviewable.json) |
 | `POST /api/v1/works/{work_id}/publication/set-private` | `200` `made_private` with the new `generation` | as above | [request](fixtures/publication.set_private.request.json), [response](fixtures/publication.set_private.response.json) |
-| POST /api/v1/works/{work_id}/delete | 200 with outcome deleted, the committed generation and replayed. The work owner submits command_key and expected_generation. | 401 unauthenticated, 403 suspended/Origin, 404 unknown or non-owned work, 409 version_conflict or work_unavailable, 422 idempotency_key_reused or invalid request, 503 dependency_unavailable | [request](fixtures/publication.delete.request.json), [response](fixtures/publication.delete.response.json), [retry](fixtures/publication.delete.response.replayed.json) |
+| POST /api/v1/works/{work_id}/delete | 200 with outcome deleted, the committed generation and replayed. The work owner submits command_key and expected_generation. | 401 unauthenticated, 403 principal_suspended/Origin, 404 unknown or non-owned work, 409 version_conflict or work_unavailable, 422 idempotency_key_reused or invalid request, 503 dependency_unavailable | [request](fixtures/publication.delete.request.json), [response](fixtures/publication.delete.response.json), [retry](fixtures/publication.delete.response.replayed.json) |
 
 Khi xóa từ màn xem nháp, JSON gửi thêm `draft_version`. Protobuf gửi cặp `draft_version` và `draft_generation` thay cho `expected_generation` để máy chủ cũ từ chối. Giao dịch chỉ nhận phiên bản đã xem nếu bài vẫn thuộc tab Bản nháp. Generation và phiên bản nháp đều thuộc nội dung lệnh khi đối chiếu biên nhận.
 
@@ -1212,3 +1212,57 @@ Gate sản phẩm đóng trong khi O-11@r3 chờ duyệt. Cả ba route trả `5
 | GET `/status` | Cookie và hai header `X-Vink-Request-Id`, `X-Vink-Operation-Id` | `200 {completed: boolean}` cho đúng context còn hạn. Cookie lệch form trả `409 recovery_context_changed`. |
 
 Mất phản hồi completion thì đọc status cho đúng operation. Timeout/503 là kết quả chưa rõ. Người dùng quyết định gửi lại. Handle không đi qua JSON công khai, query hoặc URL.
+
+## Xác thực hai bước (#1468)
+
+Dùng JSON hoặc Protobuf theo [schema Product](proto/vink/product/factor/v1/factor.proto)
+và [schema Staff](proto/vink/staff/factor/v1/factor.proto). Hỗ trợ Web dự kiến ở #1452 và #1453.
+Mọi phản hồi ở đây có `Cache-Control: no-store`. Không lưu request, response, khóa, mã hoặc cookie trong log.
+
+**Bước một.** Chọn kiểu trả về theo HTTP status. Với mật khẩu (cả hai đường), mã email hoặc
+liên kết Google lần đầu, `202` trả [Required](fixtures/auth.factor.required.json). Hai phương thức
+là `totp` và `recovery_code`. Google callback trả `303` về `/me?google=second_factor_required`
+với `next` nội bộ đã kiểm tra. Hạn tối đa 5 phút. Trình duyệt giữ `__Host-vink_second_factor`
+(`Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`). Phiên cũ vẫn dùng được đến khi đổi thành công.
+Kết quả đã đăng nhập và nhánh chưa có tài khoản giữ hợp đồng cũ.
+
+**Product.** Các đường dưới `/api/v1/auth/two-factor` yêu cầu đúng một Origin Product kể cả GET.
+Không nhận Authorization. Bảy đường quản lý yêu cầu cookie phiên Product. Hai đường cuối dùng cookie
+chờ, độc lập với mã email đăng nhập. Giới hạn theo mạng tính riêng từng dòng trong 15 phút.
+
+| Method và hậu tố | Dữ liệu vào | Khi thành công | Lượt |
+| --- | --- | --- | ---: |
+| GET gốc | Không | 200 Status, `enabled_at` có thể null, `remaining`, `has_password`, `setup_available` | 30 |
+| POST `/verification/challenges` | Không | 202 ChallengeSent và cookie `__Host-vink_factor_verification` | 10 |
+| POST `/setup` | ManagementProof | 200 Setup, chỉ lần này trả khóa Base32 và hạn | 15 |
+| POST `/setup/confirm` | CompleteSignInRequest, mã ứng dụng mới | 200 Codes khi bật lần đầu, 204 khi đổi ứng dụng | 30 |
+| DELETE `/setup` | Không | 204, hủy thiết lập dang dở | 30 |
+| POST `/disable` | ManagementProof | 204, hủy cả bộ mã | 15 |
+| POST `/recovery-codes/regenerate` | ManagementProof | 200 Codes, mười mã mới chỉ hiện một lần | 15 |
+| POST `/sign-in/complete` | Proof | 200, phiên Product như đăng nhập thường | 30 |
+| DELETE `/sign-in` | Không | 204, bỏ lượt chờ | 30 |
+
+[ManagementProof](fixtures/auth.factor.management.json) cần `password` hoặc
+[`email_code`](fixtures/auth.factor.email.json) kèm cookie xác minh của tài khoản không có mật khẩu.
+Thêm [factor](fixtures/auth.factor.proof.json) khi đã bật, kể cả đổi ứng dụng. Gửi `method`
+và `code` dưới dạng chuỗi, giữ số 0 đầu mã ứng dụng 6 chữ số. Mã dự phòng có 10 ký tự, có thể
+ngăn bằng dấu gạch ngang, bỏ khoảng trắng và không phân biệt hoa thường. Xóa tài khoản dùng
+[DeletionRequest](fixtures/auth.factor.deletion.json) giữ tag 1 và 2, thêm `factor` ở tag 3
+cho cả hai cách chứng minh. Đặt lại mật khẩu giữ nguyên hợp đồng và TOTP.
+
+**Staff.** Sau mật khẩu, cả `/auth/login`, `/auth/reauthentication` và
+`/admin-seats/{principal_id}/reauth` dưới `/api/v1/staff` trả `202`.
+[ChallengeSent](fixtures/staff.factor.challenge.json) giữ tag 1, thêm `methods` khi đã bật.
+Nếu thiếu trường này thì dùng mã email như cũ. Với hai phương thức mới, gửi mã ứng dụng
+hoặc mã dự phòng trong `code` tới `/auth/sign-in/complete` hoặc lệnh DELETE ghế cuối.
+Mỗi lượt chỉ đi một đường xác minh. Giới hạn 5 phút cho thao tác nhạy cảm tính từ xác thực
+thành công áp dụng như nhau. Quá hạn trả `403 reauthentication_required`.
+
+**Lỗi.** Sai mã trả `422 code_rejected`, mã ứng dụng đã dùng trả `409 already_used`,
+hết lượt chờ trả `409 challenge_closed`, vượt giới hạn trả `429 rate_limited`,
+Identity không khả dụng hoặc không xác minh được kết quả trả `503 dependency_unavailable`.
+Giữ cookie chờ khi lỗi tạm thời. Nếu lần thử lại trả `challenge_closed`, bắt đầu lại từ bước một.
+Hủy, đóng hoặc hoàn thành sẽ xóa cookie. Người bị đình chỉ nhận `403 suspended` và phiên vừa
+cấp bị thu hồi. App tắt thiết lập trả `404` cho hai POST setup, Identity cũ trả `404` qua App
+cho RPC chưa có. Xem [thứ tự cập nhật](../../../../../docs/domains/accounts/authentication-operations.md)
+và [ví dụ curl](../../../../../docs/api/curl-examples.md).

@@ -108,6 +108,8 @@ impl ApiDomain {
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
+                (U::App, Some("http::identity_tests::two_factor::")),
+                (U::App, Some("http::auth::factors::")),
                 (U::App, Some("http::identity_tests::google_")),
                 (U::App, Some("http::auth::staff::tests::")),
                 (U::App, Some("identity::client::")),
@@ -123,6 +125,8 @@ impl ApiDomain {
                 (U::Admin, None),
             ],
             Self::Auth => &[
+                (U::App, Some("http::identity_tests::two_factor::")),
+                (U::App, Some("http::auth::factors::")),
                 (U::App, Some("http::auth::tests::")),
                 (U::App, Some("http::automation::tests::")),
                 (U::App, Some("http::auth::google::tests::")),
@@ -134,6 +138,7 @@ impl ApiDomain {
                 (U::Web, Some("contract::proto::tests::auth_bindings")),
             ],
             Self::Staff => &[
+                (U::App, Some("http::identity_tests::two_factor::")),
                 (U::App, Some("http::staff_members::tests::")),
                 (U::App, Some("http::staff_analytics::tests::")),
                 (U::App, Some("http::reports::tests::")),
@@ -361,22 +366,26 @@ pub enum ApiLiveScenario {
     StaffSession,
     PasswordCutover,
     GoogleSignIn,
+    TwoFactor,
     NotificationsGateway,
     NotificationsWebPush,
 }
 
 impl ApiLiveScenario {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::All,
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
         Self::GoogleSignIn,
+        Self::TwoFactor,
         Self::NotificationsGateway,
         Self::NotificationsWebPush,
     ];
 
-    pub const CONCRETE: [Self; 6] = [
+    // Run the last-seat check before any other scenario can add an Admin.
+    pub const CONCRETE: [Self; 7] = [
+        Self::TwoFactor,
         Self::IdentityRpc,
         Self::StaffSession,
         Self::PasswordCutover,
@@ -392,6 +401,7 @@ impl ApiLiveScenario {
             Self::StaffSession => "staff-session",
             Self::PasswordCutover => "password-cutover",
             Self::GoogleSignIn => "google-sign-in",
+            Self::TwoFactor => "two-factor",
             Self::NotificationsGateway => "notifications-gateway",
             Self::NotificationsWebPush => "notifications-web-push",
         }
@@ -430,6 +440,9 @@ impl ApiLiveScenario {
             Self::PasswordCutover => {
                 "real vink-app serve-api + vink-identity: retired enrollment routes (404), protected registration and no-store"
             }
+            Self::TwoFactor => {
+                "real App and Identity: enrollment, four login paths, recovery codes, Staff, reset fixture, disable and deletion on scratch PostgreSQL"
+            }
             Self::GoogleSignIn => {
                 "real vink-app serve-api + vink-identity built with google-fixture + loopback fixture issuer: gate, callback, five rules, tabs, logout, suspension, rollback; never reaches Google"
             }
@@ -454,7 +467,7 @@ impl ApiLiveScenario {
 
     /// Also builds the opt-in `google-fixture` Identity and its issuer.
     pub fn needs_google_fixture(self) -> bool {
-        matches!(self, Self::All | Self::GoogleSignIn)
+        matches!(self, Self::All | Self::GoogleSignIn | Self::TwoFactor)
     }
 
     pub fn needs_worker(self) -> bool {
@@ -715,6 +728,7 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                     ApiLiveScenario::PasswordCutover => {
                         "vink-app (serve-api) + vink-identity".into()
                     }
+                    ApiLiveScenario::TwoFactor => "vink-app (serve-api), vink-identity, loopback Google issuer, reset fixtures, Python 3 and curl".into(),
                     ApiLiveScenario::GoogleSignIn => {
                         "vink-app (serve-api) + vink-identity (google-fixture)".into()
                     }
@@ -1418,6 +1432,9 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
         if concrete.iter().any(|s| s.needs_google_fixture()) {
             build::identity_google_fixture()?;
         }
+        if concrete.contains(&ApiLiveScenario::TwoFactor) {
+            build::reset_fixtures()?;
+        }
         if needs_identity {
             build::binary(Artifact::Identity, false)?;
         }
@@ -1530,6 +1547,7 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
             ApiLiveScenario::IdentityRpc
             | ApiLiveScenario::StaffSession
             | ApiLiveScenario::PasswordCutover
+            | ApiLiveScenario::TwoFactor
             | ApiLiveScenario::GoogleSignIn => identity::verify_live(&id_scratch, item.name()),
             ApiLiveScenario::NotificationsGateway => {
                 notifications::verify_live_gateway(&notif_scratch, &id_scratch)

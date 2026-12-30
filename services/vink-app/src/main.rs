@@ -1533,6 +1533,7 @@ async fn serve(config: Config, api_only: bool) -> Result<(), Failure> {
     .with_sign_in(identity::sign_in_client(&config))
     .with_sign_in_enabled(config.sign_in_enabled)
     .with_google_enabled(config.auth_google_enabled)
+    .with_two_factor_setup(config.auth_two_factor)
     .with_automation_enabled(config.automation_enabled)
     .with_staff(
         config

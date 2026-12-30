@@ -474,3 +474,36 @@ dòng nào ở `account_totp` và không còn thư chờ. Chạy bằng `psql -v
 trên đúng cơ sở dữ liệu Identity. Script khóa bảng và dừng khi còn tài khoản đã bật hoặc thư chờ.
 Không ép xóa dữ liệu để qua chốt. Khi lùi thành công, thiết lập dang dở, lịch sử phương thức và thư
 đã xử lý bị loại bỏ, phiên từng bị thu hồi vẫn bị thu hồi. Chạy lại kiểm tra đăng nhập trên tài khoản thử.
+
+### Chuyển phiên bản App, kiểm đồng hồ và phục hồi (#1468)
+
+1. Giữ `VINK_AUTH_TWO_FACTOR=disabled` (mặc định) trên mọi App. Cập nhật App trước.
+   Identity cũ vẫn nhận đăng nhập và quản trị như cũ, API hai bước trả 404. Chạy migration
+   Identity như trên, rồi cập nhật Identity và worker với đủ khóa. Thử tài khoản đối chứng
+   ở cả Product và Staff, xác nhận log không có bí mật. Khi đã có giao diện và #1470 được
+   nghiệm thu, chỉ mở bằng `enabled` trên toàn bộ App theo phê duyệt vận hành riêng.
+2. Nếu mã bị từ chối hàng loạt, so UTC của App, Identity, PostgreSQL và bộ đồng bộ thời gian.
+   Kiểm NTP, giờ tự động trên thiết bị, đúng khóa và đúng tài khoản. Mã có 6 chữ số, chu kỳ 30 giây,
+   lệch tối đa một chu kỳ mỗi phía. Sau khi sửa giờ, chờ mã mới hơn mốc đã dùng. Không nới cửa sổ
+   hoặc đặt lùi bộ đếm. Có thể dùng một mã dự phòng thay mã ứng dụng.
+3. Đóng hai POST thiết lập bằng `disabled` và đợi yêu cầu đang chạy kết thúc. Kiểm tra tài khoản
+   đã bật vẫn bị yêu cầu bước hai, xem được trạng thái, tạo mã mới và tắt được. Nếu cần lùi,
+   ưu tiên giữ App và Identity hiểu bước hai. Khi buộc phải lùi binary, đóng cửa nhận yêu cầu,
+   lùi Identity theo chốt bên trên, chỉ lùi schema khi đủ điều kiện, lùi App cuối cùng.
+   App cũ gặp tài khoản đã bật sẽ không cấp phiên. Khôi phục phiên bản mới kèm khóa để phục vụ lại.
+4. Sau sự cố, giữ kín lưu lượng và dừng writer. Phục hồi bộ DB đồng nhất và đúng các phiên bản
+   khóa vào vùng cách ly. Đối chiếu mốc WAL, receipt xóa tài khoản, khóa và thế hệ TOTP,
+   bộ đếm cao nhất đã chấp nhận, thay đổi mật khẩu, bộ mã và thu hồi phiên. Phát lại tới mốc
+   an toàn từ nguồn đã xác minh. Thu hồi phiên cũ và vô hiệu hóa lượt chờ, thiết lập dở và mã
+   email còn hiệu lực trước khi mở lại.
+5. **Mã dự phòng đã dùng sau thời điểm sao lưu có thể sống lại.** Nếu thiếu lịch sử dùng mã,
+   đánh dấu đã dùng toàn bộ mã còn lại của các bộ bị ảnh hưởng khi vẫn cách ly. Kiểm tra số mã
+   còn hiệu lực bằng 0 và mã cũ bị từ chối. Yêu cầu thành viên có ứng dụng tạo bộ mới sau khi
+   chứng minh cả hai bước. Không gỡ TOTP để khắc phục. Nếu chưa đối soát được thế hệ khóa,
+   quyền, trạng thái xóa hoặc bộ đếm, tiếp tục cách ly tài khoản liên quan cho đến khi xác minh
+   xong. Mất cả hai dùng quy trình riêng của #1470 khi đủ điều kiện.
+
+[Diễn tập scratch](../../engineering/scoped-workflows.md) dùng `VINK_TWO_FACTOR_DRILL=1`
+để thử cả hai tổ hợp binary, thiếu khóa, xoay khóa, lùi bị chặn, lùi ngoại tuyến, nâng lại
+và phục hồi `pg_dump` sang DB tạm thứ hai. Ghi SHA nguồn và SHA-256 của binary, phiên bản
+PostgreSQL, kết quả, số lượng trước và sau, tuyệt đối không đính kèm dump, khóa hay cookie.
