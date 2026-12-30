@@ -436,8 +436,11 @@ pub async fn grant_admin_seat(
     let mut tx = conn.begin().await.map_err(classify)?;
     staff::lock_seats(&mut tx).await?;
     let changed = add_admin_seat_in(&mut tx, operator, None, principal, reason).await?;
-    if changed {
-        invalidate_recovery(&mut tx, principal, client).await?;
+    if changed && let Err(error) = invalidate_recovery(&mut tx, principal, client).await {
+        // The caller owns this connection. SQLx's deferred rollback on drop
+        // would retain the directory lock until its next command.
+        tx.rollback().await.map_err(classify)?;
+        return Err(error);
     }
     tx.commit().await.map_err(classify)?;
     Ok(changed)
