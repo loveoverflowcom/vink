@@ -384,30 +384,29 @@ pub fn ModerationHubPage() -> impl IntoView {
                        />
                    })}
 
-                   <Show when=move || active_tab.get() == QueueTab::Works>
-                       <div id="mod-work-filters" class="vk-admin-work-filters" role="group" aria-label="Lọc hàng chờ">
-                           <FilterChip
-                               id="mod-filter-level-admin"
-                               label="Cần Admin duyệt"
-                               selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Admin)))
-                               on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Admin))
-                           />
-                           <FilterChip
-                               id="mod-filter-level-moderator"
-                               label="Moderator duyệt được"
-                               selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Moderator)))
-                               on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Moderator))
-                           />
-                           <FilterChip
-                               id="mod-filter-bot"
-                               label="Bài của bot"
-                               selected=Signal::derive(move || work_filter.with(|f| f.bot_only))
-                               on_toggle=Callback::new(move |_| store.toggle_work_bot())
-                           />
-                       </div>
-                   </Show>
-
                    <div class="vk-admin-search">
+                       <Show when=move || active_tab.get() == QueueTab::Works>
+                           <div id="mod-work-filters" class="vk-admin-work-filters" role="group" aria-label="Lọc hàng chờ">
+                               <FilterChip
+                                   id="mod-filter-level-admin"
+                                   label="Cần Admin duyệt"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Admin)))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Admin))
+                               />
+                               <FilterChip
+                                   id="mod-filter-level-moderator"
+                                   label="Moderator duyệt được"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Moderator)))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Moderator))
+                               />
+                               <FilterChip
+                                   id="mod-filter-bot"
+                                   label="Bài của bot"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.bot_only))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_bot())
+                               />
+                           </div>
+                       </Show>
                        <div class="vk-admin-search__field">
                            <SearchBar
                                id="mod-q"
@@ -418,12 +417,12 @@ pub fn ModerationHubPage() -> impl IntoView {
                                clear_available=Signal::derive(move || !filter.with(String::is_empty))
                                clear_id="mod-q-clear"
                                on_clear=Callback::new(move |_| filter.set(String::new()))
-                               placeholder="Lọc theo tiêu đề, ID, tác giả hoặc trạng thái…"
+                               placeholder="Lọc nhanh"
                            />
                        </div>
                    </div>
                    <p id="mod-filter-scope" class="vk-admin-summary">
-                       "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
+                       "Ô lọc nhanh chỉ tìm trong các mục đã tải ở tab đang chọn."
                    </p>
 
                    <p id="mod-summary" class="vk-admin-summary"

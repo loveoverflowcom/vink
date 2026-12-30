@@ -2476,13 +2476,12 @@ body {
   padding-block-end: var(--vk-space-4);
 }
 
-/* D4: Work queue filter chips and case card layout (#1292). */
+/* D4 (#1292): share the search row when possible to keep the empty queue and lookup in view. */
 .vk-admin-work-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--vk-space-2);
-  margin-block-end: var(--vk-space-3);
   min-inline-size: 0;
   max-inline-size: 100%;
 }
