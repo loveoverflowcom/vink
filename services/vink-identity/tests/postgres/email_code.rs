@@ -300,6 +300,7 @@ async fn concurrent_completions_issue_one_session_per_challenge_and_one_account_
                 assert_eq!(reason, ChallengeRejection::ChallengeClosed);
             }
             SignInOutcome::RegistrationRequired(_) => panic!("unexpected registration required"),
+            SignInOutcome::FactorRequired(_) => panic!("unexpected factor on unenrolled account"),
         }
     }
     assert_eq!(authenticated, 1);
@@ -383,6 +384,7 @@ async fn completions_queued_behind_a_row_lock_consume_the_challenge_once(pool: P
                 assert_eq!(reason, ChallengeRejection::ChallengeClosed);
             }
             SignInOutcome::RegistrationRequired(_) => panic!("unexpected registration required"),
+            SignInOutcome::FactorRequired(_) => panic!("unexpected factor on unenrolled account"),
         }
     }
     assert_eq!(authenticated, 1);

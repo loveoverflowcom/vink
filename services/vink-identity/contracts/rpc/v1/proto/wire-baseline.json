@@ -331,6 +331,13 @@
               "label": "optional",
               "proto3_optional": true,
               "oneof": null
+            },
+            "4": {
+              "name": "factor",
+              "wire_type": ".vink.identity.rpc.v1.FactorInput",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
             }
           },
           "oneofs": {},
@@ -411,6 +418,284 @@
               "wire_type": ".vink.identity.rpc.v1.ErrorBody",
               "label": "optional",
               "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorDeletionRequest": {
+          "fields": {
+            "1": {
+              "name": "password",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionPasswordProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            },
+            "2": {
+              "name": "email_code",
+              "wire_type": ".vink.identity.rpc.v1.AccountDeletionEmailCodeProof",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": "method"
+            },
+            "3": {
+              "name": "factor",
+              "wire_type": ".vink.identity.rpc.v1.FactorInput",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {
+            "method": [
+              1,
+              2
+            ]
+          },
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorInput": {
+          "fields": {
+            "1": {
+              "name": "method",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorRequest": {
+          "fields": {
+            "1": {
+              "name": "operation",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "credential",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "password",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "code",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "factor",
+              "wire_type": ".vink.identity.rpc.v1.FactorInput",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorResponse": {
+          "fields": {
+            "1": {
+              "name": "outcome",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "key",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "3": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "recovery_codes",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "enabled_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "6": {
+              "name": "remaining",
+              "wire_type": "Int64",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "7": {
+              "name": "has_password",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "8": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "9": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "10": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "11": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.IssuedSession",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "12": {
+              "name": "factors",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorSessionFacts": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "4": {
+              "name": "second_factor",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorVerificationResponse": {
+          "fields": {
+            "1": {
+              "name": "authenticated",
+              "wire_type": ".vink.identity.rpc.v1.FactorVerified",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "rejected",
+              "wire_type": ".vink.identity.rpc.v1.VerifyCredentialRejected",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "FactorVerified": {
+          "fields": {
+            "1": {
+              "name": "subject",
+              "wire_type": ".vink.identity.rpc.v1.Subject",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "authenticated_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "session",
+              "wire_type": ".vink.identity.rpc.v1.FactorSessionFacts",
+              "label": "optional",
+              "proto3_optional": true,
               "oneof": null
             }
           },
@@ -858,6 +1143,55 @@
             "1": {
               "name": "completed",
               "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PendingFactor": {
+          "fields": {
+            "1": {
+              "name": "challenge",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "expires_at_rfc3339",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "methods",
+              "wire_type": "String",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "purpose",
+              "wire_type": ".vink.identity.rpc.v1.SessionPurpose",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "PendingFactorResponse": {
+          "fields": {
+            "4": {
+              "name": "second_factor_required",
+              "wire_type": ".vink.identity.rpc.v1.PendingFactor",
               "label": "optional",
               "proto3_optional": false,
               "oneof": null

@@ -482,7 +482,8 @@ async fn google_migration_preserves_existing_data_and_recovers_cleanly(pool: PgP
             20261222000000,
             20261223000000,
             20261228000000,
-            20261228010000
+            20261228010000,
+            20261231000000
         ]
     );
     let relink = rig.start_and_consume().await;

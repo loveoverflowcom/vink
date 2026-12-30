@@ -1,0 +1,8 @@
+{
+  "challenge": "vink_c1.00000000000000000000000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "factor": {
+    "code": "abcde-fghij",
+    "method": "recovery_code"
+  },
+  "operation": "complete"
+}

@@ -140,6 +140,8 @@ pub enum VerifyCredentialResponse {
 /// is never repeated after issuance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SessionFacts {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub second_factor: Option<String>,
     pub id: String,
     #[serde(with = "time::serde::rfc3339")]
     pub expires_at: OffsetDateTime,
@@ -333,7 +335,7 @@ pub struct SignInChallengeRequest {
 }
 
 /// `202` answer of both challenge operations. `challenge` is a client-held secret handle.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChallengeIssued {
     pub challenge: String,
     #[serde(with = "time::serde::rfc3339")]
@@ -352,7 +354,7 @@ pub struct SignInCompleteRequest {
     pub purpose: SessionPurpose,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum SignInResponse {
     /// Mailbox control proven: the subject and a new session. The `session.credential` appears
@@ -450,6 +452,7 @@ pub struct EmailChangeChallengeRequest {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmailChangeCompleteRequest {
+    pub factor: Option<FactorInput>,
     pub credential: Credential,
     pub challenge: Bounded<256>,
     pub code: Bounded<16>,
@@ -475,7 +478,7 @@ pub struct VerifyRegistrationRequest {
     pub code: Bounded<16>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum VerifyRegistrationResponse {
     Verified {
@@ -570,7 +573,7 @@ pub struct SignInPasswordRequest {
     pub purpose: SessionPurpose,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum SignInPasswordResponse {
     /// `product` only.
@@ -812,4 +815,60 @@ pub struct GoogleCancelRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GoogleCancelResponse {
     pub cancelled: bool,
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum FactorOperation {
+    Status,
+    EmailChallenge,
+    Begin,
+    Rotate,
+    Confirm,
+    CancelSetup,
+    Disable,
+    Regenerate,
+    Complete,
+    Cancel,
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FactorInput {
+    pub method: crate::credential::SecondMethod,
+    pub code: Bounded<128>,
+}
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct FactorRequest {
+    pub operation: FactorOperation,
+    pub credential: Option<Credential>,
+    pub password: Option<Bounded<MAX_PASSWORD_FIELD_BYTES>>,
+    pub challenge: Option<Bounded<256>>,
+    pub code: Option<Bounded<16>>,
+    pub factor: Option<FactorInput>,
+}
+
+impl fmt::Debug for ChallengeIssued {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ChallengeIssued(<redacted>)")
+    }
+}
+
+impl fmt::Debug for SignInResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SignInResponse(<redacted>)")
+    }
+}
+
+impl fmt::Debug for SignInPasswordResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("SignInPasswordResponse(<redacted>)")
+    }
+}
+
+impl fmt::Debug for VerifyRegistrationResponse {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("VerifyRegistrationResponse(<redacted>)")
+    }
 }

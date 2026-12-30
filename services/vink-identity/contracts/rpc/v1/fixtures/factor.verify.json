@@ -1,0 +1,14 @@
+{
+  "authenticated_at": "2026-12-30T11:00:00Z",
+  "outcome": "authenticated",
+  "session": {
+    "expires_at": "2027-01-29T11:00:00Z",
+    "id": "00000000-0000-0000-0000-000000000002",
+    "purpose": "product",
+    "second_factor": "recovery_code"
+  },
+  "subject": {
+    "authority": "vink-identity",
+    "id": "00000000-0000-0000-0000-000000000001"
+  }
+}

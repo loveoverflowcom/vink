@@ -67,6 +67,10 @@ struct Operation {
 fn load(root: &Path) -> Result<Catalog, String> {
     let file = format!("{CONTRACT}/catalog.toml");
     let source = fs::read_to_string(root.join(&file)).map_err(|e| format!("{file}: {e}"))?;
+    let source = format!(
+        "{source}\n{}",
+        include_str!("../../services/vink-identity/contracts/rpc/v1/catalog.toml")
+    );
     toml::from_str(&source).map_err(|e| format!("{file}: {e}"))
 }
 

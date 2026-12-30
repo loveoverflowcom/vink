@@ -443,3 +443,34 @@ Thực hiện riêng trên từng bộ Identity, App và Notifications của cù
 5. Chạy migration Identity bằng role migration. Khóa và ràng buộc cuối cùng từ chối mở schema mới khi vẫn có subject thiếu hoặc sai mailbox. Kiểm zero vi phạm, đăng ký, OTP, đăng nhập và đọc email riêng tư bằng binary mới trước khi mở lại intake. Recovery sau lỗi cần giữ mọi receipt mới hơn backup. Giữ cổng đóng nếu không thể xác minh đã replay đủ receipt ở cả hai DB.
 
 Khôi phục mật khẩu là luồng riêng của #181 và còn chờ quyết định về phiên sau reset.
+
+## TOTP và mã dự phòng ở Identity (#1467)
+
+Chưa mở cho người dùng. Giữ cờ mở thiết lập ở App tắt. Chỉ xem xét mở sau khi có App hiểu kết quả mới
+(#1468), giao diện và đường khôi phục khi mất cả hai đã được diễn tập (#1470). Không dùng việc tháo khóa
+để đóng thiết lập. Tài khoản đã bật phải tiếp tục qua bước hai.
+
+1. Kiểm tra đồng hồ máy chủ, sao lưu cơ sở dữ liệu và lưu khóa ở nơi tách biệt, giới hạn quyền truy cập.
+   Xác minh có thể khôi phục cả hai. Cập nhật App đọc được [RPC](../../../services/vink-identity/contracts/rpc/v1/README.md)
+   trước khi cho phép tài khoản đầu tiên bật. Dùng migration Identity `20261231000000_second_factor.sql`
+   với PostgreSQL READ COMMITTED. Không tài khoản nào tự bật. Cập nhật cả Identity và tiến trình gửi thư.
+2. Đặt `VINK_IDENTITY_TOTP_KEYS_FILE` tới tệp thường riêng của UID chạy Identity, mode `0600`, tối đa 16 KiB,
+   không dùng symlink. Mỗi dòng là số phiên bản nguyên dương, dấu hai chấm và Base64 chuẩn của 32 byte
+   ngẫu nhiên mới. Không lặp số phiên bản. Không ghi khóa, mã, handle hay URI `otpauth` vào lệnh, nhật ký hoặc ticket.
+3. Khi xoay, giữ mọi dòng cũ, thêm phiên bản cao hơn, thay tệp nguyên tử và khởi động lại đồng bộ các tiến trình
+   đọc khóa trước khi nhận yêu cầu. Bản cao nhất dùng cho lần ghi mới. Khóa cũ không tự mã hóa lại. Đếm theo
+   `key_version` trong `account_totp` và `totp_setups`, giữ khóa giải mã cho cả các bản sao lưu còn hiệu lực.
+   Nếu gặp 503, kiểm quyền, phiên bản và khôi phục nội dung khóa từ bản sao bảo mật. Không xóa bản ghi TOTP.
+4. Theo dõi số dòng `security_notices` có `finished_at IS NULL` và số dòng có `delivered IS FALSE`.
+   Kiểm tra worker, kết nối mail và hạn thuê trước khi can thiệp. Worker lấy lại thư hết hạn thuê với cùng
+   định danh. Mỗi sự kiện có một dòng trong giao dịch, nhà cung cấp có thể nhận lại khi worker chết sau gửi.
+   Sự kiện dùng mã dự phòng và sự kiện quản lý đi cùng nhau có hai thư riêng.
+
+**Lùi phiên bản.** Dừng thiết lập mới. Giữ schema mới và khóa, có thể chạy Identity bản trước #1467
+khi cần. Trigger chặn cấp phiên và xóa tài khoản đã bật. Dùng lại bản mới để phục hồi dịch vụ cho họ.
+Muốn lùi schema, dừng luồng ghi, để worker mới xử lý hết thư rồi dừng worker. Kiểm tra không còn bất kỳ
+dòng nào ở `account_totp` và không còn thư chờ. Chạy bằng `psql -v ON_ERROR_STOP=1 -f` với
+[script lùi](../../../services/vink-identity/migrations-rollback/20261231000000_second_factor.down.sql)
+trên đúng cơ sở dữ liệu Identity. Script khóa bảng và dừng khi còn tài khoản đã bật hoặc thư chờ.
+Không ép xóa dữ liệu để qua chốt. Khi lùi thành công, thiết lập dang dở, lịch sử phương thức và thư
+đã xử lý bị loại bỏ, phiên từng bị thu hồi vẫn bị thu hồi. Chạy lại kiểm tra đăng nhập trên tài khoản thử.

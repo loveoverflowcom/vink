@@ -91,7 +91,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 **Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
 
-- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PRODUCT_CONFIRMED`.
+- **Ngoại lệ và giới hạn** — Identity đã áp dụng ở RPC riêng, App chưa mở — khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PRODUCT_CONFIRMED`.
 - **Ưu tiên** — Must — Pilot (10/11/2026, đổi hướng 26/12/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email
@@ -163,7 +163,7 @@ Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật
 
 - **Nghiệm thu** — Tài khoản chưa bật đăng nhập như trước. Tài khoản đã bật qua bước một bằng bất kỳ cách nào đều chưa có phiên và chưa ghi liên kết Google. Mã đúng cấp phiên đúng một lần. Dùng lại mã, sai 5 lần trong một lượt, quá 5 phút hoặc quá 10 lần sai trong 15 phút đều bị từ chối. Lỗi hệ thống không cấp phiên. Người chưa qua bước một không biết tài khoản nào đã bật. Khóa thiết lập quá 30 phút hoặc chưa nhập đúng mã thì TOTP chưa bật
 - **Đề xuất UX và dữ liệu** — Tham số RFC 6238, cách mã hóa khóa, lượt chờ và cờ mở tính năng theo [mục 8](two-factor-authentication.md#8-dữ-liệu-và-thiết-kế-đề-xuất)
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt
+- **Phạm vi lát triển khai gốc** — Identity đã có RPC riêng, chờ App và giao diện. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt
 - **Bằng chứng cần có** — PostgreSQL thật cho dùng lại mã, giới hạn đồng thời và đổi khóa giữa hai bước. Hai binary thật cho mọi cách đăng nhập. Identity bản trước không cấp được phiên cho tài khoản đã bật
 - **Mốc truy vết trong nguồn** — T1–T17 và T20 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-TOTP@r1` ký cùng ngày
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
@@ -179,7 +179,7 @@ Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật
 Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã ứng dụng được một lần và không bao giờ thay bước một. Ở Product, mã dùng được khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản, không dùng để đổi email. Ở Vink Admin, mã dùng được khi đăng nhập và xác thực lại, gồm thu hồi ghế Admin cuối. Đổi ứng dụng giữ bộ mã, tắt TOTP hủy cả bộ. Nhắc khi còn từ 3 mã trở xuống và khi hết. Gửi thư khi một mã được dùng và khi tạo bộ mới
 
 - **Nghiệm thu** — Hai yêu cầu cùng dùng một mã thì một yêu cầu thành công. Tạo bộ mới làm mọi mã cũ hết hiệu lực ngay. Không có cách xem lại mã. Mã không xuất hiện trong nhật ký, thư hay đường dẫn. Lần nhập sai tính chung với mã ứng dụng. Admin dùng mã dự phòng có cùng cửa sổ 5 phút như dùng mã ứng dụng
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)
+- **Phạm vi lát triển khai gốc** — Identity đã có RPC riêng, chờ App và giao diện. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)
 - **Bằng chứng cần có** — PostgreSQL thật với hai giao dịch dùng cùng một mã. Đo thời gian kiểm mã theo cách băm được chọn
 - **Mốc truy vết trong nguồn** — R1–R9 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), T18 và T19 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-RECOVERY-CODES@r1` và `VDR-STAFF-SECURITY@r2` ký cùng ngày
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
@@ -217,7 +217,7 @@ Xóa vĩnh viễn sau khi xác minh và xác nhận, thu hồi quyền và phiê
 
 Xác minh lại với mật khẩu hiện tại hoặc mã từ email đã xác minh của tài khoản. Mọi tài khoản chưa retired đều đã có email xác minh, kể cả khi bị đình chỉ.
 
-- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18).
+- **Ngoại lệ và giới hạn** — Identity đã áp dụng ở RPC riêng, App chưa mở — tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18).
 
 <a name="del-03"></a>
 
@@ -254,7 +254,7 @@ Hủy nhận xét chờ duyệt và chặn quyết định đến trễ. Giữ c
 
 Tài khoản bị đình chỉ vẫn được xác minh xóa qua luồng riêng. Giữ chứng cứ kiểm duyệt cần thiết.
 
-- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08)).
+- **Ngoại lệ và giới hạn** — Identity đã áp dụng ở RPC riêng, App chưa mở — nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08)).
 
 <a name="del-08"></a>
 

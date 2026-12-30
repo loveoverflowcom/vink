@@ -2,15 +2,15 @@
 
 Thành viên có thể bật bước hai bằng ứng dụng xác thực. Từ đó, mọi cách đăng nhập đều cần thêm một mã. Trang này giữ quy
 tắc của [ACC-07](README.md#acc-07) (TOTP), [ACC-08](README.md#acc-08) (mã dự phòng) và [ACC-09](README.md#acc-09) (khôi phục
-khi mất cả hai). **Đây là đích, chưa có mã.** Đăng nhập đang chạy vẫn theo [Auth Web](web-authentication.md),
+khi mất cả hai). **Identity đã có [RPC riêng](../../../services/vink-identity/contracts/rpc/v1/README.md), chưa mở cho người dùng.** Đăng nhập đang chạy vẫn theo [Auth Web](web-authentication.md),
 [Google](google-sign-in.md) và [phiên Staff](staff-session.md).
 
 | Chiều | Trạng thái |
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-có-hiệu-lực) đều `PRODUCT_CONFIRMED` ngày 30/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | `NOT_IMPLEMENTED`. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
-| Bằng chứng | `NOT_RUN`. Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
+| Triển khai | Identity có TOTP và mã dự phòng. App và khôi phục khi mất cả hai còn ở #1468 và #1470. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
+| Bằng chứng | [Kiểm thử Identity trên PostgreSQL](../../../services/vink-identity/tests/postgres/second_factor.rs) và [hướng dẫn vận hành](authentication-operations.md). Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
 
 <!-- vdr: active VDR-AUTH-TOTP@r1 -->
 <!-- vdr: active VDR-AUTH-RECOVERY-CODES@r1 -->
@@ -140,7 +140,15 @@ giữ được hộp thư đủ 7 ngày mà chủ tài khoản không để ý v
 - **Mở tính năng.** Mặc định tắt. Khi mở thì mở cho mọi thành viên cùng lúc (T4), sau khi mục 7 có đủ mã, giao diện và diễn tập.
   Tắt lại chỉ chặn thiết lập mới, không bỏ bước hai của người đã bật (chủ sản phẩm chọn ngày 30/12/2026).
 
-Lược đồ, API, tiêu chí nghiệm thu và lựa chọn kỹ thuật còn mở nằm ở các issue của từng lát.
+Ở Identity, mã ứng dụng chỉ được chấp nhận nếu chu kỳ lớn hơn mọi chu kỳ đã dùng của khóa đó. Identity khóa dòng tài khoản
+trước khi kiểm, tính hạn theo đồng hồ PostgreSQL sau khi chờ và dành lượt thử chung cho hai loại mã. Giao dịch thành công
+ghi lần dùng, liên kết Google nếu có, phiên qua cửa cấp phiên duy nhất và thư báo nếu cần. Một giao dịch bị hủy sẽ hoàn tác
+tất cả các thay đổi này. Với mã sai, giao dịch chỉ ghi nhận lần thử và trạng thái của lượt chờ.
+
+Khóa dùng AES-256-GCM, dữ liệu xác thực gồm tài khoản, thế hệ, phiên bản khóa và trạng thái thiết lập. Mỗi mã dự phòng được
+băm bằng Argon2id với salt riêng và định danh tài khoản (CHOICE-01 A). Dò hết mười mã tốn tối đa mười lần kiểm trong nhóm
+tác vụ băm mật khẩu có giới hạn. Thư báo dùng hàng đợi `security_notices` riêng (CHOICE-02 A) để giữ ràng buộc sáu chữ số
+và khả năng đọc của worker cũ trên `mail_deliveries`.
 
 | Lát | Phạm vi |
 | --- | --- |

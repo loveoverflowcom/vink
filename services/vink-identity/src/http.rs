@@ -44,6 +44,7 @@ use crate::persistence::{SchemaState, role_is_privileged, schema_state};
 use crate::proto::rpc_pb;
 
 mod deletion;
+mod factors;
 mod google;
 mod recovery;
 mod statistics;
@@ -59,6 +60,7 @@ pub(crate) const WRITE_DEADLINE: Duration = Duration::from_secs(5);
 fn writes(path: &str) -> bool {
     [
         "/identity/v1/sign-in/",
+        "/identity/v1/second-factor",
         "/identity/v1/sessions/",
         "/identity/v1/email-change/",
         "/identity/v1/password/",
@@ -148,6 +150,7 @@ impl IntoResponse for ContractError {
 pub fn router(state: IdentityState) -> Router {
     let contract = Router::new()
         .route("/identity/v1/capabilities", get(capabilities))
+        .route("/identity/v1/second-factor", post(factors::perform))
         .route(
             "/identity/v1/statistics/accounts-created",
             get(statistics::created),
@@ -354,7 +357,7 @@ async fn verify_credential(
             StatusCode::OK,
             format,
             &answer,
-            rpc_pb::VerifyCredentialResponse::from,
+            factors::verified,
         ))
     })
     .await
@@ -447,6 +450,9 @@ async fn sign_in_complete(
                 )
                 .await?
             {
+                SignInOutcome::FactorRequired(p) => {
+                    return Ok(factors::required(format, p, SessionPurpose::Product));
+                }
                 SignInOutcome::Authenticated(session) => {
                     tracing::info!(
                         purpose = session.credential.purpose().as_str(),
@@ -620,9 +626,15 @@ async fn email_change_complete(
         let code = Code::parse(request.code.expose()).ok_or(ContractError::MalformedRequest)?;
         let answer = if let Some(handle) = ChallengeHandle::parse(request.challenge.expose()) {
             match authority
-                .complete_email_change(request.credential.expose(), &handle, &code)
+                .complete_email_change(
+                    request.credential.expose(),
+                    &handle,
+                    &code,
+                    request.factor.as_ref(),
+                )
                 .await?
             {
+                EmailChangeOutcome::RateLimited => return Err(ContractError::RateLimited),
                 EmailChangeOutcome::Changed => {
                     tracing::info!("account address changed; other sessions revoked");
                     EmailChangeResponse::Changed
@@ -1009,17 +1021,22 @@ async fn sign_in_password(
         let identifier = identifier(request.email.as_ref(), request.username.as_ref())?
             .ok_or(ContractError::InvalidIdentifier)?;
         let answer = if request.purpose == SessionPurpose::Staff {
-            staff_first_factor(
-                authority
-                    .start_staff_sign_in(identifier, request.password.expose())
-                    .await?,
-            )?
+            let start = authority
+                .start_staff_sign_in(identifier, request.password.expose())
+                .await?;
+            if let StaffSignInStart::FactorRequired(p) = start {
+                return Ok(factors::required(format, p, SessionPurpose::Staff));
+            }
+            staff_first_factor(start)?
         } else {
             match authority
                 .sign_in_password(identifier, request.password.expose())
                 .await?
             {
-                Ok(session) => {
+                Ok(crate::outcome::PasswordStart::FactorRequired(p)) => {
+                    return Ok(factors::required(format, p, SessionPurpose::Product));
+                }
+                Ok(crate::outcome::PasswordStart::Authenticated(session)) => {
                     tracing::info!(
                         purpose = session.credential.purpose().as_str(),
                         identifier = identifier.kind(),
@@ -1079,17 +1096,19 @@ async fn staff_reauthentication(
             >(&headers, body, MAX_PASSWORD_BODY_BYTES, TryInto::try_into)
             .await?;
         let identifier = identifier(request.email.as_ref(), request.username.as_ref())?;
-        let answer = staff_first_factor(
-            state
-                .inner
-                .authority
-                .start_staff_reauthentication(
-                    request.credential.expose(),
-                    identifier,
-                    request.password.expose(),
-                )
-                .await?,
-        )?;
+        let start = state
+            .inner
+            .authority
+            .start_staff_reauthentication(
+                request.credential.expose(),
+                identifier,
+                request.password.expose(),
+            )
+            .await?;
+        if let StaffSignInStart::FactorRequired(p) = start {
+            return Ok(factors::required(format, p, SessionPurpose::Staff));
+        }
+        let answer = staff_first_factor(start)?;
         Ok(wire::encode_success(
             StatusCode::OK,
             format,
@@ -1102,6 +1121,7 @@ async fn staff_reauthentication(
 
 fn staff_first_factor(start: StaffSignInStart) -> Result<SignInPasswordResponse, ContractError> {
     match start {
+        StaffSignInStart::FactorRequired(_) => Err(ContractError::DependencyUnavailable),
         StaffSignInStart::Rejected(StaffSignInRejection::CredentialRejected) => {
             Err(ContractError::CredentialRejected)
         }
@@ -1273,7 +1293,12 @@ mod tests {
 
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../vink-app/contracts/http/v1/catalog.toml");
-        let catalog: Catalog = toml::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let catalog: Catalog = toml::from_str(&format!(
+            "{}\n{}",
+            std::fs::read_to_string(path).unwrap(),
+            include_str!("../contracts/rpc/v1/catalog.toml")
+        ))
+        .unwrap();
         let candidates: BTreeSet<_> = include_str!("http.rs")
             .split("#[cfg(test)]")
             .next()
@@ -1896,6 +1921,7 @@ mod tests {
                     subject,
                     authenticated_at: datetime!(2026-11-07 10:01:00 UTC),
                     session: Some(SessionFacts {
+                        second_factor: None,
                         id: "018f3c2e-0000-7000-8000-00000000b001".into(),
                         expires_at: datetime!(2026-12-07 10:01:00 UTC),
                         purpose: Some(CredentialPurpose::Product),
@@ -1987,6 +2013,7 @@ mod tests {
                     subject: subject.clone(),
                     authenticated_at: datetime!(2026-12-02 09:00:00 UTC),
                     session: Some(SessionFacts {
+                        second_factor: None,
                         id: "018f3c2e-0000-7000-8000-00000000b002".into(),
                         expires_at: datetime!(2026-12-02 17:00:00 UTC),
                         purpose: Some(CredentialPurpose::Staff),
@@ -2393,6 +2420,7 @@ mod tests {
                 },
                 authenticated_at: datetime!(2026-12-25 09:00:00 UTC),
                 session: Some(SessionFacts {
+                    second_factor: None,
                     id: "018f3c2e-0000-7000-8000-00000000c002".into(),
                     expires_at: datetime!(2027-01-24 09:00:00 UTC),
                     purpose: Some(CredentialPurpose::Automation),
@@ -2609,6 +2637,7 @@ mod tests {
         check(
             "email_change.complete.request.pb",
             &rpc_pb::EmailChangeCompleteRequest {
+                factor: None,
                 credential: Some(ec_co["credential"].as_str().unwrap().to_owned()),
                 challenge: Some(ec_co["challenge"].as_str().unwrap().to_owned()),
                 code: Some(ec_co["code"].as_str().unwrap().to_owned()),
@@ -3274,6 +3303,7 @@ mod tests {
             pb_post(
                 "/identity/v1/email-change/complete",
                 &rpc_pb::EmailChangeCompleteRequest {
+                    factor: None,
                     credential: Some("vink_t1_fixture".into()),
                     challenge: Some("fixture-challenge".into()),
                     code: Some("123456".into()),

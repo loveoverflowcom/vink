@@ -60,6 +60,11 @@ prost = { version = "0.14.6", default-features = false, features = ["derive", "s
 # (`cargo xtask doctor` checks both). Bump them together.
 wasm-bindgen = "=0.2.130"
 
+# Identity verifies up to ten independent Argon2id hashes per backup-code request.
+# Keep production parameters and the RPC deadline when exercising that path in tests.
+[profile.dev.package.argon2]
+opt-level = 2
+
 [profile.wasm-release]
 inherits = "release"
 opt-level = "z"

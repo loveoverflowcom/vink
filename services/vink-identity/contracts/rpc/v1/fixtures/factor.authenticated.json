@@ -1,0 +1,19 @@
+{
+  "authenticated_at": "2026-12-30T11:00:00Z",
+  "factors": [
+    "password",
+    "recovery_code"
+  ],
+  "outcome": "authenticated",
+  "remaining": 2,
+  "session": {
+    "credential": "vink_s1_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "expires_at": "2027-01-29T11:00:00Z",
+    "id": "00000000-0000-0000-0000-000000000002",
+    "purpose": "product"
+  },
+  "subject": {
+    "authority": "vink-identity",
+    "id": "00000000-0000-0000-0000-000000000001"
+  }
+}

@@ -202,6 +202,7 @@ message EmailChangeChallengeRequest {
 
 // Request payload for POST /identity/v1/email-change/complete.
 message EmailChangeCompleteRequest {
+  optional FactorInput factor = 4;
   optional string credential = 1;
   optional string challenge = 2;
   optional string code = 3;
@@ -563,4 +564,64 @@ message GoogleCancelRequest {
 // Response payload for POST /identity/v1/google/cancel.
 message GoogleCancelResponse {
   bool cancelled = 1;
+}
+
+// Additive v1 wire views. Old callers decode the original tags unchanged. A pending
+// factor is tag 4 across all sign-in replies so it cannot decode as a session.
+message PendingFactor {
+  string challenge = 1;
+  string expires_at_rfc3339 = 2;
+  repeated string methods = 3;
+  SessionPurpose purpose = 4;
+}
+message PendingFactorResponse {
+  PendingFactor second_factor_required = 4;
+}
+message FactorInput {
+  string method = 1;
+  string code = 2;
+}
+message FactorRequest {
+  string operation = 1;
+  optional string credential = 2;
+  optional string password = 3;
+  optional string challenge = 4;
+  optional string code = 5;
+  optional FactorInput factor = 6;
+}
+message FactorResponse {
+  string outcome = 1;
+  optional string key = 2;
+  optional string expires_at_rfc3339 = 3;
+  repeated string recovery_codes = 4;
+  optional string enabled_at_rfc3339 = 5;
+  optional int64 remaining = 6;
+  optional bool has_password = 7;
+  optional string challenge = 8;
+  optional Subject subject = 9;
+  optional string authenticated_at_rfc3339 = 10;
+  optional IssuedSession session = 11;
+  repeated string factors = 12;
+}
+message FactorDeletionRequest {
+  oneof method {
+    AccountDeletionPasswordProof password = 1;
+    AccountDeletionEmailCodeProof email_code = 2;
+  }
+  optional FactorInput factor = 3;
+}
+message FactorSessionFacts {
+  string id = 1;
+  string expires_at_rfc3339 = 2;
+  optional SessionPurpose purpose = 3;
+  optional string second_factor = 4;
+}
+message FactorVerified {
+  Subject subject = 1;
+  string authenticated_at_rfc3339 = 2;
+  optional FactorSessionFacts session = 3;
+}
+message FactorVerificationResponse {
+  FactorVerified authenticated = 1;
+  VerifyCredentialRejected rejected = 2;
 }

@@ -944,6 +944,13 @@ async function queueLayout(page, state, target, check) {
       ] });
       await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
       await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+      // Resetting the previous scene can start a theme transition that survives
+      // reduced-motion emulation. Measure the final colors, even on a slow frame.
+      await page.waitFor(
+        `!document.querySelector('#mod-work-filters').getAnimations({ subtree: true })
+          .some(a => a instanceof CSSTransition && ['color', 'background-color'].includes(a.transitionProperty))`,
+        'queue filter colors settle',
+      );
       await page.eval(`document.querySelector('${target}').scrollIntoView({ block: '${state === 'mixed' ? 'start' : 'center'}', behavior: 'instant' })`);
       const fits = await page.eval(`(() => {
         const root = document.documentElement;

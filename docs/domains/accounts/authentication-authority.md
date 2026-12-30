@@ -445,8 +445,9 @@ production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
 - **Xóa tài khoản.** Có phiên thì chỉ cần `password`; tài khoản lấy từ phiên. Email hoặc tên của người khác gửi kèm bị từ
   chối như sai mật khẩu và chỉ tính vào tài khoản của phiên.
 
-**Bước hai (đích ngày 30/12/2026, chưa triển khai).** Thành viên tự bật TOTP, khi đó mật khẩu, mã email và Google đều chỉ là bước
-một. Khóa, mã dự phòng và lượt chờ thuộc Identity; ghế Admin và cờ mở tính năng thuộc App.
+**Bước hai ở Identity (#1467), chưa mở ở App.** Thành viên tự bật TOTP, khi đó mật khẩu, mã email và Google đều chỉ là bước
+một. Identity giữ khóa, mã dự phòng và lượt chờ. App giữ ghế Admin và cờ mở tính năng.
+Chỉ cửa cấp phiên của #1475 nhận bằng chứng đã kiểm và tạo phiên trong giao dịch dùng mã.
 [Đặc tả](two-factor-authentication.md), [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) `PRODUCT_CONFIRMED` ngày 30/12/2026.
 
 Lát còn lại: [#1358](https://github.com/loveoverflowcom/vink/issues/1358) (Web), [#1359](https://github.com/loveoverflowcom/vink/issues/1359) (Admin; cửa Staff của App hiện chỉ nhận `username`), [#1360](https://github.com/loveoverflowcom/vink/issues/1360) (xóa tên cũ).

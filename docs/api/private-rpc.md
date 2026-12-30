@@ -194,6 +194,14 @@ Unix socket, UID App, phiên Staff còn hiệu lực và mật khẩu, no-store.
 - Bộ lọc test: `http::tests::all_protobuf_business_routes_decode_and_reach_authority_boundary`
 - Fixture: [password.staff_reauthentication.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.staff_reauthentication.json), [password.sign_in.second_factor.staff.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.second_factor.staff.json), [password.sign_in.rejected.invalid_credentials.json](../../services/vink-identity/contracts/rpc/v1/fixtures/password.sign_in.rejected.invalid_credentials.json), [error.credential_rejected.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.credential_rejected.json)
 
+## Identity · `POST /identity/v1/second-factor`
+
+Unix socket; UID caller được cấu hình; xác minh phiên hoặc lượt chờ; no-store.
+
+- `identity-rpc.identity.second_factor` · identity · DOCUMENT · [mã nguồn](../../services/vink-identity/src/http/factors.rs)
+- Bộ lọc test: `http::factors::tests::golden_factor_contract`
+- Fixture: [factor.request.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.request.json), [factor.response.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.response.json), [factor.required.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.required.json), [factor.setup.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.setup.json), [factor.codes.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.codes.json), [factor.status.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.status.json), [factor.challenge.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.challenge.json), [factor.authenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.authenticated.json), [factor.used.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.used.json), [factor.verify.json](../../services/vink-identity/contracts/rpc/v1/fixtures/factor.verify.json), [error.caller_unauthenticated.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.caller_unauthenticated.json), [error.deadline_exceeded.json](../../services/vink-identity/contracts/rpc/v1/fixtures/error.deadline_exceeded.json)
+
 ## Identity · `POST /identity/v1/sessions/product-reference`
 
 Chỉ peer App đã xác thực qua Unix socket; tham chiếu không đăng nhập; no-store.

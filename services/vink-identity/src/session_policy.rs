@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use crate::credential::SessionPurpose;
+use crate::credential::{SecondMethod, SessionPurpose};
 
 /// Evidence satisfied by an authentication flow before asking to issue a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -17,17 +17,23 @@ pub(crate) enum AuthenticationProof {
     ExternalIdentityLinkedWithEmailCode,
     /// An existing account whose password and bound Staff email code both verified.
     PasswordAndStaffEmailCode,
+    ProductWithFactor(SecondMethod),
+    StaffWithFactor(SecondMethod),
 }
 
 #[cfg(test)]
 impl AuthenticationProof {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 10] = [
         Self::NewlyCreatedAccount,
         Self::Password,
         Self::EmailCode,
         Self::LinkedExternalIdentity,
         Self::ExternalIdentityLinkedWithEmailCode,
         Self::PasswordAndStaffEmailCode,
+        Self::ProductWithFactor(SecondMethod::Totp),
+        Self::ProductWithFactor(SecondMethod::RecoveryCode),
+        Self::StaffWithFactor(SecondMethod::Totp),
+        Self::StaffWithFactor(SecondMethod::RecoveryCode),
     ];
 }
 
@@ -46,6 +52,7 @@ impl AuthenticationProof {
 /// let _forged = SessionGrant {
 ///     account_id: Uuid::from_u128(1),
 ///     purpose: SessionPurpose::Product,
+///     second: None,
 /// };
 /// # }
 /// ```
@@ -119,9 +126,13 @@ impl AuthenticationProof {
 pub(crate) struct SessionGrant {
     account_id: Uuid,
     purpose: SessionPurpose,
+    second: Option<&'static str>,
 }
 
 impl SessionGrant {
+    pub(crate) fn second(&self) -> Option<&'static str> {
+        self.second
+    }
     pub(crate) fn into_parts(self) -> (Uuid, SessionPurpose) {
         (self.account_id, self.purpose)
     }
@@ -153,7 +164,9 @@ pub(crate) fn decide_session_issuance(
     }
 
     match (purpose, proof) {
-        (SessionPurpose::Product, AuthenticationProof::NewlyCreatedAccount)
+        (SessionPurpose::Product, AuthenticationProof::ProductWithFactor(_))
+        | (SessionPurpose::Staff, AuthenticationProof::StaffWithFactor(_))
+        | (SessionPurpose::Product, AuthenticationProof::NewlyCreatedAccount)
         | (SessionPurpose::Product, AuthenticationProof::Password)
         | (SessionPurpose::Product, AuthenticationProof::EmailCode)
         | (SessionPurpose::Product, AuthenticationProof::LinkedExternalIdentity)
@@ -162,9 +175,17 @@ pub(crate) fn decide_session_issuance(
             SessionDecision::Issue(SessionGrant {
                 account_id,
                 purpose,
+                second: match proof {
+                    AuthenticationProof::ProductWithFactor(method)
+                    | AuthenticationProof::StaffWithFactor(method) => Some(method.label()),
+                    AuthenticationProof::PasswordAndStaffEmailCode => Some("email_code"),
+                    _ => None,
+                },
             })
         }
-        (SessionPurpose::Product, AuthenticationProof::PasswordAndStaffEmailCode)
+        (SessionPurpose::Staff, AuthenticationProof::ProductWithFactor(_))
+        | (SessionPurpose::Product, AuthenticationProof::StaffWithFactor(_))
+        | (SessionPurpose::Product, AuthenticationProof::PasswordAndStaffEmailCode)
         | (SessionPurpose::Staff, AuthenticationProof::NewlyCreatedAccount)
         | (SessionPurpose::Staff, AuthenticationProof::Password)
         | (SessionPurpose::Staff, AuthenticationProof::EmailCode)
@@ -187,7 +208,7 @@ mod tests {
         };
         use SessionPurpose::{Product, Staff};
 
-        let cases = [
+        let mut cases = vec![
             (Product, NewlyCreatedAccount, true),
             (Product, Password, true),
             (Product, EmailCode, true),
@@ -202,6 +223,20 @@ mod tests {
             (Staff, PasswordAndStaffEmailCode, true),
         ];
 
+        for method in [SecondMethod::Totp, SecondMethod::RecoveryCode] {
+            for purpose in [Product, Staff] {
+                cases.push((
+                    purpose,
+                    AuthenticationProof::ProductWithFactor(method),
+                    purpose == Product,
+                ));
+                cases.push((
+                    purpose,
+                    AuthenticationProof::StaffWithFactor(method),
+                    purpose == Staff,
+                ));
+            }
+        }
         assert_eq!(
             cases.len(),
             SessionPurpose::ALL.len() * AuthenticationProof::ALL.len()

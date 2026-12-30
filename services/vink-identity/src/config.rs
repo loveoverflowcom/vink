@@ -233,6 +233,7 @@ fn resend_settings(
 
 #[derive(Clone)]
 pub struct ServeConfig {
+    pub factor_keys: crate::factor_keys::FactorKeys,
     pub database_url: String,
     /// Unix socket the private contract is served on; there is no TCP listener.
     pub socket: PathBuf,
@@ -418,6 +419,11 @@ impl ServeConfig {
                 database_url,
                 socket,
                 caller_uid,
+                factor_keys: value("VINK_IDENTITY_TOTP_KEYS_FILE")
+                    .and_then(|path| {
+                        crate::factor_keys::FactorKeys::load(std::path::Path::new(&path))
+                    })
+                    .unwrap_or_default(),
                 authority,
                 #[cfg(feature = "google-fixture")]
                 google_fixture,

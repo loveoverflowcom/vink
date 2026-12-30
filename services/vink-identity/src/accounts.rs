@@ -39,6 +39,9 @@ use crate::session_policy::{
 };
 
 mod automation;
+mod factors;
+use crate::factor_keys::FactorKeys;
+use crate::outcome::PasswordStart;
 mod deletion;
 mod external;
 mod recovery;
@@ -91,6 +94,7 @@ async fn lock_live_staff_session(
 }
 
 enum ChallengeScope {
+    Management(Uuid, Uuid),
     SignIn,
     DeleteAccount(Option<Uuid>),
     ChangeEmail(Uuid),
@@ -131,6 +135,7 @@ impl From<RandomUnavailable> for StoreError {
 
 #[derive(Debug, Clone)]
 pub struct AccountStore {
+    keys: FactorKeys,
     pool: PgPool,
     policy: Policy,
     /// Woken after a challenge commits, so the delivery worker of this process sends at once.
@@ -168,7 +173,16 @@ struct PasswordProof {
 
 impl AccountStore {
     pub fn new(pool: PgPool, policy: Policy, wake: Arc<Notify>) -> Self {
-        Self { pool, policy, wake }
+        Self {
+            pool,
+            policy,
+            wake,
+            keys: FactorKeys::default(),
+        }
+    }
+    pub fn with_factor_keys(mut self, keys: FactorKeys) -> Self {
+        self.keys = keys;
+        self
     }
 
     /// Stage 2 of 3-stage registration: verify the 6-digit email OTP, consume it immediately, and
@@ -657,13 +671,25 @@ impl AccountStore {
             .await;
     }
 
-    /// Password sign-in for a Product session. A Staff session never comes from one factor:
-    /// see [`Self::start_staff_sign_in`].
+    /// Compatibility entry point for callers that can only accept a Product session.
+    /// Authentication stops if another step is required. RPCs use [`Self::start_password`].
     pub async fn sign_in_password(
         &self,
         identifier: &SignInIdentifier,
         raw_password: &str,
     ) -> Result<Result<NewSession, PasswordSignInRejection>, StoreError> {
+        match self.start_password(identifier, raw_password).await? {
+            Ok(PasswordStart::Authenticated(s)) => Ok(Ok(s)),
+            Ok(PasswordStart::FactorRequired(_)) => Err(StoreError::Unavailable),
+            Err(e) => Ok(Err(e)),
+        }
+    }
+
+    pub async fn start_password(
+        &self,
+        identifier: &SignInIdentifier,
+        raw_password: &str,
+    ) -> Result<Result<PasswordStart, PasswordSignInRejection>, StoreError> {
         let subject = PasswordSubject::Named(identifier.clone());
         let proof = match self.verify_password(&subject, raw_password).await? {
             Ok(proof) => proof,
@@ -674,7 +700,10 @@ impl AccountStore {
             return Ok(Err(PasswordSignInRejection::AccountDisabled));
         }
 
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         let Some(disabled) = lock_proven_account(&mut tx, &proof, Some(identifier)).await? else {
             tx.rollback().await?;
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
@@ -685,6 +714,13 @@ impl AccountStore {
             return Ok(Err(PasswordSignInRejection::AccountDisabled));
         }
         clear_attempts(&mut tx, proof.account_id).await?;
+        if let Some(pending) = self
+            .pending(&mut tx, proof.account_id, "password", None, None)
+            .await?
+        {
+            tx.commit().await?;
+            return Ok(Ok(PasswordStart::FactorRequired(pending)));
+        }
         let grant = match decide_session_issuance(
             proof.account_id,
             SessionPurpose::Product,
@@ -695,7 +731,7 @@ impl AccountStore {
         };
         let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
-        Ok(Ok(session))
+        Ok(Ok(PasswordStart::Authenticated(session)))
     }
 
     /// First step of a Staff sign-in (#747 Q14: password and email code). The password is
@@ -760,7 +796,10 @@ impl AccountStore {
             return reject(StaffSignInRejection::AccountDisabled);
         }
         let account_id = proof.account_id;
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         let Some(disabled) = lock_proven_account(&mut tx, &proof, subject.identifier()).await?
         else {
             tx.rollback().await?;
@@ -787,6 +826,18 @@ impl AccountStore {
         };
         // The password is proven; the failure counter of this account starts again.
         clear_attempts(&mut tx, account_id).await?;
+        if let Some(pending) = self
+            .pending(&mut tx, account_id, "staff", session_id, None)
+            .await?
+        {
+            if let Some(id) = session_id
+                && !lock_live_staff_session(&mut tx, account_id, id).await?
+            {
+                return reject(StaffSignInRejection::CredentialRejected);
+            }
+            tx.commit().await?;
+            return Ok(StaffSignInStart::FactorRequired(pending));
+        }
         let outcome = self
             .issue_challenge(
                 &mut tx,
@@ -836,7 +887,7 @@ impl AccountStore {
     /// Second step of a Staff sign-in: the code of a `staff_sign_in` challenge. Takes the account
     /// lock before the challenge (the order of every other code flow), then requires the account
     /// enabled, the password version and the address generation unchanged since the first step.
-    /// Only this path issues Staff sessions.
+    /// Accounts with an authenticator use the separate, session-bound factor challenge.
     pub async fn complete_staff_sign_in(
         &self,
         handle: &ChallengeHandle,
@@ -853,7 +904,10 @@ impl AccountStore {
         credential: Option<&str>,
     ) -> Result<SignInOutcome, StoreError> {
         let closed = Ok(SignInOutcome::Rejected(ChallengeRejection::ChallengeClosed));
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         let account: Option<Uuid> = sqlx::query_scalar(
             "SELECT account_id FROM email_challenges WHERE id = $1 AND purpose = 'staff_sign_in'",
         )
@@ -916,7 +970,10 @@ impl AccountStore {
         }
         let bound: i32 = row.try_get("staff_password_version")?;
         let same_address: bool = row.try_get("same_address")?;
-        if bound != password_version || !same_address {
+        if bound != password_version
+            || !same_address
+            || factors::enabled(&mut tx, account_id).await?
+        {
             tx.commit().await?;
             return closed;
         }
@@ -1076,7 +1133,10 @@ impl AccountStore {
         if purpose == SessionPurpose::Staff {
             return self.complete_staff_sign_in(handle, code).await;
         }
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         let address: Option<String> = sqlx::query_scalar(
             "SELECT address FROM email_challenges WHERE id = $1 AND purpose = 'sign_in'",
         )
@@ -1127,15 +1187,28 @@ impl AccountStore {
                 }
             }
         };
-        let disabled: bool =
-            sqlx::query_scalar("SELECT disabled_at IS NOT NULL FROM accounts WHERE id = $1")
-                .bind(account_id)
-                .fetch_one(&mut *tx)
-                .await?;
+        // Recheck the owner if it appeared while waiting on the mailbox.
+        let disabled: bool = sqlx::query_scalar(
+            "SELECT a.disabled_at IS NOT NULL FROM accounts a
+             JOIN account_emails e ON e.account_id=a.id
+             WHERE a.id=$1 AND e.address=$2 FOR UPDATE OF a",
+        )
+        .bind(account_id)
+        .bind(&address)
+        .fetch_one(&mut *tx)
+        .await?;
         if disabled {
             // The code is spent either way; a disabled account gets no session.
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(ChallengeRejection::AccountDisabled));
+        }
+        if proof == AuthenticationProof::EmailCode
+            && let Some(pending) = self
+                .pending(&mut tx, account_id, "email_code", None, None)
+                .await?
+        {
+            tx.commit().await?;
+            return Ok(SignInOutcome::FactorRequired(pending));
         }
         let grant = match decide_session_issuance(account_id, SessionPurpose::Product, proof) {
             SessionDecision::Issue(grant) => grant,
@@ -1174,7 +1247,7 @@ impl AccountStore {
             return Ok(Err(CredentialRejection::WrongPurpose));
         }
         let row = sqlx::query(
-            "SELECT s.id, s.account_id, s.created_at, s.expires_at, s.purpose,
+            "SELECT s.id, s.account_id, s.created_at, s.expires_at, s.purpose,to_jsonb(s)->>'second_factor' AS second_factor,
                     s.revoked_at IS NOT NULL AS revoked, s.expires_at <= now() AS expired,
                     a.disabled_at IS NOT NULL AS disabled
                FROM sessions s JOIN accounts a ON a.id = s.account_id
@@ -1202,6 +1275,7 @@ impl AccountStore {
             return Ok(Err(CredentialRejection::Expired));
         }
         Ok(Ok(ActiveSession {
+            second_factor: row.try_get("second_factor")?,
             session_id: row.try_get("id")?,
             account_id: row.try_get("account_id")?,
             authenticated_at: row.try_get("created_at")?,
@@ -1297,10 +1371,23 @@ impl AccountStore {
         handle: &ChallengeHandle,
         code: &Code,
     ) -> Result<EmailChangeOutcome, StoreError> {
+        self.email_change_with_factor(credential, handle, code, None)
+            .await
+    }
+    pub(crate) async fn email_change_with_factor(
+        &self,
+        credential: &str,
+        handle: &ChallengeHandle,
+        code: &Code,
+        factor: Option<&crate::contract::FactorInput>,
+    ) -> Result<EmailChangeOutcome, StoreError> {
         let Ok(session) = self.verify(credential).await? else {
             return Ok(EmailChangeOutcome::CredentialRejected);
         };
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         // Re-check the session under lock: a logout or disable racing this change either commits
         // first (and the change is refused) or waits for it.
         if lock_session(&mut tx, &session).await?.is_err() {
@@ -1308,9 +1395,9 @@ impl AccountStore {
         }
         let row = sqlx::query(
             "SELECT address, code_hash, failed_attempts, consumed_at IS NOT NULL AS consumed,
-                    expires_at <= now() AS expired
-               FROM email_challenges
-              WHERE id = $1 AND purpose = 'change_email' AND account_id = $2 FOR UPDATE",
+                    expires_at <= clock_timestamp() AS expired
+               FROM (SELECT * FROM email_challenges
+              WHERE id = $1 AND purpose = 'change_email' AND account_id = $2 FOR UPDATE) locked",
         )
         .bind(handle.id)
         .bind(session.account_id)
@@ -1330,6 +1417,31 @@ impl AccountStore {
         sqlx::query("SAVEPOINT address_change")
             .execute(&mut *tx)
             .await?;
+        if factors::enabled(&mut tx, session.account_id).await? {
+            let Some(input) = factor.filter(|f| f.method == crate::credential::SecondMethod::Totp)
+            else {
+                return Ok(EmailChangeOutcome::Rejected(
+                    ChallengeRejection::InvalidCode,
+                ));
+            };
+            if let Err(reason) = self
+                .consume_factor(&mut tx, session.account_id, input)
+                .await?
+            {
+                tx.commit().await?;
+                return Ok(
+                    if matches!(reason, crate::outcome::FactorOutcome::Throttled) {
+                        EmailChangeOutcome::RateLimited
+                    } else {
+                        EmailChangeOutcome::Rejected(ChallengeRejection::InvalidCode)
+                    },
+                );
+            }
+            sqlx::query("SELECT set_config('vink.email_totp',$1,true)")
+                .bind(session.account_id.to_string())
+                .execute(&mut *tx)
+                .await?;
+        }
         external::close_proofs_for_account(&mut tx, session.account_id).await?;
         external::close_signup_proofs_for_address(&mut tx, &address).await?;
         let updated = sqlx::query(
@@ -1436,7 +1548,12 @@ impl AccountStore {
             } => Some((*password_version, *email_generation)),
             _ => None,
         };
+        let management = match &scope {
+            ChallengeScope::Management(_, session) => Some(*session),
+            _ => None,
+        };
         let (purpose, account) = match scope {
+            ChallengeScope::Management(account, _) => (Purpose::Management, Some(account)),
             ChallengeScope::StaffSignIn { account, .. } => (Purpose::StaffSignIn, Some(account)),
             ChallengeScope::ResetPassword(binding) => {
                 (Purpose::ResetPassword, binding.map(|b| b.account))
@@ -1549,6 +1666,19 @@ impl AccountStore {
             .bind(password_version)
             .bind(email_generation)
             .fetch_one(&mut **tx).await?
+        } else if let Some(management) = management {
+            sqlx::query_scalar(
+                "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,factor_session_id)
+                 VALUES ($1, $2, $3, $4, $5, clock_timestamp() + make_interval(secs => $6),$7)
+                 RETURNING expires_at",
+            )
+            .bind(handle.id)
+            .bind(purpose.label())
+            .bind(address.as_str())
+            .bind(account)
+            .bind(verifier.as_slice())
+            .bind(self.policy.challenge_ttl.as_seconds_f64())
+            .bind(management).fetch_one(&mut **tx).await?
         } else {
             sqlx::query_scalar(
                 "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at)
@@ -1600,30 +1730,34 @@ impl AccountStore {
         tx: &mut Transaction<'_, Postgres>,
         grant: SessionGrant,
     ) -> Result<NewSession, StoreError> {
+        let second = grant.second();
         let (account_id, purpose) = grant.into_parts();
         let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
         // A Product row takes the column default, exactly as every binary before #744 wrote it,
         // so issuing Product sessions does not depend on the purpose migration having run.
-        let insert = match purpose {
-            SessionPurpose::Product => {
+        let insert = match (purpose, second) {
+            (SessionPurpose::Product, None) => {
                 "INSERT INTO sessions (id, account_id, token_hash, expires_at)
                  VALUES ($1, $2, $3, now() + make_interval(secs => $4))
                  RETURNING created_at, expires_at"
             }
-            SessionPurpose::Staff => {
-                "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose)
-                 VALUES ($1, $2, $3, now() + make_interval(secs => $4), 'staff')
+            (_, Some(_)) => {
+                "INSERT INTO sessions (id, account_id, token_hash, expires_at, purpose, second_factor)
+                 VALUES ($1, $2, $3, now() + make_interval(secs => $4), $5, $6)
                  RETURNING created_at, expires_at"
             }
+            (SessionPurpose::Staff, None) => return Err(StoreError::Unavailable),
         };
-        let row = sqlx::query(insert)
+        let mut statement = sqlx::query(insert)
             .bind(session_id)
             .bind(account_id)
             .bind(credential.hash().as_slice())
-            .bind(self.policy.session_ttl_for(purpose).as_seconds_f64())
-            .fetch_one(&mut **tx)
-            .await?;
+            .bind(self.policy.session_ttl_for(purpose).as_seconds_f64());
+        if let Some(method) = second {
+            statement = statement.bind(purpose.as_str()).bind(method);
+        }
+        let row = statement.fetch_one(&mut **tx).await?;
         Ok(NewSession {
             session_id,
             account_id,
@@ -1908,6 +2042,18 @@ pub struct Pruned {
 /// account, a verified address, an external link, an open session or a challenge that could still
 /// be answered. Idempotent; safe to run from several processes at once.
 pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreError> {
+    sqlx::query("DELETE FROM second_factor_challenges WHERE expires_at<=clock_timestamp()")
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM totp_setups WHERE expires_at<=clock_timestamp()")
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM second_factor_attempts WHERE attempted_at<=clock_timestamp()-interval '15 minutes'").execute(pool).await?;
+    sqlx::query(
+        "DELETE FROM security_notices WHERE finished_at<clock_timestamp()-interval '7 days'",
+    )
+    .execute(pool)
+    .await?;
     let (external_sign_ins, external_proofs_closed) =
         external::prune_external(pool, retention.external_sign_ins).await?;
     let challenges = sqlx::query(

@@ -16,11 +16,52 @@ use uuid::Uuid;
 
 use crate::email_code::{Code, EmailAddress};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecurityEvent {
+    Enabled,
+    Rotated,
+    Disabled,
+    Used,
+    Regenerated,
+}
+impl SecurityEvent {
+    pub(crate) fn parse(event: &str) -> Option<Self> {
+        Some(match event {
+            "enabled" => Self::Enabled,
+            "rotated" => Self::Rotated,
+            "disabled" => Self::Disabled,
+            "used" => Self::Used,
+            "regenerated" => Self::Regenerated,
+            _ => return None,
+        })
+    }
+    fn label(self) -> &'static str {
+        match self {
+            Self::Enabled => "factor_enabled",
+            Self::Rotated => "factor_rotated",
+            Self::Disabled => "factor_disabled",
+            Self::Used => "recovery_used",
+            Self::Regenerated => "recovery_regenerated",
+        }
+    }
+    fn text(self) -> &'static str {
+        match self {
+            Self::Enabled => "Bạn đã bật xác thực hai bước.",
+            Self::Rotated => "Bạn đã đổi ứng dụng xác thực.",
+            Self::Disabled => "Bạn đã tắt xác thực hai bước.",
+            Self::Used => "Một mã dự phòng vừa được sử dụng.",
+            Self::Regenerated => "Bạn đã tạo bộ mã dự phòng mới. Bộ cũ đã hết hiệu lực.",
+        }
+    }
+}
+
 mod resend;
 pub use resend::{Resend, ResendSettings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
+    Management,
+    Notice(SecurityEvent),
     SignIn,
     ChangeEmail,
     /// Proof for creating a new account with a password.
@@ -41,6 +82,8 @@ pub enum Purpose {
 impl Purpose {
     pub fn label(self) -> &'static str {
         match self {
+            Purpose::Management => "factor_management",
+            Purpose::Notice(event) => event.label(),
             Purpose::SignIn => "sign_in",
             Purpose::ChangeEmail => "change_email",
             Purpose::RegisterPassword => "register_password",
@@ -55,6 +98,7 @@ impl Purpose {
 
     pub(crate) fn from_label(label: &str) -> Option<Self> {
         match label {
+            "factor_management" => Some(Purpose::Management),
             "sign_in" => Some(Purpose::SignIn),
             "change_email" => Some(Purpose::ChangeEmail),
             "register_password" => Some(Purpose::RegisterPassword),
@@ -130,6 +174,16 @@ impl Failure {
 /// Subject and plain-text body in Vietnamese. The code appears only in the body.
 pub(crate) fn render(message: &Message) -> (String, String) {
     let action = match message.purpose {
+        Purpose::Management => "quản lý xác thực hai bước trên Vink",
+        Purpose::Notice(event) => {
+            return (
+                "Thông báo bảo mật Vink".into(),
+                format!(
+                    "{} Nếu bạn không thực hiện thao tác này, hãy kiểm tra bảo mật tài khoản ngay.",
+                    event.text()
+                ),
+            );
+        }
         Purpose::SignIn => "đăng nhập Vink",
         Purpose::ChangeEmail => "xác nhận địa chỉ email mới cho tài khoản Vink",
         Purpose::RegisterPassword => "tạo tài khoản Vink",
@@ -230,21 +284,50 @@ impl LocalOutbox {
         })
     }
 
+    // Only expose a complete file, even after a crash between write and acknowledgement.
+    fn publish_notice(&self, path: &Path, text: &str) -> Result<(), Failure> {
+        let temp = self.dir.join(format!(".{}.tmp", Uuid::now_v7().simple()));
+        let mut file = std::fs::OpenOptions::new()
+            .create_new(true)
+            .mode(0o600)
+            .write(true)
+            .open(&temp)
+            .map_err(|_| Failure::Transient { status: None })?;
+        let result = file
+            .write_all(text.as_bytes())
+            .and_then(|()| file.sync_all())
+            .and_then(|()| std::fs::hard_link(&temp, path));
+        let _ = std::fs::remove_file(temp);
+        match result {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(()),
+            Err(_) => Err(Failure::Transient { status: None }),
+        }
+    }
+
     /// Idempotent per challenge: a repeated delivery (at-least-once) finds the file already
     /// written and succeeds without touching it.
     pub(crate) fn deliver(&self, message: &Message) -> Result<(), Failure> {
+        let (subject, body) = render(message);
+        let path = self.dir.join(format!("{}.txt", message.delivery.simple()));
+        if let Purpose::Notice(event) = message.purpose {
+            let text = format!(
+                "To: {}\nSubject: {subject}\nX-Vink-Purpose: {}\n\n{body}",
+                message.to.as_str(),
+                event.label()
+            );
+            return self.publish_notice(&path, &text);
+        }
         let expires = message
             .expires_at
             .format(&Rfc3339)
             .map_err(|_| Failure::Configuration)?;
-        let (subject, body) = render(message);
         let text = format!(
             "To: {to}\nSubject: {subject}\nX-Vink-Purpose: {purpose}\nX-Vink-Expires-At: {expires}\nX-Vink-Code: {code}\n\n{body}",
             to = message.to.as_str(),
             purpose = message.purpose.label(),
             code = message.code.expose(),
         );
-        let path = self.dir.join(format!("{}.txt", message.delivery.simple()));
         let mut file = match std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)

@@ -95,7 +95,7 @@ pub struct Authority {
 enum Kind {
     NotConfigured,
     Native {
-        store: AccountStore,
+        store: Box<AccountStore>,
         methods: MethodCapabilities,
         google: Option<GoogleOidc>,
     },
@@ -134,7 +134,7 @@ impl Authority {
     pub fn new_native(store: AccountStore, methods: MethodCapabilities) -> Self {
         Self {
             kind: Kind::Native {
-                store,
+                store: Box::new(store),
                 methods,
                 google: None,
             },
@@ -387,11 +387,45 @@ impl Authority {
         credential: &str,
         handle: &ChallengeHandle,
         code: &Code,
+        factor: Option<&crate::contract::FactorInput>,
     ) -> Result<EmailChangeOutcome, AuthorityError> {
         Ok(self
             .native(Method::EmailCode)?
-            .complete_email_change(credential, handle, code)
+            .email_change_with_factor(credential, handle, code, factor)
             .await?)
+    }
+
+    pub(crate) async fn factor_request(
+        &self,
+        req: &crate::contract::FactorRequest,
+    ) -> Result<crate::outcome::FactorOutcome, AuthorityError> {
+        use crate::contract::FactorOperation;
+        let method = match req.operation {
+            FactorOperation::EmailChallenge => Method::EmailCode,
+            FactorOperation::Begin
+            | FactorOperation::Rotate
+            | FactorOperation::Regenerate
+            | FactorOperation::Disable => {
+                if req.password.is_some() {
+                    Method::Password
+                } else {
+                    Method::EmailCode
+                }
+            }
+            _ => Method::Sessions,
+        };
+        // The first method may have been switched off between the two requests.
+        let allowed = |first: &str| {
+            let method = match first {
+                "email_code" => Method::EmailCode,
+                "password" => Method::Password,
+                "staff" => Method::EmailCodeAndPassword,
+                "google" | "google_link" => Method::Google,
+                _ => return false,
+            };
+            self.availability(method) == Availability::Available
+        };
+        Ok(self.native(method)?.factor_request(req, allowed).await?)
     }
 
     // --- Password ---
@@ -403,12 +437,13 @@ impl Authority {
         &self,
         identifier: RawIdentifier<'_>,
         password: &str,
-    ) -> Result<Result<NewSession, PasswordSignInRejection>, AuthorityError> {
+    ) -> Result<Result<crate::outcome::PasswordStart, PasswordSignInRejection>, AuthorityError>
+    {
         let store = self.native(Method::Password)?;
         let Some(identifier) = parse_identifier(identifier, password).await? else {
             return Ok(Err(PasswordSignInRejection::InvalidCredentials));
         };
-        Ok(store.sign_in_password(&identifier, password).await?)
+        Ok(store.start_password(&identifier, password).await?)
     }
 
     /// First factor of a Staff sign-in (#747 Q14). Needs both native methods: the password
@@ -564,10 +599,11 @@ impl Authority {
         code: &Code,
         expected: Option<Uuid>,
         operation_id: Uuid,
+        factor: Option<&crate::contract::FactorInput>,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, AuthorityError> {
         Ok(self
             .native(Method::EmailCode)?
-            .complete_deletion_code(handle, code, expected, operation_id)
+            .complete_deletion_code_factor(handle, code, expected, operation_id, factor)
             .await?)
     }
 
@@ -579,6 +615,7 @@ impl Authority {
         password: &str,
         expected: Option<Uuid>,
         operation_id: Uuid,
+        factor: Option<&crate::contract::FactorInput>,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, AuthorityError> {
         let store = self.native(Method::Password)?;
         let identifier = match identifier {
@@ -598,7 +635,7 @@ impl Authority {
             (None, None) => return Ok(Err(DeletionRejection::InvalidCredentials)),
         };
         Ok(store
-            .complete_deletion_password(&subject, password, operation_id)
+            .complete_deletion_password_factor(&subject, password, operation_id, factor)
             .await?)
     }
 
@@ -756,6 +793,11 @@ async fn verify_session(
                 subject: subject(session.account_id),
                 authenticated_at: session.authenticated_at,
                 session: Some(SessionFacts {
+                    // Preserve the legacy Staff email reply byte-for-byte. The database
+                    // still records its method for auditing.
+                    second_factor: session
+                        .second_factor
+                        .filter(|method| method != "email_code"),
                     id: session.session_id.to_string(),
                     expires_at: session.expires_at,
                     purpose: Some(session.purpose.into()),
@@ -781,6 +823,7 @@ async fn verify_automation(
             },
             authenticated_at: token.issued_at,
             session: Some(SessionFacts {
+                second_factor: None,
                 id: token.token_id.to_string(),
                 expires_at: token.expires_at,
                 purpose: Some(CredentialPurpose::Automation),

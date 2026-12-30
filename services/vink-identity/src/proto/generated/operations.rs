@@ -338,6 +338,20 @@ pub const IDENTITY_RPC_IDENTITY_PRODUCT_SESSION_REFERENCE: OperationMeta = Opera
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_SECOND_FACTOR: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.second_factor",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/second-factor",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.FactorRequest"),
+    proto_response: "vink.identity.rpc.v1.FactorResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_SESSIONS_REVOKE: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.sessions_revoke",
     domain: "identity",

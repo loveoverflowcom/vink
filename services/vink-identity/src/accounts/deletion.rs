@@ -21,6 +21,25 @@ fn receipt((account_id, operation_id, accepted_at): ReceiptRow) -> DeletionRecei
 }
 
 impl AccountStore {
+    async fn deletion_factor(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        account: Uuid,
+        factor: Option<&crate::contract::FactorInput>,
+    ) -> Result<Result<Option<&'static str>, DeletionRejection>, StoreError> {
+        if !super::factors::enabled(tx, account).await? {
+            return Ok(Ok(None));
+        }
+        let Some(input) = factor else {
+            return Ok(Err(DeletionRejection::InvalidCode));
+        };
+        Ok(match self.consume_factor(tx, account, input).await? {
+            Ok(method) => Ok(Some(method.label())),
+            Err(crate::outcome::FactorOutcome::Throttled) => Err(DeletionRejection::RateLimited),
+            Err(_) => Err(DeletionRejection::InvalidCode),
+        })
+    }
+
     pub async fn start_deletion(
         &self,
         email: &EmailAddress,
@@ -49,7 +68,21 @@ impl AccountStore {
         expected: Option<Uuid>,
         operation_id: Uuid,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
-        let mut tx = self.pool.begin().await?;
+        self.complete_deletion_code_factor(handle, code, expected, operation_id, None)
+            .await
+    }
+    pub(crate) async fn complete_deletion_code_factor(
+        &self,
+        handle: &ChallengeHandle,
+        code: &Code,
+        expected: Option<Uuid>,
+        operation_id: Uuid,
+        factor: Option<&crate::contract::FactorInput>,
+    ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         let account: Option<Uuid> = sqlx::query_scalar(
             "SELECT account_id FROM email_challenges
               WHERE id = $1 AND purpose = 'delete_account' AND account_id IS NOT NULL",
@@ -85,7 +118,14 @@ impl AccountStore {
             }));
         }
         // A rejection here drops the transaction, so the accepted code is not spent either.
-        let operation = match retire(&mut tx, account, operation_id).await? {
+        let method = match self.deletion_factor(&mut tx, account, factor).await? {
+            Ok(method) => method,
+            Err(reason) => {
+                tx.commit().await?;
+                return Ok(Err(reason));
+            }
+        };
+        let operation = match retire(&mut tx, account, operation_id, method).await? {
             Ok(operation) => operation,
             Err(rejection) => return Ok(Err(rejection)),
         };
@@ -101,6 +141,16 @@ impl AccountStore {
         password: &str,
         operation_id: Uuid,
     ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
+        self.complete_deletion_password_factor(subject, password, operation_id, None)
+            .await
+    }
+    pub(crate) async fn complete_deletion_password_factor(
+        &self,
+        subject: &PasswordSubject,
+        password: &str,
+        operation_id: Uuid,
+        factor: Option<&crate::contract::FactorInput>,
+    ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
         let proof = match self.verify_password(subject, password).await? {
             Ok(proof) => proof,
             Err(PasswordSignInRejection::RateLimited) => {
@@ -108,7 +158,10 @@ impl AccountStore {
             }
             Err(_) => return Ok(Err(DeletionRejection::InvalidCredentials)),
         };
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
         // A disabled account may still be deleted by its owner.
         if lock_proven_account(&mut tx, &proof, subject.identifier())
             .await?
@@ -116,7 +169,18 @@ impl AccountStore {
         {
             return Ok(Err(DeletionRejection::InvalidCredentials));
         }
-        let operation = match retire(&mut tx, proof.account_id, operation_id).await? {
+        super::clear_attempts(&mut tx, proof.account_id).await?;
+        let method = match self
+            .deletion_factor(&mut tx, proof.account_id, factor)
+            .await?
+        {
+            Ok(method) => method,
+            Err(reason) => {
+                tx.commit().await?;
+                return Ok(Err(reason));
+            }
+        };
+        let operation = match retire(&mut tx, proof.account_id, operation_id, method).await? {
             Ok(operation) => operation,
             Err(rejection) => {
                 tx.rollback().await?;
@@ -203,18 +267,31 @@ async fn retire(
     tx: &mut Transaction<'_, Postgres>,
     account: Uuid,
     operation_id: Uuid,
+    factor: Option<&str>,
 ) -> Result<Result<DeletionReceipt, DeletionRejection>, StoreError> {
     if operation_id.is_nil() {
         return Ok(Err(DeletionRejection::MalformedOperation));
     }
-    let operation: Option<ReceiptRow> = sqlx::query_as(
-        "INSERT INTO account_deletions (account_id, operation_id)
+    let operation: Option<ReceiptRow> = if let Some(method) = factor {
+        sqlx::query_as(
+            "INSERT INTO account_deletions (account_id,operation_id,second_factor) VALUES ($1,$2,
+             $3) ON CONFLICT DO NOTHING RETURNING account_id,operation_id,accepted_at",
+        )
+        .bind(account)
+        .bind(operation_id)
+        .bind(method)
+        .fetch_optional(&mut **tx)
+        .await?
+    } else {
+        sqlx::query_as(
+            "INSERT INTO account_deletions (account_id, operation_id)
          VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING account_id, operation_id, accepted_at",
-    )
-    .bind(account)
-    .bind(operation_id)
-    .fetch_optional(&mut **tx)
-    .await?;
+        )
+        .bind(account)
+        .bind(operation_id)
+        .fetch_optional(&mut **tx)
+        .await?
+    };
     let Some(operation) = operation.map(receipt) else {
         return Ok(Err(DeletionRejection::ChallengeClosed));
     };
@@ -351,7 +428,7 @@ pub async fn review_legacy_email_accounts(
             }
             invalid += 1;
             if apply {
-                retire(&mut tx, account, Uuid::now_v7())
+                retire(&mut tx, account, Uuid::now_v7(), None)
                     .await?
                     .map_err(LegacyReviewError::Refused)?;
             }
