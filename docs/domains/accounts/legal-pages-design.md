@@ -140,16 +140,35 @@ Phạm vi đã duyệt trước khi trình ký gồm các mốc lưu trữ, thô
 quyền sử dụng tác phẩm, quy tắc cộng đồng, luật áp dụng và đoạn về Bot. Mỗi trang có một quyết định
 riêng cho toàn văn. Mục `resolution` bao gồm cả tiêu đề, tóm tắt và các mục nội dung.
 
-Trước khi công bố, kiểm tra các điều kiện sau.
+### Kiểm tra trước khi công bố
 
-- Xác minh kênh hỗ trợ, nơi lưu dữ liệu và bên nhận dữ liệu thực tế. Rà lại trước khi đổi dịch vụ kiểm duyệt.
-  Kiểm tra cách thông tin về chủ thể kiểm soát dữ liệu được cung cấp khi lấy sự đồng ý.
-- [Script sao lưu](../../../infra/production/backup.sh) giữ bảy bộ gần nhất. Cần áp giới hạn tuổi
-  30 ngày tính từ lúc tạo cho mỗi bản sao và kiểm tra cả khi không tạo được bản mới.
-  Thời hạn [xóa dữ liệu trên hệ thống chính](account-deletion.md) tính từ lúc chấp nhận yêu cầu.
-- Kiểm tra khả năng thông báo trước ít nhất 7 ngày trên Vink hoặc qua email khi có thay đổi lớn.
-- Chỉ khi phát hành mới thay nhãn bản nháp bằng ngày công bố cụ thể. Ký toàn văn không tự
-  bật Google, cấp quyền vận hành bot hoặc cấp quyền sử dụng riêng đối với bất kỳ tác phẩm nào.
+Các bước dưới đây còn cần bằng chứng vận hành. Hai mốc 30 ngày và 7 ngày là cam kết trong bản r1.
+
+- **Bản sao dự phòng.** [Tác vụ hằng ngày](../../../infra/production/backup.sh) chỉ dọn theo số lượng
+  sau lần sao lưu thành công. Giữ tối đa bảy bộ và dọn theo tuổi độc lập với việc tạo bộ mới.
+  Kiểm kê cả [bản sao khi bảo trì và cơ sở dữ liệu dùng để quay lui](../../../infra/cloudflare/production/maintenance.py),
+  tệp dở dang và bản sao ngoài máy chủ nếu có. Tính hạn từ khi tạo, đặt lịch dọn có khoảng dự phòng,
+  cảnh báo trước hạn khi không dọn được và xử lý bản đang cần để phục hồi trước khi hết hạn.
+  Trên môi trường cô lập, thử khi chỉ còn một bộ, khi sao lưu lỗi kéo dài và khi hết hạn giữa hai lần chạy.
+  Xác nhận không còn bản quá 30 ngày và [khôi phục không làm sống lại dữ liệu đã xóa](account-deletion.md).
+- **Thông báo thay đổi lớn.** Diễn tập một lần thay đổi với bản đang áp dụng và bản sắp áp dụng.
+  Đăng trên Vink hoặc gửi email, nêu phần thay đổi và ngày áp dụng. Lưu nội dung, phiên bản, kênh và
+  thời điểm thông báo thực tế. Nếu chưa đủ 7 ngày thì lùi ngày áp dụng. Theo câu chữ r1, mốc này áp dụng
+  cho thay đổi lớn sau khi công bố, không tạo thời gian chờ cho lần công bố đầu tiên.
+- **Bên kiểm soát dữ liệu.** Xác nhận tên cá nhân hoặc tổ chức quyết định mục đích và phương tiện xử lý,
+  vai trò thực tế, kênh hỗ trợ và bên nhận dữ liệu. Với từng mục đích cần xin đồng ý, kiểm tra người dùng
+  biết bên chịu trách nhiệm, loại dữ liệu, mục đích, quyền và nghĩa vụ trước khi chọn. Kiểm tra cả trường hợp
+  từ chối và rút lại, không chọn sẵn. Phải tra lại được ai đã đồng ý, lúc nào và với nội dung nào.
+  Đối chiếu [Điều 2 và 9 Luật 91/2025/QH15](https://congbao.chinhphu.vn/van-ban/luat-so-91-2025-qh15-45578.htm)
+  và [Điều 6 Nghị định 356/2025/NĐ-CP](https://congbao.chinhphu.vn/van-ban/nghi-dinh-so-356-2025-nd-cp-468371.htm).
+- **Yêu cầu của người dùng.** Thử tiếp nhận và xử lý yêu cầu tại hộp thư hỗ trợ. Phân biệt hạn
+  [dọn tài khoản](account-deletion.md) từ lúc chấp nhận, tuổi mỗi bản sao và thời hạn xử lý yêu cầu xóa
+  dữ liệu hợp lệ theo khoản 4 Điều 5 của Nghị định trên. Rà soát pháp lý các trường hợp có bên xử lý khác
+  hoặc cần gia hạn. Kiểm chứng bước tự xác nhận đủ 16 tuổi khi tạo tài khoản bằng email và Google.
+
+Khi phát hành, ghi ngày công bố cụ thể thay nhãn bản nháp và kiểm hai URL bằng phiên khách.
+Nếu sửa toàn văn, tạo revision mới và ký đúng SHA, giữ nguyên bản đã ký. Việc ký toàn văn không tự
+bật Google, cấp quyền vận hành bot hoặc cấp quyền sử dụng riêng đối với bất kỳ tác phẩm nào.
 
 ## Kiểm chứng
 
