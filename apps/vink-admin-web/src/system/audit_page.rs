@@ -2,21 +2,23 @@
 //!
 //! CHOICE-01: each row shows every field the App returns in place. The audit has no event
 //! identifier or single-event read, so a separate event page could only echo the loaded row.
-//! Older records may lack the actor, target or result; the row says so instead of failing.
+//! Older records may lack the actor; the row says so instead of failing. Most kinds of event
+//! never carry a result, so a row without one says nothing about it.
 
 use leptos::prelude::*;
-use vink_patterns::{TimeMode, Timestamp};
+use vink_patterns::{TimeMode, Timestamp, day_heading};
 use vink_ui::{
     ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption,
     ContentRegion, Heading, HeadingLevel, Icon, IconName, ListEnd, Problem, ProblemKind,
-    RecoveryIntent, Select, SkeletonShape, TextField, TextInput,
+    RecoveryIntent, Select, SkeletonShape,
 };
 
 use super::AuditStore;
+use super::day_picker::DayPicker;
 use super::people_picker::PeoplePicker;
 use super::state::{
-    ACTIONS, AuditFilter, AuditRow, FilterErrors, FilterField, TARGETS, action_label,
-    actor_role_label, result_label, result_tone, target_href, target_label,
+    ACTIONS, AuditDay, AuditFilter, AuditRow, DayFilter, TARGETS, action_label, actor_role_label,
+    audit_days, result_label, result_tone, target_href, target_label,
 };
 
 use crate::api::{PersonRef, encode_query_component};
@@ -28,8 +30,8 @@ pub fn AuditLogPage() -> impl IntoView {
     let store = AuditStore::get();
     store.ensure_loaded();
     let list = store.list;
-    let draft = store.draft;
-    let errors = RwSignal::new(FilterErrors::default());
+    let filter = store.filter;
+    let actor_error = RwSignal::new(None::<&'static str>);
     let filters_open = RwSignal::new(false);
 
     let region_state = Signal::derive(move || {
@@ -87,35 +89,18 @@ pub fn AuditLogPage() -> impl IntoView {
         })
     });
 
-    let focus_field = move |field: FilterField| {
-        let id = match field {
-            FilterField::Actor => "audit-actor",
-            FilterField::From => "audit-from",
-            FilterField::Until => "audit-until",
-        };
-        focus_by_id(id);
+    // Every choice reads the list at once. A name still being typed waits for its person.
+    let choose = move |change: &dyn Fn(&mut AuditFilter)| {
+        filter.update(|f| change(f));
+        store.apply();
     };
-    let apply = move || {
-        let filter = draft.get_untracked();
-        match filter.validate() {
-            Ok(query) => {
-                errors.set(FilterErrors::default());
-                store.apply(filter, query);
-            }
-            Err(found) => {
-                let first = found.first();
-                errors.set(found);
-                if let Some(field) = first {
-                    focus_field(field);
-                }
-            }
-        }
-    };
+    // The button that asked may be gone with the filter, so focus goes back to the page title.
     let reset = move || {
-        errors.set(FilterErrors::default());
-        draft.set(AuditFilter::default());
-        store.apply(AuditFilter::default(), Default::default());
+        actor_error.set(None);
+        choose(&|f| *f = AuditFilter::default());
+        crate::focus_target("audit-heading");
     };
+    let filtered = Signal::derive(move || store.applied.with(|q| q.is_filtered()));
     let on_recover = Callback::new(move |intent: RecoveryIntent| {
         if intent == RecoveryIntent::Retry {
             store.retry();
@@ -125,18 +110,19 @@ pub fn AuditLogPage() -> impl IntoView {
     let reading = Signal::derive(move || list.with(|l| l.reading()));
     let has_more = Signal::derive(move || list.with(|l| l.has_more()));
     let loaded = Signal::derive(move || list.with(|l| l.loaded()));
-    let read_state = move |label: &'static str| {
-        Signal::derive(move || {
-            if reading.get() {
-                ActionState::pending(label)
-            } else {
-                ActionState::Enabled
-            }
-        })
-    };
+    let more_state = Signal::derive(move || {
+        if reading.get() {
+            ActionState::pending("Đang tải thêm")
+        } else {
+            ActionState::Enabled
+        }
+    });
+    let heading = day_heading();
+    let days = Memo::new(move |_| list.with(|l| audit_days(&l.items, heading)));
 
     // Only another person rebuilds the picker, never a letter typed into it.
-    let actor = Memo::new(move |_| draft.with(|d| d.actor.clone()));
+    let actor = Memo::new(move |_| filter.with(|f| f.actor.clone()));
+    let is_set = |set: bool| set.then_some("true");
 
     let choices = |table: &[(&str, &str)]| -> Vec<ChoiceOption> {
         table
@@ -165,44 +151,50 @@ pub fn AuditLogPage() -> impl IntoView {
             </div>
             <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
                 data-open=move || filters_open.get().to_string()
+                // Only Enter in the name field gets here: choosing is what filters.
                 on:submit=move |ev| {
                     ev.prevent_default();
-                    apply();
+                    if filter.with_untracked(|f| f.actor.is_none() && !f.actor_text.trim().is_empty()) {
+                        actor_error.set(Some("Chọn một người trong danh sách."));
+                    }
                 }>
                 <PeoplePicker id="audit-actor" label="Người thực hiện"
-                    text=Signal::derive(move || draft.with(|d| d.actor_text.clone()))
+                    text=Signal::derive(move || filter.with(|f| f.actor_text.clone()))
                     person=actor
-                    error=Signal::derive(move || errors.with(|e| e.actor.map(str::to_owned)))
+                    error=Signal::derive(move || actor_error.get().map(str::to_owned))
                     on_text=Callback::new(move |text| {
-                        draft.update(|d| d.actor_text = text);
-                        errors.update(|e| e.actor = None);
+                        filter.update(|f| f.actor_text = text);
+                        actor_error.set(None);
                     })
-                    on_pick=Callback::new(move |person| draft.update(|d| {
-                        d.actor = person;
-                        d.actor_text.clear();
+                    on_pick=Callback::new(move |person: Option<PersonRef>| choose(&|f| {
+                        f.actor = person.clone();
+                        f.actor_text.clear();
                     })) />
-                <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
-                                           options=choices(ACTIONS)
-                    value=Signal::derive(move || draft.with(|d| d.action_kind.clone()))
-                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.action_kind = v)) />
-                <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
-                                           options=choices(TARGETS)
-                    value=Signal::derive(move || draft.with(|d| d.target_type.clone()))
-                    on_change=Callback::new(move |v: Option<String>| draft.update(|d| d.target_type = v)) />
-                    <TextField id="audit-from" label="Từ ngày (UTC)" placeholder="2026-12-26"
-                                                   value=Signal::derive(move || draft.with(|d| d.from.clone()))
-                        error=Signal::derive(move || errors.with(|e| e.from.map(str::to_owned)))
-                        on_input=move |input: TextInput| draft.update(|d| d.from = input.value) />
-                    <TextField id="audit-until" label="Đến hết ngày (UTC)" placeholder="2026-12-26"
-                                                   value=Signal::derive(move || draft.with(|d| d.until.clone()))
-                        error=Signal::derive(move || errors.with(|e| e.until.map(str::to_owned)))
-                        on_input=move |input: TextInput| draft.update(|d| d.until = input.value) />
-                <div class="vk-admin-actions">
-                    <Button id="audit-apply" variant=ButtonVariant::Filled
-                        kind=vink_ui::ButtonKind::Submit state=read_state("Đang đọc")>"Áp dụng"</Button>
+                <div class="vk-admin-filter"
+                    data-active=move || is_set(filter.with(|f| f.action_kind.is_some()))>
+                    <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
+                        options=choices(ACTIONS)
+                        value=Signal::derive(move || filter.with(|f| f.action_kind.clone()))
+                        on_change=Callback::new(move |v: Option<String>| {
+                            choose(&|f| f.action_kind = v.clone())
+                        }) />
+                </div>
+                <div class="vk-admin-filter"
+                    data-active=move || is_set(filter.with(|f| f.target_type.is_some()))>
+                    <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
+                        options=choices(TARGETS)
+                        value=Signal::derive(move || filter.with(|f| f.target_type.clone()))
+                        on_change=Callback::new(move |v: Option<String>| {
+                            choose(&|f| f.target_type = v.clone())
+                        }) />
+                </div>
+                <DayPicker id="audit-days" label="Ngày"
+                    days=Signal::derive(move || filter.with(|f| f.days))
+                    on_change=Callback::new(move |days: DayFilter| choose(&|f| f.days = days)) />
+                <Show when=move || filtered.get()>
                     <Button id="audit-reset" variant=ButtonVariant::Text
                         on_press=move |_| reset()>"Xóa bộ lọc"</Button>
-                </div>
+                </Show>
             </form>
 
             <p id="audit-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
@@ -247,13 +239,13 @@ pub fn AuditLogPage() -> impl IntoView {
                     heading=HeadingLevel::H2
                     on_recover=on_recover
                 >
-                    <ul id="audit-list" class="vk-admin-event-list">
+                    <div id="audit-list">
                         <For
-                            each=move || list.with(|l| l.items.clone())
-                            key=|row| row.key.clone()
-                            children=move |row: AuditRow| view! { <AuditEventRow row /> }
+                            each=move || days.get()
+                            key=AuditDay::key
+                            children=move |day: AuditDay| view! { <AuditDayRows day days /> }
                         />
-                    </ul>
+                    </div>
                     <div id="audit-more" class="vk-admin-more">
                         <Show
                             when=move || has_more.get()
@@ -264,7 +256,7 @@ pub fn AuditLogPage() -> impl IntoView {
                             }
                         >
                             <Button id="audit-more-btn" variant=ButtonVariant::Tonal
-                                state=read_state("Đang tải thêm")
+                                state=more_state
                                 on_press=move |_| store.load_more()>"Tải thêm"</Button>
                         </Show>
                     </div>
@@ -294,13 +286,40 @@ fn profile_link(person: &PersonRef) -> impl IntoView + use<> {
     }
 }
 
+/// One day of the list. Its rows come from the list, so a later page can add to the last day.
+#[component]
+fn AuditDayRows(day: AuditDay, days: Memo<Vec<AuditDay>>) -> impl IntoView {
+    let key = day.key();
+    let title_id = format!("audit-day-{}", day.rows.first().map_or("", |row| &row.key));
+    let rows = move || {
+        days.with(|days| {
+            days.iter()
+                .find(|day| day.key() == key)
+                .map(|day| day.rows.clone())
+                .unwrap_or_default()
+        })
+    };
+    view! {
+        <div class="vk-admin-audit-day">
+            <h2 id=title_id.clone() class="vk-admin-audit-day__title">{day.heading}</h2>
+            <ul class="vk-admin-audit-day__rows" aria-labelledby=title_id>
+                <For
+                    each=rows
+                    key=|row| row.key.clone()
+                    children=move |row: AuditRow| view! { <AuditEventRow row /> }
+                />
+            </ul>
+        </div>
+    }
+}
+
 /// One event: when, what and who, on what, and how it ended. The labels that the layout replaces
 /// stay for assistive technology.
 #[component]
 fn AuditEventRow(row: AuditRow) -> impl IntoView {
     let event = row.event;
     let own = AuditStore::get().session.principal();
-    let legacy = event.actor_id.is_none() || event.result.is_none();
+    let legacy = event.actor_id.is_none();
     let href = target_href(&event);
     let role = event
         .actor_role
@@ -342,7 +361,12 @@ fn AuditEventRow(row: AuditRow) -> impl IntoView {
         (None, None, _) => view! { <span>{kind}</span> }.into_any(),
     };
     let result = event.result.as_deref().map(|raw| {
-        view! { <span class="vk-admin-pill" data-kind=result_tone(raw)>{result_label(raw)}</span> }
+        view! {
+            <span class="vk-admin-audit-row__result">
+                <span class="vk-ui-visually-hidden">"Kết quả: "</span>
+                <span class="vk-admin-pill" data-kind=result_tone(raw)>{result_label(raw)}</span>
+            </span>
+        }
     });
     view! {
         <li class="vk-admin-audit-row" data-audit-row=row.key
@@ -352,10 +376,13 @@ fn AuditEventRow(row: AuditRow) -> impl IntoView {
             data-audit-target-id=event.target_id
             data-audit-legacy=if legacy { "true" } else { "false" }>
             <span class="vk-admin-audit-row__time">
-                <Timestamp instant=event.occurred_at.clone() mode=TimeMode::Day />
+                <Timestamp instant=event.occurred_at.clone() mode=TimeMode::Clock />
             </span>
             <div class="vk-admin-audit-row__what">
-                <strong>{action_label(&event.action_kind)}</strong>
+                <span class="vk-admin-audit-row__action">
+                    <strong>{action_label(&event.action_kind)}</strong>
+                    {result}
+                </span>
                 <span class="vk-admin-audit-row__who">
                     <span class="vk-ui-visually-hidden">"Người thực hiện: "</span>
                     {actor}
@@ -365,28 +392,6 @@ fn AuditEventRow(row: AuditRow) -> impl IntoView {
                 <span class="vk-ui-visually-hidden">"Đối tượng: "</span>
                 {target}
             </div>
-            <div class="vk-admin-audit-row__result">
-                <span class="vk-ui-visually-hidden">"Kết quả: "</span>
-                {match result {
-                    Some(result) => result.into_any(),
-                    None => view! { <span class="vk-admin-summary">"Không ghi nhận"</span> }.into_any(),
-                }}
-            </div>
         </li>
     }
-}
-
-fn focus_by_id(id: &'static str) {
-    #[cfg(target_arch = "wasm32")]
-    request_animation_frame(move || {
-        use wasm_bindgen::JsCast;
-        if let Some(element) = document()
-            .get_element_by_id(id)
-            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-        {
-            let _ = element.focus();
-        }
-    });
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = id;
 }

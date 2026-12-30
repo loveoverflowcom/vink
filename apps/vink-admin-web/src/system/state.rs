@@ -2,6 +2,7 @@
 //! No DOM, no HTTP: the App decides every value shown here and every change applied.
 
 use serde::Serialize;
+use time::{Date, OffsetDateTime, UtcOffset};
 
 use crate::api::{
     self, Automation, EvaluatorReadiness, PersonRef, SystemAuditEvent, WorkReviewPolicy,
@@ -373,7 +374,166 @@ pub fn evaluator_fact(readiness: Option<EvaluatorReadiness>) -> &'static str {
 /// A value the App did not give. Never “Không có” and never 0.
 pub const UNREAD: &str = "Chưa đọc được";
 
-/// The filter fields as the Admin typed them.
+/// A stretch of days that ends today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecentDays {
+    Today,
+    Week,
+    Month,
+}
+
+impl RecentDays {
+    pub const ALL: [Self; 3] = [Self::Today, Self::Week, Self::Month];
+
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Today => "today",
+            Self::Week => "week",
+            Self::Month => "month",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Today => "Hôm nay",
+            Self::Week => "7 ngày qua",
+            Self::Month => "30 ngày qua",
+        }
+    }
+
+    /// The first day; today is one of the days counted.
+    fn first(self, today: Date) -> Date {
+        let before = match self {
+            Self::Today => 0,
+            Self::Week => 6,
+            Self::Month => 29,
+        };
+        today.saturating_sub(time::Duration::days(before))
+    }
+}
+
+/// The days the audit is asked for, on the viewer's calendar. Both ends are included.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DayFilter {
+    #[default]
+    Any,
+    Recent(RecentDays),
+    Between {
+        from: Option<Date>,
+        until: Option<Date>,
+    },
+}
+
+impl DayFilter {
+    pub fn bounds(self, today: Date) -> (Option<Date>, Option<Date>) {
+        match self {
+            Self::Any => (None, None),
+            Self::Recent(days) => (Some(days.first(today)), Some(today)),
+            Self::Between { from, until } => (from, until),
+        }
+    }
+
+    pub fn label(self) -> String {
+        let written = |day: Date| {
+            format!(
+                "{:02}/{:02}/{:04}",
+                day.day(),
+                u8::from(day.month()),
+                day.year()
+            )
+        };
+        match self {
+            Self::Any
+            | Self::Between {
+                from: None,
+                until: None,
+            } => "Mọi ngày".into(),
+            Self::Recent(days) => days.label().into(),
+            Self::Between {
+                from: Some(from),
+                until: Some(until),
+            } if from == until => written(from),
+            Self::Between {
+                from: Some(from),
+                until: Some(until),
+            } => format!("{} – {}", written(from), written(until)),
+            Self::Between {
+                from: Some(from), ..
+            } => format!("Từ {}", written(from)),
+            Self::Between {
+                until: Some(until), ..
+            } => format!("Đến {}", written(until)),
+        }
+    }
+
+    /// The two day fields as typed. An empty field leaves that end open.
+    pub fn parse(from: &str, until: &str) -> Result<Self, DayErrors> {
+        let mut errors = DayErrors::default();
+        let from = parse_day(from.trim(), &mut errors.from);
+        let until = parse_day(until.trim(), &mut errors.until);
+        if let (Some(from), Some(until)) = (from, until)
+            && until < from
+        {
+            errors.until = Some("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
+        }
+        if errors != DayErrors::default() {
+            return Err(errors);
+        }
+        Ok(match (from, until) {
+            (None, None) => Self::Any,
+            (from, until) => Self::Between { from, until },
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct DayErrors {
+    pub from: Option<&'static str>,
+    pub until: Option<&'static str>,
+}
+
+/// The day as the fields take it: `2026-12-26`.
+pub fn typed_day(day: Date) -> String {
+    format!(
+        "{:04}-{:02}-{:02}",
+        day.year(),
+        u8::from(day.month()),
+        day.day()
+    )
+}
+
+fn parse_day(raw: &str, error: &mut Option<&'static str>) -> Option<Date> {
+    if raw.is_empty() {
+        return None;
+    }
+    let day = read_day(raw);
+    if day.is_none() {
+        *error = Some("Viết theo dạng 2026-12-26.");
+    }
+    day
+}
+
+fn read_day(raw: &str) -> Option<Date> {
+    let bytes = raw.as_bytes();
+    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
+        return None;
+    }
+    let number = |range: std::ops::Range<usize>| -> Option<u16> {
+        let part = raw.get(range)?;
+        part.bytes()
+            .all(|b| b.is_ascii_digit())
+            .then(|| part.parse().ok())
+            .flatten()
+    };
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    if !(1970..=9998).contains(&year) {
+        return None;
+    }
+    let month = time::Month::try_from(u8::try_from(month).ok()?).ok()?;
+    Date::from_calendar_date(i32::from(year), month, u8::try_from(day).ok()?).ok()
+}
+
+/// What the filter fields show. Every value here can be sent, except a name still being typed.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuditFilter {
     /// The person chosen from the list; only their ID is sent.
@@ -382,45 +542,10 @@ pub struct AuditFilter {
     pub actor_text: String,
     pub action_kind: Option<String>,
     pub target_type: Option<String>,
-    /// `YYYY-MM-DD`, inclusive, UTC.
-    pub from: String,
-    /// `YYYY-MM-DD`, inclusive, UTC.
-    pub until: String,
+    pub days: DayFilter,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FilterField {
-    Actor,
-    From,
-    Until,
-}
-
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct FilterErrors {
-    pub actor: Option<&'static str>,
-    pub from: Option<&'static str>,
-    pub until: Option<&'static str>,
-}
-
-impl FilterErrors {
-    pub fn is_empty(&self) -> bool {
-        self.actor.is_none() && self.from.is_none() && self.until.is_none()
-    }
-
-    pub fn first(&self) -> Option<FilterField> {
-        if self.actor.is_some() {
-            Some(FilterField::Actor)
-        } else if self.from.is_some() {
-            Some(FilterField::From)
-        } else if self.until.is_some() {
-            Some(FilterField::Until)
-        } else {
-            None
-        }
-    }
-}
-
-/// A validated filter: the query the App receives (without cursor).
+/// The query the App receives (without cursor).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AuditQuery {
     pairs: Vec<(&'static str, String)>,
@@ -448,58 +573,40 @@ impl AuditQuery {
 }
 
 impl AuditFilter {
-    pub fn validate(&self) -> Result<AuditQuery, FilterErrors> {
-        let mut errors = FilterErrors::default();
-        let mut pairs = Vec::new();
-        match &self.actor {
-            Some(person) => pairs.push(("actor", person.principal_id.clone())),
-            None if self.actor_text.trim().is_empty() => {}
-            None => errors.actor = Some("Chọn một người trong danh sách."),
+    /// `start` gives the instant at which a day begins for the viewer.
+    pub fn query(&self, today: Date, start: impl Fn(Date) -> OffsetDateTime) -> AuditQuery {
+        let known = |table: &[(&str, &str)], value: &Option<String>| {
+            value
+                .clone()
+                .filter(|value| table.iter().any(|(key, _)| key == value))
+        };
+        // Whole seconds in UTC; no zone starts a day between two seconds.
+        let instant = |day| {
+            let at = start(day).to_offset(UtcOffset::UTC);
+            Some(format!(
+                "{}T{:02}:{:02}:{:02}Z",
+                typed_day(at.date()),
+                at.hour(),
+                at.minute(),
+                at.second()
+            ))
+        };
+        let (from, until) = self.days.bounds(today);
+        let pairs = [
+            ("actor", self.actor.as_ref().map(|p| p.principal_id.clone())),
+            ("action_kind", known(ACTIONS, &self.action_kind)),
+            ("target_type", known(TARGETS, &self.target_type)),
+            ("from", from.and_then(instant)),
+            // The App's `until` is exclusive; the filter includes its last day.
+            ("until", until.and_then(Date::next_day).and_then(instant)),
+        ];
+        AuditQuery {
+            pairs: pairs
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value?)))
+                .collect(),
         }
-        if let Some(action) = self
-            .action_kind
-            .as_deref()
-            .filter(|a| ACTIONS.iter().any(|(k, _)| k == a))
-        {
-            pairs.push(("action_kind", action.to_owned()));
-        }
-        if let Some(target) = self
-            .target_type
-            .as_deref()
-            .filter(|t| TARGETS.iter().any(|(k, _)| k == t))
-        {
-            pairs.push(("target_type", target.to_owned()));
-        }
-        let from = parse_day(self.from.trim(), &mut errors.from);
-        let until = parse_day(self.until.trim(), &mut errors.until);
-        if let (Some(from), Some(until)) = (from, until)
-            && until < from
-        {
-            errors.until = Some("Ngày kết thúc phải từ ngày bắt đầu trở đi.");
-        }
-        if !errors.is_empty() {
-            return Err(errors);
-        }
-        if let Some(day) = from {
-            pairs.push(("from", day.start()));
-        }
-        if let Some(day) = until {
-            // The App's `until` is exclusive; the field is inclusive.
-            pairs.push(("until", day.next().start()));
-        }
-        Ok(AuditQuery { pairs })
     }
-}
-
-fn parse_day(raw: &str, error: &mut Option<&'static str>) -> Option<Day> {
-    if raw.is_empty() {
-        return None;
-    }
-    let day = Day::parse(raw);
-    if day.is_none() {
-        *error = Some("Viết theo dạng 2026-12-26.");
-    }
-    day
 }
 
 pub(super) fn is_uuid(raw: &str) -> bool {
@@ -508,74 +615,6 @@ pub(super) fn is_uuid(raw: &str) -> bool {
             8 | 13 | 18 | 23 => c == '-',
             _ => c.is_ascii_hexdigit(),
         })
-}
-
-/// A calendar day in UTC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-struct Day {
-    year: u32,
-    month: u32,
-    day: u32,
-}
-
-impl Day {
-    fn parse(raw: &str) -> Option<Self> {
-        let bytes = raw.as_bytes();
-        if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-            return None;
-        }
-        let number = |range: std::ops::Range<usize>| -> Option<u32> {
-            let part = raw.get(range)?;
-            part.bytes()
-                .all(|b| b.is_ascii_digit())
-                .then(|| part.parse().ok())
-                .flatten()
-        };
-        let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
-        ((1970..=9998).contains(&year)
-            && (1..=12).contains(&month)
-            && (1..=days_in_month(year, month)).contains(&day))
-        .then_some(Self { year, month, day })
-    }
-
-    fn next(self) -> Self {
-        if self.day < days_in_month(self.year, self.month) {
-            Self {
-                day: self.day + 1,
-                ..self
-            }
-        } else if self.month < 12 {
-            Self {
-                month: self.month + 1,
-                day: 1,
-                ..self
-            }
-        } else {
-            Self {
-                year: self.year + 1,
-                month: 1,
-                day: 1,
-            }
-        }
-    }
-
-    fn start(self) -> String {
-        format!(
-            "{:04}-{:02}-{:02}T00:00:00Z",
-            self.year, self.month, self.day
-        )
-    }
-}
-
-const fn days_in_month(year: u32, month: u32) -> u32 {
-    match month {
-        2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
-            29
-        }
-        2 => 28,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    }
 }
 
 /// One loaded row. Audit events carry no identifier, so each row is keyed by its place in the
@@ -597,6 +636,37 @@ pub fn audit_rows(offset: usize, events: Vec<SystemAuditEvent>) -> Vec<AuditRow>
             event,
         })
         .collect()
+}
+
+/// The loaded rows of one day, under the name of that day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AuditDay {
+    pub heading: String,
+    pub rows: Vec<AuditRow>,
+}
+
+impl AuditDay {
+    /// Stays the same while later pages add rows to this day.
+    pub fn key(&self) -> String {
+        let first = self.rows.first().map_or("", |row| row.key.as_str());
+        format!("{first}-{}", self.heading)
+    }
+}
+
+/// Groups neighbours only, so the App's order never changes.
+pub fn audit_days(rows: &[AuditRow], heading: impl Fn(&str) -> String) -> Vec<AuditDay> {
+    let mut days: Vec<AuditDay> = Vec::new();
+    for row in rows {
+        let heading = heading(&row.event.occurred_at);
+        match days.last_mut() {
+            Some(day) if day.heading == heading => day.rows.push(row.clone()),
+            _ => days.push(AuditDay {
+                heading,
+                rows: vec![row.clone()],
+            }),
+        }
+    }
+    days
 }
 
 #[cfg(test)]
@@ -690,8 +760,20 @@ mod tests {
         );
     }
 
+    fn day(raw: &str) -> Date {
+        read_day(raw).unwrap()
+    }
+
+    /// Midnight in Vietnam.
+    fn start(day: Date) -> OffsetDateTime {
+        day.midnight()
+            .assume_offset(UtcOffset::from_hms(7, 0, 0).unwrap())
+            .to_offset(UtcOffset::UTC)
+    }
+
     #[test]
-    fn audit_filter_builds_the_app_query_with_inclusive_utc_days() {
+    fn audit_filter_builds_the_app_query_with_inclusive_viewer_days() {
+        let today = day("2026-12-30");
         let filter = AuditFilter {
             actor: Some(PersonRef {
                 principal_id: "44444444-4444-4444-8444-44444444444a".into(),
@@ -704,61 +786,96 @@ mod tests {
             actor_text: "Bùi".into(),
             action_kind: Some("work_policy_changed".into()),
             target_type: Some("automation".into()),
-            from: "2026-11-30".into(),
-            until: "2026-12-31".into(),
+            days: DayFilter::parse("2026-11-30", " 2026-12-31 ").unwrap(),
         };
-        let query = filter.validate().unwrap();
         assert_eq!(
-            query.path_query(Some("ab")),
+            filter.query(today, start).path_query(Some("ab")),
             "?actor=44444444-4444-4444-8444-44444444444a&action_kind=work_policy_changed\
-             &target_type=automation&from=2026-11-30T00%3A00%3A00Z\
-             &until=2027-01-01T00%3A00%3A00Z&limit=25&cursor=ab"
+             &target_type=automation&from=2026-11-29T17%3A00%3A00Z\
+             &until=2026-12-31T17%3A00%3A00Z&limit=25&cursor=ab"
         );
-        assert_eq!(
-            AuditFilter::default().validate().unwrap().path_query(None),
-            "?limit=25"
-        );
-        let same_day = AuditFilter {
-            from: "2028-02-29".into(),
-            until: "2028-02-29".into(),
-            ..AuditFilter::default()
-        };
-        assert!(
-            same_day
-                .validate()
-                .unwrap()
-                .path_query(None)
-                .contains("until=2028-03-01T00%3A00%3A00Z")
-        );
-    }
-
-    #[test]
-    fn audit_filter_refuses_what_the_app_would_refuse() {
-        let bad = AuditFilter {
+        // A name nobody was chosen for, and an unknown action or target, are never sent.
+        let nothing = AuditFilter {
             actor_text: "Quản trị viên".into(),
-            from: "2027-02-29".into(),
-            until: "2026-13-01".into(),
-            ..AuditFilter::default()
-        };
-        let errors = bad.validate().unwrap_err();
-        assert!(errors.actor.is_some() && errors.from.is_some() && errors.until.is_some());
-        assert_eq!(errors.first(), Some(FilterField::Actor));
-        let reversed = AuditFilter {
-            from: "2026-12-04".into(),
-            until: "2026-12-03".into(),
-            ..AuditFilter::default()
-        };
-        assert_eq!(
-            reversed.validate().unwrap_err().first(),
-            Some(FilterField::Until)
-        );
-        // An unknown action or target (a stale choice) is dropped, never sent.
-        let unknown = AuditFilter {
             action_kind: Some("drop table".into()),
             target_type: Some("x".into()),
             ..AuditFilter::default()
         };
-        assert!(!unknown.validate().unwrap().is_filtered());
+        assert!(!nothing.query(today, start).is_filtered());
+        assert_eq!(nothing.query(today, start).path_query(None), "?limit=25");
+    }
+
+    #[test]
+    fn recent_days_count_today_and_follow_the_calendar() {
+        let today = day("2028-03-01");
+        for (recent, first) in [
+            (RecentDays::Today, "2028-03-01"),
+            (RecentDays::Week, "2028-02-24"),
+            (RecentDays::Month, "2028-02-01"),
+        ] {
+            assert_eq!(
+                DayFilter::Recent(recent).bounds(today),
+                (Some(day(first)), Some(today))
+            );
+        }
+        let query = AuditFilter {
+            days: DayFilter::Recent(RecentDays::Today),
+            ..AuditFilter::default()
+        }
+        .query(today, start)
+        .path_query(None);
+        assert_eq!(
+            query,
+            "?from=2028-02-29T17%3A00%3A00Z&until=2028-03-01T17%3A00%3A00Z&limit=25"
+        );
+    }
+
+    #[test]
+    fn typed_days_are_refused_in_place_and_open_ends_are_named() {
+        let errors = DayFilter::parse("2027-02-29", "2026-13-01").unwrap_err();
+        assert!(errors.from.is_some() && errors.until.is_some());
+        let reversed = DayFilter::parse("2026-12-04", "2026-12-03").unwrap_err();
+        assert!(reversed.from.is_none() && reversed.until.is_some());
+        assert!(DayFilter::parse("26/12/2026", "").is_err());
+        assert_eq!(DayFilter::parse(" ", ""), Ok(DayFilter::Any));
+        for (from, until, label) in [
+            ("", "", "Mọi ngày"),
+            ("2026-12-20", "", "Từ 20/12/2026"),
+            ("", "2026-12-26", "Đến 26/12/2026"),
+            ("2026-12-26", "2026-12-26", "26/12/2026"),
+            ("2026-12-20", "2026-12-26", "20/12/2026 – 26/12/2026"),
+        ] {
+            assert_eq!(DayFilter::parse(from, until).unwrap().label(), label);
+        }
+        assert_eq!(typed_day(day("2026-02-03")), "2026-02-03");
+    }
+
+    #[test]
+    fn rows_group_by_day_and_a_later_page_extends_the_last_day() {
+        let event = |at: &str| SystemAuditEvent {
+            occurred_at: at.into(),
+            actor_id: None,
+            action_kind: "seat_added".into(),
+            target_type: "seat".into(),
+            target_id: None,
+            related_id: None,
+            result: None,
+            actor: None,
+            actor_role: None,
+            target_person: None,
+        };
+        let heading = |at: &str| at[..10].to_owned();
+        let mut rows = audit_rows(
+            0,
+            vec![event("2026-12-30T08:00:00Z"), event("2026-12-29T09:00:00Z")],
+        );
+        let before = audit_days(&rows, heading);
+        rows.extend(audit_rows(2, vec![event("2026-12-29T08:00:00Z")]));
+        let after = audit_days(&rows, heading);
+        assert_eq!((before.len(), after.len()), (2, 2));
+        assert_eq!(before[1].key(), after[1].key());
+        assert_eq!(after[1].rows.len(), 2);
+        assert!(audit_days(&[], heading).is_empty());
     }
 
     #[test]

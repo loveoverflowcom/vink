@@ -11,6 +11,7 @@ pub mod analytics;
 pub mod analytics_page;
 pub mod audit_page;
 pub mod automation;
+mod day_picker;
 mod people_picker;
 pub mod state;
 pub mod status_page;
@@ -29,14 +30,18 @@ use crate::moderation::state::{QueuePageData, QueueReadTicket, QueueTabState};
 use crate::session::AdminSession;
 use state::{AuditFilter, AuditQuery, AuditRow, audit_rows};
 
+/// Filter days are the viewer's own, like the times in the list.
+fn day_start(day: time::Date) -> time::OffsetDateTime {
+    vink_patterns::viewer_day_start(day).unwrap_or_else(|| day.midnight().assume_utc())
+}
+
 #[derive(Clone, Copy)]
 pub struct AuditStore {
     pub session: AdminSession,
-    /// What the Admin is typing.
-    pub draft: RwSignal<AuditFilter>,
+    /// What the filter fields show.
+    pub filter: RwSignal<AuditFilter>,
     /// The filter of the loaded pages. Every page of one list uses it.
     pub applied: RwSignal<AuditQuery>,
-    pub applied_filter: RwSignal<AuditFilter>,
     pub list: RwSignal<QueueTabState<AuditRow>>,
 }
 
@@ -44,9 +49,8 @@ impl AuditStore {
     pub fn provide() -> Self {
         let store = Self {
             session: AdminSession::get(),
-            draft: RwSignal::new(AuditFilter::default()),
+            filter: RwSignal::new(AuditFilter::default()),
             applied: RwSignal::new(AuditQuery::default()),
-            applied_filter: RwSignal::new(AuditFilter::default()),
             list: RwSignal::new(QueueTabState::default()),
         };
         provide_context(store);
@@ -63,10 +67,14 @@ impl AuditStore {
         }
     }
 
-    /// Applies a validated filter from the first page; the old cursor is dropped.
-    pub fn apply(self, filter: AuditFilter, query: AuditQuery) {
-        self.applied_filter.set(filter);
-        self.applied.set(query);
+    /// Reads the first page of what the filter fields now say; the old cursor is dropped.
+    pub fn apply(self) {
+        let today = vink_patterns::viewer_today()
+            .unwrap_or_else(|| time::OffsetDateTime::UNIX_EPOCH.date());
+        self.applied.set(
+            self.filter
+                .with_untracked(|filter| filter.query(today, day_start)),
+        );
         self.refresh();
     }
 

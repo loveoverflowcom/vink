@@ -49,7 +49,7 @@ pub use tags::{
     CatalogFacts, THEME_LIMIT, TagChip, TagFacts, TagLink, TagOption, TagOptions, TagSelector,
 };
 pub use timestamp::{
-    TimeMode, Timestamp, inbox_day_group, provide_display_clock, viewer_calendar_day,
-    viewer_clock_time,
+    TimeMode, Timestamp, day_heading, inbox_day_group, provide_display_clock, viewer_calendar_day,
+    viewer_clock_time, viewer_day_start, viewer_today,
 };
 pub use work_card::{PublicWorkStats, ReaderHeader, WorkCard, WorkStatsVariant};

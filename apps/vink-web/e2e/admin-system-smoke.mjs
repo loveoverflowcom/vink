@@ -39,14 +39,14 @@ const AUDIT_WAITING = `(() => {
   return { rows: Boolean(document.querySelector('#audit-results .vk-ui-skeleton')?.checkVisibility({ opacityProperty: true })),
     said: line.textContent.trim(), role: line.getAttribute('role'), seen: line.getBoundingClientRect().width > 1 };
 })()`;
-// On a wide page the five filters stand on one line, each filled like the other R3 fields.
+// On a wide page the four filters stand on one line and nothing offers to clear them yet.
 const AUDIT_FIELDS = `(() => {
-  const fields = ['audit-actor', 'audit-action', 'audit-target', 'audit-from', 'audit-until'].map((id) => {
+  const fields = ['audit-actor', 'audit-action', 'audit-target', 'audit-days'].map((id) => {
     const el = document.getElementById(id), box = el.getBoundingClientRect();
     return { id, top: box.top, bottom: box.bottom, underline: Boolean(el.closest('.vk-ui-field--underline')) };
   });
   const tops = fields.map((field) => field.top), lines = fields.map((field) => field.bottom);
-  return { shared: fields.every((field) => !field.underline),
+  return { shared: fields.every((field) => !field.underline) && !document.querySelector('#audit-reset, #audit-days-panel'),
     level: Math.max(...tops) - Math.min(...tops) < 0.5 && Math.max(...lines) - Math.min(...lines) < 0.5, fields };
 })()`;
 // The shared back link: a real link, named by its destination, with one drawn arrow.
@@ -261,7 +261,7 @@ async function captureAdmin(page, scene, check) {
   // Capture the filters of Nhật ký open on a phone too.
   if (scene === 'nhat-ky') await page.eval("document.querySelector('#audit-filters').dataset.open === 'true' || document.querySelector('#audit-filters-toggle').click()");
   if (scene === 'he-thong') sections.push(['-van-hanh', '#system-status']);
-  if (scene === 'nhat-ky') sections.push(['-ngay', '#audit-until'], ['-su-kien', '#audit-list li']);
+  if (scene === 'nhat-ky') sections.push(['-ngay', '#audit-days'], ['-su-kien', '#audit-list li']);
   try {
     for (const width of [320, 390, 834, 1280, 1440]) {
       await page.viewport(width, 900);
@@ -490,7 +490,10 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   await readNext();
   await staff.waitFor(`${auditLoaded} && ${rowCount} > 25`, 'second audit page warm-up');
   for (let sample = 0; sample < 3; sample++) {
-    await measure(staff, '#audit-apply', `${auditLoaded} && ${rowCount} === 25`,
+    // Choosing the same days again reads the first page again.
+    await staff.click('#audit-days');
+    await staff.waitFor(q('#audit-days-any'), 'the day choices');
+    await measure(staff, '#audit-days-any', `${auditLoaded} && ${rowCount} === 25`,
       'audit-first-page', AUDIT, samples);
     await measure(staff, '#audit-more-btn', `${auditLoaded} && ${rowCount} > 25`,
       'audit-next-page', AUDIT, samples);
@@ -753,13 +756,14 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(back.shared && back.tag === 'A' && back.href === '/system' && back.name === 'Về Hệ thống' && back.arrows === 1,
       'Nhật ký uses the shared back link ' + JSON.stringify(back));
     const filters = await staff.eval(AUDIT_FIELDS);
-    check(filters.shared && filters.level, 'Nhật ký filters are filled fields on one line ' + JSON.stringify(filters));
+    check(filters.shared && filters.level, 'Nhật ký filters are filled controls on one line ' + JSON.stringify(filters));
     await staff.waitFor("document.activeElement?.id === 'audit-heading'", 'focus enters Nhật ký');
     await staff.viewport(320, 900);
     await staff.eval("document.documentElement.style.fontSize = '200%'");
     check(await staff.eval("!document.querySelector('#audit-filters').checkVisibility()"),
       '#1353 AC-04: a narrow page folds the filters away');
-    for (const id of ['filters-toggle', 'actor', 'action', 'target', 'from', 'until', 'apply', 'reset']) {
+    for (const id of ['filters-toggle', 'actor', 'action', 'target', 'days', 'days-any', 'days-today', 'days-week', 'days-month',
+      'days-from', 'days-until']) {
       await staff.key('Tab');
       await frame(staff);
       check(await staff.eval(`(() => {
@@ -772,12 +776,17 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
         await staff.waitFor("document.querySelector('#audit-filters-toggle').getAttribute('aria-expanded') === 'true' && document.querySelector('#audit-filters').checkVisibility()",
           'the keyboard opens the filters');
       }
+      if (id === 'days') {
+        await staff.key('Enter');
+        await staff.waitFor(q('#audit-days-panel'), 'the keyboard opens the days');
+      }
     }
+    await staff.key('Escape');
+    await staff.waitFor("document.activeElement?.id === 'audit-days' && !document.querySelector('#audit-days-panel')",
+      'Escape closes the days and returns focus');
     await staff.eval("document.documentElement.style.removeProperty('font-size')");
     await staff.viewport(1440, 900);
     await pickActorByKeyboard(staff, reads, admin2, check);
-    await staff.eval("document.querySelector('#audit-apply').focus()");
-    await staff.key('Enter');
     await staff.waitFor(`${auditLoaded} && document.querySelector('#audit-summary').textContent.includes('khớp bộ lọc')`, 'actor filter applied');
     const expected = await allAudit(staff, `actor=${admin2}`);
     let rows = await auditRows(staff);
@@ -806,9 +815,11 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(!text.includes(REASON), '#882 AC-03: no reason text reaches Nhật ký');
 
     await selectValue(staff, '#audit-target', 'automation');
-    await setInput(staff, '#audit-from', '2000-01-01');
-    await setInput(staff, '#audit-until', '2000-01-01');
-    await staff.click('#audit-apply');
+    await staff.click('#audit-days');
+    await staff.waitFor(q('#audit-days-until'), 'the day fields');
+    await setInput(staff, '#audit-days-from', '2000-01-01');
+    await setInput(staff, '#audit-days-until', '2000-01-01');
+    await staff.key('Escape');
     await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp')",
       'no matches for a day before the scratch events');
     await captureState(staff, 'nhat-ky-trong');
@@ -820,23 +831,28 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await captureState(staff, 'nhat-ky-loi');
     await staff.eval('(' + retry + ').click()');
     await staff.waitFor(auditLoaded, 'filter cleared');
+    check(await staff.eval("!document.querySelector('#audit-reset') && document.activeElement !== document.body"),
+      'clearing the filter removes its button and keeps focus on the page');
     await selectValue(staff, '#audit-action', 'seat_added');
-    await staff.click('#audit-apply');
     await staff.waitFor(`${auditLoaded} && document.querySelector('#audit-summary').textContent.includes('khớp bộ lọc')`, 'seat filter applied');
     const seats = await allAudit(staff, 'action_kind=seat_added');
     rows = await auditRows(staff);
     const legacy = rows.filter((row) => row.legacy === 'true');
     check(seats.some((e) => e.actor_id === null && e.result === null) && legacy.length > 0 &&
       legacy.every((row) => row.text.includes('Không ghi nhận (bản ghi cũ)')) && rows.every((row) => row.action === 'seat_added'),
-      '#882 AC-03: an older event without actor or result stays readable');
+      '#882 AC-03: an older event without an actor stays readable');
 
     const auditGets = reads.count('GET', AUDIT);
-    await setInput(staff, '#audit-from', '2026-02-30');
+    await staff.click('#audit-days');
+    await staff.waitFor(q('#audit-days-from'), 'the day fields again');
+    await setInput(staff, '#audit-days-from', '2026-02-30');
     await staff.key('Enter');
-    await staff.waitFor("document.activeElement?.id === 'audit-from'", 'invalid date keeps focus on its field');
+    await staff.waitFor("document.activeElement?.id === 'audit-days-from'", 'invalid date keeps focus on its field');
     check(reads.count('GET', AUDIT) === auditGets && (await staff.eval("document.querySelector('#audit-filters').innerText")).includes('Viết theo dạng 2026-12-26.'),
       '#882 AC-03: an invalid date is refused in place and sends nothing');
-    await setInput(staff, '#audit-from', '');
+    await staff.key('Escape');
+    check(await staff.eval("document.querySelector('#audit-days').innerText.includes('Mọi ngày')"),
+      'closing the days drops a date that was never applied');
     await checkNoOverflow(staff, '/system/audit-log', check);
 
     await staff.click('#audit-back');
