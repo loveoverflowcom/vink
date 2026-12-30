@@ -1194,7 +1194,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     ${q(REGISTER + '-password')}.autocomplete === 'new-password' && (() => {
       const hidden = document.querySelector('#password-register input[type="email"][name="email"]');
       const inputs = document.querySelectorAll('#password-register input');
-      return inputs.length === 2 && inputs[0] === hidden && inputs[1] === ${q(REGISTER + '-password')} &&
+      const address = document.querySelector('#password-register [role=status] strong');
+      return address?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+        address.innerText === ${JSON.stringify(registrationEmail)} &&
+        inputs.length === 2 && inputs[0] === hidden && inputs[1] === ${q(REGISTER + '-password')} &&
         hidden && getComputedStyle(hidden).display !== 'none' && hidden.getClientRects().length > 0 &&
         hidden.autocomplete === 'username' && hidden.readOnly &&
         hidden.tabIndex === -1 && hidden.getAttribute('aria-hidden') === 'true' &&
