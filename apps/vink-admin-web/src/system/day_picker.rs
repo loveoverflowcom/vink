@@ -49,7 +49,7 @@ pub fn DayPicker(
     on_cleanup(move || pressed.remove());
 
     let panel = move || {
-        let read = move || DayFilter::parse(&from.get_untracked(), &until.get_untracked());
+        let read = move || read_days(&from.get_untracked(), &until.get_untracked());
         // A day still being typed is not a mistake yet; leaving the field or Enter says it is.
         let typed = move || {
             errors.set(DayErrors::default());
@@ -151,6 +151,26 @@ pub fn DayPicker(
             <Show when=move || open.get()>{panel()}</Show>
         </div>
     }
+}
+
+// A valid Gregorian date may be absent from the viewer's calendar (Apia, 2011-12-30).
+// Validate only the two dates the viewer entered, never the exclusive upper bound.
+fn read_days(from: &str, until: &str) -> Result<DayFilter, DayErrors> {
+    let days = DayFilter::parse(from, until)?;
+    if let DayFilter::Between { from, until } = days {
+        let missing = |day| {
+            (super::day_start(day).date() != day)
+                .then_some("Ngày này không có trong múi giờ của bạn.")
+        };
+        let errors = DayErrors {
+            from: from.and_then(missing),
+            until: until.and_then(missing),
+        };
+        if errors != DayErrors::default() {
+            return Err(errors);
+        }
+    }
+    Ok(days)
 }
 
 fn holds(root: NodeRef<leptos::html::Div>, target: Option<web_sys::EventTarget>) -> bool {

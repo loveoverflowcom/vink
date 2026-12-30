@@ -130,18 +130,20 @@ pub fn viewer_today() -> Option<time::Date> {
     }
 }
 
-/// The instant at which a civil day starts for the viewer. Where the clock skips midnight, it is
-/// the first instant of that day.
+/// The start of a civil day with the viewer's local offset. If a zone skipped a whole day,
+/// the next day's start is still the correct exclusive end of the preceding day. Callers
+/// validating an entered date can detect that jump by comparing the returned local date.
 pub fn viewer_day_start(day: time::Date) -> Option<OffsetDateTime> {
     #[cfg(target_arch = "wasm32")]
     {
-        let at = leptos::web_sys::js_sys::Date::new_with_year_month_day(
+        // setFullYear leaves years 0–99 intact, unlike the multi-argument constructor.
+        let midnight = leptos::web_sys::js_sys::Date::new_with_year_month_day(2000, 0, 1);
+        let at = midnight.set_full_year_with_month_date(
             u32::try_from(day.year()).ok()?,
             i32::from(u8::from(day.month())) - 1,
             i32::from(day.day()),
-        )
-        .get_time();
-        OffsetDateTime::from_unix_timestamp_nanos(at as i128 * 1_000_000).ok()
+        );
+        local_instant(at as i64)
     }
     #[cfg(not(target_arch = "wasm32"))]
     {

@@ -441,7 +441,7 @@ thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”. N
 **Bộ lọc Nhật ký.** Ngày 30/12/2026 chủ sản phẩm duyệt hai phác thảo thay ảnh 04-09 và 04-10 bằng câu “Duyệt, tạo PR từ latest develop”; bản gộp HTML và WebP ở
 [04b · Nhật ký quản trị](https://drive.google.com/drive/folders/18KW8iwPt5xHvE31Ce1dCD4IWpNcWLzAE). Ảnh 04-11 (trống, lỗi) vẫn dùng, riêng ô “Từ ngày” nay nằm trong khung chọn ngày.
 Không có nút “Áp dụng”: chọn người, hành động, đối tượng hoặc mốc ngày là đọc lại trang đầu. Ngày gõ tay chỉ lọc khi cả hai ô đọc được;
-rời ô hoặc Enter khi sai thì hiện “Viết theo dạng 2026-12-26.” hay “Ngày kết thúc phải từ ngày bắt đầu trở đi.”, không gọi API. Đóng khung ngày bỏ chữ chưa hợp lệ.
+rời ô hoặc Enter khi sai thì hiện “Viết theo dạng 2026-12-26.” hay “Ngày kết thúc phải từ ngày bắt đầu trở đi.”, không gọi API. Ngày bị bỏ qua khi múi giờ đổi mốc cũng không gửi lên App, ô nhập báo “Ngày này không có trong múi giờ của bạn.” Đóng khung ngày bỏ chữ chưa hợp lệ.
 Ngày tính theo múi giờ của trình duyệt, như giờ trong danh sách; “7 ngày qua” gồm cả hôm nay. `until` gửi đầu ngày kế tiếp vì App loại trừ mốc này.
 Chọn mốc ngày hoặc Escape trả focus về `#audit-days`; “Xóa bộ lọc” đưa focus về `#audit-heading`.
 

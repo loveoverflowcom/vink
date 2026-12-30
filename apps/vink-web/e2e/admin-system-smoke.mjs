@@ -207,6 +207,49 @@ const auditRows = (page) => page.eval(`[...document.querySelectorAll('#audit-lis
 })`);
 const auditLoaded = "/^Đã tải/.test(document.querySelector('#audit-summary')?.textContent.trim() ?? '')";
 
+// Read the URL Chrome actually sent. The two midnights can have different offsets.
+async function auditCalendar(page, wire, check) {
+  const zone = (timezoneId) => page.send('Emulation.setTimezoneOverride', { timezoneId });
+  const choose = async (day, from, until) => {
+    await setInput(page, '#audit-days-from', day);
+    await setInput(page, '#audit-days-until', day);
+    await page.waitFor(auditLoaded, 'audit for ' + day);
+    const bounds = await page.eval(`(() => {
+      const last = performance.getEntriesByType('resource')
+        .filter(entry => new URL(entry.name).pathname === '${AUDIT}').at(-1);
+      const params = new URL(last.name).searchParams;
+      return [params.get('from'), params.get('until'), params.get('cursor')];
+    })()`);
+    assert.deepEqual(bounds, [from, until, null], 'local midnights for ' + day);
+  };
+  try {
+    await zone('America/New_York');
+    await page.click('#audit-days');
+    await choose('2024-03-10', '2024-03-10T05:00:00Z', '2024-03-11T04:00:00Z');
+    await choose('2024-11-03', '2024-11-03T04:00:00Z', '2024-11-04T05:00:00Z');
+    check(true, 'Nhật ký includes all 23 or 25 hours on the two DST changes');
+
+    // Samoa skipped Friday. Thursday still ends at the first instant of Saturday.
+    await zone('Pacific/Apia');
+    await choose('2011-12-29', '2011-12-29T10:00:00Z', '2011-12-30T10:00:00Z');
+    const before = wire.count('GET', AUDIT);
+    await setInput(page, '#audit-days-until', '2011-12-30');
+    await page.key('Enter');
+    await frame(page);
+    check(wire.count('GET', AUDIT) === before && await page.eval(
+      "document.activeElement?.id === 'audit-days-until' && document.activeElement.getAttribute('aria-invalid') === 'true'"),
+      'a missing local day is rejected in the field without sending an audit request');
+  } finally {
+    await zone('');
+  }
+  await page.click('#audit-days-week');
+  await page.waitFor(`${auditLoaded} && document.activeElement.id === 'audit-days' && document.querySelector('#audit-reset')`,
+    'choosing the week refreshes and returns focus');
+  await page.click('#audit-reset');
+  await page.waitFor(`${auditLoaded} && document.activeElement.id === 'audit-heading' && !document.querySelector('#audit-reset')`,
+    'clearing the week returns focus to the title');
+}
+
 async function selectValue(page, selector, value) {
   await page.eval(`(() => {
     const el = document.querySelector(${JSON.stringify(selector)});
@@ -519,6 +562,11 @@ async function emptyLists(page, origin, check) {
   page.cdp.listeners.push(listener);
   try {
     await page.viewport(1440, 900);
+    const widthInRem = () => page.eval(`parseFloat(getComputedStyle(document.querySelector('.vk-admin-main')).maxInlineSize)
+      / parseFloat(getComputedStyle(document.documentElement).fontSize)`);
+    await page.goto(origin + '/system/analytics');
+    await page.waitFor(q('#analytics-page'), 'analytics page');
+    check(await widthInRem() === 64, 'Thống kê keeps its 64rem width');
     await page.send('Fetch.enable', { patterns: ['/api/v1/staff/members', AUDIT].map(path =>
       ({ urlPattern: origin + path + '*', requestStage: 'Response' })) });
     for (const [route, group, tabs] of [
@@ -533,6 +581,8 @@ async function emptyLists(page, origin, check) {
         if (index) await page.click(`#${group}-tab-${tab}`);
         const root = `#${group}-results`;
         await page.waitFor(q(`${root} [data-icon="${icon}"]`), `#1444 ${tab ?? group} empty icon`);
+        if (group === 'members') check(await widthInRem() === 64, 'Thành viên keeps its 64rem width');
+        if (group === 'audit') check(await widthInRem() === 80, 'Nhật ký alone uses the wider 80rem layout');
         await page.eval('document.fonts.ready');
         await frame(page);
         const layout = await page.eval(`(() => {
@@ -769,7 +819,8 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       check(await staff.eval(`(() => {
         const el = document.activeElement;
         const box = el.getBoundingClientRect();
-        return el.id === 'audit-${id}' && box.left >= 0 && box.right <= innerWidth && box.height >= 44;
+        return el.id === 'audit-${id}' && box.left >= 0 && box.right <= innerWidth && box.height >= 44 &&
+          document.documentElement.scrollWidth <= innerWidth;
       })()`), '#929 reachable filter at 320px/200%: ' + id);
       if (id === 'filters-toggle') {
         await staff.key('Enter');
@@ -786,6 +837,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       'Escape closes the days and returns focus');
     await staff.eval("document.documentElement.style.removeProperty('font-size')");
     await staff.viewport(1440, 900);
+    await auditCalendar(staff, reads, check);
     await pickActorByKeyboard(staff, reads, admin2, check);
     await staff.waitFor(`${auditLoaded} && document.querySelector('#audit-summary').textContent.includes('khớp bộ lọc')`, 'actor filter applied');
     const expected = await allAudit(staff, `actor=${admin2}`);
@@ -810,11 +862,21 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       row.actorId === expected[i].actor_id && row.targetId === expected[i].target_id &&
       Date.parse(row.at) === Date.parse(expected[i].occurred_at)),
       '#882 AC-03: every page follows the App’s newest-first order without gaps or repeats');
+    check(await staff.eval(`(() => {
+      const groups = [...document.querySelectorAll('#audit-list .vk-admin-audit-day')];
+      const days = groups.map(group => new Set([...group.querySelectorAll('time')]
+        .map(time => new Date(time.dateTime).toDateString())));
+      return days.length > 0 && days.every(day => day.size === 1) &&
+        new Set(days.flatMap(day => [...day])).size === days.length;
+    })()`), 'pages sharing a local day append under a single heading');
     check(binaryAnswer(reads, AUDIT, 200), '#882 AC-03: audit pages negotiate Protobuf with no-store');
     const text = await staff.eval("document.querySelector('#audit-page').innerText");
     check(!text.includes(REASON), '#882 AC-03: no reason text reaches Nhật ký');
 
+    // Keep a real, older filtered response in flight while the dates change.
+    reads.holdResponse = { method: 'GET', suffix: AUDIT };
     await selectValue(staff, '#audit-target', 'automation');
+    await reads.heldAnswer();
     await staff.click('#audit-days');
     await staff.waitFor(q('#audit-days-until'), 'the day fields');
     await setInput(staff, '#audit-days-from', '2000-01-01');
@@ -822,7 +884,10 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.key('Escape');
     await staff.waitFor("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp')",
       'no matches for a day before the scratch events');
+    await reads.releaseAnswer();
     await captureState(staff, 'nhat-ky-trong');
+    check(await staff.eval("document.querySelector('#audit-results')?.innerText.includes('Không có sự kiện khớp')"),
+      'a late target response leaves the newer date filter empty');
     check(!(await staff.eval(q('#audit-more-btn'))), '#929 changing the filter drops the old pages and cursor');
 
     reads.failBefore = { method: 'GET', suffix: AUDIT };
@@ -855,6 +920,8 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       'closing the days drops a date that was never applied');
     await checkNoOverflow(staff, '/system/audit-log', check);
 
+    await staff.click('#audit-days');
+    await setInput(staff, '#audit-days-until', '2026-02-30');
     await staff.click('#audit-back');
     await staff.waitFor("location.pathname === '/system' && document.activeElement?.id === 'system-audit-link'",
       'back to Hệ thống restores the Nhật ký entry focus');
