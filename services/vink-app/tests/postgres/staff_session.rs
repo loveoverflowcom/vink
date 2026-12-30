@@ -31,13 +31,6 @@ fn native_subject(label: &str) -> &str {
     }
 }
 
-impl moderation::RecoveryInvalidator for StaffIdentity {
-    fn invalidate(&self, subject: Uuid) -> moderation::InvalidateFuture<'_> {
-        assert_eq!(subject.to_string(), ADMIN_ID);
-        Box::pin(std::future::ready(Ok(())))
-    }
-}
-
 impl IdentityResolver for StaffIdentity {
     fn resolve<'a>(&'a self, _: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
         Box::pin(std::future::ready(Resolution::Anonymous))
@@ -124,7 +117,7 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
         "test",
         PrincipalId::from_uuid(admin),
         None,
-        Some(&StaffIdentity),
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
     )
     .await
     .unwrap();
@@ -181,7 +174,7 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
         "test",
         PrincipalId::from_uuid(admin),
         None,
-        Some(&StaffIdentity),
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
     )
     .await
     .unwrap();
@@ -233,7 +226,7 @@ async fn the_staff_admin_extractor_is_the_entrance_check_for_admin_routes(pool: 
         "test",
         PrincipalId::from_uuid(admin),
         None,
-        Some(&StaffIdentity),
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
     )
     .await
     .unwrap();
@@ -632,7 +625,7 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
         "test",
         PrincipalId::from_uuid(admin),
         None,
-        Some(&StaffIdentity),
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
     )
     .await
     .unwrap();
@@ -841,9 +834,15 @@ async fn recovery_checks_the_current_seat_and_aborts_a_grant_without_identity(po
     assert!(!held);
     tx.commit().await.unwrap();
     assert!(
-        moderation::grant_admin_seat(&mut conn, "test", principal, None, Some(&StaffIdentity))
-            .await
-            .unwrap()
+        moderation::grant_admin_seat(
+            &mut conn,
+            "test",
+            principal,
+            None,
+            Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap()))
+        )
+        .await
+        .unwrap()
     );
     let (tx, held) = moderation::recovery_admission(&pool, subject)
         .await

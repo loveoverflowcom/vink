@@ -703,7 +703,7 @@ async fn staff_member_and_guest_keep_their_behaviour_when_gate_toggles(pool: PgP
         .bound
         .principal;
     let admin = dev_seed::OTHER_PRINCIPAL;
-    let admin_subject = "admin-1280";
+    let admin_subject = "11111111-1111-4111-8111-111111111280";
     sqlx::query(
         "INSERT INTO principal_bindings (principal_id, authority, subject_id)
          VALUES ($1, 'vink-identity', $2)",
@@ -714,9 +714,17 @@ async fn staff_member_and_guest_keep_their_behaviour_when_gate_toggles(pool: PgP
     .await
     .unwrap();
     let mut conn = pool.acquire().await.unwrap();
-    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
-        .await
-        .unwrap();
+    moderation::grant_admin_seat(
+        &mut conn,
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+        Some(&FixtureInvalidation(
+            Uuid::parse_str(admin_subject).unwrap(),
+        )),
+    )
+    .await
+    .unwrap();
     drop(conn);
 
     let identity = Arc::new(GateIdentity {

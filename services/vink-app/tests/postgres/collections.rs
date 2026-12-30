@@ -203,11 +203,12 @@ async fn add(app: &Router, id: Uuid, work: Uuid) {
 async fn set_admin(pool: &PgPool, admin: Uuid) {
     let mut conn = pool.acquire().await.unwrap();
     assert!(
-        vink_app::persistence::moderation::add_admin_seat(
+        vink_app::persistence::moderation::grant_admin_seat(
             &mut conn,
             "collections-test",
             PrincipalId::from_uuid(admin),
             None,
+            Some(&FixtureInvalidation(admin)),
         )
         .await
         .unwrap()
