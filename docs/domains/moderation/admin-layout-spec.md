@@ -498,7 +498,7 @@ Phạm vi [#1277](https://github.com/loveoverflowcom/vink/issues/1277), lát 02B
 Phần này đặt lên bố cục hàng chờ, màn duyệt ([#1352](https://github.com/loveoverflowcom/vink/issues/1352)) và [hồ sơ thành viên](#layoutspec--r3-tổng-quan-hồ-sơ-hệ-thống-hộp-thoại-và-trạng-thái-trang-1353), không tạo bố cục thứ hai.
 Quy tắc thuộc [MOD-17](README.md#mod-17) và [đặc tả tài khoản bot](../accounts/bot-accounts.md).
 
-- D4 · Hàng chờ ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `NOT_IMPLEMENTED`.
+- D4 · Hàng chờ ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `web` trong [Vink Admin](../../../apps/vink-admin-web/src/moderation/hub_page.rs).
 - D5 · Chi tiết ca ([#1292](https://github.com/loveoverflowcom/vink/issues/1292)) — `web` trong [Vink Admin](../../../apps/vink-admin-web/src/moderation/work_case_page/bot.rs).
 - D7 · Danh sách và hồ sơ thành viên ([#1293](https://github.com/loveoverflowcom/vink/issues/1293)) — `web` trong [Vink Admin](../../../apps/vink-admin-web/src/members).
 
@@ -572,7 +572,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
 
 Bấm lại chip đang chọn để bỏ. Chọn một mức thì mức kia tự bỏ. Chip dùng `aria-pressed`; ba chip thuộc một nhóm tên “Lọc hàng chờ” †.
 Đổi lọc đọc lại từ trang đầu, bỏ cursor và phản hồi muộn. Quay lại từ chi tiết giữ lọc, vị trí cuộn và mục vừa mở.
-Chỉ hiện trạng thái rỗng khi đã hết trang. Hàng chờ chưa có tham số lọc ở API; #1292 chọn nơi lọc.
+Chỉ hiện trạng thái rỗng khi đã hết trang. #1292 chọn CHOICE-01 A: lọc `review_level` (`admin` | `moderator`) và `author_kind` (`bot`) ở Staff API trước `LIMIT + 1`, gắn vào dấu vân `cursor`.
 
 | Lọc không có kết quả | Chữ |
 | --- | --- |

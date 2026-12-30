@@ -2475,3 +2475,95 @@ body {
 .vk-admin-bot-case .vk-admin-ref[open] {
   padding-block-end: var(--vk-space-4);
 }
+
+/* D4: Work queue filter chips and case card layout (#1292). */
+.vk-admin-work-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  margin-block-end: var(--vk-space-3);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__excerpt {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2) var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__author {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-card__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-card__level {
+  gap: var(--vk-space-1);
+}
+
+.vk-admin-work-card__level > .vk-ui-icon {
+  flex: none;
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.vk-admin-work-card__origin {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__hold {
+  flex: none;
+}

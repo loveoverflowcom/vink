@@ -719,6 +719,13 @@ pub async fn list_open_work_cases(
 
     // The level filter runs inside the query, before the keyset bound and LIMIT, so a page
     // holds as many cases as the actor may see and a hidden case leaves no gap or count.
+    let is_staff = matches!(reviewer, ReviewActor::Admin(_));
+    let filter_level = is_staff
+        .then(|| page.filters().review_level.map(|level| level.as_str()))
+        .flatten();
+    let filter_author = is_staff
+        .then(|| page.filters().author_kind.map(|kind| kind.as_str()))
+        .flatten();
     let rows: Vec<Row> = query_as(WORK_QUEUE_SQL)
         .bind(actor.as_uuid())
         .bind(global)
@@ -726,7 +733,9 @@ pub async fn list_open_work_cases(
         .bind(after_at)
         .bind(after_id)
         .bind(page.fetch())
-        .bind(matches!(reviewer, ReviewActor::Admin(_)))
+        .bind(is_staff)
+        .bind(filter_level)
+        .bind(filter_author)
         .fetch_all(&mut *tx)
         .await
         .map_err(classify)?;
@@ -827,6 +836,11 @@ pub const WORK_QUEUE_SQL: &str = "SELECT c.id, c.subject_kind, c.work_id, c.revi
             AND c.target_content_owner <> $1 AND c.target_work_owner <> $1
             AND ($2::boolean OR c.work_id = ANY($3::uuid[]))
             AND ($4::timestamptz IS NULL OR (c.created_at,c.id) > ($4,$5))
+            AND ($8::text IS NULL OR (
+                ($8 = 'admin' AND (c.state = 'escalated' OR r.min_review_level = 'admin' OR r.review_level = 'admin'))
+                OR ($8 = 'moderator' AND c.state <> 'escalated' AND r.min_review_level <> 'admin' AND r.review_level <> 'admin')
+            ))
+            AND ($9::text IS NULL OR p.kind = $9)
           ORDER BY c.created_at ASC, c.id ASC LIMIT $6";
 
 /// Resolve only admission facts, before loading private text, images or notes. Never

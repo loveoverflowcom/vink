@@ -510,7 +510,7 @@ Phiên Staff và ghế Admin hiện hành, kiểm ca, phiên bản và tự né.
 
 ## `GET /api/v1/staff/moderation/works/queue`
 
-Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ. Nhận tham số lọc tuỳ chọn review_level (admin | moderator; admin gồm cả ca escalated) và author_kind (bot | member), gắn vào cursor.
 
 - `staff.moderation.work_queue` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`
@@ -521,7 +521,7 @@ Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review
 
 ## `GET /api/v1/staff/moderation/works/queue/page`
 
-Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ.
+Phiên Staff và ghế Admin hiện hành. Xử lý cả hai mức, trả review_level, author_kind và author_standing, không trả lý do đình chỉ. Nhận tham số lọc tuỳ chọn review_level (admin | moderator; admin gồm cả ca escalated) và author_kind (bot | member), gắn vào cursor.
 
 - `staff.moderation.work_page` · moderation · KEEP · [mã nguồn](../../services/vink-app/src/http/moderation.rs)
 - Bộ lọc test: `catalog_matches_api_router`

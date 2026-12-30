@@ -407,8 +407,12 @@ async fn list_work_moderation_queue<const STAFF: bool>(
     let query = work_queue_query(actor, raw)?;
     let size = query.size();
     let page = work_queue_page(&state, actor, &query).await?;
-    let headers =
-        super::moderation_queue::legacy_link_headers(page.next_cursor.as_deref(), uri.path(), size);
+    let headers = super::moderation_queue::legacy_link_headers_filtered(
+        page.next_cursor.as_deref(),
+        uri.path(),
+        size,
+        query.filters(),
+    );
     Ok((headers, Wired(WorkModerationQueue(page.items))))
 }
 async fn list_work_moderation_page<const STAFF: bool>(

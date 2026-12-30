@@ -601,7 +601,13 @@ Cả hai route đọc cùng bề mặt Staff có `Cache-Control: no-store`.
 ### Work/appeal queue continuation (#205)
 
 - `GET /api/v1/moderation/works/queue/page`, bản Staff `GET /api/v1/staff/moderation/works/queue/page` và `GET /api/v1/staff/moderation/appeals/page`
-  trả `{items, next_cursor, authority_key}`. Query duy nhất: `limit` (mặc định 50, 1–100) và `cursor`.
+  trả `{items, next_cursor, authority_key}`. Query chung: `limit` (mặc định 50, 1–100) và `cursor`.
+  Riêng hai route Staff tác phẩm (`queue` và `queue/page`) nhận thêm `review_level` (`admin` | `moderator`;
+  `admin` gồm cả ca `state = escalated` của bot và thành viên, `moderator` gồm phần còn lại) và `author_kind`
+  (`bot` | `member`). Hai bộ lọc chạy trước `LIMIT + 1` và gắn vào dấu vân `cursor`/`authority_key` khi có mặt
+  (chuỗi rỗng không lọc giữ nguyên cursor và `authority_key` v1). Đổi bộ lọc phải bắt đầu lại từ trang đầu;
+  dùng lại cursor sang bộ lọc khác trả `422` (`field: cursor`). Product và Appeals từ chối hai tham số này
+  với `422` (`field: query`). Giá trị lọc sai/rỗng trả `422` đúng `field` (`review_level` hoặc `author_kind`).
   `next_cursor: null` chỉ có nghĩa hết trang sau response 200. Không có total.
 - Từ #1283, hàng chờ tác phẩm của Staff có phạm vi cursor và `authority_key` riêng. Staff
   nhận `422` cho cursor cũ và cần tải lại từ đầu. Product vẫn nhận cursor v1 kể cả khi ca
