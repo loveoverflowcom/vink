@@ -131,6 +131,10 @@ export async function enterAdmin(page, ctx, address, penName) {
   await page.waitFor(q('#use-registration'), 'registration entry for ' + address);
   await page.click('#use-registration');
   await registrationProof(page, ctx.args.outbox, address, ctx.seen);
+  if (!await page.eval(`(() => {
+    const fields = document.querySelectorAll('#password-register input:not([readonly]):not([type=hidden])');
+    return fields.length === 1 && fields[0].id === 'password-register-password' && fields[0].type === 'password';
+  })()`)) throw new Error('#1476 AC-01: expected just the new password after email verification');
   await fill(page, '#password-register-password', password);
   await page.click('#password-register-submit');
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, `pen-name step for ${address}`);
