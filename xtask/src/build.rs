@@ -40,6 +40,9 @@ fn binary_command(
     }
     // Only the SSR App links vink-web, whose HTML must name the same static URLs as vink.css.
     if artifact == Artifact::App && !api_only {
+        if wasm_split(release)? {
+            command.args(["--config", ERASE_VIEW_TYPES]);
+        }
         embed_static_digests(&mut command, release_digests(prefix)?.as_deref());
     }
     Ok(command)
@@ -324,10 +327,9 @@ fn link_static_namespaces(site: &Path, pkg: &Path, digests: &str) -> Result<(), 
     Ok(())
 }
 
-/// Leptos then renders through one copy per output type instead of one per closure and tuple type.
-/// Only the split CSR release uses it: a hydrated page needs the same setting on its server.
-const ERASE_VIEW_TYPES: &str =
-    r#"target.wasm32-unknown-unknown.rustflags=["--cfg", "erase_components"]"#;
+/// Share Leptos render code across closure and tuple types. Scope this Cargo option to the
+/// split bundle and its SSR binary: both targets must agree on the DOM that gets hydrated.
+const ERASE_VIEW_TYPES: &str = r#"target.'cfg(all())'.rustflags=["--cfg", "erase_components"]"#;
 
 fn bundle_at(
     release: bool,
@@ -388,10 +390,8 @@ fn bundle_at(
         profile,
         "--message-format=json-render-diagnostics",
     ]);
-    if split && feature.starts_with("csr,") {
-        wasm.args(["--config", ERASE_VIEW_TYPES]);
-    }
     if split {
+        wasm.args(["--config", ERASE_VIEW_TYPES]);
         wasm.args(["--", "-C", "link-arg=--emit-relocs"]);
     }
     let label = format!("build browser bundle (vink-web, {feature}, {profile})");
@@ -777,6 +777,19 @@ mod tests {
             }
             assert_eq!(args, expected);
         }
+    }
+
+    #[test]
+    fn only_the_ssr_binary_for_a_split_release_erases_view_types() {
+        let erases = |artifact, release, api_only| {
+            let cmd = binary_command(artifact, release, api_only, None).unwrap();
+            cmd.get_args().any(|arg| arg == ERASE_VIEW_TYPES)
+        };
+        assert_eq!(erases(Artifact::App, true, false), wasm_split(true).unwrap());
+        assert!(!erases(Artifact::App, false, false));
+        assert!(!erases(Artifact::App, true, true));
+        assert!(!erases(Artifact::Worker, true, false));
+        assert!(!erases(Artifact::Identity, true, false));
     }
 
     #[test]

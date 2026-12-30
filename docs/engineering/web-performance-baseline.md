@@ -75,7 +75,7 @@ cho toàn bộ WASM.
 Bản standalone split dựng với `--cfg erase_components` của Leptos. Mỗi kiểu đầu ra dùng chung một bản mã
 render thay vì một bản cho từng closure. Trên cùng nguồn ngày 25/12/2026, lõi giảm từ 1.242.774
 xuống 1.091.368 B, startup từ 1.261.437 xuống 1.109.992 B và tổng WASM từ 2.439.933 xuống
-2.042.807 B. SSR và hydrate không bật cờ này, vì hai phía phải dựng cùng một cây node.
+2.042.807 B.
 `wasm-opt -Oz` làm file gốc nhỏ hơn nhưng Brotli q11 lớn hơn 8%, nên không dùng.
 
 `VINK_STANDALONE_PERF_PAIR=1 cargo xtask verify web --scenario standalone --release --capture checks`
@@ -90,6 +90,10 @@ lõi. Route khác tải thêm nhóm của mình, theo bảng `split_group` trong
 [routes.rs](../../apps/vink-web/src/routes.rs), rồi mới hydrate HTML của máy chủ. Khi nhóm không tải
 được, trang giữ nội dung và liên kết, kèm nút Thử lại. Xếp hạng và tìm tác giả nằm trong lõi vì
 máy chủ dựng chúng ngay trong trang Khám phá.
+
+Với bản release tách mã, [xtask](../../xtask/src/build.rs) bật `--cfg erase_components` đồng thời
+cho App SSR và gói trình duyệt (`hydrate` hoặc `perf-probe`). Leptos dùng chung mã render và hai phía
+dựng cùng cây DOM. Bản dev và bản một khối giữ cách render mặc định.
 
 Cùng guard giới hạn Brotli q11 ở **1.850.000 B** cho lõi, **1.900.000 B** cho lõi + JS khởi động và
 **3.450.000 B** cho toàn bộ WASM. `build web --release`, image OCI và lane `perf-baseline --release`
