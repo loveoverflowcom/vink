@@ -14,10 +14,12 @@ use super::shared::{
     WorkHistorySection,
 };
 use super::state::{InFlightGuard, group_work_history, outcome_label};
-use super::{ModerationStore, back_to_queue_or};
+use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CorrectionVerdict, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
+use crate::feedback::FeedbackStore;
+use crate::feedback::state::with_report_return;
 use crate::reauth::Reauth;
 
 #[derive(Clone)]
@@ -57,10 +59,12 @@ fn corrected(result: api::WorkCorrection) -> String {
 #[component]
 pub fn WorkPage() -> impl IntoView {
     let store = ModerationStore::get();
+    let fb_store = FeedbackStore::get();
     let reauth = Reauth::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
     let work_id = Memo::new(move |_| params.with(|p| p.get("work_id").unwrap_or_default()));
+    let return_report = super::report_return();
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::WorkPostReview, Failure>>);
@@ -140,7 +144,7 @@ pub fn WorkPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/moderation", &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -344,15 +348,19 @@ pub fn WorkPage() -> impl IntoView {
         action_notice.set(None);
         leptos::task::spawn_local(async move {
             let reply = api::open_work_case(&wid, &rev_id).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
+            if in_flight.is_disposed()
+                || store.session.scope().as_ref() != Some(&scope)
+                || work_id.with_untracked(|current| current != &wid)
+                || in_flight.try_update(|g| g.finish(&ticket)) != Some(true)
+            {
                 return;
             }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
             match reply {
                 Ok(opened) => {
-                    let target = format!("/moderation/cases/{}", opened.case_id);
+                    let target = with_report_return(
+                        &format!("/moderation/cases/{}", opened.case_id),
+                        return_report.get_untracked().as_deref(),
+                    );
                     navigate.with_value(|nav| nav(&target, Default::default()));
                 }
                 Err(err) => settle_write(wid, Err(err)),
@@ -383,7 +391,7 @@ pub fn WorkPage() -> impl IntoView {
     view! {
         <section id="work-page" class="vk-admin-page" aria-labelledby="work-page-heading">
             <div class="vk-admin-backbar">
-                <crate::BackToList id="work-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
+                <ModerationBackLink id="work-back" return_report on_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="work-reload"
                     variant=ButtonVariant::Outlined
@@ -412,7 +420,7 @@ pub fn WorkPage() -> impl IntoView {
                     problem
                     missing="Không tìm thấy tác phẩm này"
                     on_retry=Callback::new(move |_| load_work(work_id.get_untracked(), true))
-                    on_back=Callback::new(move |_| go_back())
+                    on_back=Callback::new(move |_| navigate.with_value(|nav| nav("/moderation", Default::default())))
                 />
             })}
 

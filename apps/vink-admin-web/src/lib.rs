@@ -527,7 +527,9 @@ fn Shell() -> impl IntoView {
             store.clear_return_restore();
             mod_store.clear_return_restore();
             members::scroll_window_to_top();
-            focus_target_or_main("feedback-detail-heading");
+            if !fb_store.is_returning_to_conclusion() {
+                focus_target_or_main("feedback-detail-heading");
+            }
         } else {
             store.clear_return_restore();
             mod_store.clear_return_restore();

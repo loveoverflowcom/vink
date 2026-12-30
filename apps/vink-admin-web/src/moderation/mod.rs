@@ -347,6 +347,68 @@ pub fn back_to_queue_or(fallback: &str, navigate: &impl Fn(&str)) {
     }
 }
 
+fn report_return() -> Memo<Option<String>> {
+    let query = leptos_router::hooks::use_query_map();
+    Memo::new(move |_| {
+        query.with(|q| {
+            let values = q.get_all("from")?;
+            let [raw] = values.as_slice() else {
+                return None;
+            };
+            crate::feedback::state::valid_report_return_path(raw)
+        })
+    })
+}
+
+/// Keep a real href for opening another tab, intercept only plain activation.
+#[component]
+fn ModerationBackLink(
+    id: &'static str,
+    return_report: Memo<Option<String>>,
+    #[prop(into)] on_back: Callback<()>,
+) -> impl IntoView {
+    move || {
+        let report = return_report.get();
+        let from_report = report.is_some();
+        view! {
+            <vink_ui::BackLink
+                href=report.unwrap_or_else(|| "/moderation".into())
+                label=if from_report { "báo cáo" } else { "Kiểm duyệt & AI" }
+                show_destination=from_report
+                attr:id=id
+                on:click=move |ev: leptos::ev::MouseEvent| {
+                    if ev.button() == 0
+                        && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key())
+                    {
+                        ev.prevent_default();
+                        on_back.run(());
+                    }
+                }
+            />
+        }
+    }
+}
+
+/// Navigates back to the originating escalated report when `?from=` is valid, otherwise falls
+/// back to the moderation queue.
+fn navigate_back_from_moderation(
+    return_report: Option<String>,
+    fb_store: crate::feedback::FeedbackStore,
+    queue: ModerationStore,
+    navigate: &impl Fn(&str),
+) {
+    if let Some(report_path) = return_report {
+        if let Some(report_id) = crate::feedback::state::report_id_from_return_path(&report_path) {
+            fb_store.expect_return_to_conclusion(report_id);
+        }
+        navigate(&report_path);
+    } else if queue.return_restore.get_untracked() {
+        back_to_queue_or("/moderation", navigate);
+    } else {
+        navigate("/moderation");
+    }
+}
+
 pub fn restore_hub_scroll_and_focus(scroll_y: f64, focus_element_id: Option<String>) {
     #[cfg(target_arch = "wasm32")]
     {

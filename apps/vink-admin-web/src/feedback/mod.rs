@@ -32,6 +32,7 @@ pub struct FeedbackStore {
     pub feedback: RwSignal<QueueTabState<StaffReportSummary>>,
     pub escalated: RwSignal<QueueTabState<StaffReportSummary>>,
     pub return_restore: RwSignal<bool>,
+    pub focus_conclusion_for: RwSignal<Option<String>>,
 }
 
 impl FeedbackStore {
@@ -43,6 +44,7 @@ impl FeedbackStore {
             feedback: RwSignal::new(QueueTabState::default()),
             escalated: RwSignal::new(QueueTabState::default()),
             return_restore: RwSignal::new(false),
+            focus_conclusion_for: RwSignal::new(None),
         };
         provide_context(store);
         store
@@ -190,6 +192,24 @@ impl FeedbackStore {
 
     pub fn clear_return_restore(self) {
         self.return_restore.set(false);
+    }
+
+    pub fn expect_return_to_conclusion(self, report_id: &str) {
+        self.focus_conclusion_for.set(Some(report_id.to_owned()));
+    }
+
+    pub fn is_returning_to_conclusion(self) -> bool {
+        self.focus_conclusion_for.with_untracked(Option::is_some)
+    }
+
+    pub fn take_return_to_conclusion(self, report_id: &str) -> bool {
+        let matched = self
+            .focus_conclusion_for
+            .with_untracked(|target| target.as_deref() == Some(report_id));
+        if self.focus_conclusion_for.with_untracked(Option::is_some) {
+            self.focus_conclusion_for.set(None);
+        }
+        matched
     }
 }
 
