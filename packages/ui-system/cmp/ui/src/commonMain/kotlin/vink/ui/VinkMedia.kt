@@ -6,10 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -197,9 +200,65 @@ fun VinkAvatarGroup(
 }
 
 /**
- * Author name (bold; a link only when the host passes [onOpenProfile] for a verified profile)
- * before muted metadata. The avatar is decorative so the name is read once.
+ * Account kind pill (`Bot`), not a role or interactive control. The robot icon is decorative so
+ * screen readers announce only [label] once. Uses tonal `tertiary-container` without a border
+ * per `VDR-BOT-LABEL@r1` (D1/D8).
  */
+@Composable
+fun VinkBotBadge(label: String = "Bot", modifier: Modifier = Modifier) {
+    val vink = LocalVink.current
+    val iconSize = 14.dp * LocalDensity.current.fontScale
+    Row(
+        modifier = modifier
+            .heightIn(min = 22.dp)
+            .clip(RoundedCornerShape(VinkDimens.RadiusFull))
+            .background(vink.colors[ColorRole.TertiaryContainer])
+            .padding(start = 6.dp, top = 2.dp, end = 8.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            IconName.SmartToy.vector(),
+            contentDescription = null,
+            modifier = Modifier.size(iconSize),
+            tint = vink.colors[ColorRole.OnTertiaryContainer],
+        )
+        Text(
+            label,
+            style = vink.text(VinkTextRoles.BotBadge),
+            color = vink.colors[ColorRole.OnTertiaryContainer],
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@Composable
+private fun AuthorNameText(shown: String, blank: Boolean, onOpenProfile: (() -> Unit)?) {
+    val vink = LocalVink.current
+    if (onOpenProfile != null && !blank) {
+        // Same look as the Web byline link: the bold name colour, underlined.
+        val link = SpanStyle(color = vink.colors[ColorRole.OnSurface], fontWeight = FontWeight(VinkTextRoles.Label.weight), textDecoration = TextDecoration.Underline)
+        Text(
+            buildAnnotatedString { withLink(LinkAnnotation.Clickable("profile", TextLinkStyles(link)) { onOpenProfile() }) { append(shown) } },
+            style = vink.text(VinkTextRoles.Body),
+        )
+    } else {
+        Text(
+            shown,
+            style = vink.text(VinkTextRoles.Body),
+            fontWeight = if (blank) null else FontWeight(VinkTextRoles.Label.weight),
+            color = vink.colors[if (blank) ColorRole.OnSurfaceVariant else ColorRole.OnSurface],
+        )
+    }
+}
+
+/**
+ * Author name (bold; a link only when the host passes [onOpenProfile] for a verified profile)
+ * before optional [VinkBotBadge] and muted metadata. The avatar is decorative so the name is read
+ * once, and semantics order stays name → Bot → metadata (D8).
+ */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun VinkAuthorByline(
     name: String,
@@ -209,28 +268,27 @@ fun VinkAuthorByline(
     meta: List<String> = emptyList(),
     size: AvatarSize = AvatarSize.Feed,
     narrow: Boolean = false,
+    isBot: Boolean = false,
+    botLabel: String = "Bot",
     onOpenProfile: (() -> Unit)? = null,
 ) {
-    val vink = LocalVink.current
     val blank = name.isBlank()
     val shown = if (blank) "Chưa có tên tác giả" else name
+    val showBot = isBot && !blank
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space3), verticalAlignment = Alignment.CenterVertically) {
         VinkAvatar(name.takeUnless { blank }, identityKey, image = image, size = size, decorative = true, narrow = narrow)
         Column(Modifier.weight(1f, fill = false)) {
-            if (onOpenProfile != null && !blank) {
-                // Same look as the Web byline link: the bold name colour, underlined.
-                val link = SpanStyle(color = vink.colors[ColorRole.OnSurface], fontWeight = FontWeight(VinkTextRoles.Label.weight), textDecoration = TextDecoration.Underline)
-                Text(
-                    buildAnnotatedString { withLink(LinkAnnotation.Clickable("profile", TextLinkStyles(link)) { onOpenProfile() }) { append(shown) } },
-                    style = vink.text(VinkTextRoles.Body),
-                )
+            if (showBot) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
+                    verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AuthorNameText(shown = shown, blank = blank, onOpenProfile = onOpenProfile)
+                    VinkBotBadge(label = botLabel)
+                }
             } else {
-                Text(
-                    shown,
-                    style = vink.text(VinkTextRoles.Body),
-                    fontWeight = if (blank) null else FontWeight(VinkTextRoles.Label.weight),
-                    color = vink.colors[if (blank) ColorRole.OnSurfaceVariant else ColorRole.OnSurface],
-                )
+                AuthorNameText(shown = shown, blank = blank, onOpenProfile = onOpenProfile)
             }
             val details = meta.filter { it.isNotBlank() }
             if (details.isNotEmpty()) VinkText(details.joinToString(" · "), role = TypeRole.Caption, tone = TextTone.Muted)

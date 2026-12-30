@@ -1,5 +1,6 @@
 package vink.mobile.shared.ui.reader
 
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.Publication
@@ -19,10 +20,13 @@ internal data class ReaderAuthorUi(
     val identityKey: String?,
     val linked: PublicAuthorRef?,
     val isModerator: Boolean,
+    val isBot: Boolean = false,
+    val conflictingModeratorRole: Boolean = false,
 )
 
 internal data class ReplacementCopy(
     val authorName: String?,
+    val isBot: Boolean = false,
     val heading: String,
     val tag: String,
 )
@@ -40,12 +44,19 @@ internal fun formatUtcDate(rfc3339: String): String {
 }
 
 internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = ReaderCopy.Vi): ReaderAuthorUi = when (val auth = publication.author) {
-    is AuthorProjection.Linked -> ReaderAuthorUi(
-        name = auth.author.penName.ifBlank { publication.authorDisplayName },
-        identityKey = auth.author.handle.ifBlank { null },
-        linked = auth.author,
-        isModerator = auth.author.isModerator == true,
-    )
+    is AuthorProjection.Linked -> {
+        val isBot = auth.author.accountKind == AccountKind.Bot && auth.author.penName.isNotBlank()
+        val conflicting = isBot && auth.author.isModerator == true
+        ReaderAuthorUi(
+            name = auth.author.penName.ifBlank { publication.authorDisplayName },
+            identityKey = auth.author.handle.ifBlank { null },
+            linked = auth.author,
+            // D1: at most one badge; when data conflicts, show Bot only and flag the conflict.
+            isModerator = auth.author.isModerator == true && !isBot,
+            isBot = isBot,
+            conflictingModeratorRole = conflicting,
+        )
+    }
     is AuthorProjection.Deleted -> ReaderAuthorUi(
         name = auth.label.ifBlank { copy.deletedAccount },
         identityKey = null,
@@ -57,6 +68,7 @@ internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = Reader
         identityKey = null,
         linked = null,
         isModerator = false,
+        isBot = auth.accountKind == AccountKind.Bot && auth.label.isNotBlank(),
     )
     AuthorProjection.Unsupported -> ReaderAuthorUi(
         name = copy.unknownAuthor,
@@ -75,19 +87,25 @@ internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = Reader
 internal fun replacementCopy(outcome: ReaderOutcome.Replacement, copy: ReaderCopy = ReaderCopy.Vi): ReplacementCopy = when (outcome) {
     is ReaderOutcome.Hidden -> ReplacementCopy(
         authorName = null,
+        isBot = false,
         heading = copy.hiddenTitle,
         tag = "reader-hidden",
     )
     is ReaderOutcome.AuthorDeleted -> ReplacementCopy(
         authorName = null,
+        isBot = false,
         heading = copy.deletedTitle,
         tag = "reader-author-deleted",
     )
-    is ReaderOutcome.ReviewWithdrawn -> ReplacementCopy(
-        authorName = outcome.authorName.takeIf { it.isNotBlank() },
-        heading = copy.withdrawnTitle,
-        tag = "reader-review-withdrawn",
-    )
+    is ReaderOutcome.ReviewWithdrawn -> {
+        val visibleAuthor = outcome.authorName.takeIf { it.isNotBlank() }
+        ReplacementCopy(
+            authorName = visibleAuthor,
+            isBot = visibleAuthor != null && outcome.accountKind == AccountKind.Bot,
+            heading = copy.withdrawnTitle,
+            tag = "reader-review-withdrawn",
+        )
+    }
 }
 
 internal fun failureProblem(failure: ReadFailure, copy: ReaderCopy = ReaderCopy.Vi): Problem = when (failure) {

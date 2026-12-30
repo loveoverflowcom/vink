@@ -6,6 +6,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
@@ -53,10 +55,12 @@ import vink.ui.TypeRole
 import vink.ui.VinkAuthorByline
 import vink.ui.VinkAvatar
 import vink.ui.VinkAvatarGroup
+import vink.ui.VinkBotBadge
 import vink.ui.VinkButton
 import vink.ui.VinkCatalog
 import vink.ui.VinkCheckbox
 import vink.ui.VinkContainer
+import vink.ui.VinkDimens
 import vink.ui.VinkDivider
 import vink.ui.VinkFilterChip
 import vink.ui.VinkFixture
@@ -125,6 +129,7 @@ fun ComponentSpecimen(id: String, scenario: String): Boolean {
         "identity.avatar" -> IdentityAvatar(scenario)
         "identity.avatar-group" -> IdentityGroup(scenario == "absent-identity")
         "identity.author-byline" -> IdentityByline(scenario == "long-label")
+        "identity.bot-badge" -> IdentityBotBadge(scenario == "long-label")
         "identity.image-frame" -> IdentityFrame(scenario == "image-error")
         "composition.nested" -> Composition(scenario == "narrow")
         else -> return StateSpecimen(id, scenario) || NavigationSpecimen(id, scenario)
@@ -645,6 +650,32 @@ private fun IdentityByline(long: Boolean) {
     VinkAuthorByline(name, key, Modifier.testTag("byline:spotlight"), meta = listOf(VinkFixture.CAPTION, "byline spotlight"), size = AvatarSize.Spotlight)
     VinkAuthorByline(name, key, Modifier.testTag("byline:reader"), meta = listOf(VinkFixture.CAPTION, "byline reader"), size = AvatarSize.Reader) { log("byline → mở hồ sơ (host)") }
     VinkAuthorByline("  ", null, Modifier.testTag("byline:blank"), meta = listOf("Tên trống được nói rõ"))
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun IdentityBotBadge(long: Boolean) {
+    val log = LocalPreviewLog.current
+    val name = if (long) "Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng" else "Gợi Chuyện"
+    Note("Nhãn nằm sau tên, ngoài liên kết và trước ngày. Trang thu hồi dùng cùng viên tonal.")
+    VinkAuthorByline(
+        name,
+        "goi-chuyen-7k2m",
+        Modifier.testTag("bot-badge:byline"),
+        meta = listOf(VinkFixture.CAPTION),
+        size = AvatarSize.Reader,
+        onOpenProfile = { log("bot-byline → mở hồ sơ (host)") },
+        isBot = true,
+    )
+    FlowRow(
+        Modifier.testTag("bot-badge:replacement"),
+        horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2),
+        verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+        VinkText(name, role = TypeRole.Caption, tone = TextTone.Muted)
+        VinkBotBadge()
+    }
 }
 
 @Composable

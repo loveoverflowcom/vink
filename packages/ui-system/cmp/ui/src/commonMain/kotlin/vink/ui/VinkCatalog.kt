@@ -306,7 +306,7 @@ object VinkCatalog {
             summary = "Loại tài khoản sau bút danh, nằm ngoài liên kết và trước thời gian.",
             scenarios = listOf(Scenario("default", "Dòng tác giả và hồ sơ"), Scenario("long-label", "Bút danh dài")),
             leptos = "implemented-unverified",
-            cmp = "unsupported",
+            cmp = "implemented-unverified",
         ),
         CatalogEntry(
             id = "identity.image-frame",

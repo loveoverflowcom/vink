@@ -714,7 +714,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
             },
         ],
         leptos: "implemented-unverified",
-        cmp: "unsupported",
+        cmp: "implemented-unverified",
     },
     CatalogEntry {
         id: "identity.image-frame",

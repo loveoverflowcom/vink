@@ -830,10 +830,7 @@
       ],
       "status": {
         "leptos": "implemented-unverified",
-        "cmp": "unsupported"
-      },
-      "unsupported": {
-        "cmp": "Viên trên CMP Reader và trang thu hồi thuộc #1291. CMP không dùng cỡ hồ sơ."
+        "cmp": "implemented-unverified"
       }
     },
     {
