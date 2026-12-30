@@ -249,7 +249,20 @@ pub fn reported_by_viewer(detail: &StaffReportDetail, viewer: Option<&str>) -> b
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DecisionCandidate {
     pub version: i64,
-    pub label: String,
+    pub action_label: &'static str,
+    pub actor: Option<api::PersonRef>,
+    pub actor_id: Option<String>,
+    pub actor_role: Option<String>,
+    pub occurred_at: String,
+}
+
+fn inferred_role_key(provenance: Option<&str>) -> Option<&'static str> {
+    match provenance {
+        Some("admin") => Some("admin"),
+        Some("moderator" | "governance_grant" | "legacy_grant") => Some("moderator"),
+        Some("system") => Some("system"),
+        _ => None,
+    }
 }
 
 /// Decisions recorded after the version the reporter saw that the App can link to an
@@ -272,15 +285,17 @@ pub fn decision_candidates(
                 let version = event.moderation_version?;
                 (version > observed).then(|| DecisionCandidate {
                     version,
-                    label: format!(
-                        "v{version} · {} nhận xét · {}",
-                        if event.action == "hide" {
-                            "Ẩn"
-                        } else {
-                            "Gỡ"
-                        },
-                        event.occurred_at
-                    ),
+                    action_label: if event.action == "hide" {
+                        "Đã ẩn nhận xét"
+                    } else {
+                        "Đã gỡ nhận xét"
+                    },
+                    actor: event.actor.clone(),
+                    actor_id: event.actor_id.clone(),
+                    actor_role: event.actor_role.clone().or_else(|| {
+                        inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)
+                    }),
+                    occurred_at: event.occurred_at.clone(),
                 })
             })
             .collect()
@@ -298,7 +313,13 @@ pub fn decision_candidates(
                 let version = event.decision_version?;
                 (version > observed).then(|| DecisionCandidate {
                     version,
-                    label: format!("v{version} · Rút bản công khai · {}", event.occurred_at),
+                    action_label: "Đã thu hồi bản bị báo cáo",
+                    actor: event.actor.clone(),
+                    actor_id: event.actor_id.clone(),
+                    actor_role: event.actor_role.clone().or_else(|| {
+                        inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)
+                    }),
+                    occurred_at: event.occurred_at.clone(),
                 })
             })
             .collect()
@@ -306,6 +327,130 @@ pub fn decision_candidates(
     out.sort_by_key(|c| std::cmp::Reverse(c.version));
     out.dedup_by_key(|c| c.version);
     out
+}
+
+/// Vietnamese role label shown beneath an actor's name in the conclusion card.
+pub fn role_display_label(raw: Option<&str>) -> Option<&'static str> {
+    match raw {
+        Some("admin") => Some("Quản trị viên"),
+        Some("moderator" | "governance_grant" | "legacy_grant") => Some("Kiểm duyệt viên"),
+        Some("system") => Some("Hệ thống"),
+        _ => None,
+    }
+}
+
+/// Actor display name, falling back to a shortened ID or “Hệ thống” when absent.
+pub fn actor_display_name(actor: Option<&api::PersonRef>, actor_id: Option<&str>) -> String {
+    if let Some(name) = actor
+        .map(|person| person.display_name.trim())
+        .filter(|name| !name.is_empty())
+    {
+        return name.to_owned();
+    }
+    actor_id
+        .filter(|id| !id.is_empty())
+        .map(crate::identity::short_id)
+        .unwrap_or_else(|| "Hệ thống".into())
+}
+
+/// Combines viewer ownership (“Bạn”) and role label for the decision/result metadata line.
+pub fn actor_role_prefix(is_viewer: bool, role: Option<&str>) -> Option<String> {
+    match (is_viewer, role) {
+        (true, Some(role)) => Some(format!("Bạn · {role}")),
+        (true, None) => Some("Bạn".into()),
+        (false, Some(role)) => Some(role.to_owned()),
+        (false, None) => None,
+    }
+}
+
+/// Title shown on the closed conclusion card.
+pub fn closed_disposition_title(disposition: &str) -> String {
+    match disposition {
+        "actioned" => "Đã xử lý".into(),
+        "dismissed" => "Đã bỏ qua".into(),
+        other => disposition_label(other),
+    }
+}
+
+/// Copy shown when an escalated content report has no eligible moderation decision yet.
+pub fn no_decision_copy(report: &StaffReportSummary) -> &'static str {
+    if report.comment_id.is_some() {
+        "Chưa có quyết định ẩn hoặc gỡ."
+    } else {
+        "Chưa có quyết định gỡ."
+    }
+}
+
+/// Moderation target path for an escalated content report (comment takes precedence).
+pub fn moderation_target_path(report: &StaffReportSummary) -> Option<String> {
+    if let Some(comment) = &report.comment_id {
+        Some(format!(
+            "/moderation/comments/{}",
+            api::encode_query_component(comment)
+        ))
+    } else {
+        report
+            .work_id
+            .as_ref()
+            .map(|work| format!("/moderation/works/{}", api::encode_query_component(work)))
+    }
+}
+
+/// Label for a radio option when multiple eligible decisions exist (no raw “v…” version label).
+pub fn candidate_option_label(item: &DecisionCandidate, is_viewer: bool) -> String {
+    let name = actor_display_name(item.actor.as_ref(), item.actor_id.as_deref());
+    let role_prefix = actor_role_prefix(is_viewer, role_display_label(item.actor_role.as_deref()));
+    // Match Timestamp::Absolute on the single-decision card, including its explicit UTC fallback.
+    let time = vink_patterns::viewer_clock_time(&item.occurred_at)
+        .zip(vink_patterns::viewer_calendar_day(&item.occurred_at))
+        .map(|(clock, day)| format!("{clock}, {day}"))
+        .or_else(|| vink_intl::utc_instant(&item.occurred_at).map(vink_intl::utc_label))
+        .unwrap_or_else(|| vink_intl::INVALID.to_owned());
+    match role_prefix {
+        Some(role) => format!("{} · {name} · {role} · {time}", item.action_label),
+        None => format!("{} · {name} · {time}", item.action_label),
+    }
+}
+
+/// Validates a `?from=` return path so moderation pages only ever link back to an escalated
+/// report inside Vink Admin (CHOICE-01).
+pub fn valid_report_return_path(raw: &str) -> Option<String> {
+    report_id_from_return_path(raw).map(|_| raw.to_owned())
+}
+
+pub fn report_id_from_return_path(raw: &str) -> Option<&str> {
+    let (_, id) = raw.rsplit_once('/')?;
+    if id.is_empty()
+        || !id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        return None;
+    }
+    (detail_href(ReportLane::Escalated, id) == raw).then_some(id)
+}
+
+/// Appends a validated `?from=` parameter to a moderation route path.
+pub fn with_report_return(target_path: &str, return_path: Option<&str>) -> String {
+    match return_path.and_then(valid_report_return_path) {
+        Some(from) => format!("{target_path}?from={}", api::encode_query_component(&from)),
+        None => target_path.to_owned(),
+    }
+}
+
+/// In-memory draft key for an Admin's unsent report resolution reason.
+pub fn draft_reason_key(lane: ReportLane, report_id: &str) -> String {
+    format!("/feedback/{}/{report_id}#reason", lane_segment(lane))
+}
+
+/// Keeps the current selected candidate if it is still eligible; otherwise picks the newest.
+pub fn reconcile_selected_candidate(
+    current: Option<i64>,
+    list: &[DecisionCandidate],
+) -> Option<i64> {
+    current
+        .filter(|version| list.iter().any(|item| item.version == *version))
+        .or_else(|| list.first().map(|item| item.version))
 }
 
 /// What the server's record says about a resolution whose answer was lost.
@@ -345,14 +490,6 @@ pub fn reconcile(
     }
 }
 
-/// Parses the related decision version the Admin typed (positive integer).
-pub fn parse_related(raw: &str) -> Result<i64, &'static str> {
-    match raw.trim().parse::<i64>() {
-        Ok(version) if version > 0 => Ok(version),
-        _ => Err("Nhập phiên bản quyết định là số nguyên dương (ví dụ 3)."),
-    }
-}
-
 /// R2 09/14: pre-readback conflict/unknown-ACK banner copy shown while resolution controls stay locked.
 pub fn conflict_banner_copy(uncertain: bool, has_draft: bool) -> (&'static str, String) {
     let draft_prefix = if has_draft {
@@ -389,8 +526,7 @@ pub fn draft_after_reconcile(
         return None;
     }
     unsent_draft
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
+        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
 }
 
@@ -551,9 +687,6 @@ mod tests {
             ReportLane::Feedback,
             StaffReportDisposition::Actioned
         ));
-        assert_eq!(parse_related(" 3 "), Ok(3));
-        assert!(parse_related("0").is_err());
-        assert!(parse_related("v3").is_err());
     }
 
     #[test]
@@ -564,6 +697,14 @@ mod tests {
         withdrawn.decision_version = Some(4);
         withdrawn.case_id = Some("case".into());
         withdrawn.publicly_withdrawn = true;
+        withdrawn.actor_role = Some("moderator".into());
+        withdrawn.actor = Some(api::PersonRef {
+            principal_id: "mod-1".into(),
+            display_name: "Trần Bình".into(),
+            handle: Some("tranbinh".into()),
+            avatar: None,
+            standing: "active".into(),
+        });
         let mut before_seen = withdrawn.clone();
         before_seen.decision_version = Some(2);
         let mut other_revision = withdrawn.clone();
@@ -577,11 +718,20 @@ mod tests {
             comment_id: None,
             events: vec![withdrawn, before_seen, other_revision, no_case],
         };
-        let versions: Vec<_> = decision_candidates(&report, &history)
-            .into_iter()
-            .map(|c| c.version)
-            .collect();
-        assert_eq!(versions, [4]);
+        let list = decision_candidates(&report, &history);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].version, 4);
+        assert_eq!(list[0].action_label, "Đã thu hồi bản bị báo cáo");
+        assert!(!list[0].action_label.starts_with('v'));
+        assert_eq!(
+            actor_display_name(list[0].actor.as_ref(), list[0].actor_id.as_deref()),
+            "Trần Bình"
+        );
+        assert_eq!(
+            role_display_label(list[0].actor_role.as_deref()),
+            Some("Kiểm duyệt viên")
+        );
+        assert_eq!(no_decision_copy(&report), "Chưa có quyết định gỡ.");
     }
 
     #[test]
@@ -589,10 +739,12 @@ mod tests {
         let report = summary_of("content_comment", "escalated", 2);
         let mut hide = history_event("hide");
         hide.moderation_version = Some(3);
+        hide.provenance_kind = Some("moderator".into());
         let mut restore = history_event("restore");
         restore.moderation_version = Some(4);
         let mut remove = history_event("remove");
         remove.moderation_version = Some(5);
+        remove.actor_role = Some("admin".into());
         let mut old = history_event("hide");
         old.moderation_version = Some(1);
         let history = ModerationHistory {
@@ -600,11 +752,106 @@ mod tests {
             comment_id: Some("c1".into()),
             events: vec![hide, restore, remove, old],
         };
-        let versions: Vec<_> = decision_candidates(&report, &history)
-            .into_iter()
-            .map(|c| c.version)
-            .collect();
+        let list = decision_candidates(&report, &history);
+        let versions: Vec<_> = list.iter().map(|c| c.version).collect();
         assert_eq!(versions, [5, 3]);
+        assert_eq!(list[0].action_label, "Đã gỡ nhận xét");
+        assert_eq!(
+            role_display_label(list[0].actor_role.as_deref()),
+            Some("Quản trị viên")
+        );
+        assert_eq!(list[1].action_label, "Đã ẩn nhận xét");
+        assert_eq!(
+            role_display_label(list[1].actor_role.as_deref()),
+            Some("Kiểm duyệt viên")
+        );
+        assert_eq!(no_decision_copy(&report), "Chưa có quyết định ẩn hoặc gỡ.");
+        assert_eq!(reconcile_selected_candidate(Some(3), &list), Some(3));
+        assert_eq!(reconcile_selected_candidate(Some(99), &list), Some(5));
+        assert_eq!(reconcile_selected_candidate(None, &list), Some(5));
+        let mut named = list[0].clone();
+        named.actor = Some(api::PersonRef {
+            principal_id: "adm-1".into(),
+            display_name: "Trần Minh Khôi".into(),
+            handle: None,
+            avatar: None,
+            standing: "active".into(),
+        });
+        let other_label = candidate_option_label(&named, false);
+        assert!(other_label.contains("Đã gỡ nhận xét"), "{other_label}");
+        assert!(other_label.contains("Trần Minh Khôi"), "{other_label}");
+        assert!(other_label.contains("Quản trị viên"), "{other_label}");
+        assert!(other_label.contains("UTC"), "{other_label}");
+        assert!(!other_label.contains("v5"), "{other_label}");
+        let self_label = candidate_option_label(&named, true);
+        assert!(self_label.contains("Bạn · Quản trị viên"), "{self_label}");
+        let hide_label = candidate_option_label(&list[1], false);
+        assert!(hide_label.contains("Đã ẩn nhận xét"), "{hide_label}");
+        assert!(hide_label.contains("Kiểm duyệt viên"), "{hide_label}");
+        assert!(!hide_label.contains("v3"), "{hide_label}");
+    }
+
+    #[test]
+    fn return_path_only_accepts_internal_escalated_reports() {
+        let valid = "/feedback/escalated/0194b1a2-7c00-7abc-8def-11223344a001";
+        assert_eq!(valid_report_return_path(valid), Some(valid.to_owned()));
+        assert_eq!(
+            report_id_from_return_path(valid),
+            Some("0194b1a2-7c00-7abc-8def-11223344a001")
+        );
+        assert_eq!(
+            with_report_return("/moderation/works/w1", Some(valid)),
+            "/moderation/works/w1?from=%2Ffeedback%2Fescalated%2F0194b1a2-7c00-7abc-8def-11223344a001"
+        );
+        for rejected in [
+            "",
+            "/feedback/escalated/",
+            "/feedback/accounts/r1",
+            "/feedback",
+            "/moderation",
+            "https://evil.example/feedback/escalated/r1",
+            "//evil.example/feedback/escalated/r1",
+            "javascript:alert(1)",
+            "/feedback/escalated/../members/1",
+            "/feedback/escalated/a/b",
+            "/feedback/escalated/r1?x=1",
+            "/feedback/escalated/r1#frag",
+            "/feedback/escalated/r1%2f..",
+            "/feedback/escalated/a\\b",
+            "/feedback/escalated/..",
+            "/feedback/escalated/a\nb",
+        ] {
+            assert_eq!(valid_report_return_path(rejected), None, "{rejected}");
+            assert_eq!(
+                with_report_return("/moderation/works/w1", Some(rejected)),
+                "/moderation/works/w1"
+            );
+        }
+        assert_eq!(
+            actor_role_prefix(true, Some("Quản trị viên")),
+            Some("Bạn · Quản trị viên".to_owned())
+        );
+        assert_eq!(actor_role_prefix(true, None), Some("Bạn".to_owned()));
+        assert_eq!(
+            actor_role_prefix(false, Some("Kiểm duyệt viên")),
+            Some("Kiểm duyệt viên".to_owned())
+        );
+        assert_eq!(closed_disposition_title("actioned"), "Đã xử lý");
+        assert_eq!(closed_disposition_title("dismissed"), "Đã bỏ qua");
+        assert_eq!(
+            draft_reason_key(ReportLane::Escalated, "r1"),
+            "/feedback/escalated/r1#reason"
+        );
+        let work = summary_of("content_work", "escalated", 2);
+        assert_eq!(
+            moderation_target_path(&work),
+            Some("/moderation/works/w1".to_owned())
+        );
+        let comment = summary_of("content_comment", "escalated", 2);
+        assert_eq!(
+            moderation_target_path(&comment),
+            Some("/moderation/comments/c1".to_owned())
+        );
     }
 
     #[test]
@@ -678,7 +925,7 @@ mod tests {
 
         assert_eq!(
             draft_after_reconcile(Some("  Nháp chưa ghi  "), Some(&Reconciled::Other), false),
-            Some("Nháp chưa ghi".to_string())
+            Some("  Nháp chưa ghi  ".to_string())
         );
         assert_eq!(
             draft_after_reconcile(Some("  Nháp  "), Some(&Reconciled::Ours), false),
