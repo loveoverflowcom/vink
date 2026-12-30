@@ -1,5 +1,6 @@
 //! Product second factor. No challenge supplied by a request body can choose a ceremony.
 use super::*;
+mod recovery;
 #[cfg(test)]
 mod tests;
 pub(super) use crate::http::proto::vink::product::factor::v1 as pb;
@@ -18,6 +19,7 @@ const MANAGEMENT: &str = "__Host-vink_factor_verification";
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
+        .merge(recovery::routes())
         .route("/auth/two-factor", get(status))
         .route("/auth/two-factor/verification/challenges", post(challenge))
         .route("/auth/two-factor/setup", post(setup).delete(cancel_setup))

@@ -44,6 +44,7 @@ use crate::persistence::{SchemaState, role_is_privileged, schema_state};
 use crate::proto::rpc_pb;
 
 mod deletion;
+mod factor_recovery;
 mod factors;
 mod google;
 mod recovery;
@@ -150,6 +151,10 @@ impl IntoResponse for ContractError {
 pub fn router(state: IdentityState) -> Router {
     let contract = Router::new()
         .route("/identity/v1/capabilities", get(capabilities))
+        .route(
+            "/identity/v1/second-factor/recovery",
+            post(factor_recovery::perform),
+        )
         .route("/identity/v1/second-factor", post(factors::perform))
         .route(
             "/identity/v1/statistics/accounts-created",

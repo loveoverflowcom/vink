@@ -445,8 +445,8 @@ production, rồi bị ngừng nhận và xóa. Điều kiện vận hành ở
 - **Xóa tài khoản.** Có phiên thì chỉ cần `password`; tài khoản lấy từ phiên. Email hoặc tên của người khác gửi kèm bị từ
   chối như sai mật khẩu và chỉ tính vào tài khoản của phiên.
 
-**Bước hai ở Identity (#1467), chưa mở ở App.** Thành viên tự bật TOTP, khi đó mật khẩu, mã email và Google đều chỉ là bước
-một. Identity giữ khóa, mã dự phòng và lượt chờ. App giữ ghế Admin và cờ mở tính năng.
+**Bước hai ở Identity và App (#1467, #1468, #1470), thiết lập mặc định tắt.** Thành viên tự bật TOTP, khi đó mật khẩu, mã email và Google đều chỉ là bước
+một. Identity giữ khóa, mã dự phòng và lượt chờ. App giữ ghế Admin và cờ mở tính năng. Khi khôi phục, App giữ khóa đọc ghế qua RPC ghi của Identity. Việc cấp ghế cần đóng yêu cầu đang chờ trước khi commit. [Quy trình vận hành](authentication-operations.md#khôi-phục-xác-thực-hai-bước).
 Chỉ cửa cấp phiên của #1475 nhận bằng chứng đã kiểm và tạo phiên trong giao dịch dùng mã.
 [Đặc tả](two-factor-authentication.md), [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) `PRODUCT_CONFIRMED` ngày 30/12/2026.
 

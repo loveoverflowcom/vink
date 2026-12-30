@@ -1266,3 +1266,11 @@ Hủy, đóng hoặc hoàn thành sẽ xóa cookie. Người bị đình chỉ n
 cấp bị thu hồi. App tắt thiết lập trả `404` cho hai POST setup, Identity cũ trả `404` qua App
 cho RPC chưa có. Xem [thứ tự cập nhật](../../../../../docs/domains/accounts/authentication-operations.md)
 và [ví dụ curl](../../../../../docs/api/curl-examples.md).
+
+## Khôi phục bước hai (#1470)
+
+Năm thao tác `/api/v1/auth/two-factor/recovery` có [hợp đồng](proto/vink/product/factor/v1/factor.proto)
+và [mẫu hai codec](catalog.toml). Mọi yêu cầu cần Origin Product chính xác, có giới hạn theo
+mạng và trả `Cache-Control: no-store`. Không nhận bearer hay query. Mã dùng cookie Strict,
+Secure, HttpOnly `__Host-vink_factor_recovery` cùng lượt chờ `__Host-vink_second_factor`.
+Khi hoàn tất trả 204, không có cookie phiên mới. Cần đăng nhập lại.

@@ -516,3 +516,23 @@ shasum -a 256 target/{v2304/target/,}debug/vink-{app,identity}
 
 Xác nhận cả hai tổ hợp đều giữ tài khoản đối chứng hoạt động, cùng các chốt lùi schema,
 khóa bị thiếu, số mã ở bản khôi phục và kết quả sau cách ly. Chỉ ghi số liệu tổng hợp.
+
+### Diễn tập khôi phục TOTP (#1470)
+
+Trên cluster thử riêng, dùng đúng Identity liền trước và một thư mục archive mới.
+Giữ slot cho từng lệnh, lưu SHA cùng kết quả thử. Biến dưới đây chỉ được đọc bởi xtask.
+
+```bash
+set -eo pipefail
+mkdir -p target
+mkdir target/base
+git archive 51e5195a2cc4e869ac74c3a7934d710a853128d5 | tar -xf - -C target/base
+(
+  cd target/base
+  python3.13 ./tools/local-budget run --low-disk -- cargo build --locked -p vink-identity --bin vink-identity
+)
+VINK_RECOVERY_DRILL=1 python3.13 ./tools/local-budget run --low-disk -- cargo xtask verify api live --scenario two-factor
+```
+
+Kiểm khóa cấp ghế qua hai DB, tình trạng đình chỉ, thao tác của người vận hành, bản cũ
+và phục hồi riêng rồi lùi và nâng schema. Xem [quy trình](../domains/accounts/authentication-operations.md#khôi-phục-xác-thực-hai-bước).

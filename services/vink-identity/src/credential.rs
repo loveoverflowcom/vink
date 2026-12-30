@@ -70,6 +70,10 @@ pub struct ChallengeHandle {
 }
 
 impl ChallengeHandle {
+    pub(crate) fn for_cancellation(id: Uuid, secret: [u8; SECRET_BYTES]) -> Self {
+        Self { id, secret }
+    }
+
     pub fn generate(id: Uuid) -> Result<Self, RandomUnavailable> {
         let mut secret = [0; SECRET_BYTES];
         random(&mut secret)?;

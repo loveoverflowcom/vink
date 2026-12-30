@@ -112,10 +112,11 @@ impl Live {
         )
         .unwrap();
         let wake = Arc::new(Notify::new());
-        let store =
-            AccountStore::new(pool.clone(), Policy::default(), wake.clone()).with_factor_keys(keys);
+        let store = AccountStore::new(pool.clone(), Policy::default(), wake.clone())
+            .with_factor_keys(keys.clone());
         let transport = Arc::new(LocalOutbox::open(&outbox).unwrap());
-        let worker = Worker::new(pool.clone(), transport, DeliveryPolicy::default(), wake);
+        let worker = Worker::new(pool.clone(), transport, DeliveryPolicy::default(), wake)
+            .with_factor_keys(keys);
         let authority = Authority::new_native(
             store,
             MethodCapabilities {

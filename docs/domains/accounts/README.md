@@ -163,7 +163,7 @@ Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật
 
 - **Nghiệm thu** — Tài khoản chưa bật đăng nhập như trước. Tài khoản đã bật qua bước một bằng bất kỳ cách nào đều chưa có phiên và chưa ghi liên kết Google. Mã đúng cấp phiên đúng một lần. Dùng lại mã, sai 5 lần trong một lượt, quá 5 phút hoặc quá 10 lần sai trong 15 phút đều bị từ chối. Lỗi hệ thống không cấp phiên. Người chưa qua bước một không biết tài khoản nào đã bật. Khóa thiết lập quá 30 phút hoặc chưa nhập đúng mã thì TOTP chưa bật
 - **Đề xuất UX và dữ liệu** — Tham số RFC 6238, cách mã hóa khóa, lượt chờ và cờ mở tính năng theo [mục 8](two-factor-authentication.md#8-dữ-liệu-và-thiết-kế-đề-xuất)
-- **Phạm vi lát triển khai gốc** — Identity và App đã có API, chờ giao diện và khôi phục. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt
+- **Phạm vi lát triển khai gốc** — Identity và App đã có API, chờ giao diện. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt
 - **Bằng chứng cần có** — PostgreSQL thật cho dùng lại mã, giới hạn đồng thời và đổi khóa giữa hai bước. Hai binary thật cho mọi cách đăng nhập. Identity bản trước không cấp được phiên cho tài khoản đã bật
 - **Mốc truy vết trong nguồn** — T1–T17 và T20 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-TOTP@r1` ký cùng ngày
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
@@ -179,7 +179,7 @@ Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật
 Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã ứng dụng được một lần và không bao giờ thay bước một. Ở Product, mã dùng được khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản, không dùng để đổi email. Ở Vink Admin, mã dùng được khi đăng nhập và xác thực lại, gồm thu hồi ghế Admin cuối. Đổi ứng dụng giữ bộ mã, tắt TOTP hủy cả bộ. Nhắc khi còn từ 3 mã trở xuống và khi hết. Gửi thư khi một mã được dùng và khi tạo bộ mới
 
 - **Nghiệm thu** — Hai yêu cầu cùng dùng một mã thì một yêu cầu thành công. Tạo bộ mới làm mọi mã cũ hết hiệu lực ngay. Không có cách xem lại mã. Mã không xuất hiện trong nhật ký, thư hay đường dẫn. Lần nhập sai tính chung với mã ứng dụng. Admin dùng mã dự phòng có cùng cửa sổ 5 phút như dùng mã ứng dụng
-- **Phạm vi lát triển khai gốc** — Identity và App đã có API, chờ giao diện và khôi phục. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)
+- **Phạm vi lát triển khai gốc** — Identity và App đã có API, chờ giao diện. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)
 - **Bằng chứng cần có** — PostgreSQL thật với hai giao dịch dùng cùng một mã. Đo thời gian kiểm mã theo cách băm được chọn
 - **Mốc truy vết trong nguồn** — R1–R9 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), T18 và T19 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-RECOVERY-CODES@r1` và `VDR-STAFF-SECURITY@r2` ký cùng ngày
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
@@ -193,7 +193,7 @@ Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã
 Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy, kể cả khi không đăng nhập được. Đủ 7 ngày, người dùng phải quay lại xác nhận trong 7 ngày tiếp theo. Đặt lại mật khẩu không hủy và không rút ngắn yêu cầu. Người bị đình chỉ cũng dùng được đường này và không vì thế mà có lại quyền. [Chi tiết R11–R15](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production
 
 - **Nghiệm thu** — Không có cách nào qua email gỡ được TOTP trước mốc 7 ngày. Yêu cầu đã hủy không hoàn tất được. Người đang giữ ghế Admin, hoặc được cấp ghế trong lúc chờ, không gỡ được qua email. Khôi phục không cấp phiên
-- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Lát [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có mock
+- **Phạm vi lát triển khai gốc** — [Identity, API Product và lệnh vận hành](authentication-operations.md#khôi-phục-xác-thực-hai-bước) của [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có giao diện hoặc phê duyệt mở tính năng
 - **Bằng chứng cần có** — PostgreSQL thật cho hoàn tất chạy đua với hủy. Hai binary cho ca được cấp ghế Admin trong lúc chờ. Diễn tập lệnh vận hành
 - **Mốc truy vết trong nguồn** — R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. R11–R15 của [#1470](https://github.com/loveoverflowcom/vink/issues/1470) được chọn cùng ngày. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` ký cùng ngày
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED

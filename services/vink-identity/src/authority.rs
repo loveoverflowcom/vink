@@ -395,6 +395,29 @@ impl Authority {
             .await?)
     }
 
+    pub(crate) async fn factor_recovery(
+        &self,
+        req: &crate::contract::FactorRecoveryRequest,
+    ) -> Result<crate::outcome::FactorRecovery, AuthorityError> {
+        use crate::contract::RecoveryOperation::*;
+        let method = match req.operation {
+            Challenge | Request | Complete => Method::EmailCode,
+            _ => Method::Sessions,
+        };
+        Ok(self
+            .native(method)?
+            .factor_recovery(req, |first| {
+                let method = match first {
+                    "email_code" => Method::EmailCode,
+                    "password" => Method::Password,
+                    "google" | "google_link" => Method::Google,
+                    _ => return false,
+                };
+                self.availability(method) == Availability::Available
+            })
+            .await?)
+    }
+
     pub(crate) async fn factor_request(
         &self,
         req: &crate::contract::FactorRequest,

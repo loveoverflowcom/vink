@@ -50,3 +50,11 @@ message DeletionRequest {
   }
   optional Proof factor = 3;
 }
+
+message RecoveryCode { string code = 1; }
+message CancelRecovery { optional string cancel_key = 1; }
+message Recovery {
+  string outcome = 1;
+  optional string ready_at_rfc3339 = 2;
+  optional string expires_at_rfc3339 = 3;
+}

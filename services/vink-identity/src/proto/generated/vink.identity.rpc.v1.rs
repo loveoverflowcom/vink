@@ -855,6 +855,42 @@ pub struct FactorVerificationResponse {
     #[prost(message, optional, tag = "2")]
     pub rejected: ::core::option::Option<VerifyCredentialRejected>,
 }
+/// Product first proof is always a pending handle. The trusted App supplies
+/// subject_id from inspect for a write, or from a binding for invalidate.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct FactorRecoveryRequest {
+    #[prost(string, tag = "1")]
+    pub operation: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "2")]
+    pub pending: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub credential: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "4")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "5")]
+    pub code: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "6")]
+    pub cancel_key: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "7")]
+    pub subject_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "8")]
+    pub origin: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct FactorRecoveryResponse {
+    #[prost(string, tag = "1")]
+    pub outcome: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "2")]
+    pub subject_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "4")]
+    pub ready_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "5")]
+    pub expires_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+}
 /// Purpose for which an Identity session is issued or verified (#744).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
 #[repr(i32)]
@@ -1204,6 +1240,16 @@ impl GoogleLinkRejection {
             "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for FactorRecoveryRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("FactorRecoveryRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for FactorRecoveryResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("FactorRecoveryResponse(<redacted>)")
     }
 }
 impl ::core::fmt::Debug for GoogleCompleteRequest {

@@ -190,6 +190,7 @@ pub async fn claim(pool: &PgPool, policy: &DeliveryPolicy) -> Result<Vec<Claimed
                 code.as_deref().and_then(Code::parse),
             ) {
                 (Some(purpose), Some(to), Some(code)) => Some(Message {
+                    cancellation: None,
                     delivery: challenge,
                     to,
                     code,
@@ -342,6 +343,7 @@ pub async fn backlog(pool: &PgPool) -> Result<Backlog, sqlx::Error> {
 /// Sends due codes until `shutdown` turns true. Owns no request path: a slow or failing relay
 /// never delays a contract call.
 pub struct Worker {
+    keys: crate::factor_keys::FactorKeys,
     pool: PgPool,
     transport: Transport,
     policy: DeliveryPolicy,
@@ -349,6 +351,10 @@ pub struct Worker {
 }
 
 impl Worker {
+    pub fn with_factor_keys(mut self, keys: crate::factor_keys::FactorKeys) -> Self {
+        self.keys = keys;
+        self
+    }
     pub fn new(
         pool: PgPool,
         transport: Transport,
@@ -356,6 +362,7 @@ impl Worker {
         wake: Arc<Notify>,
     ) -> Self {
         Self {
+            keys: Default::default(),
             pool,
             transport,
             policy,
@@ -398,8 +405,9 @@ impl Worker {
              WHERE finished_at IS NULL AND due_at<=clock_timestamp() ORDER BY due_at LIMIT 1
              FOR UPDATE SKIP LOCKED)
              UPDATE security_notices n SET lease=$1,attempts=attempts+1,
+             first_attempt_at=COALESCE(first_attempt_at,CASE WHEN attempts=0 THEN clock_timestamp() ELSE created_at END),
              due_at=clock_timestamp()+make_interval(secs=>$2)
-             FROM due WHERE due.id=n.id RETURNING n.id,n.event,n.address,n.attempts,n.created_at",
+             FROM due WHERE due.id=n.id RETURNING n.id,n.event,n.address,n.attempts,n.first_attempt_at",
         )
         .bind(lease)
         .bind(self.policy.lease.as_secs_f64())
@@ -412,13 +420,56 @@ impl Worker {
         let attempts = row.try_get("attempts")?;
         let event = crate::mail::SecurityEvent::parse(row.try_get("event")?)
             .ok_or(sqlx::Error::RowNotFound)?;
+        // Only mail carrying a cancellation link needs this interlock.
+        // Recheck the lease after claim. Do not take an account lock here:
+        // close holds it before trying to suppress the notice.
+        let mut handoff = None;
+        let mut cancellation = None;
+        if matches!(
+            event,
+            crate::mail::SecurityEvent::Requested | crate::mail::SecurityEvent::Reminder
+        ) {
+            let mut tx = self.pool.begin().await?;
+            let Some((request, version, origin, alive)) =
+                sqlx::query_as::<_, (Uuid, i32, String, bool)>(
+                    "SELECT n.recovery_id,n.recovery_version,n.recovery_origin,
+                    n.event='recovery_requested' OR EXISTS (
+                        SELECT FROM factor_recoveries r WHERE r.id=n.recovery_id
+                          AND r.requested_at+interval '336 hours'>clock_timestamp())
+                 FROM security_notices n
+                 WHERE n.id=$1 AND n.lease=$2 AND n.finished_at IS NULL FOR UPDATE OF n",
+                )
+                .bind(id)
+                .bind(lease)
+                .fetch_optional(&mut *tx)
+                .await?
+            else {
+                return Ok(1);
+            };
+            if !alive {
+                sqlx::query("UPDATE security_notices SET finished_at=clock_timestamp(),lease=NULL,delivered=false WHERE id=$1")
+                    .bind(id).execute(&mut *tx).await?;
+                tx.commit().await?;
+                return Ok(1);
+            }
+            let key = self
+                .keys
+                .cancellation(version, request)
+                .ok_or(sqlx::Error::RowNotFound)?;
+            cancellation = Some((origin, key));
+            handoff = Some(tx);
+        }
         let msg = Message {
+            cancellation,
             delivery: id,
             purpose: Purpose::Notice(event),
             to: EmailAddress::parse(row.try_get("address")?).ok_or(sqlx::Error::RowNotFound)?,
             // The shared transport's code slot is ignored by both notice renderers.
             code: Code::parse("000000").expect("six digits"),
-            expires_at: row.try_get::<OffsetDateTime, _>("created_at")? + time::Duration::hours(23),
+            // Day-six mail can spend days in the outbox before its first
+            // handoff. The provider idempotency window starts at that attempt.
+            expires_at: row.try_get::<OffsetDateTime, _>("first_attempt_at")?
+                + time::Duration::hours(23),
         };
         let result = self.transport.send(&msg).await;
         let (done, delay) =
@@ -427,7 +478,7 @@ impl Worker {
                 Outcome::Failed => (Some(false), 0.0),
                 Outcome::Retry { after } => (None, after.as_secs_f64()),
             };
-        sqlx::query(
+        let finish = sqlx::query(
             "UPDATE security_notices SET delivered=$3,lease=NULL,
              due_at=clock_timestamp()+make_interval(secs=>$4),
              finished_at=CASE WHEN $3::boolean IS NULL THEN NULL ELSE clock_timestamp() END
@@ -436,9 +487,13 @@ impl Worker {
         .bind(id)
         .bind(lease)
         .bind(done)
-        .bind(delay)
-        .execute(&self.pool)
-        .await?;
+        .bind(delay);
+        if let Some(mut tx) = handoff {
+            finish.execute(&mut *tx).await?;
+            tx.commit().await?;
+        } else {
+            finish.execute(&self.pool).await?;
+        }
         Ok(1)
     }
 

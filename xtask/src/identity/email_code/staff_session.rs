@@ -675,7 +675,11 @@ impl Flow<'_> {
         let run = self.run;
         let s = run.scratch;
         let origin = self.origin.clone();
+        let identity_uid = uid.to_string();
+        let socket = run.socket.display().to_string();
         let app_db = [
+            ("VINK_IDENTITY_SOCKET", socket.as_str()),
+            ("VINK_IDENTITY_SERVER_UID", identity_uid.as_str()),
             ("DATABASE_URL", s.app_runtime.as_str()),
             ("VINK_PUBLIC_ORIGIN", origin.as_str()),
         ];

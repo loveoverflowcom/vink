@@ -677,7 +677,8 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
             20261223000000,
             20261228000000,
             20261228010000,
-            20261231000000
+            20261231000000,
+            20261231010000
         ],
         "only the purpose, second-factor, registration-session, google-sign-in and automation migrations were pending"
     );
@@ -729,8 +730,10 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     // the schema is the pre-#744 one again, and migrating forward restores the column.
     // Rollback runs newest first: the second-factor down migration, then the purpose one.
     let live_staff = sign_in(&rig, "phien_cu", Staff).await;
-    sqlx::raw_sql(include_str!(
-        "../../migrations-rollback/20261231000000_second_factor.down.sql"
+    sqlx::raw_sql(concat!(
+        include_str!("../../migrations-rollback/20261231010000_factor_recovery.down.sql"),
+        "\n",
+        include_str!("../../migrations-rollback/20261231000000_second_factor.down.sql")
     ))
     .execute(&pool)
     .await
@@ -758,7 +761,12 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261210000000, 20261211000000, 20261231000000]
+        [
+            20261210000000,
+            20261211000000,
+            20261231000000,
+            20261231010000
+        ]
     );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
@@ -806,7 +814,8 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
             20261223000000,
             20261228000000,
             20261228010000,
-            20261231000000
+            20261231000000,
+            20261231010000
         ]
     );
     assert_eq!(
@@ -834,8 +843,10 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     else {
         panic!("staff first factor");
     };
-    sqlx::raw_sql(include_str!(
-        "../../migrations-rollback/20261231000000_second_factor.down.sql"
+    sqlx::raw_sql(concat!(
+        include_str!("../../migrations-rollback/20261231010000_factor_recovery.down.sql"),
+        "\n",
+        include_str!("../../migrations-rollback/20261231000000_second_factor.down.sql")
     ))
     .execute(&pool)
     .await
@@ -863,7 +874,7 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261211000000, 20261231000000]
+        [20261211000000, 20261231000000, 20261231010000]
     );
 }
 

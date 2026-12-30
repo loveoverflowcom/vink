@@ -237,7 +237,7 @@ impl AccountStore {
                     .keys
                     .seal(account, new_generation, false, &seed)
                     .ok_or(Unavailable)?;
-                close_other_sessions(&mut tx, account, id).await?;
+                close_other_sessions(&mut tx, account, Some(id)).await?;
                 sqlx::query(
                     "INSERT INTO account_totp(account_id,generation,key_version,ciphertext,last_step)
                      VALUES ($1,$2,$3,$4,$5) ON CONFLICT(account_id) DO UPDATE SET generation=$2,
@@ -263,7 +263,7 @@ impl AccountStore {
                 result
             }
             Op::Disable => {
-                close_other_sessions(&mut tx, account, id).await?;
+                close_other_sessions(&mut tx, account, Some(id)).await?;
                 sqlx::query("DELETE FROM account_totp WHERE account_id=$1")
                     .bind(account)
                     .execute(&mut *tx)
@@ -286,15 +286,15 @@ impl AccountStore {
     }
 }
 
-async fn close_other_sessions(
+pub(super) async fn close_other_sessions(
     tx: &mut Tx<'_>,
     account: Uuid,
-    keep: Uuid,
-) -> Result<(), StoreError> {
+    keep: Option<Uuid>,
+) -> Result<u64, StoreError> {
     // Logout also locks the session before deleting its setup.
-    sqlx::query(
+    let revoked = sqlx::query(
         "UPDATE sessions SET revoked_at=clock_timestamp(), revoked_reason='factor_changed'
-         WHERE account_id=$1 AND id<>$2 AND revoked_at IS NULL",
+         WHERE account_id=$1 AND id IS DISTINCT FROM $2 AND revoked_at IS NULL",
     )
     .bind(account)
     .bind(keep)
@@ -310,10 +310,10 @@ async fn close_other_sessions(
         .await?;
     sqlx::query(
         "UPDATE email_challenges SET consumed_at=clock_timestamp() WHERE account_id=$1
-         AND purpose IN ('staff_sign_in','factor_management') AND consumed_at IS NULL",
+         AND purpose IN ('staff_sign_in','factor_management','factor_recovery') AND consumed_at IS NULL",
     )
     .bind(account)
     .execute(&mut **tx)
     .await?;
-    Ok(())
+    Ok(revoked.rows_affected())
 }

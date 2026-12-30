@@ -35,7 +35,7 @@ use vink_identity::outcome::ExternalIdentityUnlink;
 use vink_identity::server::{self, SocketError};
 use vink_identity::{persistence, runtime};
 
-const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity account unlink google <subject-uuid> <provider-subject>\n       vink-identity automation subject create <label>\n       vink-identity automation subject disable <subject-uuid>\n       vink-identity automation token issue <subject-uuid> <label> [--days <1..90>]\n       vink-identity automation token list <subject-uuid>\n       vink-identity automation token revoke <token-uuid>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
+const USAGE: &str = "usage: vink-identity [serve|migrate]\n       vink-identity account remove-two-factor <subject-uuid> --reason <reason>\n       vink-identity account disable <subject-uuid>\n       vink-identity account enable <subject-uuid>\n       vink-identity account unlink google <subject-uuid> <provider-subject>\n       vink-identity automation subject create <label>\n       vink-identity automation subject disable <subject-uuid>\n       vink-identity automation token issue <subject-uuid> <label> [--days <1..90>]\n       vink-identity automation token list <subject-uuid>\n       vink-identity automation token revoke <token-uuid>\n       vink-identity sessions revoke staff\n       vink-identity maintenance prune\n       vink-identity maintenance verified-email inventory|retire\n       vink-identity mail status\n       vink-identity mail test <address>";
 
 /// How often `serve` prunes closed records.
 const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
@@ -43,6 +43,7 @@ const PRUNE_INTERVAL: Duration = Duration::from_secs(3600);
 /// Operator command on an account, parsed before any configuration is read.
 #[derive(Debug, PartialEq, Eq)]
 enum AccountCommand {
+    RemoveTwoFactor(Uuid, Label),
     Disable(Uuid),
     Enable(Uuid),
     Unlink {
@@ -111,6 +112,10 @@ fn parse_sessions(args: &[String]) -> Result<SessionPurpose, String> {
 
 fn parse_account(args: &[String]) -> Result<AccountCommand, String> {
     match args {
+        [verb,id,flag,reason] if verb=="remove-two-factor" && flag=="--reason" && !reason.chars().any(char::is_control)=>{
+            let id=Uuid::try_parse(id).ok().filter(|u|!u.is_nil()).ok_or("expected a subject UUID")?;
+            Ok(AccountCommand::RemoveTwoFactor(id,Label::parse(reason).ok_or("expected a reason on one line (1..100 characters)")?))
+        }
         [verb, raw_id] if verb == "disable" => Uuid::try_parse(raw_id)
             .map(AccountCommand::Disable)
             .map_err(|_| "expected `disable <subject-uuid>`".into()),
@@ -284,11 +289,25 @@ async fn migrate(config: &MigrateConfig) -> Result<(), Failure> {
 async fn account(config: &OperatorConfig, command: AccountCommand) -> Result<(), Failure> {
     let pool = connect(&config.database_url).await?;
     match command {
+        AccountCommand::RemoveTwoFactor(id, reason) => {
+            let result = accounts::remove_two_factor(&pool, id, reason.as_str()).await;
+            pool.close().await;
+            match result.map_err(|_| Failure::Runtime("factor removal failed".into()))? {
+                accounts::Removal::Unknown => {
+                    return Err(Failure::Usage("unknown or disabled account".into()));
+                }
+                accounts::Removal::Unchanged => println!("already disabled; nothing changed"),
+                accounts::Removal::Removed { audit, revoked } => {
+                    println!("audit {audit}; {revoked} session(s) revoked")
+                }
+            }
+            Ok(())
+        }
         AccountCommand::Disable(id) | AccountCommand::Enable(id) => {
             let result = match command {
                 AccountCommand::Disable(_) => accounts::disable_account(&pool, id).await,
                 AccountCommand::Enable(_) => accounts::enable_account(&pool, id).await,
-                AccountCommand::Unlink { .. } => unreachable!(),
+                _ => unreachable!(),
             };
             pool.close().await;
             match result.map_err(|_| Failure::Runtime("account command failed".into()))? {
@@ -498,6 +517,7 @@ async fn maintenance(config: &OperatorConfig, task: Maintenance) -> Result<(), F
 async fn mail_test(config: &MailConfig, to: EmailAddress) -> Result<(), Failure> {
     let sender = transport(&config.mail)?;
     let message = Message {
+        cancellation: None,
         delivery: Uuid::now_v7(),
         to,
         code: Code::parse("000000").expect("six digits"),
@@ -592,7 +612,8 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
                 transport,
                 DeliveryPolicy::default(),
                 wake.clone(),
-            );
+            )
+            .with_factor_keys(config.factor_keys.clone());
             background.spawn(worker.run(stopped.clone()));
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
             (
@@ -646,7 +667,8 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
                 transport,
                 DeliveryPolicy::default(),
                 wake.clone(),
-            );
+            )
+            .with_factor_keys(config.factor_keys.clone());
             background.spawn(worker.run(stopped.clone()));
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
             let mut authority = Authority::new_native(
@@ -840,6 +862,21 @@ mod tests {
     fn account_arguments_are_validated_before_any_configuration() {
         let id = "01890a5d-ac96-774b-bcce-b302099a8057";
         let uuid = Uuid::try_parse(id).unwrap();
+        assert_eq!(
+            parse_account(&args(&["remove-two-factor", id, "--reason", "ticket-42"])),
+            Ok(AccountCommand::RemoveTwoFactor(
+                uuid,
+                Label::parse("ticket-42").unwrap()
+            ))
+        );
+        for bad in [
+            vec!["remove-two-factor", id],
+            vec!["remove-two-factor", id, "--reason", "  "],
+            vec!["remove-two-factor", "bad", "--reason", "ticket"],
+            vec!["remove-two-factor", id, "--reason", "ticket\n"],
+        ] {
+            assert!(parse_account(&args(&bad)).is_err());
+        }
         assert_eq!(
             parse_account(&args(&["disable", id])),
             Ok(AccountCommand::Disable(uuid))

@@ -23,6 +23,11 @@ pub enum SecurityEvent {
     Disabled,
     Used,
     Regenerated,
+    Requested,
+    Reminder,
+    Cancelled,
+    Completed,
+    OperatorRemoved,
 }
 impl SecurityEvent {
     pub(crate) fn parse(event: &str) -> Option<Self> {
@@ -32,6 +37,11 @@ impl SecurityEvent {
             "disabled" => Self::Disabled,
             "used" => Self::Used,
             "regenerated" => Self::Regenerated,
+            "recovery_requested" => Self::Requested,
+            "recovery_reminder" => Self::Reminder,
+            "recovery_cancelled" => Self::Cancelled,
+            "recovery_completed" => Self::Completed,
+            "operator_removed" => Self::OperatorRemoved,
             _ => return None,
         })
     }
@@ -42,10 +52,28 @@ impl SecurityEvent {
             Self::Disabled => "factor_disabled",
             Self::Used => "recovery_used",
             Self::Regenerated => "recovery_regenerated",
+            Self::Requested => "recovery_requested",
+            Self::Reminder => "recovery_reminder",
+            Self::Cancelled => "recovery_cancelled",
+            Self::Completed => "recovery_completed",
+            Self::OperatorRemoved => "operator_removed",
         }
     }
     fn text(self) -> &'static str {
         match self {
+            Self::Requested => {
+                "Có yêu cầu gỡ xác thực hai bước cho tài khoản Vink của bạn. Sau 7 ngày chờ, người yêu cầu phải xác minh lại trong 7 ngày tiếp theo."
+            }
+            Self::Reminder => {
+                "Sắp hết thời gian chờ gỡ xác thực hai bước. Vink sẽ yêu cầu đăng nhập bước một và mã email mới trước khi gỡ."
+            }
+            Self::Cancelled => "Yêu cầu khôi phục xác thực hai bước đã bị hủy.",
+            Self::Completed => {
+                "Đã gỡ xác thực hai bước và đăng xuất mọi thiết bị. Hãy đăng nhập lại và thiết lập ngay ứng dụng xác thực mới."
+            }
+            Self::OperatorRemoved => {
+                "Người vận hành đã gỡ xác thực hai bước và đăng xuất mọi thiết bị. Hãy đăng nhập lại và thiết lập ngay ứng dụng xác thực mới."
+            }
             Self::Enabled => "Bạn đã bật xác thực hai bước.",
             Self::Rotated => "Bạn đã đổi ứng dụng xác thực.",
             Self::Disabled => "Bạn đã tắt xác thực hai bước.",
@@ -61,6 +89,7 @@ pub use resend::{Resend, ResendSettings};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
     Management,
+    FactorRecovery,
     Notice(SecurityEvent),
     SignIn,
     ChangeEmail,
@@ -83,6 +112,7 @@ impl Purpose {
     pub fn label(self) -> &'static str {
         match self {
             Purpose::Management => "factor_management",
+            Purpose::FactorRecovery => "factor_recovery",
             Purpose::Notice(event) => event.label(),
             Purpose::SignIn => "sign_in",
             Purpose::ChangeEmail => "change_email",
@@ -98,6 +128,7 @@ impl Purpose {
 
     pub(crate) fn from_label(label: &str) -> Option<Self> {
         match label {
+            "factor_recovery" => Some(Purpose::FactorRecovery),
             "factor_management" => Some(Purpose::Management),
             "sign_in" => Some(Purpose::SignIn),
             "change_email" => Some(Purpose::ChangeEmail),
@@ -115,6 +146,7 @@ impl Purpose {
 /// One code to deliver. `delivery` is the challenge id, which is not a secret on its own.
 #[derive(Debug, Clone)]
 pub struct Message {
+    pub cancellation: Option<(String, crate::credential::ChallengeHandle)>,
     pub delivery: Uuid,
     pub to: EmailAddress,
     pub code: Code,
@@ -174,8 +206,19 @@ impl Failure {
 /// Subject and plain-text body in Vietnamese. The code appears only in the body.
 pub(crate) fn render(message: &Message) -> (String, String) {
     let action = match message.purpose {
+        Purpose::FactorRecovery => "xác minh yêu cầu gỡ xác thực hai bước trên Vink",
         Purpose::Management => "quản lý xác thực hai bước trên Vink",
         Purpose::Notice(event) => {
+            if let Some((origin, key)) = &message.cancellation {
+                return (
+                    "Yêu cầu khôi phục xác thực hai bước trên Vink".into(),
+                    format!(
+                        "{}\n\nNếu bạn không yêu cầu, hãy mở liên kết sau và xác nhận hủy ngay. Chỉ mở liên kết sẽ không hủy.\n{origin}/account/two-factor/recovery#{}\n",
+                        event.text(),
+                        key.encode()
+                    ),
+                );
+            }
             return (
                 "Thông báo bảo mật Vink".into(),
                 format!(
@@ -204,6 +247,9 @@ pub(crate) fn render(message: &Message) -> (String, String) {
     };
     let subject = format!("Mã {action}");
     let ignore = match message.purpose {
+        Purpose::FactorRecovery => {
+            "Không chia sẻ mã. Nếu bạn không yêu cầu, hãy kiểm tra bảo mật tài khoản ngay."
+        }
         Purpose::ResetPassword => {
             "Nếu bạn không yêu cầu đặt lại mật khẩu, hãy bỏ qua thư và giữ riêng mã này."
         }
@@ -359,6 +405,7 @@ mod tests {
 
     fn message(code: &str) -> Message {
         Message {
+            cancellation: None,
             delivery: Uuid::now_v7(),
             to: EmailAddress::parse("nguoi.viet@vi-du.vn").unwrap(),
             code: Code::parse(code).unwrap(),

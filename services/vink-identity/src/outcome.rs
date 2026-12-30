@@ -332,3 +332,18 @@ impl std::fmt::Debug for FactorOutcome {
         f.write_str("FactorOutcome(<redacted>)")
     }
 }
+
+pub(crate) enum FactorRecovery {
+    Subject(Uuid),
+    Challenge(ChallengeHandle, OffsetDateTime),
+    Absent,
+    Active {
+        ready_at: OffsetDateTime,
+        expires_at: OffsetDateTime,
+    },
+    Completed,
+    Cancelled,
+    Invalid,
+    Closed,
+    Throttled,
+}

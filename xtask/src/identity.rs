@@ -1398,7 +1398,8 @@ impl Run<'_> {
             .map_err(|e| e.to_string())?;
         let input = serde_json::json!({
             "dir":self.dir,"socket":self.socket,"app":s.app_runtime,"identity":s.identity_runtime,
-            "admin":s.admin_identity,"migrator":s.identity_migrator,
+            "admin":s.admin_identity,"admin_app":s.admin_app,"migrator":s.identity_migrator,
+            "recovery_drill":std::env::var("VINK_RECOVERY_DRILL").as_deref()==Ok("1"),
             "drill":std::env::var("VINK_TWO_FACTOR_DRILL").as_deref()==Ok("1")
         });
         let sent = serde_json::to_writer(child.stdin.take().expect("piped"), &input);

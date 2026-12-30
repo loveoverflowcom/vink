@@ -507,3 +507,92 @@ Không ép xóa dữ liệu để qua chốt. Khi lùi thành công, thiết l�
 để thử cả hai tổ hợp binary, thiếu khóa, xoay khóa, lùi bị chặn, lùi ngoại tuyến, nâng lại
 và phục hồi `pg_dump` sang DB tạm thứ hai. Ghi SHA nguồn và SHA-256 của binary, phiên bản
 PostgreSQL, kết quả, số lượng trước và sau, tuyệt đối không đính kèm dump, khóa hay cookie.
+
+## Khôi phục xác thực hai bước
+
+Áp dụng [ACC-09](README.md#acc-09). **Chưa mở TOTP trên production.** Trang xác nhận hủy
+chưa có giao diện. Đợi duyệt giao diện, nghiệm thu đủ luồng và quyết định vận hành riêng.
+Không bật thiết lập để thử việc khôi phục trên hệ thống thật.
+
+### Thành viên và ghế Admin
+
+- **CHOICE-01 của #1470** kết hợp A và B. App dùng cookie lượt chờ Product để hỏi Identity về chủ thể. Với yêu cầu gửi mã, mở yêu cầu
+  hoặc hoàn tất, App lấy khóa SHARE trên bảng ghế rồi đọc binding và ghế trong câu lệnh tiếp
+  theo. Khóa vẫn bảo vệ khi chưa có dòng ghế. Dừng nếu chờ khóa quá một giây, không đọc được
+  ghế hoặc có ghế. RPC ghi có hạn 4,5 giây. Trong lúc đó các yêu cầu khôi phục khác vẫn
+  đọc được ghế, còn lệnh cấp hoặc thu ghế cho cả những tài khoản khác có thể phải đợi.
+  Người bị đình chỉ vẫn tự khôi phục được. Quyền App giữ nguyên.
+- Cả Staff và lệnh `vink-app admin add` giữ khóa ghi ghế và gọi Identity để đóng yêu cầu,
+  vô hiệu mã email đang chờ trước khi chốt. Cấu hình đúng `VINK_IDENTITY_SOCKET` và
+  `VINK_IDENTITY_SERVER_UID` cho cả CLI. Trục trặc RPC thì không cấp ghế. Có thể cần mở
+  lại yêu cầu nếu Identity đã hủy nhưng giao dịch cấp ghế sau đó thất bại. Không thêm ghế
+  trực tiếp bằng SQL. Khi quá hạn RPC, đọc lại trạng thái trước khi thử lại.
+- **CHOICE-02 của #1470** chọn A vì hàng đợi đã có chỉ mục theo giờ gửi, cơ chế thuê
+  và thử lại. Không cần tác vụ quét thêm. Identity khóa tài khoản, đối chiếu lượt chờ, thế hệ email, mật khẩu, TOTP và giờ PostgreSQL.
+  Tạo thư báo cùng thư hẹn sau 144 giờ trong một giao dịch. Khi giao thư, worker khóa dòng
+  thư và kiểm lại hạn thuê. Hủy trước thì chặn thư nhắc. Thư báo ban đầu vẫn được gửi.
+  Cửa sổ gửi lại 23 giờ tính từ lần nhận việc đầu tiên, kể cả thư hẹn sau sáu ngày. Nếu nhà cung cấp đã nhận
+  thư, thư có thể đến sau lúc hủy, nhưng khóa hủy hết hiệu lực. Worker khởi động lại dùng
+  cùng mã thư. Giữ nguyên khóa theo phiên bản đến khi mọi yêu cầu và thư liên quan đã đóng.
+- Chỉ lấy origin từ cấu hình Product. Kiểm đúng `VINK_PUBLIC_ORIGIN` và HTTPS. Dùng đường
+  `/account/two-factor/recovery` với khóa sau dấu `#`. Trang tương lai cần xóa fragment
+  khỏi lịch sử ngay khi đọc, tránh analytics, chỉ gửi khóa trong body khi người dùng xác nhận.
+  Tuyệt đối không ghi khóa, cookie, mã email, địa chỉ hoặc nội dung thư vào log hay phiếu hỗ trợ.
+
+### Gỡ cho người đang giữ ghế, kể cả Admin duy nhất
+
+1. Chỉ người vận hành được giao quyền truy cập máy chủ Identity và quyền xử lý sự cố tài khoản
+   mới chạy lệnh. Dùng phiên cá nhân có ghi nhận người thực hiện. Ghi mã sự cố, người phê duyệt,
+   thời điểm và căn cứ xác minh trong sổ vận hành hạn chế truy cập. Không dùng quy trình này
+   cho thành viên. CLI của Identity không thể tự xác định ai giữ ghế.
+2. Liên lạc lại bằng kênh đã lưu từ trước sự cố, ví dụ gọi số đã đăng ký và đối chiếu trực tiếp
+   hoặc qua video với người phụ trách đã biết chủ thể. Đối chiếu với hồ sơ phân quyền ban đầu.
+   Không dựa riêng vào hộp thư, ảnh chụp, thông tin liên hệ mới cung cấp hay phiên đang mở.
+   Nếu mâu thuẫn, nghi bị chiếm hoặc thiếu bằng chứng, dừng và chuyển người phụ trách an toàn.
+3. Đối chiếu `vink-app admin list` với binding hiện hành trong App. Người có quyền đọc dùng
+   câu lệnh tham số hóa sau trong phiên riêng, không lưu kết quả vào log. Yêu cầu đúng một dòng.
+
+   ```sql
+   SELECT b.subject_id FROM principal_bindings b
+     JOIN moderation_admin_seats s USING (principal_id)
+    WHERE b.authority = 'vink-identity' AND b.principal_id = $1;
+   ```
+
+   Xác nhận lại UUID **subject Identity** với hồ sơ đã kiểm. Không dùng UUID principal thay thế.
+   Khi đây là Admin duy nhất, giữ nguyên ghế, yêu cầu người phụ trách vận hành được ủy quyền
+   kiểm chứng độc lập ngoài hệ thống. Không tự phê duyệt, không tạo Admin tạm và không chuyển
+   sang khôi phục qua email. Nếu không thể xác minh, giữ nguyên TOTP và chuyển cấp sự cố.
+4. Kiểm máy, bản phát hành, đúng DB Identity và quyền runtime như lệnh `account disable`.
+   Chỉ dùng mã sự cố làm lý do, 1–100 ký tự trên một dòng. Không để thông tin cá nhân trong argv.
+
+   ```sh
+   vink-identity account remove-two-factor "$subject_uuid" --reason "$incident_id"
+   ```
+
+   Đọc mã audit và số phiên bị thu hồi. Đối chiếu `factor_removal_audit`, UID hệ điều hành
+   và sổ vận hành. Sai ID hoặc thiếu lý do thì dừng. Nếu gián đoạn, kiểm audit và trạng thái
+   trước khi lặp. Chạy lại khi đã tắt không sinh thêm audit hoặc thư.
+5. Kiểm thư `operator_removed` đã giao, phiên Product và Staff đã thu hồi, bộ mã và lượt chờ
+   đã xóa. Liên hệ lại qua kênh tin cậy. Chủ tài khoản kiểm soát hộp thư, đổi mật khẩu nếu
+   nghi lộ, đăng nhập lại, thiết lập khóa mới và cất mã dự phòng mới khi được phép.
+   Kiểm đăng nhập Staff và rà soát thay đổi ghế, quyền, liên kết lạ trước khi kết thúc.
+
+### Nâng, lùi và diễn tập
+
+Dừng ghi và worker cũ, sao lưu hai DB, kiểm bộ khóa và chạy migration Identity
+`20261231010000` trước khi nhận lưu lượng mới. Cập nhật cả App, CLI, Identity và worker.
+Không chạy lẫn các bản cấp ghế cũ khi có yêu cầu khôi phục. Bản #1468 vẫn đòi bước hai
+nhưng không xử lý được việc khôi phục. Dừng lưu lượng mới trước khi lùi binary.
+Đợi thư thông báo tức thời xử lý xong rồi dừng worker. Chạy
+[script lùi #1470](../../../services/vink-identity/migrations-rollback/20261231010000_factor_recovery.down.sql)
+bằng `psql -X -v ON_ERROR_STOP=1 -f` với quyền migration trước mọi script lùi cũ hơn.
+Script đóng mọi yêu cầu đang chờ, bỏ các mã email và thư riêng của luồng này, giữ audit,
+TOTP, mã dự phòng và phiên. Khi phục hồi snapshot cũ, cách ly lưu lượng và worker,
+đối chiếu cả lịch sử thay đổi ghế và khóa. Hủy các yêu cầu và bằng chứng chờ trên bản
+phục hồi trước khi mở lại để không khôi phục yêu cầu đã bị hủy ngoài snapshot.
+
+Trên máy thử, dùng [hướng dẫn scratch](../../engineering/scoped-workflows.md) và
+`VINK_RECOVERY_DRILL=1`. Kịch bản tạo chủ thể thử và một ghế, đối chiếu binding, thử
+sai ID, thiếu lý do, chạy lệnh đúng rồi lặp, kiểm audit, thư, phiên và lần đăng nhập mới.
+Ghi SHA, kết quả từng chốt và số liệu tổng hợp vào PR. Việc xác minh con người phải được
+diễn tập ngoài hệ thống, không dùng dữ liệu người thật trong kịch bản.

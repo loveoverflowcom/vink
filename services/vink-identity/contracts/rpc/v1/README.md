@@ -311,3 +311,14 @@ trả đúng một cặp ngày và số cho từng ngày tăng dần, kể cả 
 Một truy vấn đếm các hàng đã commit theo `accounts.created_at` ở `Asia/Ho_Chi_Minh`,
 kể cả khi tài khoản về sau bị vô hiệu hóa hoặc xóa. Không gửi định danh, phiên hay
 quyền Staff. App từ chối cửa sổ thiếu ngày, sai thứ tự hoặc thiếu số.
+
+## Khôi phục bước hai (#1470)
+
+`POST /identity/v1/second-factor/recovery` dùng UID App đã cấu hình, JSON hoặc
+`FactorRecoveryRequest` và `FactorRecoveryResponse`. Chỉ App kiểm ghế. Không có thao tác cấp phiên.
+`inspect` nhận `pending`, trả `subject_id` sau khi kiểm lượt chờ. `challenge`, `request` và
+`complete` bắt buộc cùng chủ thể và lượt chờ. Hai thao tác cuối cần thêm `challenge` và `code`.
+`request` dùng `origin` từ cấu hình của App để tạo liên kết hủy. Trạng thái `active` mang
+`ready_at` và `expires_at` theo RFC 3339. `status` nhận phiên hoặc lượt chờ và có thể trả
+`absent`. `cancel` nhận phiên hoặc khóa từ fragment. `invalidate` chỉ nhận UUID chủ thể do
+App xác định, đóng cả mã email đang chờ. Xem [catalog](catalog.toml) và [mẫu](fixtures/factor.recovery.request.json).
