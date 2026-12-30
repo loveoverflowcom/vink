@@ -52,8 +52,11 @@ Screen #page-account (/me), khách và người chưa đặt bút danh
 | Về Vink ở Khám phá | [Chân trang phẳng](#lối-vào-gọn), liên kết bên phải nếu đủ chỗ | Liên kết xuống dưới theo bề rộng thực của cột |
 | Liên kết ở `/me` | [Hai liên kết gạch chân](#lối-vào-trong-tài-khoản) dưới form | Neo xuống đáy, trên thanh dưới |
 
-Tóm tắt và bảng thông tin chuyển sang cách xếp hẹp khi cột nội dung còn tối đa
-45,5rem, kể cả khi thanh điều hướng chiếm chỗ trên máy tính bảng hoặc người đọc phóng chữ.
+Bốn ý tóm tắt nằm trong một khối bo góc, cách nhau 2px theo cả hai chiều.
+Biểu tượng ở tiêu đề mục và tóm tắt dùng màu `primary` của Vink. Trên màn rộng,
+đoạn văn thẳng với chữ của tiêu đề mục, biểu tượng nằm bên trái.
+Khi cột nội dung còn tối đa 45,5rem, đoạn văn dùng hết chiều ngang, tóm tắt và bảng
+thông tin xếp dọc, kể cả khi thanh điều hướng chiếm chỗ hoặc người đọc phóng chữ.
 Khi vùng liên kết ở `/me` chỉ còn 17rem trở xuống, hai liên kết xếp dọc.
 
 ## Lối vào trong Tài khoản

@@ -56,17 +56,21 @@ async function documents(page, { args, check, textContrast }) {
       const box = s => document.querySelector(s).getBoundingClientRect();
       const main = box('.vk-main'), article = box('#legal');
       const items = [...document.querySelectorAll('.vk-legal__summary li')].map(li => li.getBoundingClientRect());
+      const paragraphs = [...document.querySelectorAll('.vk-legal__text')];
       return { path: location.pathname, width: article.width, centred: Math.abs(article.x + article.width / 2 - main.x - main.width / 2),
         rows: new Set(items.map(r => Math.round(r.y))).size, items: items.length,
         h1: getComputedStyle(document.querySelector('h1')).fontSize, h1s: document.querySelectorAll('h1').length,
-        text: Math.max(...[...document.querySelectorAll('.vk-legal__text')].map(p => p.getBoundingClientRect().width)),
+        text: Math.max(...paragraphs.map(p => p.getBoundingClientRect().width)),
+        aligned: paragraphs.every(p => Math.abs(p.getBoundingClientRect().left -
+          p.closest('section').querySelector('h2 span:last-child').getBoundingClientRect().left) <= 1),
         hasCopy: document.querySelector('#legal').textContent.includes(${JSON.stringify(copy)}),
         current: document.querySelectorAll('.vk-ui-nav-item[aria-current]').length };
     })()`);
     check(wide.path === path && wide.width === 768 && wide.centred <= 1 && wide.rows === 2 && wide.items === 4 && wide.h1 === '40px' &&
-      wide.h1s === 1 && wide.text <= 640 && wide.hasCopy && wide.current === 0, `#1238 ${path} wide layout ${JSON.stringify(wide)}`);
+      wide.h1s === 1 && wide.text <= 640 && wide.aligned && wide.hasCopy && wide.current === 0, `#1238 ${path} wide layout ${JSON.stringify(wide)}`);
     await readable(page, args, textContrast, `legal${path.replace('/', '-')}`,
-      ['#legal-title', '.vk-legal__header p', '.vk-legal__text', '.vk-legal__summary li', '.vk-legal__next a']);
+      ['#legal-title', '.vk-legal__header p', '.vk-legal__text', '.vk-legal__summary li', '.vk-legal__next a',
+        '.vk-legal__section h2 .vk-ui-icon', '.vk-legal__summary .vk-ui-icon']);
     await page.eval(`delete document.documentElement.dataset.theme`);
 
     await page.viewport(834, 900);
@@ -81,9 +85,11 @@ async function documents(page, { args, check, textContrast }) {
     await page.eval(`document.documentElement.style.fontSize = ''`);
     await page.viewport(390, 844);
     const narrow = await page.eval(`({ h1: getComputedStyle(document.querySelector('h1')).fontSize,
+      fullWidth: [...document.querySelectorAll('.vk-legal__text')].every(p =>
+        Math.abs(p.getBoundingClientRect().width - document.querySelector('#legal').getBoundingClientRect().width) <= 1),
       rows: new Set([...document.querySelectorAll('.vk-legal__summary li')].map(li => Math.round(li.getBoundingClientRect().y))).size,
       targets: [...document.querySelectorAll('#legal a')].every(a => a.getBoundingClientRect().height >= 44) })`);
-    check(narrow.h1 === '32px' && narrow.rows === 4 && narrow.targets, `#1238 ${path} narrow layout ${JSON.stringify(narrow)}`);
+    check(narrow.h1 === '32px' && narrow.rows === 4 && narrow.fullWidth && narrow.targets, `#1238 ${path} narrow layout ${JSON.stringify(narrow)}`);
     await page.capture(`legal${path.replace('/', '-')}-390`);
     await page.viewport(320, 800);
     check(await fits(page), `#1238 ${path} does not scroll sideways at 320px`);
