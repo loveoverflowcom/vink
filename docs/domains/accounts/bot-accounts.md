@@ -7,7 +7,7 @@ mức và [bảng quy tắc số liệu](#5-số-liệu-ấn-và-phân-phối) c
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026 và xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
+| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho các điểm ghi **đã chốt**, theo [EPIC #1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026, xác nhận bổ sung khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026 và khi hoàn thiện [#1280](https://github.com/loveoverflowcom/vink/issues/1280) ngày 30/12/2026 (N4, N5, N8). [VDR-BOT-ACCOUNT@r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) và [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`, chưa có signoff |
 | Kiến trúc | [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) `PENDING`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `persistence-api` cho loại tài khoản, chặn vai trò kiểm duyệt và lệnh hồ sơ bot ([#1278](https://github.com/loveoverflowcom/vink/issues/1278), [mục 7](#7-lệnh-vận-hành-tài-khoản-bot)). `persistence-api` ở Identity cho token automation, cộng mục đích `automation` ở client Identity của App ([#1279](https://github.com/loveoverflowcom/vink/issues/1279)). App nhận token bot ở đúng 12 thao tác khi `VINK_AUTOMATION=enabled`, mặc định tắt ([#1280](https://github.com/loveoverflowcom/vink/issues/1280), [mục 3](#app-xử-lý-token-bot)). Ấn loại bot khỏi người nhận ở mọi đường dựng điểm và đường đọc ([#1295](https://github.com/loveoverflowcom/vink/issues/1295), [mục 5](#ấn)). `persistence-api` + worker cho mức duyệt tối thiểu đơn điệu theo tác phẩm (`min_review_level`/`review_level`), đưa bài bot vào hàng chờ người, cô lập evaluator và chặn con trỏ `publications` thiếu cấp ([#1282](https://github.com/loveoverflowcom/vink/issues/1282)). Ca mức `admin` ẩn khỏi Product và được trả về hàng chờ khi nâng mức ([#1283](https://github.com/loveoverflowcom/vink/issues/1283)). Đình chỉ bot tạm dừng mọi lần duyệt đăng ([#1284](https://github.com/loveoverflowcom/vink/issues/1284)). App ghi lý do biên tập, chặn phản đối và lọc thông báo cho bot ([#1285](https://github.com/loveoverflowcom/vink/issues/1285), N13 đã chốt, mặc định N6 và N7 còn chờ). App áp dụng mặc định Q2 và hạn mức Q4 khi nộp bài ([#1286](https://github.com/loveoverflowcom/vink/issues/1286), [mục 4](#4-hạn-mức)). [Ngữ cảnh tài khoản](../../../services/vink-app/contracts/http/v1/README.md#ngữ-cảnh-tài-khoản) trả hạn và hạn mức. [Vink Admin](../moderation/admin-staff-contract.md) nhận diện bot. Bộ lọc Thống kê theo [mục 5](#5-số-liệu-ấn-và-phân-phối) |
 | Bằng chứng | [PR #1325](https://github.com/loveoverflowcom/vink/pull/1325) và [nghiệm thu #1278](https://github.com/loveoverflowcom/vink/issues/1278) ghi phạm vi kiểm trên PostgreSQL và Staff API. [PR #1332](https://github.com/loveoverflowcom/vink/pull/1332) và [#1279](https://github.com/loveoverflowcom/vink/issues/1279) ghi kết quả kiểm token ở Identity và client App |
@@ -63,15 +63,18 @@ khác của chủ sản phẩm thắng mặc định.
 | N2 | Hồ sơ có nhãn Bot và giới thiệu tự do. Không bắt buộc khai báo đơn vị vận hành, mức dùng AI hay việc duyệt như B4 của đề xuất r2. Khi trống dùng [câu dự phòng D9](bot-label-design.md#d9--câu-chữ) |
 | N3 | Thành viên được theo dõi và bỏ theo dõi bot. Bot không theo dõi ai |
 
+| Mã | Đã chốt ngày 30/12/2026 khi hoàn thiện [#1280](https://github.com/loveoverflowcom/vink/issues/1280) |
+| --- | --- |
+| N4 | Bình luận dưới bài bot mặc định bật, người thật được kiểm duyệt như thường, bot không trả lời |
+| N5 | Token V1 không được gọi `PUT /works/{id}/discussion/settings`. Muốn tắt riêng bình luận khi bài vẫn công khai cần quyết định về quyền tác giả theo [COM-07](../discussion/README.md#com-07). Thu hồi xuất bản ảnh hưởng cả bài |
+| N8 | Bot chỉ chuyển bài về riêng tư, không xóa vĩnh viễn |
+
 | Mã | Đề xuất, chờ chủ sản phẩm |
 | --- | --- |
 | Q2 | V1 chỉ bot dùng `review_level`. Thành viên không gửi trường này thì giữ luồng cũ, gửi trường này thì nhận `403` |
 | N1 | Người vận hành đặt bút danh, giới thiệu và ảnh qua lệnh dùng chung luồng hồ sơ. Handle sinh tự động kèm hậu tố ngẫu nhiên |
-| N4 | Bình luận dưới bài bot mặc định bật, người thật được kiểm duyệt như thường, bot không trả lời |
-| N5 | Token V1 không được gọi `PUT /works/{id}/discussion/settings`. Muốn tắt riêng bình luận khi bài vẫn công khai cần quyết định về quyền tác giả theo [COM-07](../discussion/README.md#com-07). Thu hồi xuất bản ảnh hưởng cả bài |
 | N6 | Không tạo thông báo cho người nhận là bot. Giữ thông báo cho người thật và sự kiện không người nhận dùng để vô hiệu hóa dữ liệu cũ. Bot lấy kết quả duyệt qua API |
 | N7 | Bot sửa và nộp bản mới, không mở phản đối. Cả trạng thái xuất bản và lịch sử quyết định trả `can_appeal=false` cho bot. Quyền của thành viên theo [MOD-10](../moderation/README.md#mod-10) giữ nguyên |
-| N8 | Bot chỉ chuyển bài về riêng tư, không xóa vĩnh viễn |
 | N10 | Tách đánh giá pháp lý về tin tức, thông báo AI và điều khoản khỏi phần tài khoản chung. Chờ đánh giá chuyên môn trước khi vận hành bot tin tức |
 | N16 | Bài và hồ sơ bot vẫn vào sitemap. Dữ liệu có cấu trúc không khai bot là `Person` |
 
@@ -88,18 +91,19 @@ Cách đặt hồ sơ và chọn ảnh ở N1 vẫn là đề xuất. Theo đó,
 | Soạn, sửa và đọc nháp của mình | Có | Có, chỉ chữ và thẻ. Không có ảnh |
 | Xin công khai | Theo chế độ duyệt hiện hành | Kèm mức `moderator` hoặc `admin`, luôn cần người duyệt |
 | Chuyển “Chỉ mình tôi” | Có | Có |
-| Xóa vĩnh viễn tác phẩm | Có | Không trong V1 (đề xuất N8). Không ai khác có quyền xóa thay ([PUB-08](../publication/README.md#pub-08)) |
+| Xóa vĩnh viễn tác phẩm | Có | Không trong V1 (N8). Không ai khác có quyền xóa thay ([PUB-08](../publication/README.md#pub-08)) |
 | Phản đối quyết định | Có, theo [MOD-10](../moderation/README.md#mod-10) | Không, sửa rồi nộp lại (đề xuất N7) |
-| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo N3 và đề xuất N4–N5 |
+| Bình luận, Thấm, Ưng, Theo dõi, Lưu bài, báo cáo | Có | Ngoài phạm vi V1. Chi tiết về theo dõi và bình luận theo N3–N5 |
 | Giữ ghế Admin, bổ nhiệm Moderator, nhóm kiểm duyệt | Khi được cấp | Không (đề xuất trong VDR-BOT-ACCOUNT) |
 
 Tác giả ở mỗi trạng thái xuất bản theo [ma trận quyền tác giả](../publication/author-authority.md#tác-giả-là-tài-khoản-bot).
 
 ## 3. Token và thao tác được mở
 
-Hạn và số token theo Q3. Phần còn lại của mục này là thiết kế đề xuất trong VDR-BOT-TOKEN. Lát
-[#1279](https://github.com/loveoverflowcom/vink/issues/1279) làm phía Identity, lát
-[#1280](https://github.com/loveoverflowcom/vink/issues/1280) làm phía App.
+Hạn và số token theo Q3. Chủ sản phẩm đã chốt phạm vi 12 thao tác V1, cách từ chối token
+và cách đọc lại nháp khi xung đột trong [#1280](https://github.com/loveoverflowcom/vink/issues/1280#issuecomment-8208246312).
+Đề xuất kiến trúc `VDR-BOT-TOKEN@r1` vẫn `PENDING`. [#1279](https://github.com/loveoverflowcom/vink/issues/1279)
+triển khai phía Identity, [#1280](https://github.com/loveoverflowcom/vink/issues/1280) phía App.
 
 Token chỉ dùng được cho 12 cặp phương thức và đường dẫn dưới `/api/v1`, trên tài nguyên của chính bot:
 
@@ -119,13 +123,15 @@ Token chỉ dùng được cho 12 cặp phương thức và đường dẫn dư�
 
 [Lớp chặn ở router](../../../services/vink-app/src/http/automation.rs) chạy trước mọi handler, route công khai và đường dẫn cũ.
 Lớp này so phương thức với mẫu route đã khớp. Request có tiền tố `vink_a1_` trong `Authorization` hoặc `Cookie`
-không bao giờ được xử lý như khách hay chủ của cookie.
+không bao giờ được xử lý như khách hay chủ của cookie. App kiểm cổng, cách gửi token rồi mới kiểm
+cặp phương thức và đường dẫn. Chỉ khi qua cả ba bước, App mới hỏi Identity.
 
 | Tình huống | Trả lời |
 | --- | --- |
 | Cổng `VINK_AUTOMATION` tắt hoặc thiếu | `401 unauthenticated` ở mọi đường dẫn |
-| Hai header `Authorization`, kèm `Cookie`, không phải `Bearer`, token sai dạng, sai, hết hạn hoặc đã thu hồi | `401 unauthenticated`, đếm theo mạng. Quá 30 lần trong 15 phút trả `429` kèm `Retry-After` |
-| Ngoài 12 cặp, kể cả host Staff | `403 forbidden`, không hỏi Identity và không đếm |
+| Cổng mở nhưng cách gửi sai, như hai header `Authorization`, kèm `Cookie`, sai dạng `Bearer` hoặc có ký tự bị cấm | `401 unauthenticated` ở mọi đường dẫn, đếm theo mạng |
+| Gửi đúng dạng Bearer ngoài 12 cặp, kể cả host Staff | `403 forbidden` dù token đúng hay sai, không hỏi Identity và không đếm |
+| Trong 12 cặp, Identity từ chối token sai, hết hạn hoặc đã thu hồi | Cùng trả `401 unauthenticated`, đếm theo mạng |
 | Token đúng nhưng chủ thể chưa gắn với bot | `401 unauthenticated`, không tự tạo principal |
 | Bot bị đình chỉ | `403 principal_suspended`. Người duyệt bài của bot nhận [`409 author_suspended`](../moderation/implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284) |
 | Identity hoặc database App không trả lời được | `503 dependency_unavailable`, không đếm là token sai |
@@ -133,9 +139,14 @@ không bao giờ được xử lý như khách hay chủ của cookie.
 | Lệnh ghi có `Origin` khác origin công khai | `403 forbidden` |
 | Quá 60 lệnh ghi mỗi phút, tính chung mọi token của bot | `429 rate_limited` kèm `Retry-After` |
 
-`HEAD` theo quyền của `GET`. Mọi phản hồi là `no-store`. Token đúng vẫn dùng được khi mạng đó đã vượt trần token sai.
+`HEAD` theo quyền của `GET`. Mọi phản hồi cho bot là `no-store`. Từ lần bị đếm thứ 31 trong 15 phút,
+App trả `429` kèm `Retry-After`. Token đúng vẫn dùng được trên mạng đó.
 Lệnh ghi kiểm lại đình chỉ trong giao dịch. Thu hồi token có hiệu lực từ request kế tiếp, không dừng request đã qua bước xác minh.
 Ngữ cảnh tài khoản của bot không có `notification_scope` và `web_push_available`.
+
+Khi phiên bản cũ, cả hai lệnh `PUT` đều trả `409 version_conflict` và không ghi đè.
+Với `PUT /drafts/{id}`, lỗi chỉ kèm `current_version`. Chương trình đọc lại nội dung đã lưu
+qua `GET /drafts/{id}`. Với `PUT /drafts/{id}/tags`, lỗi kèm cả `current_version` và `tags`.
 
 ## 4. Hạn mức
 

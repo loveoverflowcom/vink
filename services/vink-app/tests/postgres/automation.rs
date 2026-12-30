@@ -304,14 +304,34 @@ async fn a_bot_writes_its_own_drafts_and_tags_and_sees_nobody_elses(pool: PgPool
         edge.save(first, work, 1, "# Mưa\n\nBản A"),
         edge.save(second, work, 1, "# Mưa\n\nBản B")
     );
-    let (won, lost) = if a.0 == StatusCode::OK {
-        (a, b)
-    } else {
-        (b, a)
-    };
+    let a_won = a.0 == StatusCode::OK;
+    let (won, lost) = if a_won { (a, b) } else { (b, a) };
     assert_eq!(won.0, StatusCode::OK, "{}", won.1);
     assert_eq!(lost.0, StatusCode::CONFLICT, "{}", lost.1);
-    assert_eq!(lost.1["error"]["current_version"], 2);
+    assert_eq!(won.1["version"], 2);
+    assert_eq!(code(&lost.1), "version_conflict");
+    let error = lost.1["error"].as_object().unwrap();
+    assert_eq!(error["current_version"], 2);
+    assert!(
+        error
+            .keys()
+            .all(|key| matches!(key.as_str(), "code" | "message" | "current_version"))
+    );
+    let (status, reread) = edge
+        .call(
+            if a_won { second } else { first },
+            "GET",
+            &format!("/api/v1/drafts/{work}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reread}");
+    assert_eq!(reread["version"], 2);
+    let winning_text = if a_won { "Bản A" } else { "Bản B" };
+    assert_eq!(
+        reread["document"]["source"],
+        format!("# Mưa\n\n{winning_text}")
+    );
     let (status, _) = edge.create(first, work, "# Mưa\n\nMột dòng").await;
     assert!(
         status.is_client_error(),
@@ -322,12 +342,26 @@ async fn a_bot_writes_its_own_drafts_and_tags_and_sees_nobody_elses(pool: PgPool
     let (status, stored) = edge.call(first, "GET", &tags, None).await;
     assert_eq!(status, StatusCode::OK, "{stored}");
     let version = stored["version"].as_i64().unwrap();
-    let change = |expected| Some(json!({"expected_version": expected, "form": null, "themes": []}));
-    let (status, stale) = edge.call(first, "PUT", &tags, change(version + 7)).await;
-    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
-    assert!(stale["error"]["tags"].is_object(), "{stale}");
-    let (status, saved) = edge.call(second, "PUT", &tags, change(version)).await;
+    // The second token saves a real tag. The first tries to clear it with the old version.
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let form = taxonomy_v2::create(&vink, "form", "Tản văn")
+        .await
+        .to_string();
+    let change =
+        |form: Option<&str>| Some(json!({"expected_version": version, "form": form, "themes": []}));
+    let (status, saved) = edge.call(second, "PUT", &tags, change(Some(&form))).await;
     assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["version"], version + 1);
+    let (status, stale) = edge.call(first, "PUT", &tags, change(None)).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{stale}");
+    assert_eq!(code(&stale), "version_conflict");
+    assert_eq!(stale["error"]["current_version"], version + 1);
+    assert_eq!(stale["error"]["tags"], json!({"form": form, "themes": []}));
+    let (status, reread) = edge.call(first, "GET", &tags, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(reread["version"], version + 1);
+    assert_eq!(reread["form"]["tag_id"], form);
+    assert_eq!(reread["themes"], json!([]));
 
     let (status, works) = edge.call(first, "GET", "/api/v1/author/works", None).await;
     assert_eq!(status, StatusCode::OK, "{works}");
@@ -619,4 +653,170 @@ async fn writes_share_a_ceiling_per_bot_and_wrong_tokens_count_by_network(pool: 
     .await
     .unwrap();
     assert_eq!(sign_in, 0);
+}
+
+/// AC-01, AC-06: Staff, member and guest responses match with the automation gate off or on;
+/// outside the 12 operations, valid and wrong bot tokens both get `403` without counting.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_member_and_guest_keep_their_behaviour_when_gate_toggles(pool: PgPool) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use vink_app::identity::{SESSION_COOKIE, StaffSessionFacts, presented_credential};
+    use vink_app::persistence::moderation;
+
+    struct GateIdentity {
+        admin: StaffSessionFacts,
+        tokens: Tokens,
+        verified: AtomicUsize,
+    }
+
+    impl IdentityResolver for GateIdentity {
+        fn resolve<'a>(&'a self, parts: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
+            let resolution = match presented_credential(parts) {
+                Some("member") => {
+                    Resolution::Principal(PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR))
+                }
+                _ => Resolution::Anonymous,
+            };
+            Box::pin(std::future::ready(resolution))
+        }
+
+        fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+            Box::pin(std::future::ready(if credential == "admin" {
+                StaffCredential::Subject(self.admin.clone())
+            } else {
+                StaffCredential::Rejected
+            }))
+        }
+
+        fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
+            self.verified.fetch_add(1, Ordering::Relaxed);
+            self.tokens.verify_automation(token)
+        }
+    }
+
+    seed(&pool).await;
+    let store = PgStore::new(pool.clone());
+    let bot_name = PenName::parse("Bot thử").unwrap();
+    let bot = bot::create(&store, SUBJECT, &bot_name)
+        .await
+        .unwrap()
+        .bound
+        .principal;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let admin_subject = "admin-1280";
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+         VALUES ($1, 'vink-identity', $2)",
+    )
+    .bind(admin)
+    .bind(admin_subject)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
+        .await
+        .unwrap();
+    drop(conn);
+
+    let identity = Arc::new(GateIdentity {
+        admin: staff_session_facts(
+            SubjectKey::new("vink-identity", admin_subject).unwrap(),
+            false,
+        ),
+        tokens: Tokens::default(),
+        verified: AtomicUsize::new(0),
+    });
+    let build = |enabled: bool| {
+        router(
+            AppState::new(
+                Vink::new(PgStore::new(pool.clone())),
+                identity.clone(),
+                ORIGIN,
+                std::path::Path::new("target/site"),
+            )
+            .with_staff(Some(staff_test_entrance()))
+            .with_automation_enabled(enabled),
+        )
+        .layer(axum::Extension(ConnectInfo(SocketAddr::from((
+            [203, 0, 113, 9],
+            50_000,
+        )))))
+    };
+    let closed = build(false);
+    let open = build(true);
+
+    let get = async |app: &Router, path: &str, headers: &[(&str, String)], expected: StatusCode| {
+        let mut req = Request::get(path);
+        for (name, value) in headers {
+            req = req.header(*name, value);
+        }
+        let resp = exchange(app, req.body(Body::empty()).unwrap()).await;
+        assert_eq!(resp.status(), expected, "{path}");
+        assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store", "{path}");
+        assert!(!resp.headers().contains_key(header::SET_COOKIE), "{path}");
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    };
+    let unchanged = async |path: &str, headers: &[(&str, String)]| {
+        let off = get(&closed, path, headers, StatusCode::OK).await;
+        let on = get(&open, path, headers, StatusCode::OK).await;
+        assert_eq!(off, on, "{path}");
+        off
+    };
+
+    let staff_cookie = [("cookie", format!("{STAFF_SESSION_COOKIE}=admin"))];
+    let session = unchanged("/api/v1/staff/auth/session", &staff_cookie).await;
+    assert_eq!(session["state"], "active");
+    assert_eq!(session["staff"]["principal_id"], admin.to_string());
+    unchanged("/api/v1/staff/members", &staff_cookie).await;
+
+    let member_cookie = [("cookie", format!("{SESSION_COOKIE}=member"))];
+    let member = unchanged(ACCOUNT, &member_cookie).await;
+    assert_eq!(member["principal_id"], dev_seed::SAMPLE_AUTHOR.to_string());
+    assert_eq!(member["account_kind"], "member");
+    assert!(member["notification_scope"].is_string());
+    assert!(member.get("automation").is_none());
+    assert_eq!(
+        unchanged("/api/v1/auth/session", &[]).await["state"],
+        "anonymous"
+    );
+
+    // Public reads retain their validator and can revalidate across a gate change.
+    let works = "/api/v1/works";
+    let guest = discovery::get(&closed, works, None).await;
+    let etag = guest.headers[header::ETAG].to_str().unwrap();
+    for app in [&closed, &open] {
+        let reply = discovery::get(app, works, None).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert_eq!(reply.headers[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(reply.headers[header::ETAG], etag);
+        assert!(!reply.headers.contains_key(header::SET_COOKIE));
+        assert_eq!(reply.json(), guest.json());
+        let cached = discovery::get(app, works, Some(etag)).await;
+        assert_eq!(cached.status, StatusCode::NOT_MODIFIED);
+        assert_eq!(cached.headers[header::CACHE_CONTROL], "private, no-cache");
+        assert_eq!(cached.headers[header::ETAG], etag);
+        assert!(cached.body.is_empty());
+    }
+    assert_eq!(identity.verified.load(Ordering::Relaxed), 0);
+
+    let bot_header = [("authorization", "Bearer vink_a1_first".to_owned())];
+    let off = get(&closed, ACCOUNT, &bot_header, StatusCode::UNAUTHORIZED).await;
+    assert_eq!(code(&off), "unauthenticated");
+    assert_eq!(identity.verified.load(Ordering::Relaxed), 0);
+    let on = get(&open, ACCOUNT, &bot_header, StatusCode::OK).await;
+    assert_eq!(on["principal_id"], bot.to_string());
+    assert_eq!(on["account_kind"], "bot");
+    assert_eq!(identity.verified.load(Ordering::Relaxed), 1);
+
+    for token in ["vink_a1_first", "vink_a1_wrong"] {
+        let headers = [("authorization", format!("Bearer {token}"))];
+        for path in [works, "/api/v1/staff/auth/session"] {
+            let body = get(&open, path, &headers, StatusCode::FORBIDDEN).await;
+            assert_eq!(code(&body), "forbidden", "{path}");
+            assert_eq!(identity.verified.load(Ordering::Relaxed), 1);
+        }
+    }
+    assert_eq!(hits(&pool, "automation.rejected").await, 0);
 }

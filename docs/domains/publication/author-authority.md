@@ -135,11 +135,11 @@ Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/126
 tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. Nguồn: [ACC-06](../accounts/README.md#acc-06),
 [MOD-17](../moderation/README.md#mod-17). Quyền của Moderator cần bổ nhiệm Product còn hiệu lực. Quyền của Admin cần ghế và phiên Staff hợp lệ. Ghế Admin không cấp quyền kiểm duyệt trên Product.
 
-Các đề xuất [N5, N7 và N8](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) còn chờ chủ sản phẩm. Nếu áp dụng, ở mọi trạng thái bot không được đổi cài đặt bình luận, mở phản đối hay xóa vĩnh viễn. Thu hồi bản công khai vẫn cần lý do chính sách (N13, đã chốt).
+[N5, N8](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) và N13 đã chốt; chỉ còn đề xuất N7 (không mở phản đối) đang chờ chủ sản phẩm. Ở mọi trạng thái bot không được đổi cài đặt bình luận hay xóa vĩnh viễn; theo mặc định N7, bot không mở phản đối. Thu hồi bản công khai vẫn cần lý do chính sách (N13, đã chốt).
 
 | Trạng thái | Bot | Evaluator | Moderator `works` | Admin |
 | --- | --- | --- | --- | --- |
-| Nháp, riêng tư | Đọc, sửa, chụp bản, nộp kèm mức duyệt. Không xóa vĩnh viễn (đề xuất N8) | Không | Không | Không |
+| Nháp, riêng tư | Đọc, sửa, chụp bản, nộp kèm mức duyệt. Không xóa vĩnh viễn (N8) | Không | Không | Không |
 | Chờ duyệt bản r, mức `moderator` | Đọc trạng thái, chuyển riêng tư | Không, ở mọi chế độ duyệt | Đọc r trong ca mở. Duyệt hoặc từ chối, kể cả vì lý do biên tập | Như Moderator, qua phiên Staff |
 | Chờ duyệt bản r, mức `admin` | Như trên. Nộp lại ở mức thấp hơn vẫn cần Admin | Không | Không thấy, đọc, nhận hay quyết định ca | Đọc r trong ca mở. Duyệt hoặc từ chối |
 | Công khai r1, bản r2 chờ mức `admin` | Như trên | Không | Đọc r1 như mọi người. Thu hồi r1, kể cả khi Admin đã duyệt. Không biết có r2 | Thu hồi r1. Duyệt hoặc từ chối r2 |
