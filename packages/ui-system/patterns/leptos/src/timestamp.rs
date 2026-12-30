@@ -17,6 +17,8 @@ pub enum TimeMode {
     CompactDot,
     /// `14:12 hôm nay`; a day further away than yesterday or tomorrow is written out.
     Day,
+    /// `14:12`, for a row under a heading that already names the day ([`day_heading`]).
+    Clock,
     /// [`Social`](Self::Social) led by what happened: `Sửa hôm qua`, `Tạo 22/12`. The UTC
     /// fallback says it too: `Sửa lúc …`.
     Deed(Deed),
@@ -116,6 +118,40 @@ pub fn viewer_calendar_day(instant: &str) -> Option<String> {
     ))
 }
 
+/// Today on the viewer's calendar, when a viewer timezone is available.
+pub fn viewer_today() -> Option<time::Date> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        local_instant(now_ms()).map(|now| now.date())
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        None
+    }
+}
+
+/// The start of a civil day with the viewer's local offset. If a zone skipped a whole day,
+/// the next day's start is still the correct exclusive end of the preceding day. Callers
+/// validating an entered date can detect that jump by comparing the returned local date.
+pub fn viewer_day_start(day: time::Date) -> Option<OffsetDateTime> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // setFullYear leaves years 0–99 intact, unlike the multi-argument constructor.
+        let midnight = leptos::web_sys::js_sys::Date::new_with_year_month_day(2000, 0, 1);
+        let at = midnight.set_full_year_with_month_date(
+            u32::try_from(day.year()).ok()?,
+            i32::from(u8::from(day.month())) - 1,
+            i32::from(day.day()),
+        );
+        local_instant(at as i64)
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let _ = day;
+        None
+    }
+}
+
 /// Install once at the Web root. SSR and the initial hydration pass have no viewer zone.
 pub fn provide_display_clock(visible: Signal<bool>) {
     let now = RwSignal::new(None::<i64>);
@@ -177,6 +213,39 @@ pub fn inbox_day_group() -> impl Fn(&str) -> &'static str + Copy {
             return "Thông báo";
         };
         day_group(instant.date(), today)
+    }
+}
+
+fn day_name(day: time::Date, today: Option<time::Date>) -> String {
+    match today.map(|today| (day - today).whole_days()) {
+        Some(0) => "Hôm nay".into(),
+        Some(-1) => "Hôm qua".into(),
+        _ => format!(
+            "{:02}/{:02}/{:04}",
+            day.day(),
+            u8::from(day.month()),
+            day.year()
+        ),
+    }
+}
+
+/// Names the viewer's civil day of an instant: `Hôm nay`, `Hôm qua`, `24/12/2026`. Tracks only a
+/// change of local day or zone. Without a viewer zone the day is the UTC one and says so.
+pub fn day_heading() -> impl Fn(&str) -> String + Copy {
+    let clock = use_context::<DisplayClock>();
+    move |timestamp| {
+        let Some(at) = utc_instant(timestamp) else {
+            return "Chưa rõ thời gian".into();
+        };
+        let local = clock.and_then(|clock| {
+            clock.zone.track();
+            let today = clock.day.get()?;
+            Some((local_instant(timestamp_millis(timestamp)?)?.date(), today))
+        });
+        match local {
+            Some((day, today)) => day_name(day, Some(today)),
+            None => format!("{} (UTC)", day_name(at.date(), None)),
+        }
     }
 }
 
@@ -246,6 +315,7 @@ pub fn Timestamp(
                 TimeMode::Absolute => absolute(value.at),
                 TimeMode::CompactDot => absolute_dot(value.at),
                 TimeMode::Date => calendar_date(value.at),
+                TimeMode::Clock => format!("{:02}:{:02}", value.at.hour(), value.at.minute()),
                 TimeMode::Day => clock
                     .day
                     .get()
@@ -293,6 +363,19 @@ mod tests {
         ] {
             assert_eq!(near_day(at(instant), today), label);
         }
+    }
+
+    #[test]
+    fn a_day_heading_names_only_today_and_yesterday() {
+        let day = |d| time::Date::from_calendar_date(2027, time::Month::January, d).unwrap();
+        let today = Some(day(2));
+        assert_eq!(day_name(day(2), today), "Hôm nay");
+        assert_eq!(day_name(day(1), today), "Hôm qua");
+        assert_eq!(day_name(day(3), today), "03/01/2027");
+        assert_eq!(day_name(day(2), None), "02/01/2027");
+        let heading = Owner::new().with(day_heading);
+        assert_eq!(heading("2026-12-31T23:30:00Z"), "31/12/2026 (UTC)");
+        assert_eq!(heading("2026-02-30T08:30:00Z"), "Chưa rõ thời gian");
     }
 
     #[test]

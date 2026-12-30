@@ -602,7 +602,7 @@ body {
   margin: 0;
 }
 
-#members-more { margin-block-start: var(--vk-space-4); }
+#members-more, #audit-more { margin-block-start: var(--vk-space-4); }
 
 .vk-admin-focus-anchor {
   outline: none;
@@ -688,21 +688,99 @@ body {
   outline-offset: 2px;
 }
 
-/* R3 04-09: five filters on one line when they fit; the same DOM order at every width. */
+/* The audit is a list of short columns, so it takes more of a wide page than prose does. */
+.vk-admin-main:has(#audit-page) { max-inline-size: 80rem; }
 #audit-page { container-type: inline-size; overflow-wrap: anywhere; }
 
+/* One line of controls that wraps. Each says its own value; its label stays for assistive
+ * technology. A control that narrows the list takes the selected colour. */
 .vk-admin-filters {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--vk-space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vk-space-2);
   align-items: start;
-  padding: var(--vk-space-4);
-  background: var(--vk-surface-container-low);
-  border-radius: var(--vk-radius-lg);
+  position: relative;
 }
 
-.vk-admin-filters > .vk-admin-actions { grid-column: 1 / -1; }
-.vk-admin-filters :is(.vk-ui-input, select) { min-block-size: 3.25rem; }
+.vk-admin-filters > .vk-admin-picker { flex: 0 1 19rem; }
+.vk-admin-filters > .vk-admin-picker:has(.vk-admin-picker__chosen) { flex-basis: auto; }
+.vk-admin-filter { min-inline-size: 0; }
+
+:is(.vk-admin-filter, .vk-admin-filters > .vk-admin-picker) .vk-ui-field__label,
+.vk-admin-filters .vk-admin-picker__label {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+:is(.vk-admin-filter, .vk-admin-filters > .vk-admin-picker) .vk-ui-input,
+.vk-admin-day-picker > .vk-ui-action > .vk-ui-button {
+  min-block-size: 48px;
+  padding-block: 0;
+  background-color: var(--vk-surface-container-low);
+}
+
+/* The closed select is as wide as its value; elsewhere as wide as its longest option. */
+.vk-admin-filter .vk-ui-select { inline-size: auto; max-inline-size: 100%; field-sizing: content; }
+
+.vk-admin-day-picker { min-inline-size: 0; }
+.vk-admin-day-picker .vk-ui-action { max-inline-size: 100%; }
+.vk-admin-day-picker .vk-ui-button {
+  justify-content: space-between;
+  padding-inline: var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+  color: var(--vk-on-surface);
+  text-align: start;
+}
+.vk-admin-day-picker .vk-ui-button__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+}
+.vk-admin-day-picker > .vk-ui-action [aria-expanded="true"] svg { transform: rotate(180deg); }
+
+.vk-admin-filter[data-active="true"] .vk-ui-input,
+.vk-admin-day-picker[data-active="true"] > .vk-ui-action > .vk-ui-button,
+.vk-admin-day-picker__panel .vk-ui-button[aria-pressed="true"],
+.vk-admin-filters .vk-admin-picker__chosen {
+  background-color: var(--vk-primary-container);
+  color: var(--vk-on-primary-container);
+}
+.vk-admin-filter[data-active="true"] .vk-ui-field__control > .vk-ui-icon { color: inherit; }
+
+/* The panel lies over the list. Its place is the control on a wide page and the end of the
+ * line of filters below that, where the control may stand near the edge. */
+.vk-admin-day-picker__panel {
+  position: absolute;
+  z-index: 2;
+  inset-block-start: calc(100% + var(--vk-space-1));
+  inset-inline-end: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  inline-size: min(22rem, 100%);
+  padding: var(--vk-space-2);
+  border: 1px solid var(--vk-outline-variant);
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+}
+.vk-admin-day-picker__panel .vk-ui-button { inline-size: 100%; }
+.vk-admin-day-picker__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--vk-space-2);
+  margin-block-start: var(--vk-space-2);
+  padding: var(--vk-space-2) var(--vk-space-1) var(--vk-space-1);
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+/* A short list must still leave room to scroll to the end of the open panel. */
+#audit-page:has(.vk-admin-day-picker__panel) #audit-results { min-block-size: 28rem; }
+
 #audit-results .vk-ui-region { padding-block-start: 0; }
 
 .vk-admin-filters-toggle .vk-ui-action { inline-size: 100%; }
@@ -727,7 +805,7 @@ body {
 }
 .vk-admin-filters-toggle [aria-expanded="true"] svg { transform: rotate(180deg); }
 
-/* The list of people lies over the filters below it, so nothing moves while the Admin types. */
+/* The list of people lies over what is below it, so nothing moves while the Admin types. */
 .vk-admin-picker {
   position: relative;
   min-inline-size: 0;
@@ -786,20 +864,45 @@ body {
   gap: var(--vk-space-2);
   min-block-size: 48px;
 }
+.vk-admin-filters .vk-admin-picker__chosen {
+  padding-inline-start: var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+}
+/* The list told two people of one name apart; the chosen one needs only the name. */
+.vk-admin-filters .vk-admin-picker__chosen .vk-admin-person__handle { display: none; }
 
 #audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-4); }
 
-/* One event: time, what and who, on what, result. One column until the four fit. */
-.vk-admin-audit-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--vk-space-1) var(--vk-space-4);
-  padding: var(--vk-space-3) var(--vk-space-4);
-  border-radius: var(--vk-radius-md);
-  background: var(--vk-surface-container-low);
+/* One day: its name, then its events on one surface. */
+.vk-admin-audit-day + .vk-admin-audit-day { margin-block-start: var(--vk-space-6); }
+
+.vk-admin-audit-day__title {
+  margin: 0 var(--vk-space-4) var(--vk-space-2);
+  color: var(--vk-on-surface-variant);
+  font-family: var(--vk-type-label-font);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-label-line-height);
 }
 
-.vk-admin-audit-row__time { color: var(--vk-on-surface-variant); }
+.vk-admin-audit-day__rows {
+  margin: 0;
+  padding: 0;
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-surface-container-low);
+  list-style: none;
+}
+
+/* One event: time, what and how it ended and who, on what. */
+.vk-admin-audit-row {
+  display: grid;
+  grid-template-columns: 3rem minmax(0, 1fr);
+  gap: var(--vk-space-1) var(--vk-space-3);
+  padding: var(--vk-space-3) var(--vk-space-4);
+}
+.vk-admin-audit-row + .vk-admin-audit-row { border-block-start: 1px solid var(--vk-outline-variant); }
+
+.vk-admin-audit-row__time { color: var(--vk-on-surface-variant); font-variant-numeric: tabular-nums; }
 
 .vk-admin-audit-row__what,
 .vk-admin-audit-row__target {
@@ -809,11 +912,21 @@ body {
   min-inline-size: 0;
 }
 
+.vk-admin-audit-row__target { grid-column: 2; }
+
+.vk-admin-audit-row__action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1) var(--vk-space-2);
+}
+
 .vk-admin-audit-row__who {
   display: flex;
   align-items: center;
   gap: var(--vk-space-2);
   min-inline-size: 0;
+  color: var(--vk-on-surface-variant);
 }
 
 .vk-admin-audit-row__who > span { min-inline-size: 0; }
@@ -821,29 +934,46 @@ body {
 
 @container (width < 36rem) {
   .vk-admin-filters[data-open="false"] { display: none; }
+  .vk-admin-filters { flex-direction: column; align-items: stretch; }
+  .vk-admin-filters > .vk-admin-picker { flex: none; }
+  .vk-admin-filter .vk-ui-select,
+  .vk-admin-day-picker > .vk-ui-action,
+  .vk-admin-day-picker > .vk-ui-action > .vk-ui-button { inline-size: 100%; }
+  .vk-admin-day-picker { position: relative; }
+  .vk-admin-day-picker__panel { inline-size: 100%; }
   .vk-admin-audit-row__target { flex-flow: row wrap; gap: var(--vk-space-1) var(--vk-space-2); }
 }
 
 @container (width >= 36rem) {
   .vk-admin-filters-toggle { display: none; }
-  .vk-admin-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .vk-admin-filters > .vk-admin-picker { grid-column: 1 / -1; }
   .vk-admin-audit-row {
-    grid-template-columns: minmax(0, 7.5rem) minmax(0, 5fr) minmax(0, 4fr) minmax(0, 8rem);
-    align-items: center;
+    grid-template-columns: 3.5rem minmax(0, 3fr) minmax(0, 2fr);
+    column-gap: var(--vk-space-4);
   }
-  .vk-admin-audit-row__result { text-align: end; }
+  .vk-admin-audit-row__target { grid-column: auto; }
 }
 
-@container (width >= 48rem) {
-  .vk-admin-filters { grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr)); }
-  .vk-admin-filters > .vk-admin-picker { grid-column: auto; }
+@container (width >= 72rem) {
+  .vk-admin-day-picker { position: relative; }
+  .vk-admin-day-picker__panel { inset-inline: 0 auto; inline-size: 22rem; }
 }
 
-@container (width <= 22rem) {
-  .vk-admin-filters { padding-inline: min(12px, var(--vk-space-3)); }
-  .vk-admin-filters > .vk-admin-actions { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .vk-admin-filters .vk-ui-button { inline-size: 100%; padding-inline: var(--vk-space-2); }
+/* Large text on a phone: the time stands over the event instead of squeezing it. */
+@container (width <= 14rem) {
+  /* A single-line placeholder clips the only visible name of the search field here.
+   * Let the existing label wrap above the field instead. */
+  #audit-actor-label.vk-ui-field__label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+  #audit-actor::placeholder { opacity: 0; }
+
+  .vk-admin-audit-row { grid-template-columns: minmax(0, 1fr); }
+  .vk-admin-audit-row__target { grid-column: auto; }
 }
 
 .vk-admin-event .vk-admin-code {

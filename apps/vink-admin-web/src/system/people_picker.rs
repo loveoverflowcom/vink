@@ -226,7 +226,7 @@ pub fn PeoplePicker(
                     stop_timer();
                     search.update(Search::close);
                 }>
-                <TextField id label placeholder="Tên hoặc @địa chỉ"
+                <TextField id label placeholder=label leading=IconName::Search
                     autocomplete="off" input_ref=input value=text error on_input=typed />
                 <ul id=format!("{id}-options") class="vk-admin-picker__options" role="listbox"
                     aria-label=label hidden=move || !open.get()>
