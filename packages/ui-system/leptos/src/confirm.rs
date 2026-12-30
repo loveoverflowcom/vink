@@ -138,7 +138,7 @@ mod tests {
 
     #[test]
     fn a_child_can_describe_the_question_unless_a_consequence_does() {
-        let html = |consequence: Option<Signal<String>>| {
+        let html = |consequence: Option<&'static str>| {
             render(move || {
                 let mut ask = ConfirmDialogProps::builder()
                     .id("ask")
@@ -150,12 +150,12 @@ mod tests {
                     .on_confirm(|()| {})
                     .on_cancel(|()| {})
                     .build();
-                ask.consequence = consequence;
+                ask.consequence = consequence.map(Into::into);
                 ConfirmDialog(ask).into_any()
             })
         };
         assert!(html(None).contains("aria-describedby=\"kind\""));
-        assert!(html(Some("Có hệ quả.".into())).contains("aria-describedby=\"ask-context\""));
+        assert!(html(Some("Có hệ quả.")).contains("aria-describedby=\"ask-context\""));
     }
 
     #[test]
