@@ -960,6 +960,18 @@ body {
 
 /* Large text on a phone: the time stands over the event instead of squeezing it. */
 @container (width <= 14rem) {
+  /* A single-line placeholder clips the only visible name of the search field here.
+   * Let the existing label wrap above the field instead. */
+  #audit-actor-label.vk-ui-field__label {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+  #audit-actor::placeholder { opacity: 0; }
+
   .vk-admin-audit-row { grid-template-columns: minmax(0, 1fr); }
   .vk-admin-audit-row__target { grid-column: auto; }
 }

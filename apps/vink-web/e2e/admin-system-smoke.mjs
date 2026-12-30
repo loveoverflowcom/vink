@@ -347,6 +347,14 @@ async function captureAdmin(page, scene, check) {
             titleSize: title ? parseFloat(getComputedStyle(title).fontSize) : null,
             rootFont: getComputedStyle(root).fontSize, width: innerWidth, scrollWidth: root.scrollWidth };
         })()`);
+        if (scene === 'nhat-ky' && scale === 200 && width <= 390) {
+          check(await page.eval(`(() => {
+            const label = document.getElementById('audit-actor').labels[0];
+            return label.textContent.trim() === 'Người thực hiện' && label.clientHeight > 1 &&
+              getComputedStyle(label).clipPath === 'none' && label.scrollWidth <= label.clientWidth &&
+              label.scrollHeight <= label.clientHeight;
+          })()`), `Nhật ký shows the full actor label at ${width}px/200%`);
+        }
         if (scale === 100) titleSize = layout.titleSize;
         check(layout.title && layout.scrollWidth <= layout.width &&
           (scale === 100 || (layout.rootFont === '32px' && layout.titleSize > titleSize)),
