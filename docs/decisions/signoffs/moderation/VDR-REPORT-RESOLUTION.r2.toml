@@ -1,0 +1,10 @@
+version = 1
+id = "VDR-REPORT-RESOLUTION"
+revision = 2
+sha256 = "86f4104decb6ef369967f966c21161ccfc977fd08dcd5e41934da761134bd246"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Trong phiên Claude Code ngày 30/12/2026, sau khi được trình VDR-REPORT-RESOLUTION@r2 tại commit 599097e6942f2227eab8a880f5d322322d554bd2, chủ sản phẩm viết: “Duyệt, Tôi xác nhận PRODUCT_CONFIRMED cho VDR-REPORT-RESOLUTION@r2, SHA-256 86f4104decb6ef369967f966c21161ccfc977fd08dcd5e41934da761134bd246.”
+Chữ ký áp dụng cho toàn bộ nội dung revision 2 (https://github.com/loveoverflowcom/vink/issues/1461).
+"""
