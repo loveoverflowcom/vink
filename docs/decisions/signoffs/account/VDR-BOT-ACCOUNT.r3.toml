@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-BOT-ACCOUNT"
+revision = 3
+sha256 = "c0069357c2601d53494a5c8c088ffe762d2889f186e057d81091ec964601d413"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm xác nhận trong phiên Codex ngày 30/12/2026 về Google Auth và Bot (#1269), sau khi đối chiếu cách trình bày danh sách requires với tệp nháp:
+“Duyệt VDR-BOT-ACCOUNT@r3 theo SHA c0069357c2601d53494a5c8c088ffe762d2889f186e057d81091ec964601d413”
+Phạm vi gồm toàn văn A, B và C. Việc mở production, cấp token thật và vận hành bot tin tức cần quyết định riêng.
+"""
