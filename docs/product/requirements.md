@@ -182,7 +182,7 @@ revision có signoff về sau, tra tại [kho TOML](../decisions/README.md).
 [DecisionDelta](product-decision-history.md) lưu snapshot của lượt 10/11 và 11/11.
 
 <!-- vdr: active USER-02@r1 -->
-<!-- vdr: active USER-08@r3 -->
+<!-- vdr: active USER-08@r4 -->
 <!-- vdr: active O-05@r2 -->
 <!-- vdr: active O-12@r5 -->
 
@@ -244,7 +244,7 @@ Yêu cầu và điều kiện liên quan: [Tài khoản và xác thực (ACC-03)
 
 **Đổi hướng đăng nhập (26/12/2026, [#1355](https://github.com/loveoverflowcom/vink/issues/1355)).** Đăng nhập chính là email đã xác minh và mật khẩu; bỏ tên đăng nhập ([USER-08@r3](../decisions/proposals/account/USER-08.r3.toml)). Mật khẩu mới dài 10–128 ký tự ([O-12@r5](../decisions/proposals/account/O-12.r5.toml)). Đăng ký bằng email chỉ đặt mật khẩu ([VDR-AUTH-REGISTRATION-FLOW@r3](../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)). Thời gian chuyển cho tên cũ ở [ACC-03](../domains/accounts/README.md#acc-03). Code đã nhận mật khẩu 10–128 ký tự. Identity và App đã nhận đăng nhập bằng email và đăng ký chỉ đặt mật khẩu ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)); form Web ([#1358](https://github.com/loveoverflowcom/vink/issues/1358)) và Admin ([#1359](https://github.com/loveoverflowcom/vink/issues/1359)) chưa đổi.
 
-**Xác thực hai bước (30/12/2026, [#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)).** Thành viên tự chọn bật ứng dụng xác thực. Khi đã bật, mọi cách đăng nhập cần thêm mã ứng dụng hoặc mã dự phòng. Mất cả hai thì khôi phục qua email sau 7 ngày chờ; Admin do người vận hành xử lý. Mở cho mọi người cùng lúc, sau khi có đường khôi phục. Chưa triển khai, các quyết định còn `PENDING`. [ACC-07](../domains/accounts/README.md#acc-07), [ACC-08](../domains/accounts/README.md#acc-08), [ACC-09](../domains/accounts/README.md#acc-09), [đặc tả](../domains/accounts/two-factor-authentication.md)
+**Xác thực hai bước (30/12/2026, [#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)).** Thành viên tự chọn bật ứng dụng xác thực. Khi đã bật, mọi cách đăng nhập cần thêm mã ứng dụng hoặc mã dự phòng. Mất cả hai thì khôi phục qua email sau 7 ngày chờ; Admin do người vận hành xử lý. Mở cho mọi người cùng lúc, sau khi có đường khôi phục. Các quyết định đã ký ngày 30/12/2026, chưa triển khai. [ACC-07](../domains/accounts/README.md#acc-07), [ACC-08](../domains/accounts/README.md#acc-08), [ACC-09](../domains/accounts/README.md#acc-09), [đặc tả](../domains/accounts/two-factor-authentication.md)
 
 **Hiện trạng `persistence-api`.** Backend native có đăng ký và đăng nhập bằng username/mật khẩu
 (#152). Tài khoản có hai phương thức đăng nhập giữ cùng principal, bút danh và quyền với nội dung. Đăng ký mới yêu cầu phiên khách và đúng một địa chỉ email chuẩn hóa đã được xác minh trước khi tạo tài khoản. Mã chờ xác minh chưa cấp subject, principal hoặc phiên. Tài khoản chỉ dùng mã email vẫn hợp lệ.

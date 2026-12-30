@@ -1,0 +1,13 @@
+version = 1
+id = "VDR-ACCOUNT-DELETION"
+revision = 2
+sha256 = "d55e776c0c1be71c5d0d186bb328bea00553976c2e5d6a7aa19d8098629da957"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời “Duyệt cả bảy” và “Ghi chữ ký cho đúng bảy bản và SHA-256 trong PR #1471. Không merge” trong phiên làm
+việc ngày 30/12/2026, mục 7 là VDR-ACCOUNT-DELETION@r2 trong câu hỏi ký bảy bản quyết định về xác thực hai bước.
+Câu hỏi ký ghi đúng revision và SHA-256 của từng bản, trùng với bảng ở https://github.com/loveoverflowcom/vink/pull/1471
+(a51fd35d), và nêu ngoài phạm vi: bật tính năng, merge PR và bắt đầu viết mã.
+Câu hỏi ký cũng nêu r2 gồm DEL-01 đến DEL-08 của r1 chưa từng được ký.
+"""

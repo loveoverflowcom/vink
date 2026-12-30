@@ -7,10 +7,18 @@ khi mất cả hai). **Đây là đích, chưa có mã.** Đăng nhập đang ch
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-chờ-ký) đều `PENDING` |
+| Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-có-hiệu-lực) đều `PRODUCT_CONFIRMED` ngày 30/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | `NOT_IMPLEMENTED`. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
 | Bằng chứng | `NOT_RUN`. Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
+
+<!-- vdr: active VDR-AUTH-TOTP@r1 -->
+<!-- vdr: active VDR-AUTH-RECOVERY-CODES@r1 -->
+<!-- vdr: active VDR-AUTH-TWO-FACTOR-RECOVERY@r1 -->
+<!-- vdr: active USER-08@r4 -->
+<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r3 -->
+<!-- vdr: active VDR-STAFF-SECURITY@r2 -->
+<!-- vdr: active VDR-ACCOUNT-DELETION@r2 -->
 
 **Ngoài phạm vi:** passkey, SMS, thông báo đẩy, “Tin cậy thiết bị này” (T12), nhiều khóa TOTP trên một tài khoản, người liên hệ
 tin cậy, ứng dụng di động. TOTP không chặn được trang giả mạo hỏi cả mật khẩu lẫn mã. Tài khoản bot dùng token, không có bước hai.
@@ -142,18 +150,19 @@ Lược đồ, API, tiêu chí nghiệm thu và lựa chọn kỹ thuật còn m
 | [#1470](https://github.com/loveoverflowcom/vink/issues/1470) | Khôi phục khi mất cả hai |
 | Chưa tách | Giao diện Vink Web và Vink Admin, sau khi duyệt mock |
 
-## 9. Quyết định chờ ký
+## 9. Quyết định có hiệu lực
 
-Tra SHA-256 bằng `cargo xtask decision query <ID>`. Bản đang có hiệu lực giữ nguyên cho tới khi bản mới được ký.
+Chủ sản phẩm ký cả bảy bản ngày 30/12/2026. Tra SHA-256 và lời ký bằng `cargo xtask decision query <ID>`. Chữ ký không mở tính
+năng và không đổi mức triển khai.
 
-| Bản chờ ký | Nội dung | Đang có hiệu lực |
+| Bản đã ký | Nội dung | Thay cho |
 | --- | --- | --- |
-| [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) | T1, T2, T4–T17, T20 | Chưa có |
-| [VDR-AUTH-RECOVERY-CODES@r1](../../decisions/proposals/account/VDR-AUTH-RECOVERY-CODES.r1.toml) | R1–R8, T18 | Chưa có |
-| [VDR-AUTH-TWO-FACTOR-RECOVERY@r1](../../decisions/proposals/account/VDR-AUTH-TWO-FACTOR-RECOVERY.r1.toml) | R10–R15. Phần B của r1 ghi R11–R15 là đề xuất vì được soạn trước khi có câu trả lời; nội dung trùng với lựa chọn | Chưa có |
+| [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) | T1, T2, T4–T17, T20 | ID mới |
+| [VDR-AUTH-RECOVERY-CODES@r1](../../decisions/proposals/account/VDR-AUTH-RECOVERY-CODES.r1.toml) | R1–R8, T18 | ID mới |
+| [VDR-AUTH-TWO-FACTOR-RECOVERY@r1](../../decisions/proposals/account/VDR-AUTH-TWO-FACTOR-RECOVERY.r1.toml) | R10–R15. Phần B của r1 ghi R11–R15 là đề xuất vì được soạn trước khi có câu trả lời; nội dung trùng với lựa chọn | ID mới |
 | [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) | Bước hai của Vink Admin không chỉ là mã email | `USER-08@r3` |
 | [VDR-AUTH-GOOGLE-SIGN-IN@r3](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r3.toml) | Google chỉ là bước một, liên kết sau bước hai | `VDR-AUTH-GOOGLE-SIGN-IN@r2` |
-| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) | T3, T19, R9 | Chưa có, r1 cũng chưa ký |
-| [VDR-ACCOUNT-DELETION@r2](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r2.toml) | T14 và T18 khi xóa tài khoản | Chưa có, r1 cũng chưa ký |
+| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) | T3, T19, R9 | r1, chưa từng được ký |
+| [VDR-ACCOUNT-DELETION@r2](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r2.toml) | T14 và T18 khi xóa tài khoản | r1, chưa từng được ký |
 
 T21 không còn áp dụng, vì T19 đã cho mã dự phòng mở cửa sổ 5 phút.

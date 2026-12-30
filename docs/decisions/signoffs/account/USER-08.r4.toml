@@ -1,0 +1,12 @@
+version = 1
+id = "USER-08"
+revision = 4
+sha256 = "02fc5cadf89afc8c3556d37545d3cf671872aa8b489b66d4f786c44437d5fe34"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời “Duyệt cả bảy” và “Ghi chữ ký cho đúng bảy bản và SHA-256 trong PR #1471. Không merge” trong phiên làm
+việc ngày 30/12/2026, mục 4 là USER-08@r4 trong câu hỏi ký bảy bản quyết định về xác thực hai bước.
+Câu hỏi ký ghi đúng revision và SHA-256 của từng bản, trùng với bảng ở https://github.com/loveoverflowcom/vink/pull/1471
+(a51fd35d), và nêu ngoài phạm vi: bật tính năng, merge PR và bắt đầu viết mã.
+"""

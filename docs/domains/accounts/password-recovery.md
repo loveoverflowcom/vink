@@ -2,7 +2,7 @@
 
 > **#607.** Email bắt buộc ngay khi tạo tài khoản. Các thiết kế gắn email cho tài khoản cũ bên dưới là lịch sử của #181/#329. Reset và chính sách phiên sau reset vẫn chờ quyết định riêng. [ADR Auth](authentication-authority.md#xác-minh-email-khi-tạo-tài-khoản-607).
 
-> **30/12/2026, chưa triển khai.** Đặt lại mật khẩu không tắt xác thực hai bước và không thay việc [khôi phục khi mất cả ứng dụng lẫn mã dự phòng](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) `PENDING`.
+> **30/12/2026, chưa triển khai.** Đặt lại mật khẩu không tắt xác thực hai bước và không thay việc [khôi phục khi mất cả ứng dụng lẫn mã dự phòng](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) `PRODUCT_CONFIRMED`.
 
 ## 1. Phạm vi, trạng thái và nguồn
 

@@ -1,8 +1,8 @@
 # Vink Admin tại `admin.vink.forum` — chuẩn bị edge, chưa kích hoạt
 
 Runbook này chuẩn bị bề mặt quản trị theo [#747](https://github.com/loveoverflowcom/vink/issues/747)
-Q01/Q14 và [VDR-STAFF-SECURITY@r1](../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml)
-(`PENDING`). **Không bước nào dưới đây đã chạy trên production.** Mỗi lượt kích hoạt cần lệnh riêng
+Q01/Q14 và [VDR-STAFF-SECURITY@r2](../../docs/decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml)
+(`PRODUCT_CONFIRMED`, 30/12/2026). **Không bước nào dưới đây đã chạy trên production.** Mỗi lượt kích hoạt cần lệnh riêng
 của chủ sản phẩm/vận hành. Bối cảnh phiên, rollback và gate: [Phiên Product và Staff](../../docs/domains/accounts/staff-session.md).
 
 ## Lớp bảo vệ
