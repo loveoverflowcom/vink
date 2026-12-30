@@ -785,7 +785,10 @@ mod tests {
             let cmd = binary_command(artifact, release, api_only, None).unwrap();
             cmd.get_args().any(|arg| arg == ERASE_VIEW_TYPES)
         };
-        assert_eq!(erases(Artifact::App, true, false), wasm_split(true).unwrap());
+        assert_eq!(
+            erases(Artifact::App, true, false),
+            wasm_split(true).unwrap()
+        );
         assert!(!erases(Artifact::App, false, false));
         assert!(!erases(Artifact::App, true, true));
         assert!(!erases(Artifact::Worker, true, false));
