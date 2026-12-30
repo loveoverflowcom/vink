@@ -797,7 +797,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     // Reach terminal session recovery through the real Product dialog and shared lane.
     // An initially unresolved session can block Send before the dialog can be opened.
     const connection = { latency: 0, downloadThroughput: -1, uploadThroughput: -1 };
-    await fill(page, '#password-login-username', 'reader.recheck');
+    await fill(page, '#password-login-email', 'reader.recheck@example.test');
     await fill(page, '#password-login-password', 'local browser fixture only');
     await page.send('Network.emulateNetworkConditions', { ...connection, offline: true });
     try {
@@ -867,12 +867,12 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
         await page.waitFor(active('registration-address'), 'Reader registration mode');
         await captureMode('registration-', await checkAuthR31(page, check, `Reader comment ${scene}`, 'registration'));
         await page.click('#use-password');
-        await page.waitFor(active('password-login-username'), 'Reader returns from registration');
+        await page.waitFor(active('password-login-email'), 'Reader returns from registration');
         await page.click('#use-email-code');
         await page.waitFor(active('sign-in-address'), 'Reader email mode');
         await captureMode('email-', await checkAuthR31(page, check, `Reader comment ${scene}`, 'email'));
         await page.click('#use-password');
-        await page.waitFor(active('password-login-username'), 'Reader returns from email');
+        await page.waitFor(active('password-login-email'), 'Reader returns from email');
       }
     }
     await page.eval("delete document.documentElement.dataset.text");
@@ -892,7 +892,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
     await page.key('Tab');
     const forcedPaint = await page.eval(`(() => {
-      const user = document.querySelector('#password-login-username'), password = document.querySelector('#password-login-password');
+      const user = document.querySelector('#password-login-email'), password = document.querySelector('#password-login-password');
       const paint = input => {
         const s = getComputedStyle(input);
         return { line: s.borderBottomWidth, style: s.borderBottomStyle, top: s.borderTopWidth,
@@ -941,7 +941,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       const el = ${q('#use-registration')}, r = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2));
     })()`);
-    check(hit && ['password-login-username', 'password-login-password', 'password-login-submit', 'use-email-code', 'use-registration'].every(id => tabs.includes(id)),
+    check(hit && ['password-login-email', 'password-login-password', 'password-login-submit', 'use-email-code', 'use-registration'].every(id => tabs.includes(id)),
       `#328 320px/200%: form fields, primary and both alternatives reachable by Tab (${tabs.join(', ')})`);
     await page.capture('reader-auth-320-dark-200-end', { boundary: 'real-auth-reader-last-action-focused' });
     await page.key('Escape');

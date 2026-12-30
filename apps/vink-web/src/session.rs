@@ -158,11 +158,15 @@ impl AuthCopy for AuthError {
     /// What the person can do next, in their language. Never echoes server text.
     fn message(&self) -> String {
         match self {
-            Self::InvalidCredentials => "Tên đăng nhập hoặc mật khẩu chưa đúng.".into(),
-            Self::InvalidUsername => "Tên đăng nhập cần 3–30 ký tự: chữ cái không dấu, số, dấu _ hoặc dấu chấm.".into(),
-            Self::InvalidPasswordLength => "Hãy nhập mật khẩu từ 10 đến 128 ký tự.".into(),
-            Self::InvalidPassword => "Mật khẩu này quá phổ biến hoặc dễ đoán. Hãy chọn một cụm từ khác.".into(),
-            Self::UsernameTaken => "Tên đăng nhập này đã được dùng. Hãy chọn tên khác.".into(),
+            Self::InvalidCredentials => "Email hoặc mật khẩu không đúng.".into(),
+            Self::InvalidUsername => {
+                "Thông tin xác thực chưa hợp lệ. Hãy kiểm tra rồi thử lại.".into()
+            }
+            Self::InvalidPasswordLength => "Mật khẩu cần 10–128 ký tự.".into(),
+            Self::InvalidPassword => {
+                "Mật khẩu này quá phổ biến hoặc dễ đoán. Hãy chọn một cụm từ khác.".into()
+            }
+            Self::UsernameTaken => "Không thể hoàn tất yêu cầu. Hãy thử lại.".into(),
             Self::AlreadySignedIn => "Bạn đang có một phiên đăng nhập. Hãy kiểm tra tài khoản hiện tại.".into(),
             Self::Forbidden => "Vink chưa thể thực hiện thao tác này.".into(),
             Self::InvalidEmail => "Địa chỉ email chưa đúng. Hãy kiểm tra rồi thử lại.".into(),
@@ -353,5 +357,111 @@ mod tests {
         assert_eq!(wait_text(0), "1 giây");
         assert_eq!(wait_text(59), "59 giây");
         assert_eq!(wait_text(61), "2 phút");
+    }
+
+    const FORBIDDEN_LEGACY_USERNAME: &str = concat!("tên ", "đăng nhập");
+
+    fn find_forbidden_legacy_username(relative_path: &str, contents: &str) -> Vec<usize> {
+        if relative_path == "src/pages/legal.rs" {
+            return Vec::new();
+        }
+        contents
+            .lines()
+            .enumerate()
+            .filter_map(|(index, line)| {
+                line.to_lowercase()
+                    .contains(FORBIDDEN_LEGACY_USERNAME)
+                    .then_some(index + 1)
+            })
+            .collect()
+    }
+
+    fn collect_rs_files(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                collect_rs_files(&path, out);
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn vink_web_ui_mentions_legacy_username_only_in_privacy_page() {
+        // Negative control: adding the phrase anywhere outside legal.rs must be caught.
+        assert_eq!(
+            find_forbidden_legacy_username(
+                "src/account/forms.rs",
+                &format!("let label = \"{}\";", FORBIDDEN_LEGACY_USERNAME),
+            ),
+            vec![1]
+        );
+        assert!(
+            find_forbidden_legacy_username("src/pages/legal.rs", FORBIDDEN_LEGACY_USERNAME,)
+                .is_empty()
+        );
+
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        // Approved legal copy is owned by the privacy policy. It may omit the phrase.
+        let mut files = Vec::new();
+        collect_rs_files(&root.join("src"), &mut files);
+        let mut violations = Vec::new();
+        for file in files {
+            let relative = file
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let contents = std::fs::read_to_string(&file).unwrap();
+            for line in find_forbidden_legacy_username(&relative, &contents) {
+                violations.push(format!("{relative}:{line}"));
+            }
+        }
+        assert!(
+            violations.is_empty(),
+            "Found forbidden legacy phrase outside src/pages/legal.rs: {violations:?}"
+        );
+
+        for error in [
+            AuthError::InvalidCredentials,
+            AuthError::InvalidUsername,
+            AuthError::InvalidPassword,
+            AuthError::InvalidPasswordLength,
+            AuthError::UsernameTaken,
+            AuthError::AlreadySignedIn,
+            AuthError::Forbidden,
+            AuthError::InvalidEmail,
+            AuthError::InvalidCode,
+            AuthError::CodeRejected,
+            AuthError::ChallengeClosed,
+            AuthError::RegistrationSessionExpired,
+            AuthError::EmailAlreadyRegistered,
+            AuthError::GoogleAlreadyLinked,
+            AuthError::RecoveryContextChanged,
+            AuthError::AccountDisabled,
+            AuthError::Suspended,
+            AuthError::RateLimited {
+                retry_after_seconds: Some(42),
+            },
+            AuthError::RateLimited {
+                retry_after_seconds: None,
+            },
+            AuthError::NotOpen,
+            AuthError::Unavailable,
+            AuthError::Unauthenticated,
+            AuthError::InvalidPenName,
+            AuthError::Network,
+            AuthError::Unexpected { status: 500 },
+        ] {
+            assert!(
+                !error
+                    .message()
+                    .to_lowercase()
+                    .contains(FORBIDDEN_LEGACY_USERNAME),
+                "{error:?}: {}",
+                error.message()
+            );
+        }
     }
 }

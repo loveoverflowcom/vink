@@ -62,11 +62,16 @@ async function notificationGateway(page, validScope, earlierScope = null) {
   })()`);
 }
 
-async function credentials(page, form, username, password) {
+async function registrationPassword(page, password) {
+  await page.waitFor(q(REGISTER + '-password'), 'registration password field');
+  await fill(page, REGISTER + '-password', password);
+}
+
+async function loginCredentials(page, identifier, password) {
   // Signing out in Settings reports `anonymous` there first. The form mounts after the return to /me.
-  await page.waitFor(q(`${form}-username`), `${form} is on screen`);
-  await fill(page, `${form}-username`, username);
-  await fill(page, `${form}-password`, password);
+  await page.waitFor(q(LOGIN + '-email'), 'login email field');
+  await fill(page, LOGIN + '-email', identifier);
+  await fill(page, LOGIN + '-password', password);
 }
 
 async function checkOtpUnderline(page, check, selector) {
@@ -122,7 +127,7 @@ async function checkSubmitFeedback(page, check, form, field, path, status, value
     form + ' late refusal explains that the input was edited');
   check(posts.count() === 1 && await page.eval(`${input}.value === ${JSON.stringify(value)} &&
     document.activeElement === ${input} && !${q(form + ' [aria-invalid=true]')} &&
-    !${contains('Mã chưa đúng')} && !${contains('Tên đăng nhập hoặc mật khẩu chưa đúng')}`),
+    !${contains('Mã chưa đúng')} && !${contains('Email hoặc mật khẩu không đúng')}`),
     form + ' keeps the retyped value without stale errors, focus change or replay');
   posts.close();
   // This is the first real POST in each bucket. Isolate its single hit in the
@@ -259,6 +264,19 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   await page.waitFor(only(titleA, titleB), '#492 A returns to the shared browser with only A’s works');
 }
 
+async function checkKeyboardPath(page, check, stops, scene) {
+  await page.eval(`document.getElementById(${JSON.stringify(stops[0])}).focus()`);
+  const seen = [];
+  for (let i = 0; i < stops.length + 4; i++) {
+    const id = await page.eval('document.activeElement?.id');
+    if (stops.includes(id)) seen.push(id);
+    if (id === stops.at(-1)) break;
+    await page.key('Tab');
+  }
+  check(JSON.stringify(seen) === JSON.stringify(stops), `AC-08 ${scene} keyboard order (${seen.join(', ')})`);
+  await page.eval('document.activeElement?.blur(); scrollTo({top:0,behavior:"instant"})');
+}
+
 async function matrix(page, scenario, anchor, check) {
   const path = JSON.stringify(anchor);
   const authMode = ['login', 'registration', 'registration-verify', 'registration-complete', 'email'].includes(scenario);
@@ -274,7 +292,7 @@ async function matrix(page, scenario, anchor, check) {
   const guest = actions !== undefined;
   const boundary = scenario === 'closed' ? 'App (sign-in disabled) + scratch PostgreSQL' :
     'native Identity + App + scratch PostgreSQL';
-  const widths = guest ? [320, 390, 834, 1440] : [320, 390, 1280];
+  const widths = guest ? [320, 390, 834, 1280, 1440] : [320, 390, 1280];
   for (const width of widths) for (const theme of ['light', 'dark']) for (const scale of authMode ? [100, 125, 200] : [100, 200]) {
     await page.viewport(width, width === 834 ? 600 : width === 390 && scenario === 'registration-complete' ? 844 : 900);
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
@@ -318,7 +336,7 @@ async function matrix(page, scenario, anchor, check) {
       const target = document.querySelector('${endTarget}');
       const bottomNav = document.querySelector('#bottom-navigation');
       const barTop = bottomNav?.getClientRects().length ? bottomNav.getBoundingClientRect().top : innerHeight;
-      const fields = [...section.querySelectorAll('input:not([type=hidden])')].map(el => el.getBoundingClientRect());
+      const fields = [...section.querySelectorAll('input:not([type=hidden]):not(.vk-ui-visually-hidden)')].map(el => el.getBoundingClientRect());
       const singleColumn = fields.every((r, i) => i === 0 ||
         Math.abs(r.left - fields[0].left) <= 1 && r.top >= fields[i-1].bottom);
       const ordered = ${JSON.stringify(actions ?? [])}.map(sel => document.querySelector(sel)?.getBoundingClientRect())
@@ -339,7 +357,16 @@ async function matrix(page, scenario, anchor, check) {
     check(measured.rootSize === `${16 * scale / 100}px`, 'Auth uses the expected root text size');
     const actionsR31 = authMode ? await checkAuthR31(page, check, `/toi ${width}/${theme}/${scale}`, scenario) : undefined;
     const textScaleLane = scale === 100 ? 'default-100' : 'dom-override-geometry-only';
-    if (((width === 390 || authMode && width === 1440) && scale === 100) || (width === 320 && scale === 200 && theme === 'dark') ||
+    const emailLayout = ['login', 'registration-complete'].includes(scenario);
+    if (emailLayout && scale === 200 && width <= 1280) {
+      const stops = scenario === 'login'
+        ? ['password-login-email', 'password-login-password', 'password-login-password-reveal']
+        : ['registration-back', 'password-register-password', 'password-register-password-reveal'];
+      stops.push(...actions.map(id => id.slice(1)).filter(id => !stops.includes(id)));
+      await checkKeyboardPath(page, check, stops, `${scenario} ${width}/${theme}/${scale}`);
+    }
+    if ((emailLayout && scale === 200 && width <= 1280) ||
+        ((width === 390 || authMode && width === 1440) && scale === 100) || (width === 320 && scale === 200 && theme === 'dark') ||
         (width === 1280 && scale === 100 && theme === 'light')) {
       await page.capture(`auth-password-${scenario}-${width}-${theme}-${scale}`, {
         boundary,
@@ -471,7 +498,7 @@ async function authR3Login(page, check, openPage) {
       && ${q('#use-email-code')}.textContent.trim() === 'Dùng mã email';
   })()`), '#559 login renders one R3 form without the guest status card, premature pen-name step, duplicate actions or autofocus');
   await matrix(page, 'login', LOGIN, check);
-  await page.eval(`${q(LOGIN + '-username')}.focus()`);
+  await page.eval(`${q(LOGIN + '-email')}.focus()`);
   check(await page.eval(`!${q('#account-management-help')}`), '#848 guest Auth has no account management support row');
   for (const id of [LOGIN + '-password', LOGIN + '-password-reveal', LOGIN + '-submit', '#use-email-code', '#use-registration']) {
     await page.key('Tab');
@@ -504,7 +531,7 @@ async function authR3Login(page, check, openPage) {
   }
 }
 
-async function memberAppearance(page, { base, check, openPage, other, userA, principalA, principalB }) {
+async function memberAppearance(page, { base, check, openPage, other, registrationEmail, principalA, principalB }) {
   const sessionPath = '/api/v1/auth/session';
   await openAccount(page, base, 'active');
   await openSettings(page);
@@ -561,7 +588,7 @@ async function memberAppearance(page, { base, check, openPage, other, userA, pri
     await notifyTabs();
     await page.waitFor(`${STANDING} === 'anonymous'`, 'the shared browser loses B’s cookie');
     await expectDefaultAppearance(page, check, 'B’s session is absent from the shared browser');
-    await credentials(page, LOGIN, userA, SECRET_A);
+    await loginCredentials(page, registrationEmail, SECRET_A);
     await page.click(LOGIN + '-submit');
     await tab.waitFor(DARK_LARGE_COMPACT, 'cross-tab return to A restores A choices');
     await page.waitFor(DARK_LARGE_COMPACT, 'A reloads its choices without B theme');
@@ -987,7 +1014,7 @@ async function occupiedDuringSetup(page, check) {
     state: 'anonymous', registration_required: { expires_at, masked_email: 'w***@example.test' },
   }, '#sign-in-complete');
   await page.waitFor(q('#registration-from-sign-in'), 'race fixture opens new mailbox setup');
-  await credentials(page, REGISTER, 'writer.race', SECRET_B);
+  await registrationPassword(page, SECRET_B);
   await respond('password/register', 409, { error: { code: 'email_already_registered' } }, REGISTER + '-submit');
   await page.waitFor(`${q('#registration-already-registered')} &&
     document.activeElement?.id === 'registration-existing-login'`, 'late mailbox conflict focuses login');
@@ -1001,7 +1028,7 @@ async function occupiedDuringSetup(page, check) {
 export async function passwordAuth(page, { args, check, openPage, textContrast }) {
   const { base } = args;
   const ctx = { args, seen: new Set() };
-  const userA = 'banviet.a';
+  const registrationEmail = 'nhap-da-luu@vi-du.vn';
   const penA = 'An Nhiên';
   const penB = 'Người giữ mùa thu';
   const email = 'taikhoan-email@vi-du.vn';
@@ -1031,9 +1058,24 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await openAccount(page, base, 'anonymous');
   check(await page.eval(`${q(LOGIN)} && !${q(REGISTER)} && !${q('#sign-in-email')}`), 'password is the default guest form');
   check(await page.eval(`!${q('#google-sign-in')}`), '#1244 AC-01 Google stays hidden with the real gate off');
-  check(await page.eval(`(() => { const p=${q(LOGIN + '-password')}; return p.type === 'password' && p.name === 'password' && p.autocomplete === 'current-password' &&
-    !p.hasAttribute('maxlength') && p.getAttribute('aria-required') === 'true' && ${q(LOGIN + '-username')}.autocomplete === 'username'; })()`), 'native login field names and autocomplete, with no raw maxlength');
+  check(await page.eval(`(() => {
+    const e = ${q(LOGIN + '-email')}, p = ${q(LOGIN + '-password')};
+    return e.type === 'text' && e.inputMode === 'email' && e.name === 'email' &&
+      e.autocomplete === 'username' && e.getAttribute('autocapitalize') === 'none' &&
+      e.getAttribute('autocorrect') === 'off' && e.getAttribute('spellcheck') === 'false' &&
+      e.getAttribute('aria-required') === 'true' &&
+      p.type === 'password' && p.name === 'password' && p.autocomplete === 'current-password' &&
+      !p.hasAttribute('maxlength') && p.getAttribute('aria-required') === 'true';
+  })()`), 'AC-01 native login field attributes and autocomplete, with no raw maxlength');
 
+  await loginCredentials(page, registrationEmail, SECRET_A);
+  await page.click('#use-email-code');
+  await page.waitFor(`${q('#sign-in-address')}?.value === ${JSON.stringify(registrationEmail)} && !${q(LOGIN + '-password')}`,
+    'switching to email code retains the email and removes the secret');
+  await fill(page, '#sign-in-address', email);
+  await page.click('#use-password');
+  await page.waitFor(`${q(LOGIN + '-email')}?.value === ${JSON.stringify(email)} && ${q(LOGIN + '-password')}?.value === ''`,
+    'switching back uses the edited email and a fresh password field');
   await legacyLanguage(page, check);
   await seedLegacyAppearance(page);
   await firstPaintAppearance(page, base, check, 'ssr');
@@ -1048,8 +1090,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       document.getElementById(id)?.textContent.includes(${JSON.stringify(message)}))`;
   const blankLogin = captureRequest(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
-  await page.waitFor(`${invalid('username', 'Hãy nhập tên đăng nhập.')} &&
-    ${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('username')}`,
+  await page.waitFor(`${invalid('email', 'Hãy nhập email.')} &&
+    ${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('email')}`,
     'F-11 empty login marks both fields and focuses the first');
   await page.waitFor(APPEARANCE_SETTLED, 'Auth error indicator settles');
   const invalidPaint = await page.eval(`(() => {
@@ -1064,12 +1106,20 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   })()`);
   check(invalidPaint.length === 2 && invalidPaint.every(Boolean),
     '#952 invalid login uses the inline error color on its bottom edge and thickens the focused edge');
-  await fill(page, LOGIN + '-username', userA);
+  for (const bad of ['@an-nhien', 'sai@dinhdang']) {
+    await fill(page, LOGIN + '-email', bad);
+    await fill(page, LOGIN + '-password', SECRET_A);
+    await page.click(LOGIN + '-submit');
+    await page.waitFor(`${invalid('email', 'Email chưa đúng. Hãy kiểm tra lại.')} &&
+      document.activeElement === ${loginField('email')}`, `AC-01 rejects ${bad} locally`);
+  }
+  await fill(page, LOGIN + '-password', '');
+  await fill(page, LOGIN + '-email', registrationEmail);
   await page.key('Enter');
   await page.waitFor(`${invalid('password', 'Hãy nhập mật khẩu.')} && document.activeElement === ${loginField('password')} &&
-    ${loginField('username')}.getAttribute('aria-invalid') !== 'true' &&
-    ${loginField('username')}.value === ${JSON.stringify(userA)}`, 'F-11 Enter keeps the username and focuses the missing password');
-  check(blankLogin.count() === 0, 'F-11 blank login sends zero requests');
+    ${loginField('email')}.getAttribute('aria-invalid') !== 'true' &&
+    ${loginField('email')}.value === ${JSON.stringify(registrationEmail)}`, 'F-11 Enter keeps the email and focuses the missing password');
+  check(blankLogin.count() === 0, 'F-11/AC-01 blank or invalid login sends zero requests');
   check(guestReview.count() === 0 && await page.eval(`!${q('#me-moderation-link')}`),
     'F-18 the guest has neither a moderation check nor a moderation link');
   blankLogin.close();
@@ -1097,7 +1147,6 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     return input.getAttribute('aria-describedby')?.split(' ').includes(error.id) &&
       alert.textContent.trim() === error.textContent.trim() && alert.classList.contains('vk-ui-visually-hidden');
   })()`), '#559 registration email error is shown at the field once and announced by a live alert');
-  const registrationEmail = 'nhap-da-luu@vi-du.vn';
   const registrationCode = await registrationChallenge(page, args.outbox, registrationEmail, ctx.seen);
   await page.viewport(834, 1112);
   await page.eval(`${q(REGISTER_VERIFY + ' [role=status] strong')}.style.visibility = 'hidden'`);
@@ -1140,8 +1189,22 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(regSession?.httpOnly && regSession.secure && regSession.sameSite === 'Strict' &&
     !(await page.eval(`document.cookie`)).includes('vink_reg_session'),
     'Stage 2 issues an HttpOnly Secure SameSite=Strict registration session cookie');
-  check(await page.eval(`!${q(LOGIN)} && !${q('#registration-code')} && ${q(REGISTER + '-password')}.autocomplete === 'new-password'`),
-    'Stage 3 accepts new credentials without re-entering OTP');
+  check(await page.eval(`!${q(LOGIN)} && !${q('#registration-code')} && ${q('#registration-back')}?.getAttribute('aria-label') === 'Đổi email' &&
+    ${q('.vk-auth-heading h2')}?.textContent.trim() === 'Tạo mật khẩu' &&
+    ${q(REGISTER + '-password')}.autocomplete === 'new-password' && (() => {
+      const hidden = document.querySelector('#password-register input[type="email"][name="email"]');
+      const inputs = document.querySelectorAll('#password-register input');
+      const address = document.querySelector('#password-register [role=status] strong');
+      return address?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+        address.innerText === ${JSON.stringify(registrationEmail)} &&
+        inputs.length === 2 && inputs[0] === hidden && inputs[1] === ${q(REGISTER + '-password')} &&
+        hidden && getComputedStyle(hidden).display !== 'none' && hidden.getClientRects().length > 0 &&
+        hidden.autocomplete === 'username' && hidden.readOnly &&
+        hidden.tabIndex === -1 && hidden.getAttribute('aria-hidden') === 'true' &&
+        hidden.classList.contains('vk-ui-visually-hidden') &&
+        hidden.value === ${JSON.stringify(registrationEmail)};
+    })()`),
+    'AC-03 Stage 3 shows Tạo mật khẩu, password only, and hidden verified email for password managers');
   await page.viewport(834, 1112);
   await page.eval(`${q(REGISTER + ' [role=status] strong')}.style.visibility = 'hidden'`);
   try {
@@ -1153,7 +1216,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       await checkAuthR31(page, check, `#848 registration completion ${theme}`, 'registration-complete');
       await page.capture(`auth-r5-register-credentials-834-${theme}-100`, {
         scenario: 'register-credentials', textScale: 100,
-        requiredTargets: [REGISTER + '-username', REGISTER + '-password'],
+        requiredTargets: [REGISTER + '-password'],
       });
     }
   } finally {
@@ -1161,28 +1224,37 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   check(await page.eval(contains('Dùng từ 10 đến 128 ký tự')), 'registration shows the new password range');
   const localPosts = captureRequest(page, 'POST', API + '/register');
-  await credentials(page, REGISTER, userA, SECRET_A);
-  for (const [suffix, bad, good] of [['-username', 'x!', userA], ['-password', SHORT_PASSWORD, SECRET_A]]) {
-    await fill(page, REGISTER + suffix, bad);
-    await page.click(REGISTER + '-submit');
-    await page.waitFor(`document.activeElement === ${q(REGISTER + suffix)} && document.activeElement.getAttribute('aria-invalid') === 'true'`, 'local ' + suffix);
-    if (suffix === '-password') {
-      check(await page.eval(contains('Hãy nhập mật khẩu từ 10 đến 128 ký tự.')), 'nine normalized characters show the length error');
-    }
-    await fill(page, REGISTER + suffix, good);
-  }
+  await fill(page, REGISTER + '-password', SHORT_PASSWORD);
+  await page.click(REGISTER + '-submit');
+  await page.waitFor(`document.activeElement === ${q(REGISTER + '-password')} && ${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'local -password');
+  check(await page.eval(contains('Mật khẩu cần 10–128 ký tự.')), 'nine normalized characters show the exact length error');
+  await fill(page, REGISTER + '-password', SECRET_A);
   check(localPosts.count() === 0, 'no registration POST for local credential errors');
   localPosts.close();
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
   await page.viewport(1280);
-  // DOM autofill simulation: set the actual values, without input events.
+  // DOM autofill simulation: set the actual value, without input events.
   await page.eval(`(() => {
-    ${q(REGISTER + '-username')}.value = ${JSON.stringify(userA.toUpperCase())};
     const p = window.savedInput = ${q(REGISTER + '-password')};
     p.value = ${JSON.stringify(SECRET_A.normalize('NFD'))};
     p.focus(); p.setSelectionRange(2, 7, 'backward');
   })()`);
   const registration = captureRequest(page, 'POST', `${API}/register`);
+  let registrationBodyMatches = false;
+  const checkRegisterBody = (event) => {
+    if (event.sessionId !== page.sessionId || event.method !== 'Network.requestWillBeSent') return;
+    const { method, url, postData } = event.params.request;
+    if (method === 'POST' && new URL(url).pathname === `${API}/register` && postData) {
+      try {
+        const body = JSON.parse(postData);
+        // Identity compares the displayed mailbox with the shared registration cookie.
+        registrationBodyMatches = !Object.hasOwn(body, 'username') && !Object.hasOwn(body, 'code') &&
+          body.email === registrationEmail && body.password === SECRET_A.normalize('NFD') &&
+          Object.keys(body).length === 2;
+      } catch {}
+    }
+  };
+  page.cdp.listeners.push(checkRegisterBody);
   // Arm interception before any activation in this scenario, including the IME negative control.
   const heldRegistration = await holdAnswer(page, 'POST', `${API}/register`);
   await page.click(REGISTER + '-password-reveal');
@@ -1203,7 +1275,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   `), 'keyboard conceal keeps focus on the toggle and sends no mutation');
   await page.eval(`(() => {
     delete window.savedInput;
-    const input = ${q(REGISTER + '-username')};
+    const input = ${q(REGISTER + '-password')};
     input.focus();
     const composition = window.authComposition = { enter: null, submits: 0 };
     input.addEventListener('keydown', event => { composition.enter = event; }, { once: true });
@@ -1213,10 +1285,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.key('Enter');
   check(registration.count() === 0 && await page.eval(`(() => {
     const { enter, submits } = window.authComposition;
-    return enter?.key === 'Enter' && enter.target === ${q(REGISTER + '-username')} &&
+    return enter?.key === 'Enter' && enter.target === ${q(REGISTER + '-password')} &&
       enter.defaultPrevented && submits === 0;
   })()`), 'Enter during simulated composition is canceled at the input and sends no form or network request');
-  await page.eval(`${q(REGISTER + '-username')}.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}))`);
+  await page.eval(`${q(REGISTER + '-password')}.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}))`);
 
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await page.eval('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
@@ -1231,7 +1303,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   }
   await page.waitFor(`${q(REGISTER + '-submit')}.getAttribute('aria-busy') === 'true'`, 'registration pending');
   await checkAuthPending(page, check, REGISTER + '-submit', registerAction, null, 'Tạo tài khoản',
-    REGISTER.slice(1) + '-username');
+    REGISTER.slice(1) + '-password');
   const motion = await page.eval(`(() => {
     const arc = ${q(REGISTER + '-submit .vk-ui-arc svg')};
     if (!arc) return { found: false };
@@ -1244,6 +1316,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     `pending control keeps an accessible busy state and a static arc in reduced motion (${JSON.stringify(motion)})`);
   await page.click(REGISTER + '-submit');
   check(registration.count() === 1, 'Enter then click while the real response is held sends one registration');
+  check(registrationBodyMatches, 'AC-03 only the password and verified mailbox binding, no username or code');
+  page.cdp.listeners = page.cdp.listeners.filter(item => item !== checkRegisterBody);
   await page.eval('delete window.authComposition');
   await heldRegistration.finish();
   registration.close();
@@ -1270,7 +1344,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(`new URLSearchParams(location.search).get('next') === '/desk' && ${q('#pen-name-form')}`,
     'F-06 the Desk pen-name action preserves its return target');
   const A = await setPenName(page, penA, { returnToDesk: true });
-  check(A.display_name === penA && A.display_name !== userA, 'the server confirms a separate pen name');
+  check(A.display_name === penA && A.display_name !== registrationEmail, 'the server confirms a separate pen name');
   const draftA = await createDraft(page, '[Mẫu] Nháp tạo sau đăng ký');
   await expiredDesk(page, {base, check, openPage});
   const writerReview = captureRequest(page, 'HEAD', workQueuePath);
@@ -1391,30 +1465,60 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     '#608 anonymous direct Inbox uses the shared NotFound link with leading Explore');
   await page.viewport(desktop.width, desktop.height);
   await openAccount(page, base, 'anonymous');
-  await credentials(page, LOGIN, userA, SECRET_A.trim());
-  await checkSubmitFeedback(page, check, LOGIN, LOGIN + '-username', LOGIN_URL, 401, userA);
+  await loginCredentials(page, registrationEmail, SECRET_A.trim());
+  await checkSubmitFeedback(page, check, LOGIN, LOGIN + '-email', LOGIN_URL, 401, registrationEmail);
   const readbacks = captureRequest(page, 'GET', '/api/v1/auth/session');
   await page.click(LOGIN + '-submit');
-  await page.waitFor(contains('Tên đăng nhập hoặc mật khẩu chưa đúng'), 'invalid credentials');
-  check(readbacks.count() === 0 && await page.eval(`!${contains('Phiên đăng nhập đã kết thúc')}`), 'wrong password has generic form error, no session refresh, spaces were significant');
+  await page.waitFor(contains('Email hoặc mật khẩu không đúng'), 'AC-06 invalid credentials');
+  check(readbacks.count() === 0 && await page.eval(`!${contains('Phiên đăng nhập đã kết thúc')} &&
+    ${q(LOGIN + '-email')}.value === ${JSON.stringify(registrationEmail)} &&
+    ${q(LOGIN + '-password')}.value === '' &&
+    document.activeElement === ${q(LOGIN + '-password')}`),
+    'AC-06 401 keeps email, clears password, focuses password, no session refresh, spaces were significant');
   readbacks.close();
-  await page.eval(`${q(LOGIN + '-username')}.value = ''; ${q(LOGIN + '-password')}.value = ''`);
+  await page.eval(`${q(LOGIN + '-email')}.value = ''; ${q(LOGIN + '-password')}.value = ''`);
   await matrix(page, 'invalid-credentials', LOGIN, check);
-  await credentials(page, LOGIN, userA, SECRET_A);
+  await loginCredentials(page, registrationEmail, SECRET_A);
+  const unavailableLogin = await fabricate(page, 'POST', LOGIN_URL, 503, { error: { code: 'dependency_unavailable' } });
+  await page.click(LOGIN + '-submit');
+  await unavailableLogin();
+  await page.waitFor(`${q('#password-login-retry')} && ${q('#password-login-retry')}.getAttribute('aria-disabled') !== 'true' &&
+    ${q(LOGIN + '-email')}.value === ${JSON.stringify(registrationEmail)}`, 'AC-06 503 keeps email through session readback');
+  await page.click('#password-login-retry');
+  await page.waitFor(`!${q('#password-login-retry')} && ${q(LOGIN + '-submit')}.getAttribute('aria-disabled') !== 'true'`,
+    'AC-06 an explicit retry is possible');
+  await loginCredentials(page, registrationEmail, SECRET_A);
+  const noWait = await fabricate(page, 'POST', LOGIN_URL, 429, { error: { code: 'rate_limited' } });
+  await page.click(LOGIN + '-submit');
+  await noWait();
+  await page.waitFor(`${contains('Có quá nhiều yêu cầu.')} && !${q(LOGIN + ' [aria-live=off].vk-account-error')} &&
+    ${q(LOGIN + '-submit')}.getAttribute('aria-disabled') !== 'true'`, 'AC-06 429 without Retry-After invents no countdown');
   const throttled = await fabricate(page, 'POST', LOGIN_URL, 429,
     { error: { code: 'rate_limited', message: 'fixture' } }, [{ name: 'Retry-After', value: '8' }]);
   await page.click(LOGIN + '-submit');
   await throttled();
-  await page.waitFor(`${q(LOGIN + '-submit-note')}?.innerText.includes('Có thể thử lại sau')`, 'password retry-after feedback');
+  await page.waitFor(`${contains('Có quá nhiều yêu cầu. Hãy thử lại sau')} &&
+    ${q(LOGIN + '-submit')}.getAttribute('aria-describedby') === 'password-login-cooldown' &&
+    !${q(LOGIN + '-submit-note')}`, 'AC-06 password retry-after feedback');
   check(await page.eval(`${q(LOGIN + '-submit')}.getAttribute('aria-disabled') === 'true'`), '429 disables the password action during Retry-After');
+  await page.eval(`window.loginAlert = ${q(LOGIN + ' [role=alert]')};
+    window.initialCountdown = ${q(LOGIN + ' [aria-live=off].vk-account-error')}.textContent`);
+  await page.waitFor(`${q(LOGIN + ' [aria-live=off].vk-account-error')}?.textContent !== window.initialCountdown &&
+    ${q(LOGIN + ' [aria-live=off].vk-account-error')}?.textContent.includes('giây')`, 'AC-06 the visible countdown ticks');
+  check(await page.eval(`window.loginAlert?.textContent === 'Có quá nhiều yêu cầu.' &&
+    window.loginAlert === ${q(LOGIN + ' [role=alert]')} && document.querySelectorAll('#password-login [role=alert]').length === 1`),
+    'AC-06 countdown leaves the single announcement intact');
+  await page.eval('delete window.loginAlert; delete window.initialCountdown');
   await matrix(page, 'cooldown', LOGIN, check);
-  await page.waitFor(`${q(LOGIN + '-submit')}.getAttribute('aria-disabled') !== 'true'`, 'password cooldown elapsed');
+  await page.waitFor(`${q(LOGIN + '-submit')}.getAttribute('aria-disabled') !== 'true' &&
+    !${q('#password-login-cooldown')} && !${q(LOGIN + '-submit')}.hasAttribute('aria-describedby')`,
+    'password cooldown elapsed and its description is gone');
   // A stale form may not update the replacement form; the late Set-Cookie still has to be read.
   await page.goto(base + '/desk');
   await page.waitFor(q('#desk-sign-in'), 'returning guest at the Desk');
   await page.click('#desk-sign-in');
   await page.waitFor(`location.pathname === '/me' && ${q(LOGIN)}`, 'F-06 returning guest opens contextual sign-in');
-  await credentials(page, LOGIN, userA, SECRET_A);
+  await loginCredentials(page, registrationEmail, SECRET_A);
   const late = await holdAnswer(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
   check(await late.held() === 200, 'real NFC login matches NFD registration');
@@ -1448,10 +1552,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false });
   const other = await openPage(browserContextId);
   await openAccount(other, base, 'anonymous');
-  const userB = 'banviet.b';
   await other.click('#use-registration');
   await registrationProof(other, args.outbox, email, ctx.seen);
-  await credentials(other, REGISTER, userB, SECRET_B);
+  await registrationPassword(other, SECRET_B);
   await other.click(REGISTER + '-submit');
   const B = await setPenName(other, penB);
   const wrongAccount = await notificationGateway(other, B.notification_scope, returnedA.notification_scope);
@@ -1477,17 +1580,17 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
     await openAccount(control, base, standing);
     if (standing === 'active') await signOut(control, base);
     if (actor === 'guest') return;
-    await credentials(control, LOGIN, actor === 'a' ? userA : userB, actor === 'a' ? SECRET_A : SECRET_B);
+    await loginCredentials(control, actor === 'a' ? registrationEmail : email, actor === 'a' ? SECRET_A : SECRET_B);
     await control.click(LOGIN + '-submit');
     await control.waitFor(`${STANDING} === 'active'`, 'replacement cookie confirmed');
   };
   await memberAppearance(page, {
-    base, check, openPage, other, userA, principalA: A.principal_id, principalB: B.principal_id,
+    base, check, openPage, other, registrationEmail, principalA: A.principal_id, principalB: B.principal_id,
   });
   await withJourneyTabs(page.cdp, openPage, tabs => authorFollows(page, other, {
     base, openPage: tabs, check, holdAnswer, textContrast, switchActor, chooseAppearance,
     loginFromFollow: async target => {
-      await credentials(target, LOGIN, userA, SECRET_A);
+      await loginCredentials(target, registrationEmail, SECRET_A);
       await target.click(LOGIN + '-submit');
     },
   }));
@@ -1506,8 +1609,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await openAccount(tab, base, 'active');
   await signOut(page, base);
   await tab.waitFor(`${STANDING} === 'anonymous' && ${q(LOGIN)}`, 'tab sees confirmed logout');
-  await credentials(tab, LOGIN, 'old-mode', 'temporary browser fixture');
-  await credentials(page, LOGIN, userA, SECRET_A);
+  await loginCredentials(tab, 'old-mode@example.test', 'temporary browser fixture');
+  await loginCredentials(page, registrationEmail, SECRET_A);
   await page.click(LOGIN + '-submit');
   await tab.waitFor(`${STANDING} === 'active' && !${q(LOGIN + '-password')}`, 'same principal, fresh cookie, prior login form gone');
   await page.waitFor(`${STANDING} === 'active' && ${q('#settings-link')}`, 'signing-in tab has confirmed the account');
@@ -1517,7 +1620,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await signOut(page, base);
   const lostLogin = await holdAnswer(page, 'POST', LOGIN_URL);
   const loginLoss = captureRequest(page, 'POST', LOGIN_URL);
-  await credentials(page, LOGIN, userA, SECRET_A);
+  await loginCredentials(page, registrationEmail, SECRET_A);
   const login = await snapshotAuthAction(page, LOGIN + '-submit');
   await page.click(LOGIN + '-submit');
   check(await lostLogin.held() === 200, 'the server issued a session before the login ACK is lost');
@@ -1550,7 +1653,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   // Stage 3 in-place re-verification when the 30-minute registration session expires.
   const reverifyEmail = 'reverify@example.test';
   await registrationProof(page, args.outbox, reverifyEmail, ctx.seen);
-  await credentials(page, REGISTER, 'reverify.writer', SECRET_B);
+  await registrationPassword(page, SECRET_B);
   await page.send('Network.deleteCookies', { name: regSessionCookie, url: base });
   const expiredSubmit = await holdAnswer(page, 'POST', `${API}/register`);
   await page.click(REGISTER + '-submit');
@@ -1558,11 +1661,10 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await expiredSubmit.finish();
   await page.waitFor(`${q('#registration-reverify')} && ${q('#registration-reverify-send')}`,
     'Stage 3 opens inline re-verification panel without leaving the form');
-  check(await page.eval(`${q(REGISTER + '-username')}.value === 'reverify.writer' &&
-    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)} &&
+  check(await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)} &&
     ${q('#registration-reverify')}.innerText.includes('Thông tin vừa nhập vẫn được giữ') &&
     ${q('#registration-reverify')}.innerText.includes('r***@example.test')`),
-    'Stage 3 inline re-verification preserves typed credentials in memory and masks the email');
+    'Stage 3 inline re-verification preserves typed password in memory and masks the email');
   await page.click('#registration-reverify-send');
   await page.waitFor(q('#registration-reverify-code'), 'inline re-verification opens OTP field');
   await checkOtpUnderline(page, check, '#registration-reverify-code');
@@ -1574,10 +1676,9 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(`!${q('#registration-reverify')} && ${q('#registration-reverified')} &&
     document.activeElement?.id === 'password-register-submit'`,
     'successful inline re-verification closes panel and returns focus to Tạo tài khoản');
-  check(autoRegister.count() === 0 && await page.eval(`${q(REGISTER + '-username')}.value === 'reverify.writer' &&
-    ${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)}`) &&
+  check(autoRegister.count() === 0 && await page.eval(`${q(REGISTER + '-password')}.value === ${JSON.stringify(SECRET_B)}`) &&
     (await read(page, '/api/v1/auth/session')).data.state === 'anonymous',
-    'inline re-verification does NOT auto-submit account creation and preserves typed credentials');
+    'inline re-verification does NOT auto-submit account creation and preserves typed password');
   autoRegister.close();
   const revoke = await holdAnswer(page, 'DELETE', API + '/register/session');
   await page.click('#registration-back');
@@ -1592,12 +1693,38 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.click('#registration-back');
   await page.waitFor(q('#registration-address'), 'changing email from Stage 3 returns to Stage 1');
   check(!(await cookies(page, base))[regSessionCookie], 'revocation retry clears the registration cookie');
-  await registrationProof(page, args.outbox, 'collision@example.test', ctx.seen);
-  await credentials(page, REGISTER, userA.toUpperCase(), SECRET_A);
-  await page.click(REGISTER + '-submit');
-  await page.waitFor(`${q(REGISTER + '-username')}.getAttribute('aria-invalid') === 'true' && ${contains('Tên đăng nhập này đã được dùng')}`, 'registration collision is a field error');
-  check(await page.eval(`${q(REGISTER + '-password')}.value.length > 0`), 'a correctable registration collision keeps the typed password');
-  await credentials(page, REGISTER, 'banviet.lost', SECRET_A);
+  // AC-02: legacy-username compatibility sign-in via the Email field without any UI hint.
+  const legacyEmail = 'legacy-compat@example.test';
+  const legacyUser = 'banviet.legacy';
+  await registrationProof(page, args.outbox, legacyEmail, ctx.seen);
+  const legacyRegisterStatus = await page.eval(`fetch('${API}/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: ${JSON.stringify(legacyEmail)}, username: ${JSON.stringify(legacyUser)}, password: ${JSON.stringify(SECRET_A)} })
+  }).then(r => r.status)`);
+  check(legacyRegisterStatus === 200, 'AC-02 legacy account seeded via deprecated username API');
+  await openAccount(page, base, 'needs_principal');
+  await signOut(page, base);
+  await page.waitFor(q(LOGIN + '-email'), 'AC-02 back on login');
+  check(await page.eval(`!${q(LOGIN)}.innerText.toLowerCase().includes('tên đăng nhập')`),
+    'AC-02 login form contains no legacy username hint');
+  // The compatibility case and lost-ACK recovery are separate from the many
+  // profile journeys above. Start a fresh password-login window in this scratch
+  // App only, keeping the real limit and every other bucket unchanged.
+  const previousLogins = authorFixtureSql(`
+    WITH prior AS (DELETE FROM auth_rate_limits WHERE bucket = 'password.login' RETURNING hits)
+    SELECT COALESCE(sum(hits), 0) FROM prior`);
+  check(Number(previousLogins) > 0, `AC-02 separate scratch login window after ${previousLogins} earlier attempts`);
+  await loginCredentials(page, legacyUser, SECRET_A);
+  await page.click(LOGIN + '-submit');
+  await page.waitFor(`${STANDING} === 'needs_principal'`, 'AC-02 legacy username still signs in via Email field');
+  check(authorFixtureSql("SELECT sum(hits) FROM auth_rate_limits WHERE bucket = 'password.login'") === '1',
+    'AC-02 legacy sign-in sends one real request');
+  await signOut(page, base);
+  await page.click('#use-registration');
+  const lostEmail = 'lost-ack@example.test';
+  await registrationProof(page, args.outbox, lostEmail, ctx.seen);
+  await registrationPassword(page, SECRET_A);
   const loss = captureRequest(page, 'POST', `${API}/register`);
   const lostRegister = await holdAnswer(page, 'POST', `${API}/register`);
   await page.click(REGISTER + '-submit');
@@ -1630,22 +1757,83 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(q(LOGIN), 'back to login');
   check(await page.eval(`${q(LOGIN + '-password')}.value === '' && ${q(LOGIN + '-password')}.type === 'password'`),
     'switching flow forgets the password and starts hidden');
-  await credentials(page, LOGIN, 'banviet.lost', SECRET_A);
+  await loginCredentials(page, lostEmail, SECRET_A);
+  const recoveredLogin = await holdAnswer(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
+  const recoveredStatus = await recoveredLogin.held();
+  await recoveredLogin.finish();
+  check(recoveredStatus === 200, `explicit login after lost registration ACK (HTTP ${recoveredStatus})`);
   await page.waitFor(`${STANDING} === 'needs_principal'`, 'explicit login recovers committed registration');
   check((await read(page, '/api/v1/auth/session')).data.principal_id === undefined, 'unbound session never becomes an active principal');
   check(await page.eval(`(() => {
     const store = JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]);
-    return !store.includes(${JSON.stringify(SECRET_A)}) && !store.includes('banviet.lost') &&
+    return !store.includes(${JSON.stringify(SECRET_A)}) && !store.includes(${JSON.stringify(lostEmail)}) &&
       !document.cookie.includes('vink_s') && !location.search && !location.hash;
   })()`), 'no test credentials in script-visible cookies, storage or the URL');
   check(other.errors.length === 0 && tab.errors.length === 0, 'no console exceptions in the extra password tabs');
 }
 
+async function deletionLayout(page, check, guest) {
+  const stops = ['account-delete-with-password', 'account-delete-with-email'];
+  if (guest) stops.push('account-delete-password-email');
+  stops.push('account-delete-password', 'account-delete-password-reveal', 'confirm-account-deletion-password');
+  const state = guest ? 'guest' : 'member';
+  const [w, h, font] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
+  try {
+    for (const width of [320, 390, 834, 1280, 1440]) for (const theme of ['light', 'dark']) {
+      await page.viewport(width, 900);
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+      for (const scale of [100, 200]) {
+        const scene = `delete-${state}-${width}-${theme}-${scale}`;
+        await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+        await page.waitFor(APPEARANCE_SETTLED, 'deletion appearance settles');
+        check(await page.eval(`(() => {
+          const form = document.querySelector('#delete-account-form');
+          return form.scrollWidth <= form.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 &&
+            [...form.querySelectorAll('button,input')].every(el => {
+              const r = el.getBoundingClientRect();
+              return r.width > 0 && r.height > 0 && r.left >= -1 && r.right <= innerWidth + 1 &&
+                (el.tagName === 'INPUT' || el.scrollWidth <= el.clientWidth + 1);
+            });
+        })()`), `AC-08 ${scene} fields and actions fit`);
+        if (scale === 200) {
+          await checkKeyboardPath(page, check, stops, scene);
+        }
+        if (scale === 200 || width === 390) {
+          // The page introduction can fill the viewport. Capture the proof itself.
+          const fields = ['#account-delete-password', '#confirm-account-deletion-password'];
+          if (guest) fields.unshift('#account-delete-password-email');
+          const visible = await page.eval(`(() => {
+            document.querySelector('#account-delete-password').scrollIntoView({ block: 'center', behavior: 'instant' });
+            const bar = document.querySelector('#bottom-navigation');
+            const bottom = bar?.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
+            return ${JSON.stringify(fields)}.every(selector => {
+              const el = document.querySelector(selector);
+              const r = el.getBoundingClientRect();
+              return r.top >= 0 && r.bottom <= bottom + 1 &&
+                el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            });
+          })()`);
+          check(visible, `AC-08 ${scene} deletion fields and submit are visible above navigation`);
+          await page.capture(scene, {
+            scenario: 'account-deletion', textScale: scale, requiredTargets: fields,
+            textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only',
+            boundary: 'native Identity + App + scratch PostgreSQL', emulatedColorScheme: theme,
+          });
+        }
+      }
+    }
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(font)}`);
+    await page.viewport(w, h);
+  }
+}
+
 export async function accountDeletion(page, { args, check, openPage }) {
   const { base } = args;
   const db = accountDeletionFixtureSql;
-  const username = 'tacgia.xoa';
+  const ownerEmail = 'tacgia-xoa@example.test';
   const pen = 'Bút danh cần thu hồi';
   const deletePath = '/settings/account/delete';
   const ordinary = async label => check(await page.eval(
@@ -1663,7 +1851,17 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.goto(base + deletePath);
   await page.waitFor(`${q('#page-account-deletion')} && ${q('#open-account-deletion')}`, '#848 signed-out deletion stays available outside Auth');
   await page.click('#open-account-deletion');
-  await page.waitFor("document.activeElement?.id === 'account-deletion-title'", 'deletion warning owns focus');
+  await page.waitFor(`document.activeElement?.id === 'account-deletion-warning' && ${q('#account-delete-password-email')} && ${q('#account-delete-password')}`,
+    'AC-05 signed-out deletion shows Email and Password and focuses warning');
+  await deletionLayout(page, check, true);
+  await fill(page, '#account-delete-password-email', ownerEmail);
+  await fill(page, '#account-delete-password', SECRET_A);
+  await page.click('#account-delete-with-email');
+  await page.waitFor(`${q('#account-delete-email')}?.value === ${JSON.stringify(ownerEmail)}`, 'deletion shares a valid email');
+  await fill(page, '#account-delete-email', '');
+  await page.click('#account-delete-with-password');
+  await page.waitFor(`${q('#account-delete-password-email')}?.value === '' && ${q('#account-delete-password')}?.value === ''`,
+    'deletion never restores a cleared address or a password after changing methods');
   await page.eval(`${q('#delete-account-form')}.querySelectorAll('button').forEach(button => { if (button.textContent.trim() === 'Hủy') button.focus(); })`);
   await page.key('Enter');
   await page.waitFor(`!${q('#delete-account-form')} && document.activeElement?.id === 'open-account-deletion'`, 'Cancel dismisses proof and restores focus');
@@ -1672,8 +1870,8 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.waitFor(`${q(LOGIN)} && !location.search`, 'dedicated Back returns to Auth');
   await page.click('#use-registration');
   await ordinary('guest Registration has no destructive control');
-  await registrationProof(page, args.outbox, randomUUID() + '@example.test');
-  await credentials(page, REGISTER, username, SECRET_A);
+  await registrationProof(page, args.outbox, ownerEmail);
+  await registrationPassword(page, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, pen);
   const principal = (await read(page, '/api/v1/auth/session')).data.principal_id;
@@ -1681,7 +1879,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext');
   const other = await openPage(browserContextId);
   await openAccount(other, base, 'anonymous');
-  await credentials(other, LOGIN, username, SECRET_A);
+  await loginCredentials(other, ownerEmail, SECRET_A);
   await other.click(LOGIN + '-submit');
   await other.waitFor(`${STANDING} === 'active'`, 'second independent browser session');
   await page.send('Page.bringToFront');
@@ -1720,20 +1918,14 @@ export async function accountDeletion(page, { args, check, openPage }) {
     await ordinary('#718 Quản lý tài khoản mounts no proof controls before Xóa tài khoản');
     await goToDeletion('#account-deletion-link');
     await page.click('#open-account-deletion');
-    await page.waitFor(`document.activeElement?.id === 'account-deletion-title'`, 'explicit opening focuses the warning');
-    for (const width of [320, 1440]) {
-      await page.viewport(width, 800);
-      check(await page.eval(`(() => {
-        const form = document.querySelector('#delete-account-form');
-        const action = document.querySelector('#confirm-account-deletion-password');
-        return form.scrollWidth <= form.clientWidth + 1 &&
-          action.getBoundingClientRect().right <= window.innerWidth;
-      })()`), `the warning and confirmation fit at ${width}px`);
-    }
-    await fill(page, '#account-delete-username', username);
+    await page.waitFor(`document.activeElement?.id === 'account-deletion-warning'`, 'explicit opening focuses the warning');
+    await deletionLayout(page, check, false);
+    check(await page.eval(`!${q('#account-delete-password-email')} && Boolean(${q('#account-delete-password')})`),
+      'AC-05 signed-in deletion shows only Password');
     await fill(page, '#account-delete-password', 'mot-mat-khau-sai');
     await page.click('#confirm-account-deletion-password');
-    await page.waitFor(contains('Tên đăng nhập hoặc mật khẩu chưa đúng'), 'wrong proof shows an error and keeps the account active');
+    await page.waitFor(`${q('#account-delete-password')}.getAttribute('aria-invalid') === 'true' && ${contains('Mật khẩu chưa đúng.')}`,
+      'AC-05 wrong password while signed in shows field error and keeps account active');
     await fill(page, '#account-delete-password', SECRET_A);
     await page.click('#confirm-account-deletion-password');
     await page.waitFor(`${STANDING} === 'anonymous' && ${contains('Yêu cầu đã được tiếp nhận')}`, 'revoked at Identity while App rolls back');
@@ -1763,17 +1955,41 @@ export async function accountDeletion(page, { args, check, openPage }) {
 
   await openAccount(page, base, 'anonymous');
   await page.click('#use-registration');
-  await registrationProof(page, args.outbox, randomUUID() + '@example.test');
-  await credentials(page, REGISTER, username, SECRET_A);
+  const replacementEmail = randomUUID() + '@example.test';
+  await registrationProof(page, args.outbox, replacementEmail);
+  await registrationPassword(page, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Tác giả mới');
   const replacement = (await read(page, '/api/v1/auth/session')).data.principal_id;
-  check(replacement !== principal, 'reusing the username creates a different principal');
-  await signOut(page, base);
+  check(replacement !== principal, 're-registering creates a different principal');
+  // AC-05: session expires mid-deletion -> switches to 2 fields with guidance and deletes nothing.
+  await page.goto(base + deletePath);
+  await page.waitFor(q('#open-account-deletion'), 'AC-05 deletion page while signed in');
+  await page.click('#open-account-deletion');
+  await page.waitFor(`!${q('#account-delete-password-email')} && Boolean(${q('#account-delete-password')})`, 'AC-05 starts signed in with Password only');
+  const deletionsBefore = db('SELECT count(*) FROM account_deletions');
+  await page.send('Network.deleteCookies', { name: sessionCookie, url: base });
+  await fill(page, '#account-delete-password', SECRET_A);
+  await page.click('#confirm-account-deletion-password');
+  await page.waitFor(`${STANDING} === 'anonymous' && ${q('#account-delete-session-expired')}?.innerText.includes('Phiên đã hết. Nhập thêm email để tiếp tục.') && ${q('#account-delete-password-email')}`,
+    'AC-05 expired session mid-deletion reveals Email field with guidance');
+  check(db('SELECT count(*) FROM account_deletions') === deletionsBefore &&
+    db(`SELECT count(*) FROM principals WHERE id = '${replacement}'`) === '1' &&
+    await page.eval(`${q('#account-delete-password')}.value === '' && ${q('#account-delete-password-email')} === document.activeElement`),
+    'AC-05 mid-deletion session expiry deletes nothing');
+  await fill(page, '#account-delete-password-email', replacementEmail);
+  await fill(page, '#account-delete-password', 'mot-mat-khau-sai');
+  await page.click('#confirm-account-deletion-password');
+  await page.waitFor(contains('Email hoặc mật khẩu không đúng.'), 'AC-05 signed-out password deletion wrong proof');
+  await fill(page, '#account-delete-password', SECRET_A);
+  await page.click('#confirm-account-deletion-password');
+  await page.waitFor(`${STANDING} === 'anonymous' && (${contains('đã được xóa vĩnh viễn')} || ${contains('đã được tiếp nhận')})`,
+    'AC-05 signed-out two-field password deletion completes');
+  await openAccount(page, base, 'anonymous');
 
   const email = 'xoa-tai-khoan@example.test';
   const seen = new Set();
-  // In native mode, email OTP for a brand-new email routes to Stage 3 (username + password)
+  // In native mode, email OTP for a brand-new email routes to Stage 3 (password only)
   // instead of auto-creating a passwordless account.
   await page.click('#use-email-code');
   await page.waitFor(q('#sign-in-address'), 'email sign-in entry for new email');
@@ -1801,15 +2017,16 @@ export async function accountDeletion(page, { args, check, openPage }) {
     '#1092 InputValue::clear resets composing/blocked across step transitions');
   await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
   await page.click('#sign-in-complete');
-  await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 account setup');
-  check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('chưa có tài khoản') &&
+  await page.waitFor(q(REGISTER), 'new email OTP sign-in transitions to Stage 3 password setup');
+  check(await page.eval(`${q('#registration-from-sign-in')}?.innerText.includes('Đặt mật khẩu để tạo tài khoản.') &&
+    ${q('.vk-auth-heading h2')}?.textContent.trim() === 'Tạo mật khẩu' &&
     ${q(REGISTER + ' strong')}.textContent === ${JSON.stringify(email)}`),
-    'setup explains the new mailbox and retains its address for re-verification');
-  await credentials(page, REGISTER, 'tacgia.email.xoa', 'password123');
+    'AC-03 setup from email OTP shows Tạo mật khẩu copy and retains its address for re-verification');
+  await registrationPassword(page, 'password123');
   await page.click(REGISTER + '-submit');
   await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true' &&
     ${contains('quá phổ biến hoặc dễ đoán')}`, 'blocked password has specific guidance after length validation');
-  await credentials(page, REGISTER, 'tacgia.email.xoa', SECRET_B);
+  await registrationPassword(page, SECRET_B);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Tác giả dùng mã');
   const suspended = (await read(page, '/api/v1/auth/session')).data.principal_id;
@@ -1851,7 +2068,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await fill(page, '#sign-in-digits', await mailedCode(args.outbox, email, seen));
   await page.click('#sign-in-complete');
   await page.waitFor(q(REGISTER), 'deleted email routes to Stage 3 for a fresh account');
-  await credentials(page, REGISTER, 'tacgia.email.moi', SECRET_B);
+  await registrationPassword(page, SECRET_B);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người dùng email mới');
   check((await read(page, '/api/v1/auth/session')).data.principal_id !== suspended,
@@ -1994,14 +2211,14 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('#use-registration'), 'anonymous password form');
   await expectDefaultAppearance(page, check, 'CSR guest after mount');
   const guestViewport = await page.eval('({width:innerWidth,height:innerHeight})');
-  await page.eval("window.resizeLogin = document.getElementById('password-login-username'); resizeLogin.focus()");
+  await page.eval("window.resizeLogin = document.getElementById('password-login-email'); resizeLogin.focus()");
   for (const [width, rail, expanded] of [[759, 0, false], [760, 96, false], [1099, 96, false], [1100, 220, true]]) {
     await page.viewport(width, guestViewport.height);
     await page.waitFor(`Math.round(document.getElementById('navigation').getBoundingClientRect().width) === ${rail}
       && document.getElementById('navigation-toggle').getAttribute('aria-expanded') === '${expanded}'
       && document.getElementById('navigation-toggle').getAttribute('aria-label') === '${expanded ? "Thu gọn điều hướng" : "Mở rộng điều hướng"}'`,
       `CSR mounted rail agrees with its toggle at ${width}px`);
-    check(await page.eval("resizeLogin === document.getElementById('password-login-username') && document.activeElement === resizeLogin"),
+    check(await page.eval("resizeLogin === document.getElementById('password-login-email') && document.activeElement === resizeLogin"),
       `CSR resize at ${width}px preserves the login input and focus`);
   }
   await page.viewport(guestViewport.width, guestViewport.height);
@@ -2090,15 +2307,16 @@ export async function standalone(page, {args, check, openPage}) {
   await page.waitFor(q('#use-registration'), 'reload leaves the unverified browser a guest');
   await page.click('#use-registration');
   const username = 'spa' + Date.now().toString(36);
-  await registrationProof(page, args.outbox, randomUUID() + '@example.test');
+  const authorEmail = `${username}@example.test`;
+  await registrationProof(page, args.outbox, authorEmail);
   // This App scratch has its own registration budget. Keep the Password lost-ACK
   // journey below the same real per-network limit it exercises.
-  await credentials(page, REGISTER, username, '𐐷'.repeat(1025));
+  await registrationPassword(page, '𐐷'.repeat(1025));
   await page.click(REGISTER + '-submit');
   await page.waitFor(`${q(REGISTER + '-password')}.getAttribute('aria-invalid') === 'true'`, 'local raw limit on registration');
   check(await page.eval(`[...${q(REGISTER + '-password')}.value].length === 1025`),
     'browser rejects oversized input locally without truncating the value');
-  await credentials(page, REGISTER, username, SECRET_A);
+  await registrationPassword(page, SECRET_A);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Người viết SPA');
   await avatarPicker(page, {base, mode:'csr', check, openPage});
@@ -2284,8 +2502,9 @@ export async function standalone(page, {args, check, openPage}) {
   await retainedLanguage(page, check, false);
   await page.waitFor(q('#use-registration'), 'account switch');
   await page.click('#use-registration');
-  await registrationProof(page, args.outbox, randomUUID() + '@example.test');
-  await credentials(page, REGISTER, username + 'b', SECRET_B);
+  const readerEmail = `${username}b@example.test`;
+  await registrationProof(page, args.outbox, readerEmail);
+  await registrationPassword(page, SECRET_B);
   await page.click(REGISTER + '-submit');
   await setPenName(page, 'Bạn đọc SPA');
   await openSettings(page);
@@ -2321,8 +2540,8 @@ export async function standalone(page, {args, check, openPage}) {
       await checkPrivateRelationship(owner, authorPath, check, 'CSR guest ' + route);
     }
     await owner.goto(base + '/me');
-    await owner.waitFor(q(LOGIN + '-username'), 'native author sign-in');
-    await credentials(owner, LOGIN, username, SECRET_A);
+    await owner.waitFor(q(LOGIN + '-email'), 'native author sign-in');
+    await loginCredentials(owner, authorEmail, SECRET_A);
     await owner.click(LOGIN + '-submit');
     await owner.waitFor(`${STANDING} === 'active'`, 'independent native author session');
     for (const route of [followersPath, followingPath]) {
@@ -2345,6 +2564,6 @@ export async function standalone(page, {args, check, openPage}) {
     if (key.startsWith('vink.ui.member.')) localStorage.removeItem(key);
   }`);
   await readerSave(page, { args, check, openPage,
-    reader: { username: username + 'b', password: SECRET_B },
-    other: { username, password: SECRET_A } });
+    reader: { email: readerEmail, password: SECRET_B },
+    other: { email: authorEmail, password: SECRET_A } });
 }

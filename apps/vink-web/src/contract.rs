@@ -927,7 +927,7 @@ pub struct GoogleSignInStarted {
 }
 
 // Request DTOs deliberately have no Debug representation or browser storage consumer.
-// Login input is owned by the auth package; registration still embeds it.
+// Login input is owned by the auth package.
 pub use vink_web_auth::PasswordCredentials;
 
 #[derive(Serialize)]
@@ -937,8 +937,7 @@ pub struct Registration {
     pub email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
-    #[serde(flatten)]
-    pub credentials: PasswordCredentials,
+    pub password: String,
 }
 
 #[derive(Deserialize)]
@@ -983,8 +982,17 @@ pub(crate) struct DeletionProof {
 #[derive(Serialize)]
 #[serde(tag = "method", rename_all = "snake_case")]
 pub(crate) enum DeletionMethod {
-    Password { username: String, password: String },
-    EmailCode { challenge_id: String, code: String },
+    Password {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        email: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        username: Option<String>,
+        password: String,
+    },
+    EmailCode {
+        challenge_id: String,
+        code: String,
+    },
 }
 
 #[cfg(feature = "browser")]
@@ -1942,8 +1950,26 @@ mod tests {
         let sent: ChallengeSent = round_trip("auth.challenge.response.json");
         assert_eq!(sent.expires_at, "2026-11-07T10:10:00Z");
         let _: CompleteSignInRequest = round_trip("auth.complete.request.json");
-        let _: Registration = round_trip("auth.register.request.json");
+        let registration: Registration = round_trip("auth.register.request.password_only.json");
+        assert!(
+            serde_json::to_value(&registration)
+                .unwrap()
+                .get("username")
+                .is_none()
+        );
+        let _: PasswordCredentials = round_trip("auth.login.request.email.json");
         let _: PasswordCredentials = round_trip("auth.login.request.json");
+        let session_delete = serde_json::to_value(&DeletionProof {
+            operation_id: "018f3c2e-0000-7000-8000-00000000d001".into(),
+            method: DeletionMethod::Password {
+                email: None,
+                username: None,
+                password: "correct-horse-battery-staple".into(),
+            },
+        })
+        .unwrap();
+        assert!(session_delete.get("email").is_none());
+        assert!(session_delete.get("username").is_none());
         let _: ProvisionPrincipalRequest = round_trip("auth.principal.request.json");
         let created: ProvisionedPrincipal = round_trip("auth.principal.response.json");
         assert!(created.created);

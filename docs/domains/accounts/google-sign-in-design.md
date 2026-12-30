@@ -5,7 +5,7 @@
 **References.**
 - Chủ sản phẩm duyệt R3.3 ngày 22/12/2026: [đặc tả đầy đủ phần A và D–H](https://github.com/loveoverflowcom/vink/issues/1240#issuecomment-7949313193), [thư mục thiết kế](https://drive.google.com/drive/folders/1VzYzQQ16R02lt-J5jbqsGm-I6A8fchhh).
 - Quyết định sản phẩm đã ký: [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) (`PRODUCT_CONFIRMED`).
-- **Còn chờ code:** bản vẽ R3.3 dưới đây còn ô Tên đăng nhập và màn “Thiết lập tài khoản”, đúng với code hiện tại. Theo quyết định trên, ô đầu thành Email và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu; [#1358](https://github.com/loveoverflowcom/vink/issues/1358) đổi bản vẽ cùng code.
+- **Triển khai (#1358):** ô đầu đã đổi thành Email (icon `Mail`, `autocomplete="username"`, `inputmode="email"`) và bước 3 thành “Tạo mật khẩu” chỉ có mật khẩu kèm ô email ẩn cho trình quản lý mật khẩu. Bộ ảnh thư mục 07 (`DESIGN_PROPOSED`) chờ duyệt digest. Xem kết quả từng kịch bản và phần còn phải thử tay tại [PR #1473](https://github.com/loveoverflowcom/vink/pull/1473).
 - Đặc tả luồng và hợp đồng: [google-sign-in.md](google-sign-in.md) (mục 2, 6, 7), [password-authentication-design.md](password-authentication-design.md).
 - Trang `/privacy`, `/terms` và khối Về Vink: [legal-pages-design.md](legal-pages-design.md) (#1238, đã có sau `VINK_LEGAL_DRAFT`).
 
@@ -54,7 +54,7 @@ Screen #page-account — khách
     Heading h1/h2     logo 44px (hẹp 40px) + "Đăng nhập" 28/600, cả cụm căn giữa
     [Status #auth-note]   chỉ khi quay về từ Google với gợi ý lỗi/hủy (xem phần F)
     Form #password-login
-      Field           Tên đăng nhập (icon PersonOutline)
+      Field           Email (icon Mail, inputmode="email", autocomplete="username")
       Field           Mật khẩu (icon LockOutline, có nút hiện/ẩn)
       [Button text]   Quên mật khẩu? (căn phải, chỉ khi khôi phục được bật)
       Button chính    Đăng nhập (không icon, chừa chỗ vòng chờ)    TẦNG 1
@@ -91,7 +91,7 @@ Dùng cùng thẻ, kích thước, màu và bốn tầng ở phần D. Mép trê
 | --- | --- | --- |
 | 1/3 Tạo tài khoản | Email · Nút chính · ("hoặc" + Tiếp tục với Google khi `/me` và `google_available=true`) · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Gửi mã xác minh |
 | 2/3 Xác minh email | Email kèm nút Đổi (`aria-label="Đổi email"`, icon bút) · Mã 6 chữ số (`OtpField`) · Giờ hết hạn kèm Gửi lại (…s) · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Xác minh |
-| 3/3 Thiết lập tài khoản | Email kèm nút Đổi email · Tên đăng nhập · Mật khẩu (trợ giúp 10–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
+| 3/3 Tạo mật khẩu | Email kèm nút Đổi (`aria-label="Đổi email"`) · [ô email ẩn cho trình quản lý mật khẩu] · Mật khẩu (trợ giúp 10–128 ký tự) · [khối `#registration-reverify` khi phiên 30 phút hết hạn] · Nút chính · Dòng chuyển "Đã có tài khoản? Đăng nhập" | Tạo tài khoản |
 | Bút danh (`needs_principal`) | Họ tên hoặc bút danh (`autocomplete="nickname"`) + trợ giúp · Nút chính · Không có vạch tiến độ | Tiếp tục |
 
 - **Tiến độ:** ba vạch 40 × 6px dưới tiêu đề, cách nhau 6px (`outline-variant` cho bước chưa tới, `primary` cho bước hiện tại và đã qua), thay dòng chữ `Bước 1/3`. Tên đọc cho trình đọc màn hình là `"Bước 1 trên 3"`, `"Bước 2 trên 3"`, `"Bước 3 trên 3"`. Màn bút danh và `#google-confirm` không có vạch tiến độ.
@@ -166,10 +166,10 @@ Thứ tự Tab trùng thứ tự DOM trên từng màn, viền focus `3px` màu 
 
 | Màn | Thứ tự Tab | Phím và hành vi |
 | --- | --- | --- |
-| Đăng nhập (`/me`) | (`#auth-note` khi mới quay về, `tabindex="-1"`, không nằm trong vòng Tab) → `#password-login-username` → `#password-login-password` → nút hiện/ẩn mật khẩu → `#forgot-password` (nếu bật) → `#password-login-submit` → `#google-sign-in` (nếu `/me` và khả dụng) → `#use-email-code` → `#use-registration` → `#auth-legal a` (nếu bật) | `Enter` gửi form ngoài IME composition (`!isComposing && keyCode !== 229`). `Space`/`Enter` kích hoạt nút hiện/ẩn mà không submit và giữ focus đúng chỗ. `Enter`/`Space` trên nút Google gọi `/api/v1/auth/google/start` và chỉ điều hướng tới `https://accounts.google.com/o/oauth2/v2/auth` |
+| Đăng nhập (`/me`) | (`#auth-note` khi mới quay về, `tabindex="-1"`, không nằm trong vòng Tab) → `#password-login-email` → `#password-login-password` → nút hiện/ẩn mật khẩu → `#forgot-password` (nếu bật) → `#password-login-submit` → `#google-sign-in` (nếu `/me` và khả dụng) → `#use-email-code` → `#use-registration` → `#auth-legal a` (nếu bật) | `Enter` gửi form ngoài IME composition (`!isComposing && keyCode !== 229`). `Space`/`Enter` kích hoạt nút hiện/ẩn mà không submit và giữ focus đúng chỗ. `Enter`/`Space` trên nút Google gọi `/api/v1/auth/google/start` và chỉ điều hướng tới `https://accounts.google.com/o/oauth2/v2/auth` |
 | Đăng ký 1/3 | `#registration-address` → `#registration-send` → `#google-sign-in` (nếu `/me` và khả dụng) → `#use-password` → `#auth-legal a` | `Enter` gửi yêu cầu mã; chuyển sang Bước 2 focus `#registration-code` |
 | Đăng ký 2/3 | `#registration-back` (Đổi) → `#registration-code` → `#registration-resend` → `#registration-verify-submit` → `#use-password` → `#auth-legal a` | Không autosubmit khi đủ 6 số. Dán có khoảng trắng tự gom lại, giữ số 0 đầu. Hết lượt khóa ô và focus `#registration-resend` |
-| Đăng ký 3/3 | `#registration-back` (Đổi email) → `#password-register-username` → `#password-register-password` → nút hiện/ẩn → [các nút `#registration-reverify` nếu mở] → `#password-register-submit` → `#use-password` → `#auth-legal a` | Đổi email chỉ xóa form khi server xác nhận thu hồi phiên đăng ký. Xác minh lại xong focus `#password-register-submit`, không tự submit |
+| Đăng ký 3/3 | `#registration-back` (Đổi) → `#password-register-password` → nút hiện/ẩn → [các nút `#registration-reverify` nếu mở] → `#password-register-submit` → `#use-password` → `#auth-legal a` | Đổi email chỉ xóa form khi server xác nhận thu hồi phiên đăng ký. Xác minh lại xong focus `#password-register-submit`, không tự submit |
 | Đăng nhập email 1/2 | `#sign-in-address` → `#sign-in-send` → `#use-password` → `#auth-legal a` | `Enter` gửi mã |
 | Đăng nhập email 2/2 | `#sign-in-change` → `#sign-in-digits` → `#sign-in-resend` → `#sign-in-complete` → `#use-password` → `#auth-legal a` | Không autosubmit; dán có khoảng trắng tự gom, giữ số 0 đầu |
 | Google xác nhận mã (`#google-confirm`) | `#google-confirm-code` → `#google-confirm-submit` → `#google-confirm-other` → `#auth-legal a` | Focus vào `#google-confirm-code` khi mở màn và sau `422 code_rejected`. `Enter` gửi mã ngoài IME composition. Không autosubmit. `Enter`/`Space` trên `Dùng cách khác` gọi `DELETE /api/v1/auth/google` |

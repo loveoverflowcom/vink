@@ -919,7 +919,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   try {
     await confirmIntent(staff, '#automation-resume', 'discard on switch', true, check);
     await staff.waitFor(q('#reauth-password'), 'step-up for the first Admin');
-    check(expireStaffSessions(account1.username) > 0, 'expire the first Admin only');
+    check(expireStaffSessions(account1.email) > 0, 'expire the first Admin only');
     await fill(staff, '#reauth-password', account1.password);
     await staff.click('#reauth-submit');
     await staffSignInFull(staff, account2, ctx, 'switch Admin');

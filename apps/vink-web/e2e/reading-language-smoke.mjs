@@ -25,12 +25,12 @@ export async function guestLanguage(parent, {base, check, openPage}) {
     ` });
     const url = base + '/me?lang=vi#test';
     await page.goto(url);
-    await page.waitFor("document.querySelector('#password-login-username') && document.querySelector('#language-rail')", 'guest picker');
+    await page.waitFor("document.querySelector('#password-login-email') && document.querySelector('#language-rail')", 'guest picker');
     check(await page.eval(`firstLanguage === 'en/Language' && ${selected('auto')} && ${saved(null)} &&
       document.documentElement.lang === 'vi' && !document.querySelector('form .vk-language-trigger, #bottom-navigation .vk-language-trigger')`),
       '#1161 Auto follows ordered device tags without writing or interpreting the URL');
-    await page.typeAtEnd('#password-login-username', 'mùa.thu');
-    await page.eval(`window.field = document.querySelector('#password-login-username');
+    await page.typeAtEnd('#password-login-email', 'mùa.thu@example.test');
+    await page.eval(`window.field = document.querySelector('#password-login-email');
       field.setSelectionRange(1, 4); window.beforePicker = [location.href,history.length,scrollY].join();
       document.querySelector('#language-rail').focus()`);
     await page.key('Enter');
@@ -50,11 +50,11 @@ export async function guestLanguage(parent, {base, check, openPage}) {
       '#1161 native arrows change both the choice and its UI');
     await page.key('ArrowDown');
     await page.key('Escape');
-    check(await page.eval(`document.activeElement.id === 'language-rail' && field === document.querySelector('#password-login-username') &&
-      field.value === 'mùa.thu' && field.selectionStart === 1 && field.selectionEnd === 4 &&
+    check(await page.eval(`document.activeElement.id === 'language-rail' && field === document.querySelector('#password-login-email') &&
+      field.value === 'mùa.thu@example.test' && field.selectionStart === 1 && field.selectionEnd === 4 &&
       [location.href,history.length,scrollY].join() === beforePicker && ${saved('en')}`),
       '#1161 focus, form node, selection, text, URL, history and scroll survive');
-    await composingLanguage(page, check, '#password-login-username', 'en');
+    await composingLanguage(page, check, '#password-login-email', 'en');
     await readerLanguage(page, base, check);
     await page.goto(url);
     await page.waitFor("document.querySelector('#language-rail')", 'return to guest picker');

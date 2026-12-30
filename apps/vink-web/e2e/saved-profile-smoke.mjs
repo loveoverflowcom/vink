@@ -436,7 +436,7 @@ export async function savedProfilePrivacy(page, { args, check, openPage, paths, 
     check(outsiderCalls.count() === 0, '#389 guest never requests the private list');
     await outsider.goto(base + '/me');
     await outsider.waitFor(`${STANDING} === 'anonymous'`, '#389 CSR guest account form');
-    await fill(outsider, '#password-login-username', other.username);
+    await fill(outsider, '#password-login-email', other.email);
     await fill(outsider, '#password-login-password', other.password);
     await outsider.click('#password-login-submit');
     await outsider.waitFor(q('#settings-link'), '#389 second real account signed in');

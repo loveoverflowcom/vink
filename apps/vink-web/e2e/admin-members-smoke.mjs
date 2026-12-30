@@ -905,7 +905,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
       document.querySelector('#reauth-dialog').innerText.includes('Mật khẩu chưa đúng.') &&
       document.activeElement.id === 'reauth-password' && document.activeElement.value === ''`,
       'wrong password leaves the dialog open and focuses the cleared field');
-    check(expireStaffSessions(account.username) > 0, 'expire only this Admin in scratch');
+    check(expireStaffSessions(account.email) > 0, 'expire only this Admin in scratch');
     await fill(staff, '#reauth-password', account.password);
     await staff.click('#reauth-submit');
     await staff.waitFor(`document.querySelector('#staff-sign-in-email') && !document.querySelector('#reauth-dialog')?.open`,
