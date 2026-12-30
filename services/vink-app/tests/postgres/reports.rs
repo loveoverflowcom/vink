@@ -1340,6 +1340,7 @@ async fn publish_next_revision(
     rev
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn insert_escalated_report(
     pool: &PgPool,
     reporter: Uuid,

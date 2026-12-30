@@ -2,6 +2,8 @@
 
 > **#607.** Email bắt buộc ngay khi tạo tài khoản. Các thiết kế gắn email cho tài khoản cũ bên dưới là lịch sử của #181/#329. Reset và chính sách phiên sau reset vẫn chờ quyết định riêng. [ADR Auth](authentication-authority.md#xác-minh-email-khi-tạo-tài-khoản-607).
 
+> **30/12/2026, chưa triển khai.** Đặt lại mật khẩu không tắt xác thực hai bước và không thay việc [khôi phục khi mất cả ứng dụng lẫn mã dự phòng](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai). [VDR-AUTH-TOTP@r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) `PRODUCT_CONFIRMED`.
+
 ## 1. Phạm vi, trạng thái và nguồn
 
 **Hiện trạng #329 và #703.** Tài khoản chỉ dùng mã email tiếp tục dùng mã. Reset không cấp mật khẩu đầu tiên.  Identity đã có thao tác cấp proof riêng `reset_password` ở tầng PostgreSQL cho fixture. Chỉ tài khoản đang hoạt động có mật khẩu nhận thư qua outbox. Proof lưu phiên bản mật khẩu, thế hệ email và verifier của handle. Gửi lại với đúng handle đóng yêu cầu cũ và hủy thư chưa gửi. Fixture PostgreSQL đã kiểm thay hash, tăng version, thu hồi mọi phiên và đọc receipt theo operation. Fixture App API có ba thao tác cấp mã, xác nhận và đọc receipt tại `/api/v1/auth/password/reset/{challenges,complete,status}`. Web dùng cùng form Auth R5 tại `/toi` và Reader. App và Identity mặc định đóng các thao tác này. [O-11@r3](../../decisions/proposals/account/O-11.r3.toml) đề xuất chính sách phiên này và đang chờ duyệt. Mật khẩu đặt lại theo [O-12@r5](../../decisions/proposals/account/O-12.r5.toml): 10–128 ký tự, từ chối mật khẩu phổ biến.

@@ -1,0 +1,13 @@
+version = 1
+id = "VDR-AUTH-TWO-FACTOR-RECOVERY"
+revision = 1
+sha256 = "4db5f02d9e8566b906ccb4d52941937937aeffad5db0ea1579aea2d7d720fb45"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời “Duyệt cả bảy” và “Ghi chữ ký cho đúng bảy bản và SHA-256 trong PR #1471. Không merge” trong phiên làm
+việc ngày 30/12/2026, mục 3 là VDR-AUTH-TWO-FACTOR-RECOVERY@r1 trong câu hỏi ký bảy bản quyết định về xác thực hai bước.
+Câu hỏi ký ghi đúng revision và SHA-256 của từng bản, trùng với bảng ở https://github.com/loveoverflowcom/vink/pull/1471
+(a51fd35d), và nêu ngoài phạm vi: bật tính năng, merge PR và bắt đầu viết mã.
+Câu hỏi ký cũng nêu B6 và B7 chưa được hỏi riêng, và R11–R15 trùng với lựa chọn chủ sản phẩm đã trả lời trước đó.
+"""

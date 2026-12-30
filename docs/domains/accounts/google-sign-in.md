@@ -6,19 +6,22 @@ không đặt mật khẩu, chỉ chọn họ tên hoặc bút danh. App đã nh
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) đều `PRODUCT_CONFIRMED` ngày 26/12/2026. Bản trước (r1 và r2) được ký ngày 22/12/2026 |
+| Sản phẩm | [VDR-AUTH-GOOGLE-SIGN-IN@r3](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r3.toml) `PRODUCT_CONFIRMED` ngày 30/12/2026, giữ quy tắc của r2 (26/12/2026) và thêm bước hai. [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) `PRODUCT_CONFIRMED` ngày 26/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | [`vink-identity`](../../../services/vink-identity/README.md) đã có tầng lưu trữ (PR 2), xác minh OIDC và bốn RPC (PR 3). App có cờ `VINK_AUTH_GOOGLE`, bốn route, cookie, hủy lượt và decoder Web (PR 4, [google.rs](../../../services/vink-app/src/http/auth/google.rs)). Cả hai phía mặc định tắt. Product Web có LayoutSpec R3.3 ([google-sign-in-design.md](google-sign-in-design.md)), nút Google và màn nhập mã tại `/me` (PR 5, #1244). Có [overlay và ACL riêng](../../../infra/auth-mail/README.md#google-cho-product-web) cho phần repo của PR 6, chưa triển khai lên host |
 | Bằng chứng | Đối chiếu source tại `b0d9f73` và chạy thử schema trên PostgreSQL 17.12 ([mục 8](#8-bằng-chứng-và-phần-chưa-kiểm)). Tầng lưu trữ và bốn RPC có ca kiểm trên PostgreSQL thật, qua Unix socket với issuer giả. App và Identity thật chạy cùng nhau với issuer giả bằng `verify api live --scenario google-sign-in`. Product Web dùng Chrome và issuer giả trong `verify web --scenario google-sign-in`, cũng chạy khi chọn `password`. Chưa đăng nhập Google thật |
 
-<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r2 -->
+<!-- vdr: active VDR-AUTH-GOOGLE-SIGN-IN@r3 -->
 <!-- vdr: active VDR-AUTH-REGISTRATION-FLOW@r3 -->
-<!-- vdr: active USER-08@r3 -->
+<!-- vdr: active USER-08@r4 -->
 <!-- vdr: active O-12@r5 -->
 <!-- vdr: active D-05@r1 -->
 
 **Ngoài phạm vi V1:** Vink Admin, nút Google trong Reader, ứng dụng mobile, tự gỡ liên kết, thêm mật khẩu sau đăng nhập
 ([#703](https://github.com/loveoverflowcom/vink/issues/703)), Google One Tap và mọi script của Google trên trang Vink.
+
+**Đích ngày 30/12/2026, chưa triển khai.** Khi tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#3-đăng-nhập), Google chỉ là
+bước một và liên kết chỉ được ghi sau bước hai. Mã đang chạy vẫn cấp phiên và ghi liên kết ngay sau Google hoặc mã email.
 
 Hai VDR chốt quy tắc sản phẩm. Các lựa chọn về schema, thời hạn OAuth, API và vận hành bên dưới là đề xuất để kiểm chứng.
 Không suy phê duyệt từ trường `requires` ([mục 9](#9-điểm-còn-mở)).

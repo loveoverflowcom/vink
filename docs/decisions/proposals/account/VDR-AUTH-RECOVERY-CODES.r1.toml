@@ -1,0 +1,44 @@
+version = 1
+id = "VDR-AUTH-RECOVERY-CODES"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Mã dự phòng cho xác thực hai bước"
+resolution = """
+Khi bật TOTP, tài khoản nhận một bộ mã dự phòng. Mỗi mã thay mã ứng dụng được một lần.
+
+- Một bộ có 10 mã, mỗi mã 10 ký tự chia hai nhóm, ví dụ `7k2m9-xq4tr`. Không phân biệt hoa thường, bỏ qua dấu gạch và
+  khoảng trắng, tránh ký tự dễ nhầm.
+- TOTP có hiệu lực ngay khi mã ứng dụng đầu tiên đúng, rồi Vink mới hiện bộ mã.
+- Bộ mã chỉ hiện một lần. Vink chỉ lưu dạng băm. Quên lưu thì tạo bộ mới.
+- Ở Product, mã dự phòng thay mã ứng dụng khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản. Không dùng để
+  đổi email.
+- Ở Vink Admin, mã dự phòng thay mã ứng dụng khi đăng nhập và xác thực lại, theo VDR-STAFF-SECURITY.
+- Mã dự phòng không bao giờ thay bước một.
+- Tạo bộ mới cần xác nhận bước một, cộng mã ứng dụng hoặc một mã dự phòng còn hạn. Bộ cũ hết hiệu lực ngay.
+- Đổi ứng dụng giữ bộ mã. Tắt TOTP hủy cả bộ, bật lại thì cấp bộ mới. Khi sau này có thêm phương thức bước hai khác, chỉ hủy
+  bộ mã lúc tắt phương thức cuối cùng.
+- Nhắc khi còn từ 3 mã trở xuống và khi hết.
+- Gửi email báo mỗi khi một mã được dùng và khi tạo bộ mới. Email không chứa mã.
+- Số lần nhập sai tính chung với mã ứng dụng. Hai yêu cầu cùng dùng một mã thì chỉ một yêu cầu thành công.
+"""
+rationale = """
+Người mất điện thoại hoặc xóa ứng dụng cần tự vào lại được mà không chờ hỗ trợ. Không cho xem lại mã, vì người chiếm một phiên
+đang mở sẽ lấy được cả bộ. Mã không thay bước một, vì nếu thay thì chỉ một tờ giấy là vào được tài khoản.
+
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này. Chủ sản phẩm chọn hủy bộ mã khi tắt TOTP vì TOTP là phương thức hai bước duy
+nhất hiện nay, và phân biệt mã này với một loại mã khôi phục cấp tài khoản có thể có sau này.
+Nguồn: https://github.com/loveoverflowcom/vink/issues/1453, và T18 của https://github.com/loveoverflowcom/vink/issues/1452.
+Đặc tả: docs/domains/accounts/two-factor-authentication.md.
+"""
+requires = [
+    "VDR-AUTH-TOTP@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "ACC-07",
+    "ACC-08",
+    "DEL-02",
+]

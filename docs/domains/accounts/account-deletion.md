@@ -1,6 +1,10 @@
 # Vòng đời xóa tài khoản
 
-[DEL-01–08 trong PRD](../../product/requirements.md#147-xóa-tài-khoản) và [#297](https://github.com/loveoverflowcom/vink/issues/297) sở hữu quy tắc nghiệp vụ. [VDR-ACCOUNT-DELETION@r1](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) đang `PENDING` cho tới signoff đúng revision/hash.
+[DEL-01–08 trong PRD](../../product/requirements.md#147-xóa-tài-khoản) và [#297](https://github.com/loveoverflowcom/vink/issues/297) sở hữu quy tắc nghiệp vụ. [VDR-ACCOUNT-DELETION@r2](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r2.toml) `PRODUCT_CONFIRMED` ngày 30/12/2026.
+
+<!-- vdr: active VDR-ACCOUNT-DELETION@r2 -->
+
+**Đích ngày 30/12/2026, chưa triển khai.** Tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#2-việc-nào-cần-gì) cần thêm mã ứng dụng hoặc một mã dự phòng khi xóa, kể cả khi bị đình chỉ. Các bước dưới mô tả mã đang chạy.
 
 ## Xác minh và đồng bộ hai DB
 

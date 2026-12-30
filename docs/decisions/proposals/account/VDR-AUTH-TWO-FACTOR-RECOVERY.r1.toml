@@ -1,0 +1,52 @@
+version = 1
+id = "VDR-AUTH-TWO-FACTOR-RECOVERY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Khôi phục khi mất cả ứng dụng xác thực lẫn mã dự phòng"
+resolution = """
+Phần A là lựa chọn của chủ sản phẩm. Phần B là đề xuất cho các chi tiết R11–R15 của #1470. Ký r1 là đồng ý cả hai phần. Muốn đổi
+một mục ở phần B thì cần r2.
+
+A. Đã chọn
+A1. Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi email báo và cho hủy.
+A2. Người đang giữ ghế Admin không dùng đường email. Người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ để gỡ
+TOTP. Lệnh có nhật ký và gửi email báo.
+A3. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production.
+
+B. Đề xuất
+B1 (R11). Hết 7 ngày, TOTP không tự gỡ. Người dùng quay lại trong 7 ngày tiếp theo, qua bước một và nhập một mã email mới. Quá hạn
+thì yêu cầu hết hiệu lực.
+B2 (R12). Hủy được bằng liên kết trong thư mà không cần đăng nhập, hoặc khi đang có phiên. Đăng nhập được bằng mã ứng dụng hoặc mã dự
+phòng thì yêu cầu tự hủy. Mở liên kết chưa phải là hủy, phải bấm xác nhận.
+B3 (R13). Gửi thư lúc yêu cầu, trước mốc 7 ngày một ngày, lúc hủy và lúc gỡ xong.
+B4 (R14). Đặt lại mật khẩu không hủy và không rút ngắn yêu cầu. Đổi email, đổi ứng dụng, tắt TOTP hoặc xóa tài khoản thì hủy.
+B5 (R15). Người bị đình chỉ được khôi phục, và khôi phục không mở lại quyền đã bị đình chỉ. Tài khoản bị vô hiệu hóa ở Identity
+thì không được.
+B6. Gỡ TOTP thì hủy bộ mã dự phòng và đăng xuất mọi thiết bị. Khôi phục không cấp phiên, người dùng đăng nhập lại.
+B7. Được cấp ghế Admin trong lúc chờ thì yêu cầu bị đóng.
+"""
+rationale = """
+Không có đường khôi phục, tác giả mất cả hai sẽ mất hẳn quyền vào tác phẩm và bản nháp. Thời gian chờ và thư báo cho chủ tài
+khoản cơ hội chặn yêu cầu không phải của mình. Đánh đổi: ai giữ được hộp thư đủ 7 ngày mà chủ tài khoản không để ý vẫn gỡ được
+TOTP. Admin có quyền cao nên không dùng đường này.
+
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này. Phần B do agent đề xuất khi tách #1470, chủ sản phẩm chưa trả lời.
+Nguồn: R10 của https://github.com/loveoverflowcom/vink/issues/1453, chi tiết ở https://github.com/loveoverflowcom/vink/issues/1470.
+Đặc tả: docs/domains/accounts/two-factor-authentication.md.
+"""
+requires = [
+    "VDR-AUTH-RECOVERY-CODES@r1",
+    "VDR-AUTH-TOTP@r1",
+    "VDR-DECISION-SIGNOFF@r1",
+]
+related_ids = [
+    "ACC-07",
+    "ACC-08",
+    "ACC-09",
+    "ADM-01",
+    "DEL-07",
+    "O-11",
+]
