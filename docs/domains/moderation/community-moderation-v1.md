@@ -163,9 +163,10 @@ cho phản hồi tài khoản, quyền riêng tư, kỹ thuật và báo cáo đ
 `actioned` liên kết quyết định hậu kiểm trên đích đúng phiên bản. [Hợp đồng HTTP](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
 ghi các giới hạn và trạng thái.
 
-Đề xuất [`VDR-REPORT-RESOLUTION@r1`](../../decisions/proposals/moderation/VDR-REPORT-RESOLUTION.r1.toml)
+Đề xuất [`VDR-REPORT-RESOLUTION@r2`](../../decisions/proposals/moderation/VDR-REPORT-RESOLUTION.r2.toml)
 đang `PENDING`: tính quyết định sửa sai rút đúng bản bị báo cáo và thêm kết luận “Đóng do nội dung đã
-thay đổi”. Runtime chưa có hai điểm này. Việc triển khai ở [#1461](https://github.com/loveoverflowcom/vink/issues/1461).
+thay đổi” cho cả Moderator và Admin, mỗi vai trò trong luồng của mình. Runtime chưa có các điểm này.
+Việc triển khai ở [#1461](https://github.com/loveoverflowcom/vink/issues/1461).
 
 ## Lịch sử và dữ liệu được xem
 

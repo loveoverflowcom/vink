@@ -1,0 +1,34 @@
+version = 1
+id = "VDR-REPORT-RESOLUTION"
+revision = 2
+
+[base]
+revision = 1
+sha256 = "fc80cb4e067153a23412c39b9517d904d7d157471bd09eaf33cf11d0f674f9a6"
+
+[content]
+kind = "product"
+domain = "moderation"
+title = "Kết luận báo cáo nội dung khi bản bị báo cáo đã rút hoặc đã thay đổi"
+resolution = """
+Phạm vi: đóng báo cáo tác phẩm và báo cáo nhận xét (User Report V1). Gỡ nội dung và đóng báo cáo vẫn là hai lệnh riêng, mỗi lệnh có lý do và phiên bản kỳ vọng.
+
+- Đã xử lý (`actioned`): cần một quyết định của người kiểm duyệt, mới hơn phiên bản lúc báo cáo. Với tác phẩm, quyết định đó phải thực sự rút đúng bản bị báo cáo khỏi công khai; quyết định sửa sai của Admin được tính như thu hồi hay từ chối trong ca. Với nhận xét, quyết định đó là ẩn hoặc gỡ đúng nhận xét bị báo cáo.
+- Đóng do nội dung đã thay đổi (kết luận mới): dùng khi bản bị báo cáo không còn công khai vì tác giả đã đăng bản khác, chuyển riêng tư hoặc xóa, hoặc khi người viết đã tự gỡ nhận xét. Không kèm quyết định kiểm duyệt. App từ chối kết luận này khi bản bị báo cáo vẫn công khai, khi nhận xét đang chờ duyệt lại, hoặc khi đã có quyết định đủ điều kiện “Đã xử lý”. App kiểm lại điều kiện lúc ghi.
+- Bỏ qua báo cáo (`dismissed`): báo cáo không có căn cứ. Giữ như hiện hành.
+- Quyết định trên bản khác của cùng tác phẩm, quyết định của evaluator hay hệ thống không làm căn cứ “Đã xử lý” cho bản bị báo cáo.
+- Kết luận mới có tên riêng trong chi tiết, danh sách, bộ lọc và Nhật ký. Phản hồi tài khoản, quyền riêng tư và kỹ thuật không dùng kết luận này.
+- Báo cáo không mở thêm quyền đọc bản cũ, bài riêng tư, bài đã xóa hay nhận xét người viết đã tự gỡ (MOD-15).
+- Người dùng kết luận mới: Moderator trên báo cáo đang ở luồng Product và Admin trên báo cáo đã chuyển lên. Hai vai trò dùng cùng điều kiện và App kiểm như nhau. Phạm vi bổ nhiệm, tự né và quyền theo luồng giữ nguyên: Moderator không đóng được báo cáo đã chuyển lên. Moderator vẫn được chuyển lên thay vì tự đóng.
+"""
+rationale = """
+Chủ sản phẩm chốt hướng ngày 30/12/2026 khi trả lời câu hỏi về https://github.com/loveoverflowcom/vink/issues/1461: “Chốt quy tắc này”. Lời này có trước revision và digest nên chưa phải signoff.
+Revision 1 để ngỏ việc Moderator dùng kết luận mới. Khi được hỏi điểm này, chủ sản phẩm chọn ngày 30/12/2026: “Cho kiểm duyệt viên dùng”. Lời này cũng có trước digest của revision 2 nên chưa phải signoff. Lý do: điều kiện do App kiểm như nhau cho hai vai trò, nên không cần chuyển lên Admin chỉ để đóng.
+Hiện App chỉ nhận quyết định thuộc một ca kiểm duyệt, nên sửa sai rút đúng bản không được tính. Khi bản bị báo cáo không còn công khai do tác giả, không còn cách tạo quyết định cho bản đó. Admin chỉ còn “Bỏ qua báo cáo”, làm lịch sử ghi sai điều đã xảy ra.
+Đã cân nhắc và loại: tính mọi lần thu hồi của cùng tác phẩm. Nếu bản A bị báo cáo vì spam, tác giả sửa thành bản B rồi B bị thu hồi vì lý do khác, lịch sử của báo cáo A sẽ dẫn sai căn cứ.
+"""
+related_ids = [
+    "MOD-13",
+    "MOD-15",
+    "MOD-16",
+]
