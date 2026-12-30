@@ -4,7 +4,8 @@
 // (`vink_admin_system_scratch_web`). No real AI provider: the App's evaluator readiness is read.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mailedCode, fill, q } from './auth-smoke.mjs';
+import { STANDING, mailedCode, fill, openAccount, openSettings, q, signOut } from './auth-smoke.mjs';
+import { captureRequest } from './auth-browser-network.mjs';
 import { ageStaffSessions, expireStaffSessions } from './staff-session.mjs';
 import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
 import { setInput, staffSignInFull } from './admin-moderation-smoke.mjs';
@@ -140,6 +141,10 @@ async function reauthenticate(page, account, ctx, check, { task, act }) {
     steps: document.querySelectorAll('#reauth-dialog .vk-ui-compact-stepper').length })`);
   check(shown.title === 'Xác thực lại' && shown.task === 'Để tiếp tục: ' + task && shown.button === 'Tiếp tục' && shown.steps === 0,
     '#1353 AC-06: the second sign-in names the waiting operation ' + JSON.stringify(shown));
+  check(await page.eval(`(() => {
+    const fields = document.querySelectorAll('#reauth-dialog input:not([readonly]):not([type=hidden])');
+    return fields.length === 1 && fields[0].id === 'reauth-password' && fields[0].type === 'password';
+  })()`), '#1476 AC-02: Staff step-up asks for the password only before the code');
   await fill(page, '#reauth-password', account.password);
   await page.click('#reauth-submit');
   await page.waitFor(q('#reauth-code'), 'reauth code step');
@@ -619,6 +624,71 @@ async function emptyLists(page, origin, check) {
   }
 }
 
+// #1355 AC-08: keep the first Admin's Product tab and cookie jar across the Staff journey.
+async function signBackIn(page, ctx, account, principal, check) {
+  const { handle } = (await call(page, '/api/v1/me/profile')).body;
+  assert.ok(principal && handle, 'registered member has a principal and a public handle');
+  const logout = await signOut(page, ctx.base);
+  check(logout.includes(204) && (await call(page, '/api/v1/auth/session')).body.state === 'anonymous',
+    '#1476 AC-01: the registration session was revoked before login');
+  await openAccount(page, ctx.base, 'anonymous');
+
+  // Use this member's actual handle, not a made-up example. Even a direct request
+  // bypassing browser validation must not distinguish these three failures.
+  const login = '/api/v1/auth/login';
+  const requests = captureRequest(page, 'POST', login);
+  try {
+    await fill(page, '#password-login-email', '@' + handle);
+    await fill(page, '#password-login-password', account.password);
+    await page.click('#password-login-submit');
+    await page.waitFor("document.querySelector('#password-login-email-error')?.textContent.includes('Email chưa đúng')",
+      'reject the public handle locally');
+    check(requests.count() === 0, '#1476 AC-04: Web never sends the public handle');
+  } finally { requests.close(); }
+
+  const errors = [];
+  for (const email of [account.email, 'unknown-1476@example.test', '@' + handle]) {
+    const { status, body } = await post(page, login, { email, password: 'wrong-password-1476' });
+    assert.equal(status, 401);
+    assert.equal(body.error.code, 'invalid_credentials');
+    errors.push(body.error);
+  }
+  check(errors.every(error => error.message && error.message === errors[0].message),
+    '#1476 AC-04: identical refusals for known email, unknown email and real handle');
+
+  await fill(page, '#password-login-email', account.email);
+  await fill(page, '#password-login-password', account.password);
+  await page.click('#password-login-submit');
+  await page.waitFor(`${STANDING} === 'active'`, 'email sign-in after registration');
+  check((await call(page, '/api/v1/auth/session')).body.principal_id === principal,
+    '#1476 AC-01: email sign-in recovers the registered principal');
+  return handle;
+}
+
+async function deleteProductAccount(page, base, principal, handle, password, check) {
+  await page.send('Page.bringToFront');
+  await openAccount(page, base, 'active');
+  check((await call(page, '/api/v1/auth/session')).body.principal_id === principal,
+    '#1476 AC-03: switching Staff accounts has not switched the Product session');
+  await openSettings(page);
+  await page.click('#account-management-link');
+  await page.waitFor(q('#account-deletion-link'), 'account management');
+  await page.click('#account-deletion-link');
+  await page.waitFor(q('#open-account-deletion'), 'account deletion');
+  await page.click('#open-account-deletion');
+  await page.waitFor(q('#account-delete-password'), 'signed-in password proof');
+  check(await page.eval("!document.querySelector('#account-delete-password-email')"),
+    '#1476 AC-03: deletion asks for the password only');
+  await fill(page, '#account-delete-password', password);
+  await page.click('#confirm-account-deletion-password');
+  await page.waitFor(`${STANDING} === 'anonymous' &&
+    document.querySelector('#account-deletion-result')?.textContent.includes('Tài khoản đã được xóa vĩnh viễn')`,
+    'deletion completed, not merely accepted');
+  const oldProfile = await fetch(base + '/@' + handle, { redirect: 'manual' });
+  check(oldProfile.status === 410 && (await call(page, '/api/v1/auth/session')).body.state === 'anonymous',
+    '#1476 AC-03 / #1355 AC-08: registered member is gone and Product is signed out');
+}
+
 export async function adminSystemPhase(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase admin-system needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-system needs VINK_E2E_APP_BIN');
@@ -636,6 +706,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   const product2 = await openPage(admin2Ctx);
   const staff2 = await openPage(admin2Ctx);
   const { principal: admin1, staff: account1 } = await enterAdmin(product1, ctx, `quan-tri-mot-882-${stamp}@vi-du.vn`, 'Quản trị Một 882 [Mẫu]');
+  const handle = await signBackIn(product1, ctx, account1, admin1, check);
   const { principal: admin2, staff: account2 } = await enterAdmin(product2, ctx, `quan-tri-hai-882-${stamp}@vi-du.vn`, 'Quản trị Hai 882 [Mẫu]');
   assert.notEqual(admin1, admin2, 'two isolated principals');
   // The operator CLI seats both; its audit rows have no acting Staff principal (legacy shape).
@@ -731,6 +802,9 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(binaryAnswer(writes, MODE, 403) && binaryAnswer(writes, MODE, 200),
       '#882 AC-02: the browser reads the typed refusal and the binary success');
 
+    check((await call(staff, '/api/v1/staff/auth/session')).body.staff.principal_id === admin1 &&
+      (await call(product1, '/api/v1/auth/session')).body.principal_id === admin1,
+      '#1476 AC-02: the confirmed Staff change and Product session belong to the registered member');
     await confirmIntent(staff, '#automation-resume', 'resume', true, check);
     await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resumed inside the new window');
     check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")),
@@ -1020,4 +1094,10 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       await staff.eval("!document.body.textContent.includes('discard on switch')"),
       '#1359 AC-06: switching Admin discards the command and the previous reason');
   } finally { await switched.close(); }
+
+  // The other Admin keeps the last seat. Only the first member is deleted.
+  cli('admin', 'remove', admin1, `${REASON} release first seat before deletion`);
+  await deleteProductAccount(product1, ctx.base, admin1, handle, account1.password, check);
+  check((await call(staff, '/api/v1/staff/auth/session')).body.staff.principal_id === admin2,
+    '#1476 AC-03: the second Admin still owns the current Staff session');
 }

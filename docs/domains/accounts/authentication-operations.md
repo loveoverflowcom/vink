@@ -97,19 +97,28 @@ cùng tập manifest và release env. Giữ Identity để phiên hiện hữu x
 
 #### Chuyển từ tên đăng nhập sang email ([#1355](https://github.com/loveoverflowcom/vink/issues/1355))
 
-Quy tắc tại [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml). Identity và App đã có code ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)); Web và Admin
-chưa đổi. Chưa chạy bước nào trên production.
+[USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) giữ thời gian chuyển của r3.
+Identity và App ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)), Web ([#1473](https://github.com/loveoverflowcom/vink/pull/1473))
+và Admin ([#1413](https://github.com/loveoverflowcom/vink/pull/1413)) đã có mã đăng nhập bằng email.
+Ngày merge và kết quả [nghiệm thu cục bộ](https://github.com/loveoverflowcom/vink/issues/1476) không xác lập ngày phát hành.
 
-- **Ngày bắt đầu:** ngày Vink Web và Vink Admin bản đăng nhập bằng email **cùng** chạy trên production. Ghi ngày này
-  trong [#1358](https://github.com/loveoverflowcom/vink/issues/1358) và [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Vink Admin [chưa kích hoạt trên production](../../../infra/production/admin-edge.md),
-  nên thời gian chuyển chưa thể bắt đầu.
-- **Thời hạn:** 30 ngày. Đổi thời hạn cần revision quyết định mới.
-- **Bỏ thời gian chờ:** chỉ khi tới ngày bắt đầu chưa có người dùng thật nào đăng nhập được trên production. Production
-  đã mở đăng nhập từ 22/11/2026 theo mốc ở trên, nên người vận hành phải xác nhận số liệu trước khi dùng ngoại lệ này.
-- **Điều kiện bắt đầu [#1360](https://github.com/loveoverflowcom/vink/issues/1360):** hết thời gian chuyển, không còn phục vụ Web hoặc Admin bản cũ. Sau đó mới ngừng nhận và
-  xóa tên đăng nhập đã lưu.
-- **Đếm người còn dùng tên cũ:** log `password sign-in authenticated and session issued` của Identity có trường `identifier` là `email`
-  hoặc `username`. Log chỉ ghi loại, không ghi giá trị.
+Trước khi bắt đầu [#1360](https://github.com/loveoverflowcom/vink/issues/1360), ghi đủ bốn mục của AC-01 vào issue.
+
+1. **Mốc chung.** Ghi ngày Web và Admin bản mới cùng phục vụ trên production vào [#1358](https://github.com/loveoverflowcom/vink/issues/1358)
+   và [#1359](https://github.com/loveoverflowcom/vink/issues/1359). Tính 30 ngày từ mốc này. Chỉ bỏ thời gian chờ nếu
+   có bằng chứng đến mốc chung chưa người dùng thật nào đăng nhập được trên production bằng bất kỳ phương thức nào.
+   Đăng nhập đã mở từ 22/11/2026. Thiếu số liệu hoặc không có lượt dùng tên cũ đều không chứng minh ngoại lệ.
+2. **Phiên bản.** Đối chiếu biên nhận [phát hành Web](../../../infra/production/cloudflare-edge.md), SHA trong URL
+   bundle do `/me` tham chiếu và `X-Vink-Asset-Revision` của chính bundle đó. Kiểm riêng [Admin](../../../infra/production/admin-edge.md),
+   các instance App và Identity, alias và thời hạn cache. Xác nhận không còn phục vụ Web hay Admin cũ.
+3. **Số lượt trong 7 ngày gần nhất.** Ghi hai đầu khoảng thời gian UTC, phiên bản và độ phủ. Chỉ lấy tổng lượt thành công,
+   không lấy tên, email, mã tài khoản hay dòng log. Ở [Identity](../../../services/vink-identity/src/http.rs), đếm sự kiện
+   `password sign-in authenticated and session issued` có `identifier=username` cho Product.
+   Sự kiện này không bao gồm bước hai của Staff. Nếu một bản chưa ghi loại định danh, thiếu thời gian quan sát
+   hoặc chưa có tổng tương ứng cho Staff, ghi rõ phần thiếu và để tổng chung là `UNKNOWN`.
+4. **Ngày kết thúc.** Ghi lời đồng ý của chủ sản phẩm sau khi đã báo số lượt. Đổi thời hạn cần revision quyết định mới.
+   Thiếu một mục thì giữ tương thích. Đợt A ngừng nhận và xóa giá trị, đồng thời cập nhật Quyền riêng tư.
+   Chỉ sau khi xác nhận A đã thay hết các bản cũ mới sang đợt B bỏ cột và trường Protobuf.
 
 ##### Phát hành migration `20261228000000`
 
