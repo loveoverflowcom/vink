@@ -1302,12 +1302,14 @@ async fn bot_account_kind_invalidates_pre_label_etag_while_member_omits_field(po
         .unwrap();
     let bot_id = created.bound.principal;
     let bot_handle = store.own_handle(bot_id).await.unwrap().handle;
-    let admin_id = super::handle::create(&pool, "admin-etag-1288", "Admin ETag").await;
-    vink_app::persistence::moderation::add_admin_seat(
+    let subject = Uuid::now_v7();
+    let admin_id = super::handle::create(&pool, &subject.to_string(), "Admin ETag").await;
+    vink_app::persistence::moderation::grant_admin_seat(
         &mut pool.acquire().await.unwrap(),
         "fixture",
         admin_id,
         None,
+        Some(&FixtureInvalidation(subject)),
     )
     .await
     .unwrap();
