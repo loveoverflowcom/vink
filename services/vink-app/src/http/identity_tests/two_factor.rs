@@ -14,7 +14,20 @@ const LOGIN: &str = r#"{"email":"fixture@vi-du.vn","password":"fixture"}"#;
 const PROOF: &str = r#"{"method":"recovery_code","code":"abcde-fghij"}"#;
 const HANDLE: &str =
     "vink_c1.00000000000000000000000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-const CASES: [&str; 10] = [
+const CASES: [&str; 23] = [
+    "recovery.absent",
+    "recovery.active",
+    "recovery.cancel",
+    "recovery.cancelled",
+    "recovery.challenge",
+    "recovery.complete",
+    "recovery.completed",
+    "recovery.inspect",
+    "recovery.invalidate",
+    "recovery.issued",
+    "recovery.request",
+    "recovery.status",
+    "recovery.subject",
     "request",
     "response",
     "status",
@@ -64,8 +77,12 @@ impl Socket {
         tokio::spawn(async move { axum::serve(listener, fake).await });
         let client = IdentityClient::with_timeout(socket.clone(), uid, Duration::from_millis(400))
             .with_codec(codec);
+        let state = state(&socket, uid);
+        // This contract suite has no database. Fail admission deterministically
+        // without a TCP retry loop or a dependency on what listens on port 1.
+        state.vink.store().pool().close().await;
         let app = with_peer(
-            state(&socket, uid)
+            state
                 .with_sign_in(Some(client.clone()))
                 .with_google_enabled(true)
                 .with_two_factor_setup(enabled)
