@@ -405,8 +405,12 @@ async fn serialize_creations_and_competing_transitions(pool: PgPool) {
 
 #[sqlx::test(migrations = false)]
 async fn upgrade_preserves_an_enrolled_account_and_pending_login(pool: PgPool) {
-    MIGRATOR.run_to(20261231000000, &pool).await.unwrap();
+    // Registration uses the current mail worker. Create the account before
+    // security_notices exists, then enroll and start a pending login on the
+    // previous release, without starting a newer worker against its schema.
+    MIGRATOR.run_to(20261228010000, &pool).await.unwrap();
     let (live, token) = fresh(&pool).await;
+    MIGRATOR.run_to(20261231000000, &pool).await.unwrap();
     let (_, codes) = enroll(&live, &token).await;
     let login = pending(&live).await;
     let snapshot = async || {
