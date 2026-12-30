@@ -14,6 +14,7 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.PublicTag
@@ -163,6 +164,36 @@ class ReaderCaptureTest {
         val m5 = ReaderState.mount(workId)
         val unavailable = m5.state.complete(m5.load!!, ReadFailure.Unavailable)
         capture("reader-unavailable--light--narrow", unavailable, ThemePreference.Light, height = 640, fonts = fonts)
+
+        val longBotName = "Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng"
+        val botPub = Publication(
+            workId = workId,
+            revisionId = RevisionId("rev-bot"),
+            title = "Ghi chú sáng từ thị trấn miền thượng",
+            authorDisplayName = longBotName,
+            author = AuthorProjection.Linked(
+                PublicAuthorRef(longBotName, "goi-chuyen-7k2m", "/@goi-chuyen-7k2m", null, isModerator = false, accountKind = AccountKind.Bot),
+            ),
+            publishedAtRfc3339 = "2026-10-30T08:00:00Z",
+            document = Document(DocumentFormat.Markdown, "# Ghi chú sáng từ thị trấn miền thượng\n\nNội dung kiểm nhãn Bot."),
+            tags = emptyList(),
+            childTags = emptyList(),
+        )
+        val m6 = ReaderState.mount(workId)
+        val botPublished = m6.state.complete(m6.load!!, ReaderOutcome.Published(botPub))
+        val m7 = ReaderState.mount(workId)
+        val botWithdrawn = m7.state.complete(m7.load!!, ReaderOutcome.ReviewWithdrawn(workId, longBotName, AccountKind.Bot))
+        for (width in listOf(320, 360)) {
+            val screen = if (width == 320) "320dp" else "narrow"
+            for (theme in listOf(ThemePreference.Light, ThemePreference.Dark)) {
+                for (scale in listOf(1f, 2f)) {
+                    val suffix = "${theme.value}--$screen" + if (scale == 2f) "--text200" else ""
+                    val height = if (scale == 2f) 1000 else 640
+                    capture("reader-bot-published--$suffix", botPublished, theme, scale, width, height, fonts)
+                    capture("reader-bot-withdrawn--$suffix", botWithdrawn, theme, scale, width, height, fonts)
+                }
+            }
+        }
 
         out.mkdirs()
         File(out, "contexts.json").writeText("{\n  ${contexts.joinToString(",\n  ")}\n}\n")

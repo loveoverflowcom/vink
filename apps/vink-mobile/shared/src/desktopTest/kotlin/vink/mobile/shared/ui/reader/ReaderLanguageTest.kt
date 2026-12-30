@@ -43,6 +43,7 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.Publication
@@ -411,5 +412,74 @@ class ReaderLanguageTest {
         val copy = ReaderCopy.forLanguage(en.effective)
         assertEquals("Couldn’t load this work.", copy.unavailableTitle)
         assertEquals("Ngôn ngữ · Language: English", copy.pickerTrigger(en.effective))
+    }
+
+    @Test
+    fun botLabelStaysBotAcrossVietnameseAndEnglishWithoutDispatchingReaderIntent() = runSkikoComposeUiTest(size = Size(360f, 800f)) {
+        val botPub = Publication(
+            workId = workA,
+            revisionId = RevisionId("rev-bot"),
+            title = "Ghi chú sáng",
+            authorDisplayName = "Gợi Chuyện",
+            author = AuthorProjection.Linked(
+                PublicAuthorRef(
+                    penName = "Gợi Chuyện",
+                    handle = "goi-chuyen-7k2m",
+                    href = "/@goi-chuyen-7k2m",
+                    avatar = null,
+                    isModerator = false,
+                    accountKind = AccountKind.Bot,
+                ),
+            ),
+            publishedAtRfc3339 = "2026-10-30T08:00:00Z",
+            document = Document(DocumentFormat.Markdown, "# Ghi chú sáng\n\nNội dung."),
+            tags = emptyList(),
+            childTags = emptyList(),
+        )
+        val opening = ReaderState.mount(workA)
+        var readerState by mutableStateOf(opening.state.complete(opening.load!!, ReaderOutcome.Published(botPub)))
+        var langState by mutableStateOf(ReadingLanguageState.load(ReadingLanguageReadResult.Ok("vi"), listOf("vi-VN")))
+        val intents = mutableListOf<ReaderIntent>()
+
+        setContent {
+            VinkTheme(VinkPreferences(motion = MotionPreference.Reduce), systemDark = false) {
+                Box(Modifier.size(360.dp, 800.dp)) {
+                    ReaderScreen(
+                        state = readerState,
+                        onIntent = { intents += it },
+                        language = ReaderLanguageUi(
+                            state = langState,
+                            onSelect = { manual ->
+                                val next = langState.select(manual)
+                                langState = next.state.completeWrite(next.writeToken!!, succeeded = true)
+                            },
+                            onRetrySave = {},
+                        ),
+                    )
+                }
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("Bot", ReaderCopy.Vi.botBadge)
+        assertEquals("Bot", ReaderCopy.En.botBadge)
+
+        onNodeWithTag("reader-language").performClick()
+        waitForIdle()
+        onNodeWithText("English").performClick()
+        waitForIdle()
+        onNode(hasText("Close") and hasClickAction()).performClick()
+        waitForIdle()
+        onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+        assertTrue(intents.isEmpty(), "Switching language must not dispatch ReaderIntent: $intents")
+
+        val withdrawn = readerState.accept(ReaderIntent.Refresh)
+        readerState = withdrawn.state.complete(
+            withdrawn.load!!,
+            ReaderOutcome.ReviewWithdrawn(workA, "Gợi Chuyện", AccountKind.Bot),
+        )
+        waitForIdle()
+        onNodeWithText("This version was removed after review").assertExists()
+        onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
     }
 }

@@ -3,6 +3,7 @@ package vink.mobile.shared.ui.reader
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,12 +11,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -27,6 +33,7 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -37,6 +44,7 @@ import vink.mobile.core.Document
 import vink.mobile.core.DocumentFormat
 import vink.mobile.core.RevisionId
 import vink.mobile.core.WorkId
+import vink.mobile.core.reader.AccountKind
 import vink.mobile.core.reader.AuthorProjection
 import vink.mobile.core.reader.PublicAuthorRef
 import vink.mobile.core.reader.PublicTag
@@ -578,6 +586,255 @@ class ReaderScreenTest {
             waitForIdle()
             assertEquals(0, scroll.value, "Reading position survived $control")
             onNodeWithTag("reader-title").assertIsDisplayed().assertIsFocused()
+        }
+    }
+
+    private fun collectTexts(node: SemanticsNode, out: MutableList<String>) {
+        node.config.getOrNull(SemanticsProperties.Text)?.forEach { value ->
+            if (value.text.isNotEmpty()) out += value.text
+        }
+        if (node.config.isClearingSemantics) return
+        node.children.forEach { child -> collectTexts(child, out) }
+    }
+
+    private fun botPublication(
+        authorName: String = "Gợi Chuyện",
+        author: AuthorProjection? = AuthorProjection.Linked(
+            PublicAuthorRef(
+                penName = authorName,
+                handle = "goi-chuyen-7k2m",
+                href = "/@goi-chuyen-7k2m",
+                avatar = null,
+                isModerator = false,
+                accountKind = AccountKind.Bot,
+            ),
+        ),
+    ): Publication = Publication(
+        workId = workA,
+        revisionId = RevisionId("rev-bot"),
+        title = "Bản tin sớm",
+        authorDisplayName = authorName,
+        author = author,
+        publishedAtRfc3339 = "2026-10-30T08:00:00Z",
+        document = Document(DocumentFormat.Markdown, "# Bản tin sớm\n\nNội dung thử."),
+        tags = emptyList(),
+        childTags = emptyList(),
+    )
+
+    @Test
+    fun blankBotNameNeverPromotesConflictingModeratorRoleToFallback() = runComposeUiTest {
+        val linked = PublicAuthorRef("  ", "bot", "/@bot", null, isModerator = true, accountKind = AccountKind.Bot)
+        val publication = botPublication(authorName = "Tên dự phòng", author = AuthorProjection.Linked(linked))
+        val opening = ReaderState.mount(workA)
+        val state = opening.state.complete(opening.load!!, ReaderOutcome.Published(publication))
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                ReaderScreen(state = state, onIntent = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Tên dự phòng").assertExists()
+        onNodeWithText("Điều phối viên").assertDoesNotExist()
+        onNodeWithText("Bot").assertDoesNotExist()
+        assertTrue(resolveAuthorUi(publication).conflictingModeratorRole)
+    }
+
+    @Test
+    fun botBadgeShowsForConfirmedBotInPublishedAndWithdrawnAndWinsOnConflict() = runComposeUiTest {
+        val conflicting = botPublication(
+            author = AuthorProjection.Linked(
+                PublicAuthorRef(
+                    penName = "Gợi Chuyện",
+                    handle = "goi-chuyen-7k2m",
+                    href = "/@goi-chuyen-7k2m",
+                    avatar = null,
+                    isModerator = true,
+                    accountKind = AccountKind.Bot,
+                ),
+            ),
+        )
+        val conflictingUi = resolveAuthorUi(conflicting)
+        assertTrue(conflictingUi.isBot)
+        assertTrue(!conflictingUi.isModerator)
+        assertTrue(conflictingUi.conflictingModeratorRole)
+
+        val opening = ReaderState.mount(workA)
+        var state by mutableStateOf(opening.state.complete(opening.load!!, ReaderOutcome.Published(conflicting)))
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                ReaderScreen(state = state, onIntent = {}, onOpenAuthor = {})
+            }
+        }
+        waitForIdle()
+
+        // AC-01 + D1 conflict rule: Bot badge shown once, Moderator badge suppressed.
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(1)
+        onNode(hasText("Bot") and hasClickAction(), useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Điều phối viên").assertDoesNotExist()
+
+        // AC-03 semantics traversal order: title -> penName -> Bot -> date.
+        val headerTexts = mutableListOf<String>()
+        collectTexts(onNodeWithTag("reader-header", useUnmergedTree = true).fetchSemanticsNode(), headerTexts)
+        assertEquals(listOf("Bản tin sớm", "Gợi Chuyện", "Bot", "30/10/2026 (UTC)"), headerTexts)
+
+        // Unavailable author with confirmed Bot kind still shows the badge.
+        val unavail = state.accept(ReaderIntent.Refresh)
+        state = unavail.state.complete(
+            unavail.load!!,
+            ReaderOutcome.Published(botPublication(author = AuthorProjection.Unavailable("Gợi Chuyện", AccountKind.Bot))),
+        )
+        waitForIdle()
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(1)
+
+        // ReviewWithdrawn with confirmed Bot kind shows authorName -> Bot -> heading.
+        val withdrawn = state.accept(ReaderIntent.Refresh)
+        state = withdrawn.state.complete(
+            withdrawn.load!!,
+            ReaderOutcome.ReviewWithdrawn(workA, "Gợi Chuyện", AccountKind.Bot),
+        )
+        waitForIdle()
+        onNodeWithTag("reader-review-withdrawn").assertExists()
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(1)
+        val withdrawnTexts = mutableListOf<String>()
+        collectTexts(onNodeWithTag("reader-review-withdrawn", useUnmergedTree = true).fetchSemanticsNode(), withdrawnTexts)
+        assertEquals(listOf("Gợi Chuyện", "Bot", ReaderCopy.legacyVi.withdrawnTitle), withdrawnTexts)
+
+        // Hidden and AuthorDeleted never leak identity or Bot badge.
+        val hidden = state.accept(ReaderIntent.Refresh)
+        state = hidden.state.complete(hidden.load!!, ReaderOutcome.Hidden(workA))
+        waitForIdle()
+        onNodeWithText("Gợi Chuyện").assertDoesNotExist()
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(0)
+
+        val deleted = state.accept(ReaderIntent.Refresh)
+        state = deleted.state.complete(deleted.load!!, ReaderOutcome.AuthorDeleted(workA))
+        waitForIdle()
+        onNodeWithText("Gợi Chuyện").assertDoesNotExist()
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(0)
+
+        // Blank bot pen name or blank withdrawn authorName suppresses the Bot badge.
+        val blankLinked = resolveAuthorUi(
+            botPublication(
+                authorName = "   ",
+                author = AuthorProjection.Linked(
+                    PublicAuthorRef("   ", "blank-bot", "/@blank-bot", null, isModerator = false, accountKind = AccountKind.Bot),
+                ),
+            ),
+        )
+        assertTrue(!blankLinked.isBot)
+        val blankWithdrawn = replacementCopy(ReaderOutcome.ReviewWithdrawn(workA, "   ", AccountKind.Bot))
+        assertEquals(null, blankWithdrawn.authorName)
+        assertTrue(!blankWithdrawn.isBot)
+    }
+
+    @Test
+    fun absentMemberUnknownDeletedAndRobotNamedMemberNeverShowBotBadge() = runComposeUiTest {
+        val nonBotCases = listOf(
+            botPublication(
+                authorName = "Robot văn chương",
+                author = AuthorProjection.Linked(
+                    PublicAuthorRef("Robot văn chương", "robot-member", "/@robot-member", null, isModerator = false, accountKind = null),
+                ),
+            ),
+            botPublication(
+                authorName = "Bot",
+                author = AuthorProjection.Linked(
+                    PublicAuthorRef("Bot", "member-named-bot", "/@member-named-bot", null, isModerator = false, accountKind = AccountKind.Member),
+                ),
+            ),
+            botPublication(
+                authorName = "Tác giả tương lai",
+                author = AuthorProjection.Linked(
+                    PublicAuthorRef("Tác giả tương lai", "future", "/@future", null, isModerator = false, accountKind = AccountKind.Unknown),
+                ),
+            ),
+            botPublication(author = AuthorProjection.Unavailable("Ẩn danh", AccountKind.Unknown)),
+            botPublication(author = AuthorProjection.Deleted("Tài khoản đã xóa")),
+            botPublication(author = AuthorProjection.Unsupported),
+            botPublication(author = null),
+        )
+        nonBotCases.forEachIndexed { idx, pub ->
+            assertTrue(!resolveAuthorUi(pub).isBot, "case $idx must not show Bot badge")
+        }
+        for (kind in listOf(null, AccountKind.Member, AccountKind.Unknown)) {
+            val copy = replacementCopy(ReaderOutcome.ReviewWithdrawn(workA, "Nhật Ánh", kind))
+            assertEquals("Nhật Ánh", copy.authorName)
+            assertTrue(!copy.isBot, "withdrawn $kind must not show Bot badge")
+        }
+
+        val opening = ReaderState.mount(workA)
+        val state = opening.state.complete(opening.load!!, ReaderOutcome.Published(nonBotCases[0]))
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                ReaderScreen(state = state, onIntent = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Robot văn chương").assertExists()
+        onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    private fun checkBadgeText(node: SemanticsNodeInteraction) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        // With softWrap=false Skia can report overflow for an unconstrained paragraph.
+        // Compare the actual line to the allocated width and require every letter.
+        assertEquals("Bot".length, layout.getLineEnd(0, visibleEnd = true))
+        assertTrue(!layout.isLineEllipsized(0) && layout.getLineLeft(0) >= 0f && layout.getLineRight(0) <= layout.size.width)
+    }
+
+    @Test
+    fun longBotNameWrapsCleanlyAt320And360dpWith200PercentScaleInLightAndDark() {
+        val longName = "Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng"
+        val configs = listOf(
+            320.dp to false,
+            320.dp to true,
+            360.dp to false,
+            360.dp to true,
+        )
+        for ((width, dark) in configs) {
+            runComposeUiTest {
+                val opening = ReaderState.mount(workA)
+                var state by mutableStateOf(
+                    opening.state.complete(opening.load!!, ReaderOutcome.Published(botPublication(authorName = longName))),
+                )
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 2f)) {
+                        VinkTheme(
+                            VinkPreferences(theme = if (dark) ThemePreference.Dark else ThemePreference.Light),
+                            systemDark = dark,
+                        ) {
+                            Box(Modifier.width(width).size(width, 900.dp)) {
+                                ReaderScreen(state = state, onIntent = {})
+                            }
+                        }
+                    }
+                }
+                waitForIdle()
+
+                val nameBounds = onNodeWithText(longName, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+                val badgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+                    .also { checkBadgeText(it) }.getUnclippedBoundsInRoot()
+                assertTrue(badgeBounds.left >= 0.dp && badgeBounds.right <= width, "Published badge overflow at $width dark=$dark: $badgeBounds")
+                assertTrue(badgeBounds.bottom - badgeBounds.top >= 22.dp, "Published badge height too small: $badgeBounds")
+                assertTrue(badgeBounds.top >= nameBounds.bottom - 1.dp, "Expected wrapped badge below long name at $width dark=$dark")
+
+                // ReviewWithdrawn at same narrow width + 200% scale.
+                val withdrawn = state.accept(ReaderIntent.Refresh)
+                state = withdrawn.state.complete(
+                    withdrawn.load!!,
+                    ReaderOutcome.ReviewWithdrawn(workA, longName, AccountKind.Bot),
+                )
+                waitForIdle()
+                val wNameBounds = onNodeWithText(longName, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+                val wBadgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+                    .also { checkBadgeText(it) }.getUnclippedBoundsInRoot()
+                assertTrue(wBadgeBounds.left >= 0.dp && wBadgeBounds.right <= width, "Withdrawn badge overflow at $width dark=$dark: $wBadgeBounds")
+                assertTrue(wBadgeBounds.bottom - wBadgeBounds.top >= 22.dp, "Withdrawn badge height too small: $wBadgeBounds")
+                assertTrue(wBadgeBounds.top >= wNameBounds.bottom - 1.dp, "Expected wrapped withdrawn badge below long name at $width dark=$dark")
+            }
         }
     }
 }

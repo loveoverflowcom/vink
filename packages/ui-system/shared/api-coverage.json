@@ -711,6 +711,12 @@
     {
       "renderer": "cmp",
       "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkMedia.kt",
+      "symbol": "VinkBotBadge",
+      "entry": "identity.bot-badge"
+    },
+    {
+      "renderer": "cmp",
+      "source": "packages/ui-system/cmp/ui/src/commonMain/kotlin/vink/ui/VinkMedia.kt",
       "symbol": "VinkImageFrame",
       "entry": "identity.image-frame"
     },

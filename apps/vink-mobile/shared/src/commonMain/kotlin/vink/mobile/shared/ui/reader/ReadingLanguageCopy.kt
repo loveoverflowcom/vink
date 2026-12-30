@@ -49,6 +49,7 @@ data class ReaderCopy(
     private val retryImagePrefix: String,
     private val viewTagPrefix: String,
     private val resultPrefix: String,
+    val botBadge: String = "Bot",
 ) {
     /** Bilingual trigger accessible name from V3 spec so any reader can find the picker. */
     fun pickerTrigger(effective: ReadingLanguage): String =
@@ -100,6 +101,7 @@ data class ReaderCopy(
             deletedAccount = "Tài khoản đã xóa",
             unknownAuthor = "Chưa xác nhận được tác giả",
             moderatorBadge = "Điều phối viên",
+            botBadge = "Bot",
             imageFailed = "Chưa tải được ảnh này.",
             retryImagePrefix = "Thử lại ảnh ",
             viewTagPrefix = "Xem chủ đề ",
@@ -148,6 +150,7 @@ data class ReaderCopy(
             deletedAccount = "Deleted account",
             unknownAuthor = "Author unavailable",
             moderatorBadge = "Moderator",
+            botBadge = "Bot",
             imageFailed = "Couldn’t load this image.",
             retryImagePrefix = "Retry image ",
             viewTagPrefix = "View topic ",

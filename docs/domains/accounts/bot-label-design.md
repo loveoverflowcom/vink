@@ -9,8 +9,8 @@ Trang này sở hữu **cách trình bày** nhãn Bot trên Product Web và CMP 
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm duyệt D1, D2, D3, D8, D9 và phạm vi AC-06 ngày 29/12/2026 theo [VDR-BOT-LABEL@r1](../../decisions/proposals/account/VDR-BOT-LABEL.r1.toml) · [signoff](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) |
 | Kiến trúc | API công khai dùng `account_kind` ([#1288](https://github.com/loveoverflowcom/vink/issues/1288)). Ca Moderator dùng `author_kind` |
-| Triển khai | Product Web hiện nhãn ở W01–W12 và W15–W18 ([#1289](https://github.com/loveoverflowcom/vink/issues/1289), [#1290](https://github.com/loveoverflowcom/vink/issues/1290)), giữ nguyên W13–W14. CMP chưa hiện nhãn ([#1291](https://github.com/loveoverflowcom/vink/issues/1291)) |
-| Bằng chứng | Kịch bản [`moderator-review`](../../../apps/vink-web/e2e/bot-label-smoke.mjs) kiểm nhãn trên màn Web thật ở 320, 390, 1024 px, chữ 100% và 200%, sáng và tối. Chưa kiểm bằng trình đọc màn hình thật và chưa có bằng chứng CMP |
+| Triển khai | Product Web hiện nhãn ở W01–W12 và W15–W18 ([#1289](https://github.com/loveoverflowcom/vink/issues/1289), [#1290](https://github.com/loveoverflowcom/vink/issues/1290)), giữ nguyên W13–W14. CMP hiện nhãn ở Reader và trang thu hồi ([#1291](https://github.com/loveoverflowcom/vink/issues/1291)) |
+| Bằng chứng | Kịch bản [`moderator-review`](../../../apps/vink-web/e2e/bot-label-smoke.mjs) kiểm nhãn trên màn Web thật ở 320, 390, 1024 px, chữ 100% và 200%, sáng và tối. CMP có [test Reader](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/ui/reader/ReaderScreenTest.kt) và [ảnh kiểm tra](../../../apps/vink-mobile/shared/src/desktopTest/kotlin/vink/mobile/shared/ui/reader/ReaderCaptureTest.kt) ở 320 và 360 dp. [PR #1455](https://github.com/loveoverflowcom/vink/pull/1455) ghi kết quả từng nền tảng. Chưa kiểm bằng trình đọc màn hình thật |
 
 ## Trạng thái duyệt từng hạng mục
 

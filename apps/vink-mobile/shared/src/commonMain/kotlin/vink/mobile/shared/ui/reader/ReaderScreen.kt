@@ -70,6 +70,7 @@ import vink.ui.TextTone
 import vink.ui.Tone
 import vink.ui.TypeRole
 import vink.ui.VinkAuthorByline
+import vink.ui.VinkBotBadge
 import vink.ui.VinkButton
 import vink.ui.VinkContainer
 import vink.ui.VinkContentRegion
@@ -473,6 +474,12 @@ private fun PublishedArticle(
     val document = remember(publication.document) { ReaderDocument.project(publication.document) }
     val effectiveTitle = remember(publication.title, copy) { displayTitle(publication.title, copy) }
     val authorUi = remember(publication, copy) { resolveAuthorUi(publication, copy) }
+    if (authorUi.conflictingModeratorRole) {
+        // One fixed diagnostic per visible conflict, without author or work identifiers.
+        LaunchedEffect(publication.workId, publication.revisionId) {
+            println("level=warn event=reader_bot_moderator_conflict")
+        }
+    }
     val allTags = remember(publication.tags, publication.childTags) {
         publication.tags + publication.childTags
     }
@@ -511,6 +518,8 @@ private fun PublishedArticle(
                     } else {
                         null
                     },
+                    isBot = authorUi.isBot,
+                    botLabel = copy.botBadge,
                 )
                 if (authorUi.isModerator) {
                     ModeratorPill(label = copy.moderatorBadge)
@@ -595,6 +604,7 @@ private fun ReaderTagPill(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReplacementView(
     outcome: ReaderOutcome.Replacement,
@@ -609,7 +619,21 @@ private fun ReplacementView(
         verticalArrangement = Arrangement.spacedBy(VinkDimens.Space4),
     ) {
         VinkIcon(IconName.VisibilityOff, tint = LocalVink.current.colors[ColorRole.OnSurfaceVariant])
-        viewCopy.authorName?.let { VinkText(it, role = TypeRole.Caption, tone = TextTone.Muted) }
+        viewCopy.authorName?.let { authorName ->
+            if (viewCopy.isBot) {
+                FlowRow(
+                    modifier = Modifier.testTag("reader-replacement-author"),
+                    horizontalArrangement = Arrangement.spacedBy(VinkDimens.Space2, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(VinkDimens.Space1),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    VinkText(authorName, role = TypeRole.Caption, tone = TextTone.Muted)
+                    VinkBotBadge(label = copy.botBadge)
+                }
+            } else {
+                VinkText(authorName, role = TypeRole.Caption, tone = TextTone.Muted)
+            }
+        }
         VinkHeading(
             text = viewCopy.heading,
             level = HeadingLevel.H1,
