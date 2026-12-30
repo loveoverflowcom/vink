@@ -156,6 +156,20 @@ pub const IDENTITY_RPC_IDENTITY_EMAIL_VERIFIED: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const IDENTITY_RPC_IDENTITY_FACTOR_RECOVERY: OperationMeta = OperationMeta {
+    operation_id: "identity-rpc.identity.factor_recovery",
+    domain: "identity",
+    surface: "identity-rpc",
+    method: "POST",
+    path_template: "/identity/v1/second-factor/recovery",
+    proto_schema: "vink/identity/rpc/v1/identity.proto",
+    proto_request: Some("vink.identity.rpc.v1.FactorRecoveryRequest"),
+    proto_response: "vink.identity.rpc.v1.FactorRecoveryResponse",
+    proto_error: "vink.identity.rpc.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
 pub const IDENTITY_RPC_IDENTITY_GOOGLE_CANCEL: OperationMeta = OperationMeta {
     operation_id: "identity-rpc.identity.google_cancel",
     domain: "identity",
