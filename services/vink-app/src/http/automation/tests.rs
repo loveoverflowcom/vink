@@ -167,7 +167,10 @@ fn router(script: &Arc<Script>, enabled: bool) -> Router {
     )))))
 }
 
+#[derive(Debug, PartialEq)]
 struct Answer {
+    body: Option<serde_json::Value>,
+    cookies: Vec<HeaderValue>,
     status: StatusCode,
     code: String,
     no_store: bool,
@@ -189,11 +192,19 @@ async fn send(router: &Router, method: &str, path: &str, headers: &[(&str, &str)
         .unwrap();
     let (parts, body) = response.into_parts();
     let body = axum::body::to_bytes(body, 64 * 1024).await.unwrap();
-    let code = serde_json::from_slice::<serde_json::Value>(&body)
-        .ok()
+    let body = serde_json::from_slice::<serde_json::Value>(&body).ok();
+    let code = body
+        .as_ref()
         .and_then(|value| value["error"]["code"].as_str().map(str::to_owned))
         .unwrap_or_default();
     Answer {
+        body,
+        cookies: parts
+            .headers
+            .get_all(header::SET_COOKIE)
+            .iter()
+            .cloned()
+            .collect(),
         status: parts.status,
         code,
         no_store: parts
@@ -390,34 +401,7 @@ async fn a_closed_gate_refuses_every_bot_token_and_changes_nobody_else() {
             });
         }
     }
-    let staff_cookie = format!("{STAFF_SESSION_COOKIE}=staff");
-    let bad_staff_cookie = format!("{STAFF_SESSION_COOKIE}=wrong");
-    for headers in [
-        vec![],
-        vec![("cookie", staff_cookie.clone())],
-        vec![("cookie", staff_cookie), ("origin", STAFF_ORIGIN.into())],
-        vec![("cookie", bad_staff_cookie)],
-    ] {
-        for (method, path) in [
-            ("GET", "/api/v1/staff/auth/session"),
-            ("GET", "/api/v1/staff/members"),
-            ("DELETE", "/api/v1/staff/auth/session"),
-        ] {
-            let (closed, open, headers) = (closed.clone(), open.clone(), headers.clone());
-            pairs.spawn(async move {
-                let headers: Vec<_> = headers.iter().map(|(n, v)| (*n, v.as_str())).collect();
-                let (off, on) = tokio::join!(
-                    send(&closed, method, path, &headers),
-                    send(&open, method, path, &headers)
-                );
-                assert_eq!(
-                    (off.status, off.code, off.no_store),
-                    (on.status, on.code, on.no_store),
-                    "{method} {path} {headers:?}"
-                );
-            });
-        }
-    }
+    check_staff_with_both_gates(&closed, &open).await;
     while let Some(pair) = pairs.join_next().await {
         pair.unwrap();
     }
@@ -425,6 +409,108 @@ async fn a_closed_gate_refuses_every_bot_token_and_changes_nobody_else() {
         script.take_verified(),
         0,
         "no member or staff credential is a program's"
+    );
+    assert!(script.take_counted().is_empty());
+}
+
+async fn check_staff_with_both_gates(closed: &Router, open: &Router) {
+    // The scripted Staff subject has no binding here. PostgreSQL covers the active admin.
+    let session = "/api/v1/staff/auth/session";
+    let members = "/api/v1/staff/members";
+    let staff_cookie = format!("{STAFF_SESSION_COOKIE}=staff");
+    let bad_cookie = format!("{STAFF_SESSION_COOKIE}=wrong");
+    let cookie = ("cookie", staff_cookie.as_str());
+    let staff_origin = ("origin", STAFF_ORIGIN);
+    let product_origin = ("origin", ORIGIN);
+    let same = async |method: &str,
+                      path: &str,
+                      headers: &[(&str, &str)],
+                      status: StatusCode,
+                      code: &str| {
+        let off = send(closed, method, path, headers).await;
+        let on = send(open, method, path, headers).await;
+        assert_eq!(off, on, "{method} {path}");
+        assert_eq!(
+            (off.status, off.code.as_str()),
+            (status, code),
+            "{method} {path}"
+        );
+        assert!(off.no_store, "{method} {path}");
+        if status != StatusCode::NO_CONTENT {
+            assert!(off.cookies.is_empty());
+        }
+        off
+    };
+    for headers in [&[][..], &[("cookie", bad_cookie.as_str())]] {
+        let guest = same("GET", session, headers, StatusCode::OK, "").await;
+        assert_eq!(guest.body.unwrap()["state"], "anonymous");
+        same(
+            "GET",
+            members,
+            headers,
+            StatusCode::UNAUTHORIZED,
+            "unauthenticated",
+        )
+        .await;
+    }
+    for headers in [&[cookie][..], &[cookie, staff_origin]] {
+        let staff = same("GET", session, headers, StatusCode::OK, "").await;
+        assert_eq!(staff.body.unwrap()["state"], "ineligible");
+        same(
+            "GET",
+            members,
+            headers,
+            StatusCode::FORBIDDEN,
+            "staff_ineligible",
+        )
+        .await;
+    }
+    for path in [session, members] {
+        same(
+            "GET",
+            path,
+            &[cookie, product_origin],
+            StatusCode::FORBIDDEN,
+            "forbidden",
+        )
+        .await;
+    }
+    for headers in [
+        &[][..],
+        &[("cookie", bad_cookie.as_str())],
+        &[cookie],
+        &[cookie, product_origin],
+        &[cookie, staff_origin, staff_origin],
+    ] {
+        same(
+            "DELETE",
+            session,
+            headers,
+            StatusCode::FORBIDDEN,
+            "forbidden",
+        )
+        .await;
+    }
+    // Logout uses the Staff RPC client, not verify_staff. An outage must keep the cookie.
+    same(
+        "DELETE",
+        session,
+        &[cookie, staff_origin],
+        StatusCode::SERVICE_UNAVAILABLE,
+        "dependency_unavailable",
+    )
+    .await;
+    let logout = same(
+        "DELETE",
+        session,
+        &[staff_origin],
+        StatusCode::NO_CONTENT,
+        "",
+    )
+    .await;
+    assert_eq!(
+        logout.cookies,
+        ["__Host-vink_staff_session=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0"]
     );
 }
 
@@ -536,8 +622,8 @@ async fn outcomes_are_distinct_and_only_refused_tokens_are_counted() {
             &[]
         };
         assert_eq!(script.take_counted(), expected, "{token}");
+        assert_eq!(script.take_verified(), 1, "{token}");
     }
-    assert_eq!(script.take_verified(), 7);
     for path in ["/api/v1/works", "/api/v1/staff/auth/session"] {
         for token in [
             "vink_a1_wrong",
