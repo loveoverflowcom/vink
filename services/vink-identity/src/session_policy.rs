@@ -1,69 +1,10 @@
-//! Pure session issuance policy: given an account id, target [`SessionPurpose`] and the
-//! [`AuthenticationProof`] satisfied in the current flow, decides whether a session may be issued.
-//!
-//! This module performs no I/O and depends only on [`crate::credential`]. It encodes the rules in
-//! force today; slice 02 (#1467) adds second-factor variants without changing any caller's ability
-//! to bypass this gate.
-//!
-//! [`SessionGrant`] has private fields and cannot be constructed outside this module:
-//! ```compile_fail
-//! use uuid::Uuid;
-//! use vink_identity::credential::SessionPurpose;
-//! use vink_identity::session_policy::{
-//!     AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
-//! };
-//! let _forged = SessionGrant {
-//!     account_id: Uuid::from_u128(1),
-//!     purpose: SessionPurpose::Product,
-//! };
-//! ```
-//!
-//! [`SessionGrant`] is move-only (not `Clone` or `Copy`) so one decision authorizes one insert:
-//! ```compile_fail
-//! use uuid::Uuid;
-//! use vink_identity::credential::SessionPurpose;
-//! use vink_identity::session_policy::{
-//!     AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
-//! };
-//! let account_id = Uuid::from_u128(1);
-//! let SessionDecision::Issue(grant) = decide_session_issuance(
-//!     account_id,
-//!     SessionPurpose::Product,
-//!     AuthenticationProof::Password,
-//! ) else {
-//!     panic!("expected grant");
-//! };
-//! let _first: SessionGrant = grant;
-//! let _second: SessionGrant = grant;
-//! ```
-//!
-//! Lawful twin (stable rustdoc ignores `compile_fail` error codes):
-//! ```
-//! use uuid::Uuid;
-//! use vink_identity::credential::SessionPurpose;
-//! use vink_identity::session_policy::{
-//!     AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
-//! };
-//! let account_id = Uuid::from_u128(1);
-//! let SessionDecision::Issue(grant) = decide_session_issuance(
-//!     account_id,
-//!     SessionPurpose::Product,
-//!     AuthenticationProof::Password,
-//! ) else {
-//!     panic!("expected grant");
-//! };
-//! let grant: SessionGrant = grant;
-//! assert_eq!(grant.account_id(), account_id);
-//! assert_eq!(grant.purpose(), SessionPurpose::Product);
-//! ```
-
 use uuid::Uuid;
 
 use crate::credential::SessionPurpose;
 
 /// Evidence satisfied by an authentication flow before asking to issue a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum AuthenticationProof {
+pub(crate) enum AuthenticationProof {
     /// A brand-new account created in the current transaction (cannot yet hold a second factor).
     NewlyCreatedAccount,
     /// An existing account whose password verified.
@@ -78,8 +19,9 @@ pub enum AuthenticationProof {
     PasswordAndStaffEmailCode,
 }
 
+#[cfg(test)]
 impl AuthenticationProof {
-    pub const ALL: [Self; 6] = [
+    const ALL: [Self; 6] = [
         Self::NewlyCreatedAccount,
         Self::Password,
         Self::EmailCode,
@@ -91,26 +33,103 @@ impl AuthenticationProof {
 
 /// Single-use authorization to insert one row into `sessions`. Only
 /// [`decide_session_issuance`] constructs this value.
+///
+/// Compile the actual policy as a sibling, so even `pub(crate)` fields would fail this check.
+/// A caller cannot construct a grant from an account and a purpose:
+/// ```compile_fail
+/// # use vink_identity::credential;
+/// # mod session_policy { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session_policy.rs")); }
+/// # fn main() {
+/// use uuid::Uuid;
+/// use vink_identity::credential::SessionPurpose;
+/// use session_policy::SessionGrant;
+/// let _forged = SessionGrant {
+///     account_id: Uuid::from_u128(1),
+///     purpose: SessionPurpose::Product,
+/// };
+/// # }
+/// ```
+///
+/// [`SessionGrant`] is move-only (not `Clone` or `Copy`) so one decision authorizes one insert:
+/// ```compile_fail
+/// # use vink_identity::credential;
+/// # mod session_policy { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session_policy.rs")); }
+/// # fn main() {
+/// use uuid::Uuid;
+/// use vink_identity::credential::SessionPurpose;
+/// use session_policy::{
+///     AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
+/// };
+/// let account_id = Uuid::from_u128(1);
+/// let SessionDecision::Issue(grant) = decide_session_issuance(
+///     account_id,
+///     SessionPurpose::Product,
+///     AuthenticationProof::Password,
+/// ) else {
+///     panic!("expected grant");
+/// };
+/// let _first: SessionGrant = grant;
+/// let _second: SessionGrant = grant;
+/// # }
+/// ```
+///
+/// The authorization cannot be duplicated or decoded from caller-controlled data:
+/// ```compile_fail
+/// # use vink_identity::credential;
+/// # mod session_policy { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session_policy.rs")); }
+/// # fn main() {
+/// use session_policy::SessionGrant;
+/// fn require_clone<T: Clone>() {}
+/// require_clone::<SessionGrant>();
+/// # }
+/// ```
+/// ```compile_fail
+/// # use vink_identity::credential;
+/// # mod session_policy { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session_policy.rs")); }
+/// # fn main() {
+/// use session_policy::SessionGrant;
+/// let _ = serde_json::from_str::<SessionGrant>("{}");
+/// # }
+/// ```
+///
+/// Lawful twin (stable rustdoc ignores `compile_fail` error codes):
+/// ```
+/// # use vink_identity::credential;
+/// # mod session_policy { include!(concat!(env!("CARGO_MANIFEST_DIR"), "/src/session_policy.rs")); }
+/// # fn main() {
+/// use uuid::Uuid;
+/// use vink_identity::credential::SessionPurpose;
+/// use session_policy::{
+///     AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
+/// };
+/// let account_id = Uuid::from_u128(1);
+/// let SessionDecision::Issue(grant) = decide_session_issuance(
+///     account_id,
+///     SessionPurpose::Product,
+///     AuthenticationProof::Password,
+/// ) else {
+///     panic!("expected grant");
+/// };
+/// let grant: SessionGrant = grant;
+/// assert_eq!(grant.into_parts(), (account_id, SessionPurpose::Product));
+/// # }
+/// ```
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
-pub struct SessionGrant {
+pub(crate) struct SessionGrant {
     account_id: Uuid,
     purpose: SessionPurpose,
 }
 
 impl SessionGrant {
-    pub const fn account_id(&self) -> Uuid {
-        self.account_id
-    }
-
-    pub const fn purpose(&self) -> SessionPurpose {
-        self.purpose
+    pub(crate) fn into_parts(self) -> (Uuid, SessionPurpose) {
+        (self.account_id, self.purpose)
     }
 }
 
 /// Why [`decide_session_issuance`] refused to authorize a session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SessionPolicyRejection {
+pub(crate) enum SessionPolicyRejection {
     NilAccountId,
     ProofNotAllowedForPurpose,
 }
@@ -118,14 +137,13 @@ pub enum SessionPolicyRejection {
 /// Outcome of evaluating [`decide_session_issuance`]. Callers must match exhaustively.
 #[derive(Debug, PartialEq, Eq)]
 #[must_use]
-pub enum SessionDecision {
+pub(crate) enum SessionDecision {
     Issue(SessionGrant),
     Denied(SessionPolicyRejection),
 }
 
 /// Decides whether `proof` authorizes issuing a session for `(account_id, purpose)`.
-#[must_use]
-pub fn decide_session_issuance(
+pub(crate) fn decide_session_issuance(
     account_id: Uuid,
     purpose: SessionPurpose,
     proof: AuthenticationProof,
@@ -202,8 +220,7 @@ mod tests {
             match decide_session_issuance(account_id, purpose, proof) {
                 SessionDecision::Issue(grant) => {
                     assert!(allowed, "expected denial for ({purpose:?}, {proof:?})");
-                    assert_eq!(grant.account_id(), account_id);
-                    assert_eq!(grant.purpose(), purpose);
+                    assert_eq!(grant.into_parts(), (account_id, purpose));
                 }
                 SessionDecision::Denied(reason) => {
                     assert!(!allowed, "expected grant for ({purpose:?}, {proof:?})");

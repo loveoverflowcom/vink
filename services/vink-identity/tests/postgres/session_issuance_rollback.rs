@@ -42,6 +42,8 @@ DROP SEQUENCE session_insert_hits;
 const EXPIRE_GOOGLE_AFTER_SESSION_INSERT: &str = "
 CREATE SEQUENCE session_insert_hits;
 CREATE FUNCTION expire_google_after_session_insert() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    expired_id uuid;
 BEGIN
     PERFORM nextval('session_insert_hits');
     UPDATE external_sign_ins
@@ -49,7 +51,9 @@ BEGIN
            expires_at = clock_timestamp() - interval '1 second'
      WHERE consumed_at IS NOT NULL
        AND cancelled_at IS NULL
-       AND issued_session_id IS NULL;
+       AND issued_session_id IS NULL
+       AND expires_at > clock_timestamp()
+    RETURNING id INTO STRICT expired_id;
     RETURN NEW;
 END $$;
 CREATE TRIGGER expire_google_after_session_insert
@@ -75,6 +79,7 @@ async fn row_counts(pool: &PgPool) -> (i64, i64, i64) {
     .unwrap()
 }
 
+// Sequence increments survive both transaction abort and rollback to a savepoint.
 async fn trigger_hits(pool: &PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM session_insert_hits",

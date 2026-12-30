@@ -1517,7 +1517,7 @@ impl AccountStore {
         }
         let handle = ChallengeHandle::generate(Uuid::now_v7())?;
         let code = Code::generate()?;
-        let verifier = code_hash(handle, &code);
+        let verifier = code_hash(&handle, &code);
         let expires_at: OffsetDateTime = if purpose == Purpose::ResetPassword {
             sqlx::query_scalar(
                 "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,
@@ -1530,7 +1530,7 @@ impl AccountStore {
             .bind(account)
             .bind(verifier.as_slice())
             .bind(self.policy.challenge_ttl.as_seconds_f64())
-            .bind(recovery_hash(handle).as_slice())
+            .bind(recovery_hash(&handle).as_slice())
             .bind(recovery.map(|binding| binding.password_version))
             .bind(recovery.map(|binding| binding.email_generation))
             .fetch_one(&mut **tx).await?
@@ -1600,8 +1600,7 @@ impl AccountStore {
         tx: &mut Transaction<'_, Postgres>,
         grant: SessionGrant,
     ) -> Result<NewSession, StoreError> {
-        let account_id = grant.account_id();
-        let purpose = grant.purpose();
+        let (account_id, purpose) = grant.into_parts();
         let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
         // A Product row takes the column default, exactly as every binary before #744 wrote it,

@@ -41,7 +41,7 @@ pub enum SessionPurpose {
 }
 
 impl SessionPurpose {
-    pub const ALL: [Self; 2] = [Self::Product, Self::Staff];
+    pub(crate) const ALL: [Self; 2] = [Self::Product, Self::Staff];
 
     pub const fn as_str(self) -> &'static str {
         match self {

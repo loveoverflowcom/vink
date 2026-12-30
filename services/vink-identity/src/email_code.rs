@@ -155,7 +155,7 @@ impl Code {
     }
 
     /// Uniform over 000000–999999 (rejection sampling, no modulo bias).
-    pub fn generate() -> Result<Self, RandomUnavailable> {
+    pub(crate) fn generate() -> Result<Self, RandomUnavailable> {
         const RANGE: u32 = 1_000_000;
         let limit = u32::MAX - (u32::MAX % RANGE);
         loop {
@@ -182,12 +182,12 @@ impl fmt::Debug for Code {
 }
 
 /// The stored verifier for `code` under `handle`'s secret.
-pub fn code_hash(handle: &ChallengeHandle, code: &Code) -> [u8; 32] {
+pub(crate) fn code_hash(handle: &ChallengeHandle, code: &Code) -> [u8; 32] {
     handle.hash_in_domain(EMAIL_CODE_DOMAIN, &code.0)
 }
 
 /// Constant-time comparison of `code` under `handle`'s secret with a stored verifier.
-pub fn code_matches(handle: &ChallengeHandle, code: &Code, stored: &[u8]) -> bool {
+pub(crate) fn code_matches(handle: &ChallengeHandle, code: &Code, stored: &[u8]) -> bool {
     handle.matches_in_domain(EMAIL_CODE_DOMAIN, &code.0, stored)
 }
 
@@ -204,21 +204,21 @@ pub(crate) fn recovery_hash(handle: &ChallengeHandle) -> [u8; 32] {
 pub struct RegistrationToken([u8; SECRET_BYTES]);
 
 impl RegistrationToken {
-    pub fn generate() -> Result<Self, RandomUnavailable> {
+    pub(crate) fn generate() -> Result<Self, RandomUnavailable> {
         let mut secret = [0; SECRET_BYTES];
         random(&mut secret)?;
         Ok(Self(secret))
     }
 
     /// `vink_r1_<base64url>`; anything else (including Product/Staff session credentials) is rejected.
-    pub fn parse(raw: &str) -> Option<Self> {
+    pub(crate) fn parse(raw: &str) -> Option<Self> {
         let bytes = URL_SAFE_NO_PAD
             .decode(raw.strip_prefix(REGISTRATION_SESSION_PREFIX)?)
             .ok()?;
         Some(Self(bytes.try_into().ok()?))
     }
 
-    pub fn encode(&self) -> String {
+    pub(crate) fn encode(&self) -> String {
         format!(
             "{REGISTRATION_SESSION_PREFIX}{}",
             URL_SAFE_NO_PAD.encode(self.0)
@@ -226,7 +226,7 @@ impl RegistrationToken {
     }
 
     /// Lookup key in `registration_sessions.token_hash`, isolated by its own hash domain.
-    pub fn hash(&self) -> [u8; 32] {
+    pub(crate) fn hash(&self) -> [u8; 32] {
         let mut hasher = Sha256::new();
         hasher.update(b"vink-identity/registration-session/v1\0");
         hasher.update(self.0);

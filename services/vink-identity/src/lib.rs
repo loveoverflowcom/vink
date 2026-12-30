@@ -27,8 +27,8 @@
 //! | 6 | `http` | Contract transport: parse, call one use case, map the outcome |
 //! | 7 | `server`, `runtime`, `main` | Socket, process lifecycle and composition |
 //!
-//! Every module is public because the `vink-identity` binary and the PostgreSQL integration tests
-//! are separate crates; items that only this crate uses are `pub(crate)`.
+//! The binary and PostgreSQL integration tests are separate crates. Keep internal policies
+//! private and expose only the items their callers need.
 
 pub mod accounts;
 pub mod authority;
@@ -49,7 +49,8 @@ pub mod persistence;
 pub mod proto;
 pub mod runtime;
 pub mod server;
-pub mod session_policy;
+/// Pure session issuance decisions shared by the account flows.
+mod session_policy;
 
 /// Owner-local levelization check: each module may name (`crate::…`, outside comments and its
 /// `tests` module) only the modules listed for it. Adding an edge is a design change: update the
@@ -208,43 +209,56 @@ mod levels {
         })
     }
 
-    fn mentions_sessions_insert(line: &str) -> bool {
-        let normalized = line
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ")
+    /// Scan whole files so a line break, quoted identifier or constant outside a
+    /// function cannot hide another writer. This checks source conventions, not SQL semantics.
+    fn session_inserts(source: &str) -> usize {
+        let normalized = source
+            .replace("\\n", " ")
+            .replace("\\t", " ")
             .to_ascii_lowercase();
-        for needle in ["insert into sessions", "insert into public.sessions"] {
-            let mut search = normalized.as_str();
-            while let Some(pos) = search.find(needle) {
-                let after = &search[pos + needle.len()..];
-                if after
-                    .chars()
-                    .next()
-                    .is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'))
-                {
-                    return true;
-                }
-                search = after;
-            }
-        }
-        false
+        let words: Vec<_> = normalized
+            .split(|ch: char| !ch.is_ascii_alphanumeric() && ch != '_')
+            .filter(|word| !word.is_empty())
+            .collect();
+        words
+            .windows(3)
+            .enumerate()
+            .filter(|(i, w)| {
+                w[..2] == ["insert", "into"]
+                    && (w[2] == "sessions"
+                        || (w[2] == "public" && words.get(i + 3) == Some(&"sessions")))
+            })
+            .count()
     }
 
-    fn starts_fn_signature(line: &str) -> bool {
-        let trimmed = line.trim_start();
-        [
-            "fn ",
-            "pub fn ",
-            "pub(crate) fn ",
-            "pub(super) fn ",
-            "async fn ",
-            "pub async fn ",
-            "pub(crate) async fn ",
-            "pub(super) async fn ",
-        ]
-        .iter()
-        .any(|prefix| trimmed.starts_with(prefix))
+    /// An assembled query or SQL file would be invisible to the literal scan.
+    /// Inventory the three existing indirect calls, all fed by local literals.
+    fn indirect_queries(source: &str) -> Vec<&str> {
+        source
+            .split("sqlx::")
+            .skip(1)
+            .filter(|call| {
+                call.starts_with("query")
+                    || call.starts_with("raw_sql")
+                    || call.starts_with("QueryBuilder")
+            })
+            .filter_map(|call| {
+                let (name, rest) = call.split_once(['(', ':']).expect("query arguments");
+                let args = if rest.starts_with(":<") {
+                    rest.split_once(">(").expect("generic query arguments").1
+                } else {
+                    rest
+                };
+                if name.contains("file")
+                    || name.starts_with("QueryBuilder")
+                    || !args.starts_with('"')
+                {
+                    Some(call.split_once(')').expect("end of query").0)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn crate_references(line: &str) -> impl Iterator<Item = &str> {
@@ -321,19 +335,20 @@ mod levels {
     }
 
     #[test]
-    fn automation_and_credential_boundaries_hold() {
+    fn credential_automation_and_contract_boundaries_hold() {
         let credential = ALLOWED
             .iter()
             .find(|(module, _)| *module == "credential")
             .map(|(_, deps)| *deps)
             .expect("credential row");
         assert!(credential.is_empty());
-        let automation = ALLOWED
-            .iter()
-            .find(|(module, _)| *module == "automation")
-            .map(|(_, deps)| *deps)
-            .expect("automation row");
-        assert!(!automation.contains(&"email_code"));
+        for module in ["automation", "contract"] {
+            let (_, deps) = ALLOWED.iter().find(|(name, _)| *name == module).unwrap();
+            assert!(
+                !deps.contains(&"email_code"),
+                "{module} depends on email_code"
+            );
+        }
     }
 
     #[test]
@@ -362,68 +377,80 @@ mod levels {
     #[test]
     fn only_private_issue_session_with_session_grant_inserts_sessions() {
         let mut hits = Vec::new();
-        for (rel, _, source) in all_source_files() {
-            let mut current_sig = String::new();
-            let mut collecting_sig = false;
-            for line in production_code(&source) {
-                if starts_fn_signature(line) {
-                    current_sig = line.trim().to_owned();
-                    collecting_sig = !line.contains('{');
-                } else if collecting_sig {
-                    current_sig.push(' ');
-                    current_sig.push_str(line.trim());
-                    if line.contains('{') {
-                        collecting_sig = false;
-                    }
-                }
-                if mentions_sessions_insert(line) {
-                    hits.push((rel.clone(), current_sig.clone(), line.trim().to_owned()));
-                }
+        let mut indirect = Vec::new();
+        for (rel, _, mut source) in all_source_files() {
+            // Do not let a test module hide production code later in the same file.
+            // Only this guard's own examples contain synthetic session inserts.
+            if rel == "lib.rs" {
+                let start = source.find("\nmod levels {").unwrap();
+                let end = start + source[start..].find("\n}").unwrap() + 2;
+                source.replace_range(start..end, "");
+            }
+            let code = source
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("//"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let compact: String = code.split_whitespace().collect();
+            assert!(
+                !compact.contains("query_file") && !compact.contains("query_as_file"),
+                "review file-based SQL in {rel}"
+            );
+            for query in indirect_queries(&compact) {
+                indirect.push(format!("{rel}: {query})"));
+            }
+            let count = session_inserts(&code);
+            if count != 0 {
+                hits.push((rel, count));
             }
         }
         assert_eq!(
-            hits.len(),
-            2,
-            "expected exactly two INSERT INTO sessions literals (product default + staff): {hits:#?}"
+            indirect,
+            [
+                "accounts.rs: query_as(query)",
+                "accounts.rs: query(insert)",
+                "accounts/deletion.rs: query(statement)",
+            ],
+            "review new indirect SQL for session writes"
         );
-        for (rel, sig, line) in hits {
-            assert_eq!(rel, "accounts.rs", "unexpected insert in {rel}: {line}");
-            let normalized_sig = sig.split_whitespace().collect::<Vec<_>>().join(" ");
-            assert!(
-                !normalized_sig.starts_with("pub"),
-                "issue_session must stay private: {normalized_sig}"
-            );
-            assert!(
-                normalized_sig.contains("async fn issue_session("),
-                "unexpected function inserting into sessions: {normalized_sig}"
-            );
-            assert!(
-                normalized_sig.contains("SessionGrant"),
-                "issue_session must require SessionGrant: {normalized_sig}"
-            );
-            assert!(
-                !normalized_sig.contains("SessionPurpose"),
-                "issue_session must not accept SessionPurpose directly: {normalized_sig}"
-            );
-        }
+        assert_eq!(hits, [("accounts.rs".to_string(), 2)]);
+        let (_, writer) = include_str!("accounts.rs")
+            .split_once("\n    async fn issue_session(")
+            .expect("issue_session must stay private");
+        let (writer, _) = writer.split_once("\n    }").expect("end of issue_session");
+        let (params, body) = writer.split_once('{').expect("body of issue_session");
+        let params: String = params.split_whitespace().collect();
+        assert!(params.contains("grant:SessionGrant,") && !params.contains("SessionPurpose"));
+        assert_eq!(
+            session_inserts(body),
+            2,
+            "Product default and explicit Staff only"
+        );
     }
 
     #[test]
-    fn the_sessions_insert_check_catches_sneaky_inserts() {
-        for matched in [
+    fn session_writer_guard_sees_indirect_and_multiline_sql() {
+        for source in [
             "INSERT INTO sessions (id, account_id)",
             "insert   into\tsessions(id)",
             "INSERT INTO public.sessions (id)",
-            "INSERT INTO sessions",
+            "INSERT \n INTO\n \"public\".\"sessions\"",
+            r#"const SQL: &str = "INSERT\nINTO sessions (id)";"#,
+            r#"format!("INSERT INTO sessions VALUES ({id})")"#,
+            r#"concat!("INSERT ", "INTO sessions")"#,
         ] {
-            assert!(mentions_sessions_insert(matched), "missed: {matched}");
+            assert_eq!(session_inserts(source), 1, "missed: {source}");
         }
-        for ignored in [
-            "INSERT INTO registration_sessions (id)",
-            "UPDATE sessions SET revoked_at = now()",
-            "DELETE FROM sessions WHERE id = $1",
+        assert_eq!(session_inserts("INSERT INTO registration_sessions (id)"), 0);
+        assert_eq!(session_inserts("UPDATE sessions SET revoked_at = now()"), 0);
+        for source in [
+            r#"sqlx::query(&format!("INSERT INTO {table} VALUES ($1)"))"#,
+            r#"sqlx::query_file!("other.sql")"#,
+            r#"sqlx::query(include_str!("other.sql"))"#,
+            "sqlx::query(SQL)",
         ] {
-            assert!(!mentions_sessions_insert(ignored), "matched: {ignored}");
+            let compact: String = source.split_whitespace().collect();
+            assert_eq!(indirect_queries(&compact).len(), 1, "missed: {source}");
         }
     }
 
