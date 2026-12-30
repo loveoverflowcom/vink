@@ -292,7 +292,6 @@ export async function signIn(page, ctx, address, { newNativeAccount = false } = 
   await page.click('#sign-in-complete');
   if (newNativeAccount) {
     await page.waitFor(q('#registration-from-sign-in'), 'new native mailbox requires credentials');
-    await fill(page, '#password-register-username', 'writer_' + randomUUID().slice(0, 8));
     await fill(page, '#password-register-password', randomUUID());
     await page.click('#password-register-submit');
   }
@@ -309,6 +308,10 @@ export async function signOut(page, base) {
   };
   page.cdp.listeners.push(listener);
   if (!await page.eval("!!document.querySelector('#sign-out')")) await openSettings(page);
+  // Before a pen name is set, logout is inside the collapsed account disclosure.
+  if (await page.eval("!!document.querySelector('.vk-auth-exit:not([open]) #sign-out')")) {
+    await page.click('.vk-auth-exit summary');
+  }
   await page.click('#sign-out');
   await page.waitFor(`${STANDING} === 'anonymous'`, 'signed out');
   page.cdp.listeners.splice(page.cdp.listeners.indexOf(listener), 1);
@@ -409,14 +412,14 @@ export async function authWeb(page, { args, check, openPage }) {
   // A real email-only deployment: the App gate is open, but the Identity method is unavailable.
   await fill(page, '#password-login-password', 'local browser fixture');
   const loginPosts = captureRequest(page, 'POST', '/api/v1/auth/login');
-  await replaceComposition(page, '#password-login-username', mailC);
+  await replaceComposition(page, '#password-login-email', mailC);
   const focusReads = captureRequest(page, 'GET', '/api/v1/auth/session');
   const sessionAnswer = await holdAnswer(page, 'GET', '/api/v1/auth/session');
   await page.eval(`window.loginField = document.activeElement;
     for (let i=0; i<4; ++i) dispatchEvent(new Event('focus'))`);
   await sessionAnswer.held();
   const intact = () => page.eval(`document.activeElement === window.loginField &&
-    window.loginField === document.querySelector('#password-login-username') &&
+    window.loginField === document.querySelector('#password-login-email') &&
     window.loginField.value === ${JSON.stringify(mailC)} && !document.querySelector('#password-login-submit[aria-busy=true]')`);
   const during = await intact();
   await sessionAnswer.finish(false, true);

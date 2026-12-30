@@ -125,10 +125,9 @@ impl WireDecode for GoogleSignInStarted {
 impl From<&PasswordCredentials> for auth_pb::LoginRequest {
     fn from(credentials: &PasswordCredentials) -> Self {
         Self {
-            username: Some(credentials.username.clone()),
+            username: credentials.username.clone(),
             password: Some(credentials.password.clone()),
-            // The form still asks for a username; #1358 switches it to an email.
-            email: None,
+            email: credentials.email.clone(),
         }
     }
 }
@@ -138,8 +137,39 @@ impl From<&Registration> for auth_pb::RegisterRequest {
         Self {
             email: registration.email.clone(),
             code: registration.code.clone(),
-            username: Some(registration.credentials.username.clone()),
-            password: Some(registration.credentials.password.clone()),
+            username: None,
+            password: Some(registration.password.clone()),
+        }
+    }
+}
+
+#[cfg(any(test, feature = "browser"))]
+impl From<&crate::contract::DeletionProof> for auth_pb::AccountDeletionConfirmRequest {
+    fn from(proof: &crate::contract::DeletionProof) -> Self {
+        use crate::contract::DeletionMethod;
+        use auth_pb::account_deletion_confirm_request::Method;
+        let operation_id = Some(proof.operation_id.clone());
+        let method = match &proof.method {
+            DeletionMethod::Password {
+                email,
+                username,
+                password,
+            } => Method::Password(auth_pb::AccountDeletionPasswordProof {
+                operation_id,
+                username: username.clone(),
+                password: Some(password.clone()),
+                email: email.clone(),
+            }),
+            DeletionMethod::EmailCode { challenge_id, code } => {
+                Method::EmailCode(auth_pb::AccountDeletionEmailCodeProof {
+                    operation_id,
+                    challenge_id: Some(challenge_id.clone()),
+                    code: Some(code.clone()),
+                })
+            }
+        };
+        Self {
+            method: Some(method),
         }
     }
 }
@@ -169,8 +199,8 @@ mod browser {
     use super::*;
     use crate::api::wire::WireEncode;
     use crate::contract::{
-        DeletionChallenge, DeletionMethod, DeletionProof, DeletionReceipt, DeletionStatus,
-        RecoveryChallenge, RecoveryProof, RecoveryReceipt, RecoveryStart, VerifiedEmail,
+        DeletionChallenge, DeletionProof, DeletionReceipt, DeletionStatus, RecoveryChallenge,
+        RecoveryProof, RecoveryReceipt, RecoveryStart, VerifiedEmail,
     };
 
     macro_rules! request {
@@ -213,33 +243,6 @@ mod browser {
                 operation_id: Some(proof.operation_id.clone()),
                 code: Some(proof.code.clone()),
                 password: Some(proof.password.clone()),
-            }
-        }
-    }
-
-    impl From<&DeletionProof> for auth_pb::AccountDeletionConfirmRequest {
-        fn from(proof: &DeletionProof) -> Self {
-            use auth_pb::account_deletion_confirm_request::Method;
-            let operation_id = Some(proof.operation_id.clone());
-            let method = match &proof.method {
-                DeletionMethod::Password { username, password } => {
-                    Method::Password(auth_pb::AccountDeletionPasswordProof {
-                        operation_id,
-                        username: Some(username.clone()),
-                        password: Some(password.clone()),
-                        email: None,
-                    })
-                }
-                DeletionMethod::EmailCode { challenge_id, code } => {
-                    Method::EmailCode(auth_pb::AccountDeletionEmailCodeProof {
-                        operation_id,
-                        challenge_id: Some(challenge_id.clone()),
-                        code: Some(code.clone()),
-                    })
-                }
-            };
-            Self {
-                method: Some(method),
             }
         }
     }

@@ -3,10 +3,11 @@
 **Intent.** Tạo tài khoản mới để viết, trở lại đúng Bàn viết, hoặc đăng nhập bằng mã email. Email dùng để đăng nhập; bút danh và `@handle` là tên công khai.
 Mỗi bước cho thấy một việc chính có thể làm ngay.
 
-**Còn chờ code.** [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
-(`PRODUCT_CONFIRMED`, 26/12/2026) bỏ tên đăng nhập: màn đăng nhập là Email và Mật khẩu, bước 3 là “Tạo mật khẩu” chỉ có
-mật khẩu. Cây vùng và các đoạn dưới còn ghi Tên đăng nhập vì mô tả code hiện tại; [#1358](https://github.com/loveoverflowcom/vink/issues/1358)
-đổi chúng cùng code.
+**Triển khai (#1358).** [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) và [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
+(`PRODUCT_CONFIRMED`, 26/12/2026) bỏ tên đăng nhập: màn đăng nhập dùng Email và Mật khẩu (`#password-login-email`,
+`inputmode="email"`, `autocomplete="username"`, vẫn nhận tên cũ không kèm gợi ý), bước 3 là “Tạo mật khẩu” chỉ có
+mật khẩu kèm `<input type="email" autocomplete="username" readonly>` ẩn cho trình quản lý mật khẩu. Bộ ảnh 07
+(`DESIGN_PROPOSED`) chờ chủ sản phẩm duyệt đúng digest. Xem kết quả từng kịch bản và phần còn phải thử tay tại [PR #1473](https://github.com/loveoverflowcom/vink/pull/1473).
 
 **References.** [Auth Web R2](https://drive.google.com/drive/folders/1FqKCK6Z3Znej_RYehYFE66v5qd5OQjL9) là mốc Web **đã duyệt** ngày 19/11/2026 cho khách và bút danh ([#327](https://github.com/loveoverflowcom/vink/issues/327)). Ba ảnh: đăng nhập mobile tối, bút danh mobile sáng, đăng nhập desktop sáng. Đây là thiết kế, không phải ảnh trình duyệt hay bằng chứng phiên. Phần tài khoản đang hoạt động và Giao diện kế thừa Tôi R5; dùng [FloatingTonal](../../../packages/ui-system/shared/components.md) và [quy tắc phản hồi](../../design-system/state-and-feedback.md).
 
@@ -21,9 +22,9 @@ Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Th
 #page-account / #account-session
   #auth-card / .vk-auth-entry  thẻ 440px (đệm 32px, bo 28px) trên màn rộng; cột phẳng 400px (lề 16px) trên màn hẹp
     (3 vạch tiến độ 40×6px, tên đọc "Bước N trên 3") → hàng logo Vink và tiêu đề
-                             Đăng nhập / Tạo tài khoản / Xác minh email / Thiết lập tài khoản /
+                             Đăng nhập / Tạo tài khoản / Xác minh email / Tạo mật khẩu /
                              Đăng nhập bằng email / Bạn muốn mọi người gọi mình là gì?
-    #password-login          Tên đăng nhập → Mật khẩu (hiện/ẩn) → [Quên mật khẩu?] → Đăng nhập (Filled, không icon)
+    #password-login          Email (icon Mail, inputmode="email", autocomplete="username") → Mật khẩu (hiện/ẩn) → [Quên mật khẩu?] → Đăng nhập (Filled, không icon)
                              vạch "hoặc" → #auth-alternatives [Tiếp tục với Google (chỉ /me khi khả dụng) · Dùng mã email (Mail)]
                              → Chưa có tài khoản? Tạo tài khoản (Text, không icon)
     #registration-email      (Bước 1 trên 3) Email → Gửi mã xác minh (Filled, không icon)
@@ -33,7 +34,7 @@ Product dùng logo, font và màu Vink. Trang `/me` giữ rail/thanh dưới. Th
                              Hạn mã / Gửi lại (Tonal) → Xác minh (Filled, không icon)
                              (Nếu email đã có tài khoản sau khi chứng minh hộp thư: dẫn sang Đăng nhập / Dùng mã email)
                              Đã có tài khoản? Đăng nhập (Text, không icon)
-    #password-register       (Bước 3 trên 3) Email / Đổi email → Tên đăng nhập → Mật khẩu (10–128 ký tự) →
+    #password-register       (Bước 3 trên 3) Email / Đổi → [input email ẩn cho trình quản lý mật khẩu] → Mật khẩu (10–128 ký tự) →
                              [Khối #registration-reverify khi phiên đăng ký 30 phút hết hạn:
                               Xác minh lại email → email đã che → Gửi mã mới → OtpField → Xác minh] →
                              Tạo tài khoản (Filled, không icon)
@@ -54,7 +55,7 @@ Trên màn hẹp (< 760px), cột phẳng tối đa 400px, lề hai bên 16px, n
 Logo Vink trong suốt nằm bên trái tiêu đề Be Vietnam Pro 600, cả cụm căn giữa. Form cách tiêu đề hoặc lời dẫn Reader `space-8` (32 px ở cỡ mặc định). Nhãn cố định phía trên, vùng nhập cao ít nhất 56 px và rộng hết cột. Hai trường liền nhau cách nhau 20 px, xa hơn khoảng từ nhãn tới chữ của chính trường đó.
 Nút chính cách trường cuối hoặc dòng hướng dẫn, báo lỗi bên dưới trường `space-6` (24 px).
 Nút Filled cao tối thiểu 48 px, nút Tonal phương thức phụ cao tối thiểu 44 px, cùng trục và rộng hết cột. Nhóm nút phụ dùng khe `space-2` (8 px ở cỡ chữ mặc định). Hàng chuyển tài khoản cách hành động cuối `space-6` (24 px), căn giữa, có thể xuống dòng và giữ đích bấm tối thiểu 48 px chiều cao.
-Hai trường mật khẩu khách dùng biểu tượng người/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu.
+Hai trường đăng nhập khách dùng biểu tượng thư/khóa và nút hiện/ẩn riêng ở cuối ô mật khẩu; bước 3 đăng ký chỉ còn ô mật khẩu có biểu tượng khóa.
 Từ đăng ký, chọn Đăng nhập để về Login rồi chọn Dùng mã email khi cần.
 Từ [#576](https://github.com/loveoverflowcom/vink/issues/576), vùng Auth chỉ trình bày các tác vụ
 đăng nhập, tạo tài khoản và bút danh hiện có. Khi chọn bút danh, mở mục Tài khoản ngoài form để đăng xuất.
@@ -72,7 +73,7 @@ giữ kiểu Tonal căn giữa, không lặp icon chìa khóa ở nút chính.
 Theo [R3.3 phần A và D](google-sign-in-design.md), nút chính (`Filled`), câu chuyển tài khoản (`Text`)
 và liên kết pháp lý của màn đăng nhập, đăng ký **không còn icon** (bỏ chìa khóa trước Đăng nhập,
 người có dấu cộng trước Tạo tài khoản, phong bì trước nút gửi mã ở các nút chính và câu chuyển).
-Icon chỉ giữ lại nơi giúp nhận diện: ô nhập (`PersonOutline`, `LockOutline`), phương thức đăng nhập phụ
+Icon chỉ giữ lại nơi giúp nhận diện: ô nhập (`Mail`, `LockOutline`), phương thức đăng nhập phụ
 (`Mail` cho Dùng mã email, chữ G bốn màu chuẩn trên nền trắng tròn cho Tiếp tục với Google, `Key` cho
 Dùng mật khẩu ở bước nhập email), nút Đổi/Gửi lại, hàng danh sách và tiêu đề mục.
 Đăng xuất dùng `Logout` trên hàng Text ở Cài đặt và nút Tonal khi cần bút danh hoặc phiên bị tạm khóa.
@@ -96,9 +97,9 @@ Trong forced colors, trình duyệt dùng màu hệ thống cho đường đáy 
 
 Trường xác nhận trong [luồng xóa tài khoản](account-deletion-design.md) tiếp tục dùng
 `AuthTonal` theo [#848](https://github.com/loveoverflowcom/vink/issues/848).
-Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi tên đăng nhập, mật khẩu
-hoặc mã nằm tại trường; sai thông tin đăng nhập dùng một câu chung trong form. Thao tác chưa rõ
-kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có một dòng đếm ngược dưới nút, hết giờ không tự gửi.
+Spinner giữ chỗ trong nút đang gửi, có trạng thái truy cập. Lỗi email, mật khẩu
+hoặc mã nằm tại trường; sai thông tin đăng nhập dùng câu “Email hoặc mật khẩu không đúng.” trong form (xóa ô mật khẩu, giữ email, focus ô mật khẩu). Thao tác chưa rõ
+kết quả có đường kiểm tra phiên/trạng thái. `Retry-After` có dòng “Có quá nhiều yêu cầu. Hãy thử lại sau …” kèm đếm ngược, hết giờ không tự gửi.
 
 **Đăng ký 3 bước, xác minh lại tại chỗ và mã email.** [VDR-AUTH-REGISTRATION-FLOW@r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml)
 (`PRODUCT_CONFIRMED`) giữ các bước và thời hạn của r2, bỏ tên đăng nhập. [Ngoại lệ Google](google-sign-in.md) và [LayoutSpec R3.3](google-sign-in-design.md) áp dụng tại `/me` từ #1244.
@@ -120,7 +121,7 @@ Mật khẩu mới dài 10–128 ký tự theo [O-12@r5](../../decisions/proposa
   `__Host-vink_reg_session` (`Secure; HttpOnly; SameSite=Strict`); phiên đăng nhập chỉ được cấp khi tạo tài khoản
   thành công ở cuối Bước 3.
 - **Xác minh lại tại chỗ ở Bước 3:** Nếu phiên đăng ký 30 phút hết hạn trước khi bấm *Tạo tài khoản*, biểu mẫu giữ
-  nguyên tên đăng nhập và mật khẩu trong bộ nhớ DOM hiện tại (không ghi xuống `localStorage`, `sessionStorage`, URL
+  nguyên mật khẩu trong bộ nhớ DOM hiện tại (không ghi xuống `localStorage`, `sessionStorage`, URL
   hay log) và mở khối *Xác minh lại email* (`#registration-reverify`) cùng địa chỉ email đã che và nút *Gửi mã mới*.
   Sau khi xác minh lại thành công, khối này đóng lại và focus quay về nút *Tạo tài khoản* — **không tự động gửi tạo
   tài khoản**.
@@ -134,7 +135,7 @@ Mật khẩu mới dài 10–128 ký tự theo [O-12@r5](../../decisions/proposa
   bút danh và `@handle` (`SOC-HDL-01`) thuộc hồ sơ công khai.
 - **Đăng nhập bằng mã email:** Giữ 2 bước (*Email* → *OTP*), không cho nhập `@handle` để suy ra email đã che. Trên
   deployment bật mật khẩu (`native`), email chưa có tài khoản sau khi xác minh OTP sẽ được chuyển thẳng sang Bước 3
-  (*Thiết lập tài khoản*). Dòng dưới email giải thích vì sao cần chọn tên đăng nhập và mật khẩu. Tài khoản chỉ dùng
+  (*Tạo mật khẩu*). Dòng dưới email giải thích “Email này chưa có tài khoản Vink. Đặt mật khẩu để tạo tài khoản.”. Tài khoản chỉ dùng
   mã email hiện có tiếp tục đăng nhập bình thường.
 
 Đăng ký (Bước 2 và xác minh lại ở Bước 3) và đăng nhập bằng email dùng `OtpField` gồm sáu vị trí có gạch chân riêng
@@ -147,7 +148,7 @@ Refresh nền giữ focus và chữ khi phiên không đổi. Nhãn HTML và mô
 và trạng thái nhấn, không submit; click khi đang nhập giữ focus/selection, bàn phím giữ focus ở
 nút. Enter gửi đúng form ngoài composition; paste và giá trị do autofill điền được đọc từ input.
 Không autosubmit mã. Disclosure ở ngay trong trang, không tạo modal hoặc chiếm Escape/Back.
-Gửi lại mã giữ bước hoàn tất và tên đăng nhập. Khi phản hồi có thể đã đổi proof, xóa mã cũ
+Gửi lại mã giữ bước hoàn tất và địa chỉ email. Khi phản hồi có thể đã đổi proof, xóa mã cũ
 và yêu cầu xác nhận lần xin mã kế tiếp. Rời bước xóa mã và mật khẩu; request đã đi vẫn
 cần đối soát với máy chủ. Thời điểm hiển thị chỉ để tham khảo, Identity quyết định mã còn hợp lệ.
 

@@ -941,6 +941,13 @@
     {
       "renderer": "leptos",
       "source": "packages/ui-system/leptos/src/field.rs",
+      "symbol": "PasswordManagerEmail",
+      "entry": "field.form",
+      "consumer": "apps/vink-web/src/account/forms/email.rs"
+    },
+    {
+      "renderer": "leptos",
+      "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "HiddenField",
       "entry": "field.form",
       "consumer": "apps/vink-web/src/pages/discovery.rs"

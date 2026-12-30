@@ -166,13 +166,61 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
     );
     request(
+        "auth.login.request.email.pb",
+        auth_pb::LoginRequest::from(&json::<PasswordCredentials>(
+            "auth.login.request.email.json",
+        )),
+    );
+    request(
         "auth.login.request.pb",
         auth_pb::LoginRequest::from(&json::<PasswordCredentials>("auth.login.request.json")),
     );
     request(
-        "auth.register.request.pb",
-        auth_pb::RegisterRequest::from(&json::<Registration>("auth.register.request.json")),
+        "auth.register.request.password_only.pb",
+        auth_pb::RegisterRequest::from(&json::<Registration>(
+            "auth.register.request.password_only.json",
+        )),
     );
+    // The Product form binds the password to its own verified mailbox, even if
+    // another tab replaced the shared HttpOnly cookie in the meantime.
+    let mut registration: Registration = json("auth.register.request.password_only.json");
+    registration.email = Some("trieu.nguyen@vi-du.vn".into());
+    let request_body = serde_json::to_value(&registration).unwrap();
+    assert_eq!(request_body["email"], "trieu.nguyen@vi-du.vn");
+    assert!(request_body.get("username").is_none() && request_body.get("code").is_none());
+    let wire = auth_pb::RegisterRequest::from(&registration);
+    assert_eq!(wire.email.as_deref(), Some("trieu.nguyen@vi-du.vn"));
+    assert!(wire.username.is_none() && wire.code.is_none());
+    assert!(wire.password.as_deref() == Some(registration.password.as_str()));
+    for (fixture, email, username) in [
+        (
+            "auth.deletion.confirm.password.request.session.pb",
+            None,
+            None,
+        ),
+        (
+            "auth.deletion.confirm.password.request.email.pb",
+            Some("trieu.nguyen@vi-du.vn"),
+            None,
+        ),
+        (
+            "auth.deletion.confirm.password.request.pb",
+            None,
+            Some("trieu_nguyen"),
+        ),
+    ] {
+        request(
+            fixture,
+            auth_pb::AccountDeletionConfirmRequest::from(&crate::contract::DeletionProof {
+                operation_id: "018f3c2e-0000-7000-8000-00000000d001".into(),
+                method: crate::contract::DeletionMethod::Password {
+                    email: email.map(str::to_owned),
+                    username: username.map(str::to_owned),
+                    password: "correct-horse-battery-staple".into(),
+                },
+            }),
+        );
+    }
     request(
         "auth.principal.request.pb",
         auth_pb::ProvisionPrincipalRequest::from(&json::<ProvisionPrincipalRequest>(
