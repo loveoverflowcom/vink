@@ -26,6 +26,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 - [Tài khoản · Đọc gần đây, Đã lưu và Cài đặt](personal-library.md)
 - [Reader · Đăng nhập để nhận xét hoặc lưu bài (Auth Web R3.1, #559)](reader-authentication-design.md)
 - [Phiên Product và Staff (#744)](staff-session.md)
+- [Xác thực hai bước — đặc tả](two-factor-authentication.md)
 - [Auth Web: mật khẩu, mã email và trạng thái phiên](web-authentication.md)
 
 ## Quyết định theo revision
@@ -43,18 +44,21 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 | `O-11` | Khôi phục tài khoản khi dùng username + password | Sản phẩm | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L87) OPEN | [r3](../../decisions/proposals/account/O-11.r3.toml) PENDING · Đặt lại mật khẩu của cùng tài khoản và xử lý phiên | [r2](../../decisions/proposals/account/O-11.r2.toml) PENDING |
 | `O-12` | Mật khẩu mới tối thiểu 10 ký tự và bỏ luật tên đăng nhập | Sản phẩm | [r5](../../decisions/proposals/account/O-12.r5.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/O-12.r5.toml) | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L88) OPEN · [r2](../../decisions/proposals/account/O-12.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/O-12.r2.toml) · [r3](../../decisions/proposals/account/O-12.r3.toml) PENDING · [r4](../../decisions/proposals/account/O-12.r4.toml) PENDING |
 | `USER-01` | Đủ 16 tuổi mới được tạo tài khoản thành viên | Sản phẩm | [r3](../../decisions/proposals/audience-age/USER-01.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/audience-age/USER-01.r3.toml) | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L34) DEFERRED · [r2](../../decisions/proposals/audience-age/USER-01.r2.toml) PENDING |
-| `USER-08` | Đăng nhập chính bằng email và mật khẩu, bỏ tên đăng nhập | Sản phẩm | [r3](../../decisions/proposals/account/USER-08.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/USER-08.r3.toml) | ≡ | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PROVISIONAL · [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PRODUCT_CONFIRMED |
-| `VDR-ACCOUNT-DELETION` | Xóa tài khoản vĩnh viễn sau xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) PENDING |  |
-| `VDR-AUTH-GOOGLE-SIGN-IN` | Đăng nhập Product bằng Google và quy tắc liên kết tài khoản | Sản phẩm | [r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) |
+| `USER-08` | Đăng nhập chính bằng email và mật khẩu, bỏ tên đăng nhập | Sản phẩm | [r3](../../decisions/proposals/account/USER-08.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/USER-08.r3.toml) | [r4](../../decisions/proposals/account/USER-08.r4.toml) PENDING · Đăng nhập chính bằng email và mật khẩu, thêm bước hai khi đã bật TOTP | [r1](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PROVISIONAL · [r2](https://github.com/loveoverflowcom/vink/blob/af3c34bd624be18d404bd5789620759cae0b0ddb/docs/architecture/product-decisions-20261110.md#L41) PRODUCT_CONFIRMED |
+| `VDR-ACCOUNT-DELETION` | Xóa tài khoản vĩnh viễn sau xác minh | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) PENDING |
+| `VDR-AUTH-GOOGLE-SIGN-IN` | Đăng nhập Product bằng Google và quy tắc liên kết tài khoản | Sản phẩm | [r2](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r2.toml) | [r3](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r3.toml) PENDING | [r1](../../decisions/proposals/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-GOOGLE-SIGN-IN.r1.toml) |
 | `VDR-AUTH-PASSWORD-ENROLLMENT` | Bỏ thêm mật khẩu sau đăng nhập | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-PASSWORD-ENROLLMENT.r1.toml) PENDING |  |
+| `VDR-AUTH-RECOVERY-CODES` | Mã dự phòng cho xác thực hai bước | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-RECOVERY-CODES.r1.toml) PENDING |  |
 | `VDR-AUTH-REGISTRATION-FLOW` | Đăng ký 3 bước chỉ đặt mật khẩu, phiên đăng ký 30 phút, đăng nhập bằng email và ngoại lệ cho Google | Sản phẩm | [r3](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r3.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-AUTH-REGISTRATION-FLOW.r2.toml) |
+| `VDR-AUTH-TOTP` | Xác thực hai bước bằng ứng dụng xác thực (TOTP) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-TOTP.r1.toml) PENDING |  |
+| `VDR-AUTH-TWO-FACTOR-RECOVERY` | Khôi phục khi mất cả ứng dụng xác thực lẫn mã dự phòng | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-TWO-FACTOR-RECOVERY.r1.toml) PENDING |  |
 | `VDR-AUTH-VERIFIED-EMAIL` | Tạo tài khoản với đúng một email đã xác minh | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-AUTH-VERIFIED-EMAIL.r1.toml) PENDING |  |
 | `VDR-BOT-ACCOUNT` | Tài khoản bot có nhãn, quyền giới hạn và đứng ngoài số liệu cộng đồng | Sản phẩm | [r3](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r3.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-BOT-ACCOUNT.r3.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-BOT-ACCOUNT.r2.toml) PENDING |
 | `VDR-BOT-LABEL` | Nhãn Bot trên Product Web và CMP Reader (#1276) | Sản phẩm | [r1](../../decisions/proposals/account/VDR-BOT-LABEL.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) | ≡ |  |
 | `VDR-BOT-TOKEN` | Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot | Kiến trúc | [r2](../../decisions/proposals/account/VDR-BOT-TOKEN.r2.toml) [ACCEPTED](../../decisions/signoffs/account/VDR-BOT-TOKEN.r2.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) PENDING |
 | `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r3](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r3.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING |
 | `VDR-PRIVACY-POLICY` | Chính sách quyền riêng tư tại /privacy | Sản phẩm | [r1](../../decisions/proposals/account/VDR-PRIVACY-POLICY.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-PRIVACY-POLICY.r1.toml) | ≡ |  |
-| `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |  |
+| `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml) PENDING | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |
 | `VDR-TERMS-OF-USE` | Điều khoản sử dụng tại /terms | Sản phẩm | [r1](../../decisions/proposals/account/VDR-TERMS-OF-USE.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-TERMS-OF-USE.r1.toml) | ≡ |  |
 
 ## 8. Xác thực, dữ liệu và vận hành
@@ -87,6 +91,7 @@ Trên các bề mặt công khai, khách có thể kích hoạt Thấm, Ưng, L�
 
 **Email đã xác minh + mật khẩu** là đăng nhập chính của Vink Web và Vink Admin ([USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml)). Vink không còn tên đăng nhập: mỗi người có một `@handle` và một bút danh, và không dùng `@handle` để đăng nhập. **Thời gian chuyển:** tài khoản tạo trước quyết định ngày 26/12/2026 vẫn đăng nhập được bằng tên cũ trong 30 ngày, tính từ ngày Vink Web và Vink Admin bản đăng nhập bằng email cùng chạy trên production. Nếu tới ngày đó chưa có người dùng thật nào đăng nhập được trên production thì bỏ thời gian chờ. Hết thời gian chuyển, Vink ngừng nhận và xóa tên cũ. Mọi tài khoản chưa retired có đúng một email đã xác minh. Tài khoản chỉ dùng mã email tiếp tục đăng nhập bằng mã. Theo [#703](https://github.com/loveoverflowcom/vink/issues/703), mật khẩu được tạo khi đăng ký với email đã xác minh. Người đăng ký bằng Google là ngoại lệ: không đặt mật khẩu, lần sau vào bằng Google hoặc mã email ([đặc tả](google-sign-in.md), `VDR-AUTH-GOOGLE-SIGN-IN@r2`, mặc định tắt). Tài khoản đang hoạt động giữ mật khẩu, mã email và Google đã có. Người đang có phiên không phải nhập lại email khi xóa tài khoản hoặc xác thực lại trong Vink Admin. Đổi hướng không được bỏ session/rate-limit/security guard hiện có
 
+- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: khi thành viên đã bật xác thực hai bước, email và mật khẩu chỉ là bước một ([ACC-07](README.md#acc-07)). `USER-08@r4` `PENDING`, `USER-08@r3` vẫn có hiệu lực.
 - **Ưu tiên** — Must — Pilot (10/11/2026, đổi hướng 26/12/2026)
 - **Phạm vi của mức ưu tiên** — Xem [§14.6](../../product/requirements.md#146-tài-khoản-acc-03) và mức triển khai trong phần đầu §14
 - **Nghiệm thu** — Đăng nhập bằng email + mật khẩu tạo cùng loại phiên như hiện nay; đăng ký bằng email chỉ đặt mật khẩu; trong thời gian chuyển, tên cũ và email dùng chung một giới hạn số lần thử cho mỗi tài khoản; đổi bút danh hoặc `@handle` không đổi cách đăng nhập; lỗi đăng nhập không cho biết email có tài khoản hay không; `@handle` không đăng nhập được và không làm lộ email
@@ -140,6 +145,60 @@ Loại tài khoản cố định từ lúc tạo. Bot không giữ vai trò ki�
 - **Mốc truy vết trong nguồn** — H1–H4, Q3, Q4, Q7, §3 và N15 của [#1269](https://github.com/loveoverflowcom/vink/issues/1269), chốt ngày 24/12/2026. Chủ sản phẩm xác nhận riêng ảnh mặc định (N1) và cách áp dụng N15 cho ANL-M-06 khi rà [#1317](https://github.com/loveoverflowcom/vink/pull/1317) ngày 25/12/2026. Cùng ngày, chủ sản phẩm xác nhận N9 và N11 khi rà [#1332](https://github.com/loveoverflowcom/vink/pull/1332). Chữ “Bot” (Q1) [chốt ngày 28/12/2026](../moderation/admin-layout-spec.md#trạng-thái-duyệt-phần-bot). N2, N3 chốt ngày 29/12/2026 (VDR-BOT-LABEL@r1); N4, N5, N8 chốt ngày 30/12/2026 khi hoàn thiện [#1280](https://github.com/loveoverflowcom/vink/issues/1280). `VDR-BOT-ACCOUNT@r3` và `VDR-BOT-TOKEN@r2` đã ký ngày 30/12/2026
 - **Trạng thái trong brief** — PRODUCT_CONFIRMED
 
+## 14.6. Xác thực hai bước
+
+[Bối cảnh, ngoại lệ và nguồn của mục này](two-factor-authentication.md)
+
+<a name="acc-07"></a>
+
+### ACC-07 · Đăng nhập hai bước bằng ứng dụng xác thực
+
+**VDR-AUTH-TOTP@r1 · PENDING** — Ghi lựa chọn T1, T2, T4–T17 và T20 ngày 30/12/2026. Câu về tắt tính năng là hệ quả kỹ thuật. Chưa có signoff cho revision này.
+
+**USER-08@r4 · PENDING** — Chỉ đổi câu về bước hai của Vink Admin và thêm bước hai cho Product. Phần còn lại giữ như r3. Chưa có signoff cho revision này.
+
+**VDR-AUTH-GOOGLE-SIGN-IN@r3 · PENDING** — Google chỉ là bước một khi đã bật TOTP, liên kết được ghi sau bước hai (T20). Chưa có signoff cho revision này.
+
+Thành viên tự chọn bật. Khi đã bật, mọi cách đăng nhập (mật khẩu, mã email, Google) đều cần thêm mã từ ứng dụng xác thực hoặc mã dự phòng trước khi có phiên. Mỗi tài khoản có một khóa TOTP, dùng trên bao nhiêu thiết bị là tùy người dùng và Vink không đếm. Bật, đổi và tắt đều giữ phiên hiện tại, đăng xuất nơi khác và gửi thư báo. Đặt lại mật khẩu không tắt TOTP. Đổi email và xóa tài khoản cũng hỏi mã. Vink Admin dùng mã ứng dụng thay mã email cho Admin đã bật. Tính năng mở cho mọi thành viên cùng lúc
+
+- **Nghiệm thu** — Tài khoản chưa bật đăng nhập như trước. Tài khoản đã bật qua bước một bằng bất kỳ cách nào đều chưa có phiên và chưa ghi liên kết Google. Mã đúng cấp phiên đúng một lần. Dùng lại mã, sai 5 lần trong một lượt, quá 5 phút hoặc quá 10 lần sai trong 15 phút đều bị từ chối. Lỗi hệ thống không cấp phiên. Người chưa qua bước một không biết tài khoản nào đã bật. Khóa thiết lập quá 30 phút hoặc chưa nhập đúng mã thì TOTP chưa bật
+- **Đề xuất UX và dữ liệu** — Tham số RFC 6238, cách mã hóa khóa, lượt chờ và cờ mở tính năng theo [mục 8](two-factor-authentication.md#8-dữ-liệu-và-thiết-kế-đề-xuất)
+- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát [#1466](https://github.com/loveoverflowcom/vink/issues/1466), [#1467](https://github.com/loveoverflowcom/vink/issues/1467), [#1468](https://github.com/loveoverflowcom/vink/issues/1468). Giao diện chưa tách issue vì mock chưa duyệt
+- **Bằng chứng cần có** — PostgreSQL thật cho dùng lại mã, giới hạn đồng thời và đổi khóa giữa hai bước. Hai binary thật cho mọi cách đăng nhập. Identity bản trước không cấp được phiên cho tài khoản đã bật
+- **Mốc truy vết trong nguồn** — T1–T17 và T20 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-TOTP@r1` `PENDING`
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+<a name="acc-08"></a>
+
+### ACC-08 · Mã dự phòng thay mã ứng dụng
+
+**VDR-AUTH-RECOVERY-CODES@r1 · PENDING** — Ghi R1–R8 và T18 ngày 30/12/2026. Chưa có signoff cho revision này.
+
+**VDR-STAFF-SECURITY@r2 · PENDING** — Mã ứng dụng và mã dự phòng là yếu tố thứ hai ở Vink Admin (T3, T19, R9). Giữ các tham số của r1. Chưa có signoff cho revision này.
+
+Bật TOTP thì nhận một bộ 10 mã, hiện một lần. Mỗi mã thay mã ứng dụng được một lần và không bao giờ thay bước một. Ở Product, mã dùng được khi đăng nhập, đổi ứng dụng, tắt TOTP, tạo bộ mới và xóa tài khoản, không dùng để đổi email. Ở Vink Admin, mã dùng được khi đăng nhập và xác thực lại, gồm thu hồi ghế Admin cuối. Đổi ứng dụng giữ bộ mã, tắt TOTP hủy cả bộ. Nhắc khi còn từ 3 mã trở xuống và khi hết. Gửi thư khi một mã được dùng và khi tạo bộ mới
+
+- **Nghiệm thu** — Hai yêu cầu cùng dùng một mã thì một yêu cầu thành công. Tạo bộ mới làm mọi mã cũ hết hiệu lực ngay. Không có cách xem lại mã. Mã không xuất hiện trong nhật ký, thư hay đường dẫn. Lần nhập sai tính chung với mã ứng dụng. Admin dùng mã dự phòng có cùng cửa sổ 5 phút như dùng mã ứng dụng
+- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Các lát [#1467](https://github.com/loveoverflowcom/vink/issues/1467) và [#1468](https://github.com/loveoverflowcom/vink/issues/1468)
+- **Bằng chứng cần có** — PostgreSQL thật với hai giao dịch dùng cùng một mã. Đo thời gian kiểm mã theo cách băm được chọn
+- **Mốc truy vết trong nguồn** — R1–R9 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), T18 và T19 của [#1452](https://github.com/loveoverflowcom/vink/issues/1452), chủ sản phẩm chọn từng câu ngày 30/12/2026. `VDR-AUTH-RECOVERY-CODES@r1` và `VDR-STAFF-SECURITY@r2` `PENDING`
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
+<a name="acc-09"></a>
+
+### ACC-09 · Khôi phục khi mất cả ứng dụng lẫn mã dự phòng
+
+**VDR-AUTH-TWO-FACTOR-RECOVERY@r1 · PENDING** — Phần A ghi R10 đã chọn. Phần B là đề xuất R11–R15. Chưa có signoff cho revision này.
+
+Thành viên gửi yêu cầu qua email đã xác minh, chờ 7 ngày rồi mới gỡ TOTP. Trong lúc chờ, Vink gửi thư báo và cho hủy. Người giữ ghế Admin không dùng đường email: người vận hành xác minh ngoài hệ thống rồi chạy lệnh trên máy chủ, có nhật ký và thư báo. Đường khôi phục phải có trước lần mở TOTP đầu tiên trên production
+
+- **Nghiệm thu** — Không có cách nào qua email gỡ được TOTP trước mốc 7 ngày. Yêu cầu đã hủy không hoàn tất được. Người đang giữ ghế Admin, hoặc được cấp ghế trong lúc chờ, không gỡ được qua email. Khôi phục không cấp phiên
+- **Đề xuất UX và dữ liệu** — R11–R15 là đề xuất, chờ trả lời: [danh sách](two-factor-authentication.md#7-khôi-phục-khi-mất-cả-hai)
+- **Phạm vi lát triển khai gốc** — `NOT_IMPLEMENTED`. Lát [#1470](https://github.com/loveoverflowcom/vink/issues/1470). Chưa có mock
+- **Bằng chứng cần có** — PostgreSQL thật cho hoàn tất chạy đua với hủy. Hai binary cho ca được cấp ghế Admin trong lúc chờ. Diễn tập lệnh vận hành
+- **Mốc truy vết trong nguồn** — R10 của [#1453](https://github.com/loveoverflowcom/vink/issues/1453), chủ sản phẩm chọn ngày 30/12/2026 cho thành viên và cho người giữ ghế Admin. `VDR-AUTH-TWO-FACTOR-RECOVERY@r1` `PENDING`
+- **Trạng thái trong brief** — PRODUCT_CONFIRMED
+
 ## 14.7. Xóa tài khoản
 
 [Bối cảnh, ngoại lệ và nguồn của mục này](../../product/requirements.md#147-xóa-tài-khoản)
@@ -155,8 +214,11 @@ Xóa vĩnh viễn sau khi xác minh và xác nhận, thu hồi quyền và phiê
 
 ### DEL-02 · Xác minh lại người yêu cầu
 
+**VDR-ACCOUNT-DELETION@r2 · PENDING** — Giữ DEL-01–08 và thêm mã bước hai khi đã bật TOTP (T14, T18). Chưa có signoff cho revision này.
+
 Xác minh lại với mật khẩu hiện tại hoặc mã từ email đã xác minh của tài khoản. Mọi tài khoản chưa retired đều đã có email xác minh, kể cả khi bị đình chỉ.
 
+- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: tài khoản đã bật xác thực hai bước cần thêm mã ứng dụng hoặc một mã dự phòng ([ACC-07](README.md#acc-07), T14 và T18).
 
 <a name="del-03"></a>
 
@@ -193,6 +255,7 @@ Hủy nhận xét chờ duyệt và chặn quyết định đến trễ. Giữ c
 
 Tài khoản bị đình chỉ vẫn được xác minh xóa qua luồng riêng. Giữ chứng cứ kiểm duyệt cần thiết.
 
+- **Ngoại lệ và giới hạn** — Đích ngày 30/12/2026, chưa triển khai: nếu đã bật xác thực hai bước, luồng riêng này cũng cần mã ứng dụng hoặc mã dự phòng ([ACC-08](README.md#acc-08)).
 
 <a name="del-08"></a>
 

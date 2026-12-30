@@ -1,0 +1,57 @@
+version = 1
+id = "VDR-AUTH-GOOGLE-SIGN-IN"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "173bba7b92db739277638de918510a7e9b675345661d3846afef3910a53c01fd"
+
+[content]
+kind = "product"
+domain = "account"
+title = "Đăng nhập Product bằng Google và quy tắc liên kết tài khoản"
+resolution = """
+Google là phương thức đăng nhập bổ sung cho Product. Email + mật khẩu là phương thức chính (USER-08@r4); mã email là phương
+thức dự phòng. Vink Admin không nhận Google.
+
+Google là một credential của tài khoản Vink hiện có, không phải chủ thể mới. Vink nhận ra người dùng bằng định danh `sub`
+của Google, không bằng email. Mỗi tài khoản Vink liên kết tối đa một tài khoản Google và ngược lại.
+
+Quy tắc khi Google trả kết quả, xét theo thứ tự:
+1. `sub` đã liên kết: đăng nhập tài khoản đó, không xét email trong kết quả.
+2. Google chưa xác minh email: từ chối.
+3. Email đã thuộc một tài khoản Vink: gửi mã tới email đó, chỉ liên kết và đăng nhập khi người dùng nhập đúng mã.
+4. Email chưa có tài khoản và Google có thẩm quyền với địa chỉ (đuôi `@gmail.com`, hoặc Google Workspace có `hd`):
+   coi xác nhận của Google là bằng chứng quyền hộp thư, tạo tài khoản ngay.
+5. Email chưa có tài khoản và thuộc nhà cung cấp khác: gửi mã, chỉ tạo tài khoản khi người dùng nhập đúng mã.
+Tài khoản đã bật TOTP: các quy tắc 1 và 3 chỉ là bước một. Vink chỉ cấp phiên, và ở quy tắc 3 chỉ ghi liên kết, sau khi người
+dùng qua bước hai theo VDR-AUTH-TOTP. Bỏ dở bước hai thì không có liên kết.
+Không bao giờ liên kết chỉ vì trùng email. Trước khi mã được xác nhận, trường hợp 3 và 5 hiển thị giống nhau để không
+tiết lộ email đã có tài khoản. Tài khoản bị khóa hoặc đình chỉ không đăng nhập được bằng Google.
+
+Người mới chọn họ tên hoặc bút danh ở bước Hoàn thiện hồ sơ. Vink không lấy tên, ảnh hay liên hệ từ Google và chỉ xin
+quyền `openid email`. Hủy ở Google đưa người dùng về màn đăng nhập, không thay đổi dữ liệu. Đổi email Vink giữ liên kết;
+xóa tài khoản xóa liên kết. V1 đặt nút Google ở trang Tài khoản khi chưa đăng nhập, chưa đặt trong Reader, và chưa có
+thao tác tự gỡ liên kết.
+"""
+rationale = """
+Giữ nguyên quy tắc liên kết, đăng ký và phạm vi V1 của r2. Chỉ thêm đoạn cho tài khoản đã bật TOTP, theo T1 và T20 của #1452. Nếu ghi
+liên kết trước bước hai, người chỉ vào được hộp thư có thể gắn tài khoản Google của họ vào tài khoản nạn nhân.
+Chủ sản phẩm chọn từng câu trong phiên làm việc ngày 30/12/2026. Lời chọn là nguồn nghiệp vụ, chưa phải chữ ký cho revision này.
+Các căn cứ về `sub`, `email_verified` và mã email của r2 còn nguyên giá trị.
+Nguồn: https://github.com/loveoverflowcom/vink/issues/1452. Đặc tả: docs/domains/accounts/google-sign-in.md.
+"""
+requires = [
+    "USER-08@r4",
+    "VDR-AUTH-REGISTRATION-FLOW@r3",
+    "VDR-AUTH-TOTP@r1",
+    "VDR-AUTH-VERIFIED-EMAIL@r1",
+]
+related_ids = [
+    "ACC-01",
+    "ACC-03",
+    "ACC-07",
+    "D-05",
+    "DEL-02",
+    "VDR-AUTH-PASSWORD-ENROLLMENT",
+]

@@ -2,6 +2,8 @@
 
 [DEL-01–08 trong PRD](../../product/requirements.md#147-xóa-tài-khoản) và [#297](https://github.com/loveoverflowcom/vink/issues/297) sở hữu quy tắc nghiệp vụ. [VDR-ACCOUNT-DELETION@r1](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r1.toml) đang `PENDING` cho tới signoff đúng revision/hash.
 
+**Đích ngày 30/12/2026, chưa triển khai.** Tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#2-việc-nào-cần-gì) cần thêm mã ứng dụng hoặc một mã dự phòng khi xóa, kể cả khi bị đình chỉ. [VDR-ACCOUNT-DELETION@r2](../../decisions/proposals/account/VDR-ACCOUNT-DELETION.r2.toml) `PENDING`. Các bước dưới mô tả mã đang chạy.
+
 ## Xác minh và đồng bộ hai DB
 
 1. Người đang có phiên chỉ cần mật khẩu hiện tại; tài khoản lấy từ phiên. Khách gửi email (hoặc tên đăng nhập cũ) và mật khẩu. Cả hai có thể dùng mã sáu chữ số từ email đã xác minh. Identity so khớp password hash và version dưới khóa account, hoặc tiêu thụ mã theo purpose `delete_account` và email hiện hành của đúng account. Phiên hợp lệ giới hạn thao tác vào account đang dùng: email, tên hoặc mật khẩu của người khác bị từ chối, và lần sai chỉ tính vào account của phiên. Người bị đình chỉ hoặc Identity đã disable dùng cùng luồng xác minh riêng, không cấp phiên. Quy tắc theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml), đã có ở Identity và App ([#1357](https://github.com/loveoverflowcom/vink/issues/1357)). **Còn chờ code:** Web vẫn hỏi tên đăng nhập cho tới [#1358](https://github.com/loveoverflowcom/vink/issues/1358).

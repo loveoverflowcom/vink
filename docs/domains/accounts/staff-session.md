@@ -15,6 +15,7 @@ Kích hoạt production (Cloudflare Access, host thật) vẫn đóng theo mục
 | #747 Q14 | `PRODUCT_CONFIRMED` — Cloudflare Access, Staff TTL ngắn hơn, MFA và xác thực lại thao tác nhạy cảm |
 | [VDR-STAFF-SECURITY@r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) — tham số Q14: mật khẩu + mã email, 8 giờ, cửa sổ 5 phút, danh sách thao tác nhạy cảm, Access chỉ chuẩn bị | `PENDING` (chủ sản phẩm chọn ngày 02/12/2026, chưa ký đúng revision/SHA-256) |
 | [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) — đăng nhập bằng email + mật khẩu, rồi mã email; không nhận Google hay `@handle`; xác thực lại lấy tài khoản từ phiên | `PRODUCT_CONFIRMED` (26/12/2026). Đã áp dụng ở [#1359](https://github.com/loveoverflowcom/vink/issues/1359) |
+| [VDR-STAFF-SECURITY@r2](../../decisions/proposals/account/VDR-STAFF-SECURITY.r2.toml), [USER-08@r4](../../decisions/proposals/account/USER-08.r4.toml) — Admin đã bật TOTP dùng mã ứng dụng hoặc mã dự phòng thay mã email, ở cả xác thực lại và ghế cuối | `PENDING`, chưa triển khai. [Đích](two-factor-authentication.md#2-việc-nào-cần-gì) |
 | O-11@r1 / O-11@r3 (phiên sau reset mật khẩu) | `OPEN` / `PENDING` — không đổi ở đây |
 
 ## 1. Ai xác thực, ai quyết định
