@@ -916,7 +916,12 @@ async function localStructure(page, { args, check }) {
     'chapter accepts mouse drag independently of the primary pointer ' + JSON.stringify(dragMode));
   await dragBefore(page, moved.indexOf('## Bến cũ'), prefix.length);
   check(await page.body() === original, 'mouse drag reorders whole chapters without changing the nested poem');
+  // The drop handler focuses the moved row on the next frame. Let it finish before
+  // handing focus to CodeMirror, otherwise Undo can land on the outline button.
+  await page.waitFor(`document.activeElement.matches('${item}') && document.activeElement.textContent === 'Bến cũ'`,
+    'focus follows the dropped chapter');
   await selectSource(page, 0);
+  check(await page.eval(`${CM}.hasFocus`), 'the editor receives Undo after drag');
   await page.key('z', page.mod);
   check(await page.body() === moved, 'one Undo after drag');
   await touchChoice(page, '#outline-more-' + moved.indexOf('## Bến cũ'));
