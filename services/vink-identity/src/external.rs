@@ -13,7 +13,8 @@ use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
 use uuid::Uuid;
 
-use crate::email_code::{EmailAddress, RandomUnavailable, random};
+use crate::credential::{RandomUnavailable, random};
+use crate::email_code::EmailAddress;
 
 const SECRET_BYTES: usize = 32;
 const HANDLE_PREFIX: &str = "vink_g1.";
@@ -320,7 +321,7 @@ mod tests {
         let encoded = handle.encode();
         assert!(encoded.starts_with("vink_g1."));
         assert_eq!(ExternalSignInHandle::parse(&encoded), Some(handle.clone()));
-        assert_eq!(crate::email_code::ChallengeHandle::parse(&encoded), None);
+        assert_eq!(crate::credential::ChallengeHandle::parse(&encoded), None);
         let secret_part = encoded.rsplit('.').next().unwrap();
         assert!(!format!("{handle:?}").contains(secret_part));
         let other = ExternalSignInHandle::generate(handle.id).unwrap();

@@ -12,8 +12,9 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 use vink_identity::accounts::{AccountChange, AccountStore, disable_account, enable_account};
 use vink_identity::contract::{ChallengeRejection, CredentialRejection};
+use vink_identity::credential::ChallengeHandle;
 use vink_identity::delivery::{DeliveryPolicy, Worker};
-use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress, Policy};
+use vink_identity::email_code::{Code, EmailAddress, Policy};
 use vink_identity::mail::{LocalOutbox, Transport};
 use vink_identity::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, SignInOutcome,
@@ -444,7 +445,7 @@ async fn expired_sessions_are_rejected_and_cannot_be_revoked_back_to_life(pool: 
     assert_eq!(h.verify(&session).await, Err(CredentialRejection::Expired));
     assert!(!h.store.revoke(&session.credential.encode()).await.unwrap());
     // A forged credential of the right shape is unknown.
-    let forged = vink_identity::email_code::SessionCredential::generate(
+    let forged = vink_identity::credential::SessionCredential::generate(
         vink_identity::contract::SessionPurpose::Product,
     )
     .unwrap();

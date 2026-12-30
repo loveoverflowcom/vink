@@ -29,7 +29,8 @@ use crate::contract::{
     Availability, Credential, CredentialPurpose, CredentialRejection, SessionFacts, SessionPurpose,
     StaffMemberEmailEntry, StaffMemberEmailStatus, Subject, VerifyCredentialResponse,
 };
-use crate::email_code::{AUTHORITY, ChallengeHandle, Code, EmailAddress, RegistrationToken};
+use crate::credential::{AUTHORITY, ChallengeHandle};
+use crate::email_code::{Code, EmailAddress, RegistrationToken};
 use crate::external::{ExternalProvider, ExternalSignInHandle};
 use crate::google::{GoogleError, GoogleOidc};
 use crate::identifier::{PasswordSubject, RawIdentifier, SignInIdentifier};

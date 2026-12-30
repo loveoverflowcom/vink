@@ -5,8 +5,9 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 use vink_identity::{
     accounts::AccountStore,
+    credential::ChallengeHandle,
     delivery::{DeliveryPolicy, Worker},
-    email_code::{ChallengeHandle, Code, EmailAddress, Policy},
+    email_code::{Code, EmailAddress, Policy},
     mail::{LocalOutbox, Transport},
     outcome::{ChallengeOutcome, NewSession, SignInOutcome},
     password::{Password, Username, hash_password},

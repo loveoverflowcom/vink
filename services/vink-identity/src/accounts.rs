@@ -19,11 +19,12 @@ use tokio::sync::Notify;
 use uuid::Uuid;
 
 use crate::automation::AutomationToken;
-use crate::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
+use crate::contract::{ChallengeRejection, CredentialRejection};
+use crate::credential::{ChallengeHandle, RandomUnavailable, SessionCredential, SessionPurpose};
 use crate::delivery;
 use crate::email_code::{
-    Attempt, ChallengeHandle, ChallengeState, Code, EmailAddress, Policy, RandomUnavailable,
-    RegistrationToken, SessionCredential, decide_attempt,
+    Attempt, ChallengeState, Code, EmailAddress, Policy, RegistrationToken, code_hash,
+    code_matches, decide_attempt, recovery_hash,
 };
 use crate::identifier::{PasswordSubject, SignInIdentifier};
 use crate::mail::Purpose;
@@ -33,6 +34,9 @@ use crate::outcome::{
     StaffSignInRejection, StaffSignInStart, Throttle, VerifyRegistrationOutcome,
 };
 use crate::password::{Password, Username};
+use crate::session_policy::{
+    AuthenticationProof, SessionDecision, SessionGrant, decide_session_issuance,
+};
 
 mod automation;
 mod deletion;
@@ -348,9 +352,15 @@ impl AccountStore {
         .execute(&mut *tx)
         .await?;
 
-        let session = self
-            .issue_session(&mut tx, account_id, SessionPurpose::Product)
-            .await?;
+        let grant = match decide_session_issuance(
+            account_id,
+            SessionPurpose::Product,
+            AuthenticationProof::NewlyCreatedAccount,
+        ) {
+            SessionDecision::Issue(grant) => grant,
+            SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+        };
+        let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
         Ok(Ok(session))
     }
@@ -455,9 +465,15 @@ impl AccountStore {
             return closed;
         }
         // Registration is a Product flow: no Staff account or session is ever self-registered.
-        let session = self
-            .issue_session(&mut tx, account_id, SessionPurpose::Product)
-            .await?;
+        let grant = match decide_session_issuance(
+            account_id,
+            SessionPurpose::Product,
+            AuthenticationProof::NewlyCreatedAccount,
+        ) {
+            SessionDecision::Issue(grant) => grant,
+            SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+        };
+        let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
         Ok(Ok(session))
     }
@@ -669,9 +685,15 @@ impl AccountStore {
             return Ok(Err(PasswordSignInRejection::AccountDisabled));
         }
         clear_attempts(&mut tx, proof.account_id).await?;
-        let session = self
-            .issue_session(&mut tx, proof.account_id, SessionPurpose::Product)
-            .await?;
+        let grant = match decide_session_issuance(
+            proof.account_id,
+            SessionPurpose::Product,
+            AuthenticationProof::Password,
+        ) {
+            SessionDecision::Issue(grant) => grant,
+            SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+        };
+        let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
         Ok(Ok(session))
     }
@@ -898,9 +920,15 @@ impl AccountStore {
             tx.commit().await?;
             return closed;
         }
-        let session = self
-            .issue_session(&mut tx, account_id, SessionPurpose::Staff)
-            .await?;
+        let grant = match decide_session_issuance(
+            account_id,
+            SessionPurpose::Staff,
+            AuthenticationProof::PasswordAndStaffEmailCode,
+        ) {
+            SessionDecision::Issue(grant) => grant,
+            SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+        };
+        let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
         Ok(SignInOutcome::Authenticated(session))
     }
@@ -1075,8 +1103,15 @@ impl AccountStore {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(rejection));
         }
-        let account_id = if allow_passwordless_provision {
-            provision_account(&mut tx, &address).await?
+        let (account_id, proof) = if allow_passwordless_provision {
+            match provision_account(&mut tx, &address).await? {
+                ProvisionedAccount::Existing(account_id) => {
+                    (account_id, AuthenticationProof::EmailCode)
+                }
+                ProvisionedAccount::Created(account_id) => {
+                    (account_id, AuthenticationProof::NewlyCreatedAccount)
+                }
+            }
         } else {
             let existing: Option<Uuid> =
                 sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
@@ -1084,7 +1119,7 @@ impl AccountStore {
                     .fetch_optional(&mut *tx)
                     .await?;
             match existing {
-                Some(account_id) => account_id,
+                Some(account_id) => (account_id, AuthenticationProof::EmailCode),
                 None => {
                     let reg_session = self.issue_registration_session(&mut tx, &address).await?;
                     tx.commit().await?;
@@ -1102,9 +1137,11 @@ impl AccountStore {
             tx.commit().await?;
             return Ok(SignInOutcome::Rejected(ChallengeRejection::AccountDisabled));
         }
-        let session = self
-            .issue_session(&mut tx, account_id, SessionPurpose::Product)
-            .await?;
+        let grant = match decide_session_issuance(account_id, SessionPurpose::Product, proof) {
+            SessionDecision::Issue(grant) => grant,
+            SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+        };
+        let session = self.issue_session(&mut tx, grant).await?;
         tx.commit().await?;
         Ok(SignInOutcome::Authenticated(session))
     }
@@ -1343,7 +1380,7 @@ impl AccountStore {
             expired: row.try_get("expired")?,
             failed_attempts: row.try_get("failed_attempts")?,
         };
-        match decide_attempt(state, handle.matches(code, &stored), &self.policy) {
+        match decide_attempt(state, code_matches(handle, code, &stored), &self.policy) {
             Attempt::Closed => Ok(Some(ChallengeRejection::ChallengeClosed)),
             Attempt::Wrong { closes } => {
                 sqlx::query(
@@ -1480,7 +1517,7 @@ impl AccountStore {
         }
         let handle = ChallengeHandle::generate(Uuid::now_v7())?;
         let code = Code::generate()?;
-        let verifier = handle.code_hash(&code);
+        let verifier = code_hash(handle, &code);
         let expires_at: OffsetDateTime = if purpose == Purpose::ResetPassword {
             sqlx::query_scalar(
                 "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,
@@ -1493,7 +1530,7 @@ impl AccountStore {
             .bind(account)
             .bind(verifier.as_slice())
             .bind(self.policy.challenge_ttl.as_seconds_f64())
-            .bind(handle.recovery_hash().as_slice())
+            .bind(recovery_hash(handle).as_slice())
             .bind(recovery.map(|binding| binding.password_version))
             .bind(recovery.map(|binding| binding.email_generation))
             .fetch_one(&mut **tx).await?
@@ -1561,9 +1598,10 @@ impl AccountStore {
     async fn issue_session(
         &self,
         tx: &mut Transaction<'_, Postgres>,
-        account_id: Uuid,
-        purpose: SessionPurpose,
+        grant: SessionGrant,
     ) -> Result<NewSession, StoreError> {
+        let account_id = grant.account_id();
+        let purpose = grant.purpose();
         let credential = SessionCredential::generate(purpose)?;
         let session_id = Uuid::now_v7();
         // A Product row takes the column default, exactly as every binary before #744 wrote it,
@@ -1699,20 +1737,25 @@ async fn lock_session(
     Ok(expires_at.ok_or(CredentialRejection::Revoked))
 }
 
+enum ProvisionedAccount {
+    Existing(Uuid),
+    Created(Uuid),
+}
+
 /// The account that verified `address`, created if none has. Two first sign-ins for one address
 /// race on `account_emails_address_key`: the loser removes its unreferenced account row and
 /// reads the winner's, so exactly one account (and later one Vink principal) exists.
 async fn provision_account(
     tx: &mut Transaction<'_, Postgres>,
     address: &str,
-) -> Result<Uuid, StoreError> {
+) -> Result<ProvisionedAccount, StoreError> {
     let existing: Option<Uuid> =
         sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
             .bind(address)
             .fetch_optional(&mut **tx)
             .await?;
     if let Some(account) = existing {
-        return Ok(account);
+        return Ok(ProvisionedAccount::Existing(account));
     }
     let candidate = Uuid::now_v7();
     sqlx::query("INSERT INTO accounts (id) VALUES ($1)")
@@ -1728,18 +1771,17 @@ async fn provision_account(
     .fetch_optional(&mut **tx)
     .await?;
     if let Some(account) = inserted {
-        return Ok(account);
+        return Ok(ProvisionedAccount::Created(account));
     }
     sqlx::query("DELETE FROM accounts WHERE id = $1")
         .bind(candidate)
         .execute(&mut **tx)
         .await?;
-    Ok(
-        sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
-            .bind(address)
-            .fetch_one(&mut **tx)
-            .await?,
-    )
+    let winner = sqlx::query_scalar("SELECT account_id FROM account_emails WHERE address = $1")
+        .bind(address)
+        .fetch_one(&mut **tx)
+        .await?;
+    Ok(ProvisionedAccount::Existing(winner))
 }
 
 fn is_unique_violation(error: &sqlx::Error) -> bool {

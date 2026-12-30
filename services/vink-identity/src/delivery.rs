@@ -30,7 +30,8 @@ use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
-use crate::email_code::{Code, EmailAddress, random};
+use crate::credential::random;
+use crate::email_code::{Code, EmailAddress};
 use crate::mail::{Failure, Message, Purpose, Transport};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
