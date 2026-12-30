@@ -4,6 +4,36 @@ package vink.staff.reports.v1;
 
 import "vink/staff/moderation/v1/moderation.proto";
 
+enum WorkTargetState {
+  WORK_TARGET_STATE_UNSPECIFIED = 0;
+  WORK_TARGET_STATE_REPORTED_REVISION_PUBLIC = 1;
+  WORK_TARGET_STATE_REPORTED_REVISION_WITHDRAWN = 2;
+  WORK_TARGET_STATE_NEWER_REVISION_PUBLIC = 3;
+  WORK_TARGET_STATE_NOT_PUBLIC = 4;
+}
+
+enum CommentTargetState {
+  COMMENT_TARGET_STATE_UNSPECIFIED = 0;
+  COMMENT_TARGET_STATE_PUBLIC = 1;
+  COMMENT_TARGET_STATE_HIDDEN = 2;
+  COMMENT_TARGET_STATE_REMOVED_BY_MODERATION = 3;
+  COMMENT_TARGET_STATE_REMOVED_BY_AUTHOR = 4;
+  COMMENT_TARGET_STATE_PENDING_REVIEW = 5;
+  COMMENT_TARGET_STATE_UNKNOWN = 6;
+}
+
+// Disclosed target summary for Staff reports only (never sent on Product).
+// Titles, people and public paths stay absent when MOD-15 disallows disclosing the work.
+message ReportTarget {
+  optional string work_title = 1;
+  optional bool work_title_matches_reported_revision = 2;
+  optional vink.staff.moderation.v1.StaffPersonRef work_author = 3;
+  optional vink.staff.moderation.v1.StaffPersonRef comment_author = 4;
+  optional WorkTargetState work_state = 5;
+  optional CommentTargetState comment_state = 6;
+  optional string work_public_path = 7;
+}
+
 message ReportSummary {
   string report_id = 1;
   string kind = 2;
@@ -16,6 +46,7 @@ message ReportSummary {
   int64 version = 9;
   // RFC 3339 UTC.
   string created_at = 10;
+  optional ReportTarget target = 11;
 }
 
 message ReportQueue {

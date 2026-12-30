@@ -22,12 +22,15 @@ use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, requir
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
     moderation::{ModerationActionError, StaffPerson},
-    reports::{ReportDetail, ReportEvent, ReportSummary},
+    reports::{ReportDetail, ReportEvent, ReportSummary, ReportTarget},
 };
 use crate::domain::{
     ids::{CommentId, WorkId},
     moderation::DecisionReason,
-    reports::{Disposition, ReportReviewer, ReportSubject, Resolution, Submission},
+    reports::{
+        CommentTargetState, Disposition, ReportReviewer, ReportSubject, Resolution, Submission,
+        WorkTargetState,
+    },
 };
 
 const COMMUNITY: u8 = 0;
@@ -169,6 +172,132 @@ struct QueueParams {
     limit: Option<u32>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum WorkTargetStateDto {
+    ReportedRevisionPublic,
+    ReportedRevisionWithdrawn,
+    NewerRevisionPublic,
+    NotPublic,
+}
+
+impl From<WorkTargetState> for WorkTargetStateDto {
+    fn from(state: WorkTargetState) -> Self {
+        match state {
+            WorkTargetState::ReportedRevisionPublic => Self::ReportedRevisionPublic,
+            WorkTargetState::ReportedRevisionWithdrawn => Self::ReportedRevisionWithdrawn,
+            WorkTargetState::NewerRevisionPublic => Self::NewerRevisionPublic,
+            WorkTargetState::NotPublic => Self::NotPublic,
+        }
+    }
+}
+
+impl From<WorkTargetStateDto> for staff_pb::WorkTargetState {
+    fn from(state: WorkTargetStateDto) -> Self {
+        match state {
+            WorkTargetStateDto::ReportedRevisionPublic => Self::ReportedRevisionPublic,
+            WorkTargetStateDto::ReportedRevisionWithdrawn => Self::ReportedRevisionWithdrawn,
+            WorkTargetStateDto::NewerRevisionPublic => Self::NewerRevisionPublic,
+            WorkTargetStateDto::NotPublic => Self::NotPublic,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum CommentTargetStateDto {
+    Public,
+    Hidden,
+    RemovedByModeration,
+    RemovedByAuthor,
+    PendingReview,
+    Unknown,
+}
+
+impl From<CommentTargetState> for CommentTargetStateDto {
+    fn from(state: CommentTargetState) -> Self {
+        match state {
+            CommentTargetState::Public => Self::Public,
+            CommentTargetState::Hidden => Self::Hidden,
+            CommentTargetState::RemovedByModeration => Self::RemovedByModeration,
+            CommentTargetState::RemovedByAuthor => Self::RemovedByAuthor,
+            CommentTargetState::PendingReview => Self::PendingReview,
+            CommentTargetState::Unknown => Self::Unknown,
+        }
+    }
+}
+
+impl From<CommentTargetStateDto> for staff_pb::CommentTargetState {
+    fn from(state: CommentTargetStateDto) -> Self {
+        match state {
+            CommentTargetStateDto::Public => Self::Public,
+            CommentTargetStateDto::Hidden => Self::Hidden,
+            CommentTargetStateDto::RemovedByModeration => Self::RemovedByModeration,
+            CommentTargetStateDto::RemovedByAuthor => Self::RemovedByAuthor,
+            CommentTargetStateDto::PendingReview => Self::PendingReview,
+            CommentTargetStateDto::Unknown => Self::Unknown,
+        }
+    }
+}
+
+#[derive(Serialize)]
+pub(super) struct ReportTargetDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_title_matches_reported_revision: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_author: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_author: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_state: Option<WorkTargetStateDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_state: Option<CommentTargetStateDto>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub work_public_path: Option<String>,
+}
+
+impl ReportTargetDto {
+    fn from_target(work_id: Option<Uuid>, target: ReportTarget) -> Self {
+        let work_public_path = target
+            .public_work_is_readable
+            .then_some(work_id)
+            .flatten()
+            .map(|id| {
+                vink_public_url::Page::Work
+                    .href(&id.to_string(), target.public_work_title.as_deref())
+            });
+        Self {
+            work_title: target.work_title,
+            work_title_matches_reported_revision: target.work_title_matches_reported_revision,
+            work_author: target.work_author,
+            comment_author: target.comment_author,
+            work_state: target.work_state.map(Into::into),
+            comment_state: target.comment_state.map(Into::into),
+            work_public_path,
+        }
+    }
+}
+
+impl From<&ReportTargetDto> for staff_pb::ReportTarget {
+    fn from(target: &ReportTargetDto) -> Self {
+        Self {
+            work_title: target.work_title.clone(),
+            work_title_matches_reported_revision: target.work_title_matches_reported_revision,
+            work_author: target.work_author.as_ref().map(Into::into),
+            comment_author: target.comment_author.as_ref().map(Into::into),
+            work_state: target
+                .work_state
+                .map(|state| staff_pb::WorkTargetState::from(state) as i32),
+            comment_state: target
+                .comment_state
+                .map(|state| staff_pb::CommentTargetState::from(state) as i32),
+            work_public_path: target.work_public_path.clone(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub(super) struct SummaryDto {
     pub report_id: Uuid,
@@ -182,14 +311,17 @@ pub(super) struct SummaryDto {
     pub version: i64,
     #[serde(with = "time::serde::rfc3339")]
     pub created_at: OffsetDateTime,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub target: Option<ReportTargetDto>,
 }
 
 impl From<ReportSummary> for SummaryDto {
     fn from(row: ReportSummary) -> Self {
+        let work_id = row.work_id;
         Self {
             report_id: row.id,
             kind: row.kind,
-            work_id: row.work_id,
+            work_id,
             revision_id: row.revision_id,
             comment_id: row.comment_id,
             observed_version: row.observed_version,
@@ -197,6 +329,9 @@ impl From<ReportSummary> for SummaryDto {
             status: row.status,
             version: row.version,
             created_at: row.created_at,
+            target: row
+                .target
+                .map(|target| ReportTargetDto::from_target(work_id, target)),
         }
     }
 }
@@ -431,6 +566,7 @@ impl From<&SummaryDto> for staff_pb::ReportSummary {
             status: item.status.clone(),
             version: item.version,
             created_at: rfc3339(item.created_at),
+            target: item.target.as_ref().map(Into::into),
         }
     }
 }
@@ -563,15 +699,6 @@ mod tests {
         serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
     }
 
-    fn binary_fixture(name: &str) -> Vec<u8> {
-        std::fs::read(
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("contracts/http/v1/fixtures")
-                .join(name),
-        )
-        .unwrap()
-    }
-
     fn work() -> SummaryDto {
         SummaryDto {
             report_id: REPORT,
@@ -584,6 +711,7 @@ mod tests {
             status: "open".into(),
             version: 1,
             created_at: datetime!(2026-12-04 12:00 UTC),
+            target: None,
         }
     }
 
@@ -650,6 +778,22 @@ mod tests {
         let mut escalated = work();
         escalated.status = "escalated".into();
         escalated.version = 2;
+        escalated.target = Some(ReportTargetDto {
+            work_title: Some("[Mẫu] Mưa trên phố cũ".into()),
+            work_title_matches_reported_revision: Some(true),
+            work_author: Some(person(
+                "11111111-1111-4111-8111-111111111111",
+                "Tác giả thử",
+                "tac-gia-thu",
+                None,
+            )),
+            comment_author: None,
+            work_state: Some(WorkTargetStateDto::ReportedRevisionPublic),
+            comment_state: None,
+            work_public_path: Some(
+                "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu".into(),
+            ),
+        });
         let staff_escalated = DetailDto {
             report: escalated,
             staff: Some(StaffDetailDto {
@@ -680,7 +824,6 @@ mod tests {
                 json!(&detail),
                 fixture(&format!("reports.staff.{lane}.detail.json"))
             );
-            use prost::Message;
             let detail = StaffWire(detail);
             crate::http::proto_fixtures::assert_pb(
                 &format!("reports.staff.{lane}.detail.pb"),
@@ -694,11 +837,96 @@ mod tests {
                 json!(&queue),
                 fixture(&format!("reports.staff.{lane}.page.json"))
             );
-            assert_eq!(
-                queue.to_proto().encode_to_vec(),
-                binary_fixture(&format!("reports.staff.{lane}.page.pb"))
+            crate::http::proto_fixtures::assert_pb(
+                &format!("reports.staff.{lane}.page.pb"),
+                &queue,
             );
         }
+    }
+
+    #[test]
+    fn target_projection_keeps_product_clean_and_encodes_comment_and_suppressed_states() {
+        use crate::http::proto_fixtures::person;
+        use prost::Message;
+
+        // Product summary omits `target` completely.
+        let product_json = json!(work());
+        assert!(product_json.get("target").is_none());
+
+        // Comment target encodes both authors and comment_state in JSON and Protobuf.
+        let mut comment_summary = work();
+        comment_summary.kind = "content_comment".into();
+        comment_summary.revision_id = None;
+        comment_summary.comment_id = Some(COMMENT);
+        comment_summary.target = Some(ReportTargetDto {
+            work_title: Some("Một ngày tháng Ba".into()),
+            work_title_matches_reported_revision: None,
+            work_author: Some(person(
+                "11111111-1111-4111-8111-111111111111",
+                "Lê Thu Trang",
+                "le-thu-trang",
+                None,
+            )),
+            comment_author: Some(person(
+                "22222222-2222-4222-8222-222222222222",
+                "Thanh Hà",
+                "thanh-ha",
+                None,
+            )),
+            work_state: None,
+            comment_state: Some(CommentTargetStateDto::Hidden),
+            work_public_path: Some(
+                "/w/33333333-3333-4333-8333-333333333333/mot-ngay-thang-ba".into(),
+            ),
+        });
+        let comment_json = json!(&comment_summary);
+        assert_eq!(comment_json["target"]["comment_state"], "hidden");
+        assert_eq!(comment_json["target"]["work_title"], "Một ngày tháng Ba");
+        assert!(comment_json["target"].get("work_state").is_none());
+        let comment_pb = staff_pb::ReportSummary::from(&comment_summary).encode_to_vec();
+        let decoded = staff_pb::ReportSummary::decode(comment_pb.as_slice()).unwrap();
+        let decoded_target = decoded.target.unwrap();
+        assert_eq!(
+            decoded_target.comment_state(),
+            staff_pb::CommentTargetState::Hidden
+        );
+        assert_eq!(
+            decoded_target.comment_author.unwrap().display_name,
+            "Thanh Hà"
+        );
+        assert_eq!(
+            decoded_target.work_author.unwrap().display_name,
+            "Lê Thu Trang"
+        );
+
+        // Suppressed (MOD-15) work omits title, authors, matches flag and public path.
+        let mut suppressed = work();
+        suppressed.target = Some(ReportTargetDto {
+            work_title: None,
+            work_title_matches_reported_revision: None,
+            work_author: None,
+            comment_author: None,
+            work_state: Some(WorkTargetStateDto::NotPublic),
+            comment_state: None,
+            work_public_path: None,
+        });
+        let suppressed_json = json!(&suppressed);
+        assert_eq!(
+            suppressed_json["target"],
+            json!({ "work_state": "not_public" })
+        );
+        let suppressed_pb = staff_pb::ReportSummary::from(&suppressed).encode_to_vec();
+        let decoded_suppressed = staff_pb::ReportSummary::decode(suppressed_pb.as_slice())
+            .unwrap()
+            .target
+            .unwrap();
+        assert_eq!(
+            decoded_suppressed.work_state(),
+            staff_pb::WorkTargetState::NotPublic
+        );
+        assert!(decoded_suppressed.work_title.is_none());
+        assert!(decoded_suppressed.work_author.is_none());
+        assert!(decoded_suppressed.work_public_path.is_none());
     }
 
     #[test]
