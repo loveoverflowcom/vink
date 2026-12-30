@@ -165,7 +165,7 @@ async function measurePositions(page) {
     const mark = btn?.querySelector('.vk-google-mark');
     const svg = btn?.querySelector('svg');
     return {
-      username: box('#password-login-username'),
+      email: box('#password-login-email'),
       password: box('#password-login-password'),
       submit: box('#password-login-submit'),
       google: box('#google-sign-in'),
@@ -269,7 +269,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     '#1244 AC-01 Chrome exposes one named Google button');
 
   // #1240 AC-03: Tab follows the reading order.
-  await page.eval(`${q('#password-login-username')}.focus()`);
+  await page.eval(`${q('#password-login-email')}.focus()`);
   const stops = [];
   for (let i = 0; i < 8; i++) {
     stops.push(await page.eval(`(() => { const a = document.activeElement; return a.id || (a.closest('.vk-ui-field__reveal') ? 'reveal' : a.tagName); })()`));
@@ -282,7 +282,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     await page.key('Tab');
   }
   stops.push(await page.eval('document.activeElement?.id'));
-  const order = ['password-login-username', 'password-login-password', 'password-login-submit', 'google-sign-in', 'use-email-code', 'use-registration'];
+  const order = ['password-login-email', 'password-login-password', 'password-login-submit', 'google-sign-in', 'use-email-code', 'use-registration'];
   check(JSON.stringify(stops.filter((id) => order.includes(id))) === JSON.stringify(order), `#1240 AC-03 Tab order on /me (${stops.join(' → ')})`);
 
   // The Tab sequence can end on the skip link. Capture the resting login, not its focus overlay.
@@ -331,7 +331,7 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
     const samePos = (a, b) => a && b && Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
     check(
       withoutGoogle.google === null &&
-        samePos(withGoogle.username, withoutGoogle.username) &&
+        samePos(withGoogle.email, withoutGoogle.email) &&
         samePos(withGoogle.password, withoutGoogle.password) &&
         samePos(withGoogle.submit, withoutGoogle.submit),
       `#1244 AC-01 toggling Google keeps inputs and primary button fixed (${JSON.stringify({ withGoogle, withoutGoogle })})`,

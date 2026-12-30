@@ -136,7 +136,7 @@ async function geometryMatrix(page, check, base) {
 
 /**
  * CSR standalone journey. Starts as a guest; `reader` and `other` are two registered accounts
- * of the scenario (username/password), neither the author of the sample work.
+ * of the scenario (email/password), neither the author of the sample work.
  */
 export async function readerSave(page, { args, check, openPage, reader, other }) {
   console.log('Reader save (#388): guest sheet, ACK-only save/unsave, lost ACK, two tabs, session change, geometry.');
@@ -178,7 +178,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`!${isOpen} && ${active('save-work')}`, 'Escape returns focus to Lưu');
     await page.key('Space');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'Space on Lưu opens the sheet again');
-    await fill(page, '#password-login-username', reader.username);
+    await fill(page, '#password-login-email', reader.email);
     await fill(page, '#password-login-password', reader.password);
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')} &&
@@ -384,7 +384,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.eval(`${q(SAVE)}.focus()`);
     await page.key('Enter');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'sheet for account B');
-    await fill(page, '#password-login-username', other.username);
+    await fill(page, '#password-login-email', other.email);
     await fill(page, '#password-login-password', other.password);
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')}`, 'B returns to Lưu with B\'s own unsaved pair');

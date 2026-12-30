@@ -72,18 +72,19 @@ export function ageStaffSessions(minutes) {
   return updateStaffSessions(`created_at = created_at - interval '${minutes} minutes'`);
 }
 
-/** Gives the visible Admin tab a real near-term expiry to observe. With `username`, only that
- * person's sessions end; other signed-in Admins keep theirs. */
-export function shortenStaffSessions(username) {
-  if (username !== undefined) assert.match(username, /^[a-z0-9]+$/);
-  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`,
-    username && `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
+function staffAccountClause(email) {
+  assert.match(email, /^[a-z0-9._+-]+@[a-z0-9.-]+$/i);
+  return `AND account_id = (SELECT account_id FROM account_emails WHERE address = '${email.toLowerCase()}' AND verified_at IS NOT NULL)`;
 }
 
-export function expireStaffSessions(username) {
-  assert.match(username, /^[a-z0-9]+$/);
+/** Only the selected Admin in the disposable Identity database should expire. */
+export function shortenStaffSessions(email) {
+  return updateStaffSessions("expires_at = now() + interval '12 seconds'", staffAccountClause(email));
+}
+
+export function expireStaffSessions(email) {
   return updateStaffSessions("created_at = now() - interval '9 hours', expires_at = now() - interval '1 second'",
-    `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
+    staffAccountClause(email));
 }
 
 // Exercise the real Identity RPC without altering a login or pending challenge.

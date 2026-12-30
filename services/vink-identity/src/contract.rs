@@ -33,9 +33,9 @@ pub const MAX_EMAIL_FIELD_BYTES: usize = 254;
 /// challenge and envelope. Keep the smaller existing body limit on the other RPCs.
 pub const MAX_PASSWORD_BODY_BYTES: usize = 32 * 1024;
 
-/// The session purpose (#744) is credential policy owned by [`crate::email_code`]; it is part of
+/// The session purpose (#744) is credential policy owned by [`crate::credential`]; it is part of
 /// this wire contract as a snake_case string (`product` | `staff`).
-pub use crate::email_code::SessionPurpose;
+pub use crate::credential::SessionPurpose;
 
 /// What a verification asks a credential to be: a session of one [`SessionPurpose`], or a
 /// program's automation token (#1279). Sign-in and revocation take [`SessionPurpose`] only, so no

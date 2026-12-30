@@ -19,8 +19,9 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{AccountStore, ChallengeScope, StoreError, is_unique_violation};
-use crate::contract::{ChallengeRejection, SessionPurpose};
-use crate::email_code::{ChallengeHandle, Code};
+use crate::contract::ChallengeRejection;
+use crate::credential::{ChallengeHandle, SessionPurpose};
+use crate::email_code::Code;
 use crate::external::{
     ExternalProvider, ExternalSignInHandle, OAuthNonce, OAuthState, PkceVerifier, ProviderSubject,
     VerifiedExternalClaims, hash_oauth_state, is_google_authoritative_email,
@@ -30,6 +31,7 @@ use crate::outcome::{
     ExternalLinkRejection, ExternalSignInCancel, ExternalSignInConsume, ExternalSignInOutcome,
     ExternalSignInRejection, StartedExternalSignIn,
 };
+use crate::session_policy::{AuthenticationProof, SessionDecision, decide_session_issuance};
 
 /// Upper bound enforced by `external_sign_ins` schema CHECK (`expires_at <= created_at + 10m`).
 const MAX_SIGN_IN_TTL_SECONDS: f64 = 600.0;
@@ -242,9 +244,15 @@ impl AccountStore {
                         ExternalSignInRejection::AccountDisabled,
                     ));
                 }
-                let session = self
-                    .issue_session(&mut tx, account_id, SessionPurpose::Product)
-                    .await?;
+                let grant = match decide_session_issuance(
+                    account_id,
+                    SessionPurpose::Product,
+                    AuthenticationProof::LinkedExternalIdentity,
+                ) {
+                    SessionDecision::Issue(grant) => grant,
+                    SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+                };
+                let session = self.issue_session(&mut tx, grant).await?;
                 if !bind_issued_session(&mut tx, handle.id, session.session_id).await? {
                     tx.rollback().await?;
                     return Ok(ExternalSignInOutcome::Rejected(
@@ -425,9 +433,15 @@ impl AccountStore {
                     }
                     Err(error) => return Err(error.into()),
                 }
-                let session = self
-                    .issue_session(&mut tx, account_id, SessionPurpose::Product)
-                    .await?;
+                let grant = match decide_session_issuance(
+                    account_id,
+                    SessionPurpose::Product,
+                    AuthenticationProof::NewlyCreatedAccount,
+                ) {
+                    SessionDecision::Issue(grant) => grant,
+                    SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+                };
+                let session = self.issue_session(&mut tx, grant).await?;
                 if !bind_issued_session(&mut tx, handle.id, session.session_id).await? {
                     tx.rollback().await?;
                     return Ok(ExternalSignInOutcome::Rejected(
@@ -683,7 +697,7 @@ impl AccountStore {
             .await;
         }
 
-        let session_account_id = match purpose.as_str() {
+        let (session_account_id, proof) = match purpose.as_str() {
             "google_link" => {
                 let (Some(target_id), Some(expected_gen)) =
                     (target_account_id, expected_generation)
@@ -770,7 +784,10 @@ impl AccountStore {
                 .execute(&mut *tx)
                 .await;
                 match insert_link {
-                    Ok(_) => target_id,
+                    Ok(_) => (
+                        target_id,
+                        AuthenticationProof::ExternalIdentityLinkedWithEmailCode,
+                    ),
                     Err(error) if is_unique_violation(&error) => {
                         return finish_rejected_after_code(
                             tx,
@@ -836,7 +853,7 @@ impl AccountStore {
                 .execute(&mut *tx)
                 .await;
                 match link_insert {
-                    Ok(_) => account_id,
+                    Ok(_) => (account_id, AuthenticationProof::NewlyCreatedAccount),
                     Err(error) if is_unique_violation(&error) => {
                         return finish_rejected_after_code(
                             tx,
@@ -866,9 +883,12 @@ impl AccountStore {
             .execute(&mut *tx)
             .await?;
 
-        let session = self
-            .issue_session(&mut tx, session_account_id, SessionPurpose::Product)
-            .await?;
+        let grant =
+            match decide_session_issuance(session_account_id, SessionPurpose::Product, proof) {
+                SessionDecision::Issue(grant) => grant,
+                SessionDecision::Denied(_) => return Err(StoreError::Unavailable),
+            };
+        let session = self.issue_session(&mut tx, grant).await?;
 
         // Conditional bind on the sign-in row + final wall-clock expiry check after lock waits.
         let bound = sqlx::query(

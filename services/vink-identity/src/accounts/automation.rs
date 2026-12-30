@@ -9,7 +9,7 @@ use uuid::Uuid;
 use super::{AccountStore, StoreError};
 use crate::automation::{AutomationToken, Label, MAX_ACTIVE_TOKENS, TokenLifetime};
 use crate::contract::CredentialRejection;
-use crate::email_code::SessionCredential;
+use crate::credential::SessionCredential;
 use crate::outcome::ActiveAutomationToken;
 
 impl AccountStore {

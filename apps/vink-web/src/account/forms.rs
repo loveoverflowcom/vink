@@ -275,10 +275,6 @@ fn action_error(operation: Operation, error: &AuthError) -> String {
     }
 }
 
-fn username_error(error: &AuthError) -> bool {
-    matches!(error, AuthError::InvalidUsername | AuthError::UsernameTaken)
-}
-
 fn secret_error(error: &AuthError) -> bool {
     matches!(
         error,
@@ -291,7 +287,62 @@ fn code_error(error: &AuthError) -> bool {
 }
 
 fn password_field_error(error: &AuthError) -> bool {
-    username_error(error) || secret_error(error) || code_error(error)
+    secret_error(error) || code_error(error)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum LoginIdentifierInput {
+    Email(String),
+    LegacyUsername(String),
+}
+
+impl LoginIdentifierInput {
+    fn into_credentials(self, password: String) -> PasswordCredentials {
+        match self {
+            Self::Email(email) => PasswordCredentials::email(email, password),
+            Self::LegacyUsername(username) => {
+                PasswordCredentials::legacy_username(username, password)
+            }
+        }
+    }
+
+    fn into_deletion_pair(self) -> (Option<String>, Option<String>) {
+        match self {
+            Self::Email(email) => (Some(email), None),
+            Self::LegacyUsername(username) => (None, Some(username)),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LoginIdentifierError {
+    Empty,
+    InvalidEmail,
+}
+
+impl LoginIdentifierError {
+    const fn message(self) -> &'static str {
+        match self {
+            Self::Empty => "Hãy nhập email.",
+            Self::InvalidEmail => "Email chưa đúng. Hãy kiểm tra lại.",
+        }
+    }
+}
+
+fn parse_login_identifier(raw: &str) -> Result<LoginIdentifierInput, LoginIdentifierError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(LoginIdentifierError::Empty);
+    }
+    if trimmed.contains('@') {
+        if valid_email(trimmed) {
+            Ok(LoginIdentifierInput::Email(trimmed.to_owned()))
+        } else {
+            Err(LoginIdentifierError::InvalidEmail)
+        }
+    } else {
+        Ok(LoginIdentifierInput::LegacyUsername(trimmed.to_owned()))
+    }
 }
 
 // A field revision is enough to reject a stale answer. Never retain another copy of
@@ -604,9 +655,16 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
     };
     let mode = RwSignal::new(initial_mode);
     let note = RwSignal::new(initial_note);
+    let remembered_email = RwSignal::new(String::new());
     let now = use_clock();
     let switch = Callback::new(move |next| {
         note.set(None);
+        if matches!(
+            next,
+            Mode::Register(None) | Mode::Recovery | Mode::GoogleConfirm
+        ) {
+            remembered_email.set(String::new());
+        }
         #[cfg(feature = "browser")]
         if !is_reader {
             super::browser::strip_google_query();
@@ -622,106 +680,21 @@ pub(super) fn GuestAuth(epoch: u64) -> impl IntoView {
         mode.set((Mode::Login, false));
     });
     move || match mode.get() {
-        (Mode::Login, focus) => view! { <GuestLogin epoch now focus switch note /> }.into_any(),
+        (Mode::Login, focus) => {
+            view! { <GuestLogin epoch now focus switch note remembered_email /> }.into_any()
+        }
         (Mode::Register(seed), focus) => {
             view! { <email::RegistrationForm epoch now focus switch initial_stage3=seed note /> }
                 .into_any()
         }
         (Mode::Recovery, _) => view! { <recovery::RecoveryForm epoch now switch /> }.into_any(),
-        (Mode::Email, focus) => view! { <EmailSignIn epoch now focus switch /> }.into_any(),
+        (Mode::Email, focus) => {
+            view! { <EmailSignIn epoch now focus switch remembered_email /> }.into_any()
+        }
         (Mode::GoogleConfirm, focus) => {
             view! { <GoogleConfirm epoch now focus switch fail_to_login /> }.into_any()
         }
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PasswordUse {
-    Deletion,
-    Login,
-    Register,
-}
-
-#[component]
-fn PasswordFields(
-    purpose: PasswordUse,
-    username: InputValue,
-    password: InputValue,
-    error: RwSignal<Option<AuthError>>,
-) -> impl IntoView {
-    let (user_id, password_id, autocomplete) = match purpose {
-        PasswordUse::Deletion => (
-            "account-delete-username",
-            "account-delete-password",
-            "current-password",
-        ),
-        PasswordUse::Login => (
-            "password-login-username",
-            "password-login-password",
-            "current-password",
-        ),
-        PasswordUse::Register => (
-            "password-register-username",
-            "password-register-password",
-            "new-password",
-        ),
-    };
-
-    let guest = matches!(purpose, PasswordUse::Login | PasswordUse::Register);
-    let variant = match purpose {
-        PasswordUse::Login | PasswordUse::Register => FieldVariant::Underline,
-        PasswordUse::Deletion => deletion::FIELD_VARIANT,
-    };
-    let user_error = field_error(username, error, username_error);
-    let password_error = field_error(password, error, secret_error);
-    let registering = matches!(purpose, PasswordUse::Register);
-    let mut user = vink_ui::TextFieldProps::builder()
-        .id(user_id)
-        .name("username")
-        .label("Tên đăng nhập")
-        .autocomplete("username")
-        .variant(variant)
-        .required(true)
-        .input_ref(username.node)
-        .value(empty_value())
-        .on_input(username.edit_error(error, |error| {
-            username_error(error) || *error == AuthError::InvalidCredentials
-        }))
-        .error(Signal::derive(move || {
-            if username.missing.get() {
-                Some("Hãy nhập tên đăng nhập.".to_owned())
-            } else {
-                user_error.get()
-            }
-        }))
-        .build();
-    user.leading = guest.then_some(IconName::PersonOutline);
-    let mut secret = vink_ui::TextFieldProps::builder()
-        .id(password_id)
-        .name("password")
-        .label("Mật khẩu")
-        .autocomplete(autocomplete)
-        .kind(TextKind::Password)
-        .variant(variant)
-        .reveal_password(true)
-        .required(true)
-        .input_ref(password.node)
-        .value(empty_value())
-        .on_input(password.edit_error(error, |error| {
-            secret_error(error) || *error == AuthError::InvalidCredentials
-        }))
-        .error(Signal::derive(move || {
-            if password.missing.get() {
-                Some("Hãy nhập mật khẩu.".to_owned())
-            } else {
-                password_error.get()
-            }
-        }))
-        .build();
-    secret.help =
-        registering.then(|| "Dùng từ 10 đến 128 ký tự, có thể viết tiếng Việt.".to_owned());
-    secret.leading = guest.then_some(IconName::LockOutline);
-    view! { {TextField(user)} {TextField(secret)} }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -738,6 +711,7 @@ fn GuestLogin(
     focus: bool,
     switch: Callback<Mode>,
     note: RwSignal<Option<AuthNote>>,
+    remembered_email: RwSignal<String>,
 ) -> impl IntoView {
     let session = Session::current();
     let operation = Operation::PasswordLogin;
@@ -745,14 +719,41 @@ fn GuestLogin(
     let is_reader = reader.is_some();
     let heading = reader.map_or("Đăng nhập", |reader| reader.title);
     let lead = reader.and_then(|reader| reader.lead);
-    let username = InputValue::new();
+    let email = InputValue::new();
     let password = InputValue::new();
-    username.focus_on_mount(focus);
-    let error = RwSignal::new(None);
+    email.focus_on_mount(focus);
+    let initial_email = Signal::stored(remembered_email.get_untracked());
+    let identifier_error = RwSignal::new(None::<LoginIdentifierError>);
+    let error = RwSignal::new(None::<AuthError>);
     let edited = RwSignal::new(false);
     let result = RwSignal::new(GuestResult::Ready);
     let state = session.action(operation, now);
+    let waiting = session.retry_wait(operation, now);
+    let cooldown = Memo::new(move |_| waiting.get().is_some());
     let can_submit = move || result.get() == GuestResult::Ready;
+    let password_error = field_error(password, error, secret_error);
+    let email_error = Signal::derive(move || {
+        if email.blocked.get() {
+            return Some("Bộ gõ chưa xác nhận nội dung. Hãy gõ lại ký tự cuối rồi gửi lại.".into());
+        }
+        if let Some(problem) = identifier_error.get() {
+            return Some(problem.message().to_owned());
+        }
+        error.with(|err| {
+            matches!(err, Some(AuthError::InvalidEmail))
+                .then(|| LoginIdentifierError::InvalidEmail.message().to_owned())
+        })
+    });
+    let remember_valid_email = move || {
+        if let Some(raw) = email.node.get_untracked().map(|node| node.value()) {
+            let trimmed = raw.trim();
+            if valid_email(trimmed) {
+                remembered_email.set(trimmed.to_owned());
+            } else {
+                remembered_email.set(String::new());
+            }
+        }
+    };
     view! {
         <AuthHeading title=heading />
         {(!is_reader).then(|| view! { <AuthNoteView note now /> })}
@@ -767,44 +768,53 @@ fn GuestLogin(
                 super::browser::strip_google_query();
                 edited.set(false);
                 error.set(None);
-                let Some(user) = username.read() else { return; };
+                identifier_error.set(None);
+                let Some(raw_identifier) = email.read() else { return; };
                 let Some(secret) = password.read() else { return; };
-                // Whitespace in a password can be significant, including for legacy credentials.
-                let (no_user, no_secret) = (user.trim().is_empty(), secret.is_empty());
-                username.missing.set(no_user);
+                let parsed = parse_login_identifier(&raw_identifier);
+                let no_secret = secret.is_empty();
                 password.missing.set(no_secret);
-                if no_user || no_secret {
-                    if no_user {
-                        username.focus();
-                    } else {
-                        password.focus();
+                let identifier = match parsed {
+                    Ok(id) => id,
+                    Err(problem) => {
+                        identifier_error.set(Some(problem));
+                        email.focus();
+                        return;
                     }
+                };
+                if no_secret {
+                    password.focus();
                     return;
                 }
-                let input = PasswordCredentials { username: user, password: secret };
-                let user_revision = username.revision.get_value();
+                let input = identifier.into_credentials(secret);
+                let email_revision = email.revision.get_value();
                 let password_revision = password.revision.get_value();
                 session.dispatch(epoch, Command::Login(input), move |outcome| {
                     if result.try_get_untracked().is_none() { return; }
                     let next = match outcome {
                         Ok(_) | Err(AuthError::AlreadySignedIn) => {
-                            username.clear();
+                            email.clear();
                             password.clear();
+                            remembered_email.set(String::new());
                             GuestResult::CheckSession
                         }
                         Err(error_value) if error_value.uncertain() => GuestResult::Uncertain,
                         Err(error_value) => {
-                            let current = if username_error(&error_value) {
-                                username.show_error(user_revision)
+                            let current = if error_value == AuthError::InvalidEmail {
+                                email.show_error(email_revision)
                             } else if secret_error(&error_value) {
                                 password.show_error(password_revision)
                             } else if error_value == AuthError::InvalidCredentials {
-                                username.revision.get_value() == user_revision
+                                email.revision.get_value() == email_revision
                                     && password.revision.get_value() == password_revision
                             } else {
                                 true
                             };
                             if current {
+                                if error_value == AuthError::InvalidCredentials {
+                                    password.clear();
+                                    password.focus();
+                                }
                                 error.set(Some(error_value));
                             } else {
                                 edited.set(true);
@@ -816,14 +826,76 @@ fn GuestLogin(
                     result.set(next);
                 });
             }>
-            <PasswordFields purpose=PasswordUse::Login username password error />
+            <TextField
+                id="password-login-email"
+                name="email"
+                label="Email"
+                leading=IconName::Mail
+                kind=TextKind::Text
+                inputmode="email"
+                autocomplete="username"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                variant=FieldVariant::Underline
+                required=true
+                input_ref=email.node
+                value=initial_email
+                on_input=Callback::new(move |input: TextInput| {
+                    let committed = !input.composing;
+                    email.record_edit(input);
+                    if committed {
+                        identifier_error.set(None);
+                        if error.with_untracked(|err| {
+                            matches!(
+                                err,
+                                Some(AuthError::InvalidEmail | AuthError::InvalidCredentials)
+                            )
+                        }) {
+                            error.set(None);
+                        }
+                    }
+                })
+                error=email_error
+            />
+            <TextField
+                id="password-login-password"
+                name="password"
+                label="Mật khẩu"
+                kind=TextKind::Password
+                autocomplete="current-password"
+                variant=FieldVariant::Underline
+                reveal_password=true
+                leading=IconName::LockOutline
+                required=true
+                input_ref=password.node
+                value=empty_value()
+                on_input=password.edit_error(error, |error| {
+                    secret_error(error) || *error == AuthError::InvalidCredentials
+                })
+                error=Signal::derive(move || {
+                    if password.missing.get() {
+                        Some("Hãy nhập mật khẩu.".to_owned())
+                    } else {
+                        password_error.get()
+                    }
+                })
+            />
             {crate::api::password_recovery_open().then(|| view! {
                 <div class="vk-auth-forgot">
                     <Button id="forgot-password" variant=ButtonVariant::Text attr:class="[&>button]:min-h-[48px] [&>button]:px-vk-2"
                         on_press=move |_| switch.run(Mode::Recovery)>"Quên mật khẩu?"</Button>
                 </div>
             })}
-            <FormError error operation password_fields=true waiting=session.retry_wait(operation, now) />
+            <FormError error operation password_fields=true email_field=true waiting />
+            {move || waiting.get().map(|seconds| view! {
+                <p id="password-login-cooldown" class="vk-account-error" aria-live="off">
+                    {format!(
+                        "Có quá nhiều yêu cầu. Hãy thử lại sau {}.",
+                        crate::session::wait_text(seconds)
+                    )}
+                </p>
+            })}
             {move || match result.get() {
                 GuestResult::Ready => ().into_any(),
                 GuestResult::CheckSession => view! {
@@ -835,7 +907,12 @@ fn GuestLogin(
             }}
             <div class="vk-account-actions gap-vk-2">
                 <Button id="password-login-submit" variant=ButtonVariant::Filled kind=ButtonKind::Submit
-                    state=Signal::derive(move || if can_submit() {
+                    described_by="password-login-cooldown"
+                    describe_when=Signal::derive(move || cooldown.get())
+                    state=Signal::derive(move || if cooldown.get() {
+                        // The linked countdown already explains why the button is disabled.
+                        ActionState::Disabled { reason: None }
+                    } else if can_submit() {
                         state.get()
                     } else {
                         ActionState::disabled("Hãy kiểm tra phiên đăng nhập để tiếp tục.")
@@ -859,7 +936,10 @@ fn GuestLogin(
                     <GoogleSignInButton epoch now note />
                 </Show>
                 <Button id="use-email-code" variant=ButtonVariant::Tonal leading=IconName::Mail
-                    on_press=move |_| switch.run(Mode::Email)>"Dùng mã email"</Button>
+                    on_press=move |_| {
+                        remember_valid_email();
+                        switch.run(Mode::Email);
+                    }>"Dùng mã email"</Button>
             </div>
             <EditedNotice edited />
             <AuthAccountSwitch to_login=false switch />
@@ -1040,18 +1120,6 @@ fn valid_email(raw: &str) -> bool {
             .all(|part| !part.is_empty() && !part.starts_with('-') && !part.ends_with('-'))
 }
 
-fn validate_registration(username: &str, password: &str) -> Result<(), AuthError> {
-    let name = username.trim();
-    if !(3..=30).contains(&name.len())
-        || !name
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.'))
-    {
-        return Err(AuthError::InvalidUsername);
-    }
-    validate_new_password_length(password)
-}
-
 fn validate_new_password_length(password: &str) -> Result<(), AuthError> {
     if password.len() > 4096 || !(10..=128).contains(&password.nfkc().count()) {
         return Err(AuthError::InvalidPasswordLength);
@@ -1079,6 +1147,7 @@ fn EmailSignIn(
     now: ReadSignal<Millis>,
     focus: bool,
     switch: Callback<Mode>,
+    remembered_email: RwSignal<String>,
 ) -> impl IntoView {
     let session = Session::current();
     session
@@ -1086,7 +1155,7 @@ fn EmailSignIn(
         .update(|gate| gate.forget_hint(Operation::EmailChallenge));
     let challenge = RwSignal::new(None::<Challenge>);
     let focus_code = StoredValue::new(false);
-    let address = RwSignal::new(String::new());
+    let address = RwSignal::new(remembered_email.get_untracked());
     let error = RwSignal::new(None);
     let edited = RwSignal::new(false);
     let result = RwSignal::new(GuestResult::Ready);
@@ -1217,6 +1286,7 @@ fn EmailSignIn(
                                 email.reset();
                                 code.clear();
                                 address.set(String::new());
+                                remembered_email.set(String::new());
                                 session.auth.update(|gate| gate.forget_hint(Operation::EmailChallenge));
                                 challenge.set(None);
                                 edited.set(false);
@@ -1297,12 +1367,31 @@ fn EmailSignIn(
                 {move || if entered_code.get() {
                     view! {
                         <Button id="use-password" variant=ButtonVariant::Tonal
-                            on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
+                            on_press=move |_| {
+                                let current = address.get_untracked();
+                                let trimmed = current.trim();
+                                remembered_email.set(if valid_email(trimmed) {
+                                    trimmed.to_owned()
+                                } else {
+                                    String::new()
+                                });
+                                switch.run(Mode::Login);
+                            }>"Dùng mật khẩu"</Button>
                     }
                 } else {
                     view! {
                         <Button id="use-password" variant=ButtonVariant::Tonal leading=IconName::Key
-                            on_press=move |_| switch.run(Mode::Login)>"Dùng mật khẩu"</Button>
+                            on_press=move |_| {
+                                if let Some(raw) = email.node.get_untracked().map(|node| node.value()) {
+                                    let trimmed = raw.trim();
+                                    remembered_email.set(if valid_email(trimmed) {
+                                        trimmed.to_owned()
+                                    } else {
+                                        String::new()
+                                    });
+                                }
+                                switch.run(Mode::Login);
+                            }>"Dùng mật khẩu"</Button>
                     }
                 }}
             </div>
@@ -1430,24 +1519,59 @@ mod registration_tests {
     }
 
     #[test]
-    fn registration_counts_normalized_characters_and_keeps_spaces() {
+    fn login_identifier_routes_email_and_legacy_and_rejects_empty_or_handle() {
+        assert_eq!(parse_login_identifier(""), Err(LoginIdentifierError::Empty));
         assert_eq!(
-            validate_registration(" A.1_ ", "  Mùa hạ bên hiên  "),
-            Ok(())
+            parse_login_identifier("   "),
+            Err(LoginIdentifierError::Empty)
+        );
+        assert_eq!(LoginIdentifierError::Empty.message(), "Hãy nhập email.");
+
+        assert_eq!(
+            parse_login_identifier("  Bạn+test@example.test "),
+            Ok(LoginIdentifierInput::Email("Bạn+test@example.test".into()))
         );
         assert_eq!(
-            validate_registration("a.b", &"e\u{301}".repeat(9)),
+            parse_login_identifier("a@b.vn"),
+            Ok(LoginIdentifierInput::Email("a@b.vn".into()))
+        );
+
+        for invalid in [
+            "@handle", "@a.vn", "a@", "a@b", "a@@b.vn", "a@b..vn", "a@-b.vn", "a b@c.vn",
+        ] {
+            assert_eq!(
+                parse_login_identifier(invalid),
+                Err(LoginIdentifierError::InvalidEmail),
+                "{invalid}"
+            );
+        }
+        assert_eq!(
+            LoginIdentifierError::InvalidEmail.message(),
+            "Email chưa đúng. Hãy kiểm tra lại."
+        );
+
+        assert_eq!(
+            parse_login_identifier("  trieu_nguyen  "),
+            Ok(LoginIdentifierInput::LegacyUsername("trieu_nguyen".into()))
+        );
+        assert_eq!(
+            parse_login_identifier("old.user"),
+            Ok(LoginIdentifierInput::LegacyUsername("old.user".into()))
+        );
+    }
+
+    #[test]
+    fn registration_password_counts_normalized_characters_and_keeps_spaces() {
+        assert_eq!(validate_new_password_length("  Mùa hạ bên hiên  "), Ok(()));
+        assert_eq!(
+            validate_new_password_length(&"e\u{301}".repeat(9)),
             Err(AuthError::InvalidPasswordLength)
         );
-        assert_eq!(validate_registration("a.b", &"e\u{301}".repeat(10)), Ok(()));
-        assert_eq!(validate_registration("a.b", &"ế".repeat(128)), Ok(()));
+        assert_eq!(validate_new_password_length(&"e\u{301}".repeat(10)), Ok(()));
+        assert_eq!(validate_new_password_length(&"ế".repeat(128)), Ok(()));
         assert_eq!(
-            validate_registration("a.b", &"ế".repeat(129)),
+            validate_new_password_length(&"ế".repeat(129)),
             Err(AuthError::InvalidPasswordLength)
-        );
-        assert_eq!(
-            validate_registration("tên", "mật-khẩu-đủ-dài"),
-            Err(AuthError::InvalidUsername)
         );
     }
 }

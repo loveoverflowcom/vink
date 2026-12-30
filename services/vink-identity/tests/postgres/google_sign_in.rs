@@ -14,8 +14,9 @@ use vink_identity::accounts::{
     AccountStore, Retention, disable_account, enable_account, prune, unlink_external_identity,
 };
 use vink_identity::contract::{CredentialRejection, SessionPurpose};
+use vink_identity::credential::{ChallengeHandle, SessionCredential};
 use vink_identity::delivery::{DeliveryPolicy, Worker};
-use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress, Policy, SessionCredential};
+use vink_identity::email_code::{Code, EmailAddress, Policy};
 use vink_identity::external::{
     ExternalProvider, ExternalSignInHandle, ProviderSubject, VerifiedExternalClaims,
 };

@@ -10,7 +10,8 @@ use vink_identity::accounts::{
     AccountChange, Retention, disable_account, enable_account, prune, unlink_external_identity,
 };
 use vink_identity::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
-use vink_identity::email_code::{ChallengeHandle, Code, EmailAddress};
+use vink_identity::credential::ChallengeHandle;
+use vink_identity::email_code::{Code, EmailAddress};
 use vink_identity::external::{ExternalProvider, ExternalSignInHandle, ProviderSubject};
 use vink_identity::identifier::PasswordSubject;
 use vink_identity::outcome::{

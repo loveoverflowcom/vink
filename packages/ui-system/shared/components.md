@@ -396,6 +396,8 @@ VinkButton("Lưu", onPress = ::save, variant = ButtonVariant.Filled)
 - Chưa thay `vk-*` của app. Khi adoption (#23): thay từng control bằng component, xóa CSS cũ cùng
   PR, chạy `verify web`; không trộn hai bản của cùng control trên một màn.
 
+`PasswordManagerEmail` đặt ngay trước ô mật khẩu mới để trình quản lý mật khẩu nhận diện email đã xác minh. Trường email chỉ đọc, ẩn khỏi giao diện và thứ tự Tab, dùng `autocomplete="username"`. Ứng dụng kiểm tra email với phiên xác minh ở máy chủ.
+
 Native HTML forms: Checkbox nhận name/value tùy chọn; HiddenField chỉ serialize context do app validate, không hiển thị/focus và không có counterpart CMP. Preview field.form + native_get_fields_preserve_names_values_and_selected_state kiểm phần này.
 
 ## CMP interaction foundation (12/11/2026)

@@ -30,8 +30,9 @@ use crate::contract::{
     VerifyCredentialRequest, VerifyCredentialResponse, VerifyRegistrationRequest,
     VerifyRegistrationResponse,
 };
+use crate::credential::ChallengeHandle;
 use crate::delivery;
-use crate::email_code::{ChallengeHandle, Code, EmailAddress, RegistrationToken};
+use crate::email_code::{Code, EmailAddress, RegistrationToken};
 use crate::identifier::RawIdentifier;
 use crate::outcome::{
     ChallengeOutcome, EmailChangeOutcome, EmailChangeStart, NewSession, PasswordRegistrationError,
@@ -1786,7 +1787,7 @@ mod tests {
             serde_json::json!({"outcome":"rejected","reason":"unknown"})
         );
         // A well-formed credential needs storage: an outage is never "rejected".
-        let credential = crate::email_code::SessionCredential::generate(SessionPurpose::Product)
+        let credential = crate::credential::SessionCredential::generate(SessionPurpose::Product)
             .unwrap()
             .encode();
         let (status, answer) = send(
@@ -1801,7 +1802,7 @@ mod tests {
         );
         // #744: a credential of another purpose is refused before storage is read, so even an
         // outage answers `wrong_purpose`, never a fact; an unknown purpose is not the contract.
-        let staff = crate::email_code::SessionCredential::generate(SessionPurpose::Staff)
+        let staff = crate::credential::SessionCredential::generate(SessionPurpose::Staff)
             .unwrap()
             .encode();
         for body in [

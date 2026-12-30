@@ -53,7 +53,7 @@ impl AccountStore {
             )
             .bind(previous.id)
             .bind(address.as_str())
-            .bind(previous.recovery_hash().as_slice())
+            .bind(recovery_hash(previous).as_slice())
             .execute(&mut *tx)
             .await?;
             if closed.rows_affected() == 1 {
@@ -84,7 +84,7 @@ impl AccountStore {
         operation: Uuid,
     ) -> Result<Result<(), ChallengeRejection>, StoreError> {
         let closed = Ok(Err(ChallengeRejection::ChallengeClosed));
-        let handle_hash = handle.recovery_hash();
+        let handle_hash = recovery_hash(handle);
         let address: Option<String> = sqlx::query_scalar(
             "SELECT address FROM email_challenges WHERE id = $1 AND purpose = 'reset_password'
              AND reset_handle_hash = $2",
@@ -180,7 +180,7 @@ impl AccountStore {
         )
         .bind(handle.id)
         .bind(operation)
-        .bind(handle.recovery_hash().as_slice())
+        .bind(recovery_hash(handle).as_slice())
         .fetch_optional(&self.pool)
         .await?)
     }

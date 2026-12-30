@@ -11,7 +11,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::contract::ChallengeRejection;
-use crate::email_code::{ChallengeHandle, RegistrationToken, SessionCredential};
+use crate::credential::{ChallengeHandle, SessionCredential};
+use crate::email_code::RegistrationToken;
 use crate::external::{ExternalSignInHandle, OAuthNonce, OAuthState, PkceVerifier};
 
 #[derive(Debug)]
