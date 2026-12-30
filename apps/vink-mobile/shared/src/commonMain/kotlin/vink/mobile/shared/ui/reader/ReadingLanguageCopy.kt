@@ -45,11 +45,11 @@ data class ReaderCopy(
     val deletedAccount: String,
     val unknownAuthor: String,
     val moderatorBadge: String,
-    val botBadge: String,
     val imageFailed: String,
     private val retryImagePrefix: String,
     private val viewTagPrefix: String,
     private val resultPrefix: String,
+    val botBadge: String = "Bot",
 ) {
     /** Bilingual trigger accessible name from V3 spec so any reader can find the picker. */
     fun pickerTrigger(effective: ReadingLanguage): String =

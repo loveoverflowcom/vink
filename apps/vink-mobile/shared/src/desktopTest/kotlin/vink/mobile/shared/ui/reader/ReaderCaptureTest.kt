@@ -181,15 +181,19 @@ class ReaderCaptureTest {
         )
         val m6 = ReaderState.mount(workId)
         val botPublished = m6.state.complete(m6.load!!, ReaderOutcome.Published(botPub))
-        capture("reader-bot-published--light--narrow", botPublished, ThemePreference.Light, height = 640, fonts = fonts)
-        capture("reader-bot-published--dark--narrow", botPublished, ThemePreference.Dark, height = 640, fonts = fonts)
-        capture("reader-bot-published--light--narrow--text200", botPublished, ThemePreference.Light, fontScale = 2f, height = 1000, fonts = fonts)
-        capture("reader-bot-published--dark--narrow--text200", botPublished, ThemePreference.Dark, fontScale = 2f, height = 1000, fonts = fonts)
-
         val m7 = ReaderState.mount(workId)
         val botWithdrawn = m7.state.complete(m7.load!!, ReaderOutcome.ReviewWithdrawn(workId, longBotName, AccountKind.Bot))
-        capture("reader-bot-withdrawn--light--narrow--text200", botWithdrawn, ThemePreference.Light, fontScale = 2f, height = 800, fonts = fonts)
-        capture("reader-bot-withdrawn--dark--narrow--text200", botWithdrawn, ThemePreference.Dark, fontScale = 2f, height = 800, fonts = fonts)
+        for (width in listOf(320, 360)) {
+            val screen = if (width == 320) "320dp" else "narrow"
+            for (theme in listOf(ThemePreference.Light, ThemePreference.Dark)) {
+                for (scale in listOf(1f, 2f)) {
+                    val suffix = "${theme.value}--$screen" + if (scale == 2f) "--text200" else ""
+                    val height = if (scale == 2f) 1000 else 640
+                    capture("reader-bot-published--$suffix", botPublished, theme, scale, width, height, fonts)
+                    capture("reader-bot-withdrawn--$suffix", botWithdrawn, theme, scale, width, height, fonts)
+                }
+            }
+        }
 
         out.mkdirs()
         File(out, "contexts.json").writeText("{\n  ${contexts.joinToString(",\n  ")}\n}\n")

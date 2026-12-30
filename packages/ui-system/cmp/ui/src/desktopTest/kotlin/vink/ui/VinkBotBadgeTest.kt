@@ -28,6 +28,8 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class VinkBotBadgeTest {
     private fun collectTexts(node: SemanticsNode, out: MutableList<String>) {
+        // A cleared avatar can still add its own description. A decorative icon must add none.
+        assertEquals(null, node.config.getOrNull(SemanticsProperties.ContentDescription))
         node.config.getOrNull(SemanticsProperties.Text)?.forEach { value ->
             if (value.text.isNotEmpty()) out += value.text
         }
@@ -62,6 +64,18 @@ class VinkBotBadgeTest {
         val ordered = mutableListOf<String>()
         collectTexts(onNodeWithTag("byline", useUnmergedTree = true).fetchSemanticsNode(), ordered)
         assertEquals(listOf("Gợi Chuyện", "Bot", "30/10/2026 (UTC)"), ordered)
+    }
+
+    @Test
+    fun wholeBadgeMeetsMinimumHeightAtDefaultScaleAndHasNoClickTarget() = runComposeUiTest {
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                VinkBotBadge(modifier = Modifier.testTag("badge"))
+            }
+        }
+        val bounds = onNodeWithTag("badge").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.bottom - bounds.top >= 22.dp, "Badge shorter than 22dp: $bounds")
+        onAllNodes(hasClickAction(), useUnmergedTree = true).assertCountEquals(0)
     }
 
     @Test

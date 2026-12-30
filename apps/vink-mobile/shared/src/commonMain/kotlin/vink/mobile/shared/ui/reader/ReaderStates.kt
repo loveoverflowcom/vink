@@ -45,16 +45,16 @@ internal fun formatUtcDate(rfc3339: String): String {
 
 internal fun resolveAuthorUi(publication: Publication, copy: ReaderCopy = ReaderCopy.Vi): ReaderAuthorUi = when (val auth = publication.author) {
     is AuthorProjection.Linked -> {
-        val isBot = auth.author.accountKind == AccountKind.Bot && auth.author.penName.isNotBlank()
-        val conflicting = isBot && auth.author.isModerator == true
+        val isBot = auth.author.accountKind == AccountKind.Bot
+        val moderator = auth.author.isModerator == true
         ReaderAuthorUi(
             name = auth.author.penName.ifBlank { publication.authorDisplayName },
             identityKey = auth.author.handle.ifBlank { null },
             linked = auth.author,
-            // D1: at most one badge; when data conflicts, show Bot only and flag the conflict.
-            isModerator = auth.author.isModerator == true && !isBot,
-            isBot = isBot,
-            conflictingModeratorRole = conflicting,
+            // D1: a blank pen name hides the Bot badge, never restoring a conflicting role.
+            isModerator = moderator && !isBot,
+            isBot = isBot && auth.author.penName.isNotBlank(),
+            conflictingModeratorRole = isBot && moderator,
         )
     }
     is AuthorProjection.Deleted -> ReaderAuthorUi(

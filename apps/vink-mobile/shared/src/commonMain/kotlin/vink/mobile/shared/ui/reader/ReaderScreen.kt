@@ -474,6 +474,12 @@ private fun PublishedArticle(
     val document = remember(publication.document) { ReaderDocument.project(publication.document) }
     val effectiveTitle = remember(publication.title, copy) { displayTitle(publication.title, copy) }
     val authorUi = remember(publication, copy) { resolveAuthorUi(publication, copy) }
+    if (authorUi.conflictingModeratorRole) {
+        // One fixed diagnostic per visible conflict, without author or work identifiers.
+        LaunchedEffect(publication.workId, publication.revisionId) {
+            println("level=warn event=reader_bot_moderator_conflict")
+        }
+    }
     val allTags = remember(publication.tags, publication.childTags) {
         publication.tags + publication.childTags
     }

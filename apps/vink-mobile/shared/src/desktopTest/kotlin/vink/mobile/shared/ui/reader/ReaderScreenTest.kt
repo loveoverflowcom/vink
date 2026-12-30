@@ -16,14 +16,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.performFirstLinkClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -620,6 +622,24 @@ class ReaderScreenTest {
     )
 
     @Test
+    fun blankBotNameNeverPromotesConflictingModeratorRoleToFallback() = runComposeUiTest {
+        val linked = PublicAuthorRef("  ", "bot", "/@bot", null, isModerator = true, accountKind = AccountKind.Bot)
+        val publication = botPublication(authorName = "Tên dự phòng", author = AuthorProjection.Linked(linked))
+        val opening = ReaderState.mount(workA)
+        val state = opening.state.complete(opening.load!!, ReaderOutcome.Published(publication))
+        setContent {
+            VinkTheme(VinkPreferences(), systemDark = false) {
+                ReaderScreen(state = state, onIntent = {})
+            }
+        }
+        waitForIdle()
+        onNodeWithText("Tên dự phòng").assertExists()
+        onNodeWithText("Điều phối viên").assertDoesNotExist()
+        onNodeWithText("Bot").assertDoesNotExist()
+        assertTrue(resolveAuthorUi(publication).conflictingModeratorRole)
+    }
+
+    @Test
     fun botBadgeShowsForConfirmedBotInPublishedAndWithdrawnAndWinsOnConflict() = runComposeUiTest {
         val conflicting = botPublication(
             author = AuthorProjection.Linked(
@@ -754,6 +774,17 @@ class ReaderScreenTest {
         onAllNodes(hasText("Bot"), useUnmergedTree = true).assertCountEquals(0)
     }
 
+    private fun checkBadgeText(node: SemanticsNodeInteraction) {
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertEquals(1, layout.lineCount)
+        // With softWrap=false Skia can report overflow for an unconstrained paragraph.
+        // Compare the actual line to the allocated width and require every letter.
+        assertEquals("Bot".length, layout.getLineEnd(0, visibleEnd = true))
+        assertTrue(!layout.isLineEllipsized(0) && layout.getLineLeft(0) >= 0f && layout.getLineRight(0) <= layout.size.width)
+    }
+
     @Test
     fun longBotNameWrapsCleanlyAt320And360dpWith200PercentScaleInLightAndDark() {
         val longName = "Người Kể Chuyện Đêm Khuya Ở Những Thị Trấn Miền Thượng"
@@ -784,7 +815,8 @@ class ReaderScreenTest {
                 waitForIdle()
 
                 val nameBounds = onNodeWithText(longName, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
-                val badgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+                val badgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+                    .also { checkBadgeText(it) }.getUnclippedBoundsInRoot()
                 assertTrue(badgeBounds.left >= 0.dp && badgeBounds.right <= width, "Published badge overflow at $width dark=$dark: $badgeBounds")
                 assertTrue(badgeBounds.bottom - badgeBounds.top >= 22.dp, "Published badge height too small: $badgeBounds")
                 assertTrue(badgeBounds.top >= nameBounds.bottom - 1.dp, "Expected wrapped badge below long name at $width dark=$dark")
@@ -797,7 +829,8 @@ class ReaderScreenTest {
                 )
                 waitForIdle()
                 val wNameBounds = onNodeWithText(longName, useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
-                val wBadgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+                val wBadgeBounds = onNodeWithText("Bot", useUnmergedTree = true).assertIsDisplayed()
+                    .also { checkBadgeText(it) }.getUnclippedBoundsInRoot()
                 assertTrue(wBadgeBounds.left >= 0.dp && wBadgeBounds.right <= width, "Withdrawn badge overflow at $width dark=$dark: $wBadgeBounds")
                 assertTrue(wBadgeBounds.bottom - wBadgeBounds.top >= 22.dp, "Withdrawn badge height too small: $wBadgeBounds")
                 assertTrue(wBadgeBounds.top >= wNameBounds.bottom - 1.dp, "Expected wrapped withdrawn badge below long name at $width dark=$dark")
