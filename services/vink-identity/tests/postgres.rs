@@ -38,6 +38,8 @@ mod password;
 mod password_cutover;
 #[path = "postgres/registration.rs"]
 mod registration;
+#[path = "postgres/session_issuance_rollback.rs"]
+mod session_issuance_rollback;
 #[path = "postgres/session_purpose.rs"]
 mod session_purpose;
 

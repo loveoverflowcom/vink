@@ -10,7 +10,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 use vink_identity::accounts::{AccountChange, disable_account, revoke_purpose};
 use vink_identity::contract::{ChallengeRejection, CredentialRejection, SessionPurpose};
-use vink_identity::email_code::{EmailAddress, SessionCredential};
+use vink_identity::credential::SessionCredential;
+use vink_identity::email_code::EmailAddress;
 use vink_identity::outcome::{
     ChallengeOutcome, NewSession, PasswordSignInRejection, SignInOutcome, StaffSignInRejection,
     StaffSignInStart,
@@ -202,7 +203,7 @@ async fn one_account_holds_two_independent_purpose_bound_sessions(pool: PgPool) 
         "a password alone issues no Staff session"
     );
     let handle =
-        vink_identity::email_code::ChallengeHandle::parse(started["challenge"].as_str().unwrap())
+        vink_identity::credential::ChallengeHandle::parse(started["challenge"].as_str().unwrap())
             .unwrap();
     let code = rig.code(&handle, "staff_sign_in").await;
     let (status, issued) = rig
@@ -974,7 +975,7 @@ async fn protobuf_unix_socket_sessions_mfa_and_deletion_rollback_reconcile(pool:
         rpc_pb::sign_in_password_response::Outcome::SecondFactorRequired(s) => s.challenge,
         other => panic!("expected second factor required, got {other:?}"),
     };
-    let parsed_handle = vink_identity::email_code::ChallengeHandle::parse(&challenge).unwrap();
+    let parsed_handle = vink_identity::credential::ChallengeHandle::parse(&challenge).unwrap();
     let code = rig.code(&parsed_handle, "staff_sign_in").await;
 
     // 2. Staff complete sign-in -> Staff credential with both factors

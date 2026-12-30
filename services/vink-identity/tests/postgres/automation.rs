@@ -21,7 +21,8 @@ use vink_identity::accounts::{
 use vink_identity::authority::{Authority, MethodCapabilities};
 use vink_identity::automation::{AutomationToken, Label, TokenLifetime};
 use vink_identity::contract::{CredentialRejection, SessionPurpose};
-use vink_identity::email_code::{ChallengeHandle, Policy};
+use vink_identity::credential::ChallengeHandle;
+use vink_identity::email_code::Policy;
 use vink_identity::http::{IdentityState, Peer, router};
 use vink_identity::password::{Password, Username};
 use vink_identity::persistence::{SchemaState, migrate, schema_state};

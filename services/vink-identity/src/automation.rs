@@ -9,7 +9,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest, Sha256};
 
-use crate::email_code::{RandomUnavailable, random};
+use crate::credential::{RandomUnavailable, random};
 
 /// The authority of every automation subject. It differs from the native account authority, so
 /// a program's subject can never be read as a person's.
@@ -139,7 +139,7 @@ mod tests {
 
     #[test]
     fn a_token_hashes_in_its_own_domain() {
-        use crate::email_code::{SessionCredential, SessionPurpose};
+        use crate::credential::{SessionCredential, SessionPurpose};
         let session = SessionCredential::generate(SessionPurpose::Product).unwrap();
         let same_secret = session.encode().replacen("vink_s1_", TOKEN_PREFIX, 1);
         let token = AutomationToken::parse(&same_secret).unwrap();

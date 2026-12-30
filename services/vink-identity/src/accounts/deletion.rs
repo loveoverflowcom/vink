@@ -1,7 +1,8 @@
 //! Fresh proof for deletion, including disabled accounts. It never issues a session.
 use super::{AccountStore, ChallengeOutcome, ChallengeScope, StoreError, lock_proven_account};
 use crate::contract::ChallengeRejection;
-use crate::email_code::{ChallengeHandle, Code, EmailAddress};
+use crate::credential::ChallengeHandle;
+use crate::email_code::{Code, EmailAddress};
 use crate::identifier::PasswordSubject;
 use crate::outcome::{DeletionReceipt, DeletionRejection, PasswordSignInRejection};
 use sqlx::{Postgres, Transaction};
