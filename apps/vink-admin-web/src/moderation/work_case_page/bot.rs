@@ -30,6 +30,7 @@ pub(super) struct Controls {
     pub history: RwSignal<Option<api::ModerationHistory>>,
     pub history_failed: RwSignal<bool>,
     pub raised: RwSignal<bool>,
+    pub return_report: Memo<Option<String>>,
     pub claim: Callback<()>,
     pub release: Callback<()>,
     pub takeover: Callback<()>,
@@ -314,7 +315,10 @@ pub(super) fn page(
                         view! { <ul id="work-history-list" class="vk-admin-event-list">{rows}</ul> }.into_any()
                     }}
                 </details>
-                <a id="work-case-to-work" href=format!("/moderation/works/{}", case.work_id)>"Mở trang Tác phẩm"</a>
+                <a id="work-case-to-work" href=crate::feedback::state::with_report_return(
+                    &format!("/moderation/works/{}", case.work_id),
+                    ui.return_report.get_untracked().as_deref(),
+                )>"Mở trang Tác phẩm"</a>
                 <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
                     <crate::identity::ReferenceRow term="Mã ca" value_id="work-case-id" copy_id="work-copy-case-id" value=case.id />
                     <dt>"Phiên bản ca"</dt><dd id="work-case-version">{format!("v{}",case.version)}</dd>

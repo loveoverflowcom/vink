@@ -3,7 +3,7 @@
 //! cases, and full revision-grouped moderation history.
 
 use leptos::prelude::*;
-use leptos_router::hooks::{use_navigate, use_params_map};
+use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
     Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
@@ -14,10 +14,12 @@ use super::shared::{
     WorkHistorySection,
 };
 use super::state::{InFlightGuard, group_work_history, outcome_label};
-use super::{ModerationStore, back_to_queue_or};
+use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CorrectionVerdict, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
+use crate::feedback::FeedbackStore;
+use crate::feedback::state::{valid_report_return_path, with_report_return};
 use crate::reauth::Reauth;
 
 #[derive(Clone)]
@@ -57,10 +59,15 @@ fn corrected(result: api::WorkCorrection) -> String {
 #[component]
 pub fn WorkPage() -> impl IntoView {
     let store = ModerationStore::get();
+    let fb_store = FeedbackStore::get();
     let reauth = Reauth::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
+    let query = use_query_map();
     let work_id = Memo::new(move |_| params.with(|p| p.get("work_id").unwrap_or_default()));
+    let return_report = Memo::new(move |_| {
+        query.with(|q| q.get("from").and_then(|raw| valid_report_return_path(&raw)))
+    });
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::WorkPostReview, Failure>>);
@@ -140,7 +147,7 @@ pub fn WorkPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/moderation", &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -352,7 +359,10 @@ pub fn WorkPage() -> impl IntoView {
             });
             match reply {
                 Ok(opened) => {
-                    let target = format!("/moderation/cases/{}", opened.case_id);
+                    let target = with_report_return(
+                        &format!("/moderation/cases/{}", opened.case_id),
+                        return_report.get_untracked().as_deref(),
+                    );
                     navigate.with_value(|nav| nav(&target, Default::default()));
                 }
                 Err(err) => settle_write(wid, Err(err)),
@@ -383,7 +393,7 @@ pub fn WorkPage() -> impl IntoView {
     view! {
         <section id="work-page" class="vk-admin-page" aria-labelledby="work-page-heading">
             <div class="vk-admin-backbar">
-                <crate::BackToList id="work-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
+                <ModerationBackLink id="work-back" return_report on_queue_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="work-reload"
                     variant=ButtonVariant::Outlined

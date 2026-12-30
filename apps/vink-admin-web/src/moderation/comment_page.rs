@@ -3,7 +3,7 @@
 //! author-removal refusal, MOD-12 self-recusal, and append-only comment history.
 
 use leptos::prelude::*;
-use leptos_router::hooks::{use_navigate, use_params_map};
+use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
     Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
@@ -14,10 +14,12 @@ use super::shared::{
     StaleBanner,
 };
 use super::state::{CommentLifecycle, InFlightGuard, derive_comment_lifecycle};
-use super::{ModerationStore, back_to_queue_or};
+use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CommentDecisionAction, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
+use crate::feedback::FeedbackStore;
+use crate::feedback::state::valid_report_return_path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CommentDialogOp {
@@ -34,9 +36,14 @@ fn place(comment_id: &str) -> String {
 #[component]
 pub fn CommentPage() -> impl IntoView {
     let store = ModerationStore::get();
+    let fb_store = FeedbackStore::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
+    let query = use_query_map();
     let comment_id = Memo::new(move |_| params.with(|p| p.get("comment_id").unwrap_or_default()));
+    let return_report = Memo::new(move |_| {
+        query.with(|q| q.get("from").and_then(|raw| valid_report_return_path(&raw)))
+    });
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::CommentPostReview, Failure>>);
@@ -119,7 +126,7 @@ pub fn CommentPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/moderation", &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -255,7 +262,7 @@ pub fn CommentPage() -> impl IntoView {
     view! {
         <section id="comment-mod-page" class="vk-admin-page" aria-labelledby="comment-heading">
             <div class="vk-admin-backbar">
-                <crate::BackToList id="comment-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
+                <ModerationBackLink id="comment-back" return_report on_queue_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="comment-reload"
                     variant=ButtonVariant::Outlined

@@ -4,7 +4,7 @@
 mod bot;
 
 use leptos::prelude::*;
-use leptos_router::hooks::{use_navigate, use_params_map};
+use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, FieldVariant, Heading,
@@ -20,10 +20,12 @@ use super::state::{
     CaseConclusionError, InFlightGuard, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_origin_label,
     case_state_label, decision_request, group_work_history, internal_note_error,
 };
-use super::{ModerationStore, back_to_queue_or};
+use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CaseVerdict, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
+use crate::feedback::FeedbackStore;
+use crate::feedback::state::{valid_report_return_path, with_report_return};
 use crate::session::Gate;
 
 fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
@@ -67,9 +69,14 @@ async fn case_with_public_target(cid: &str) -> Result<(api::CaseDetail, bool), F
 #[component]
 pub fn WorkCasePage() -> impl IntoView {
     let store = ModerationStore::get();
+    let fb_store = FeedbackStore::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
+    let query = use_query_map();
     let case_id = Memo::new(move |_| params.with(|p| p.get("case_id").unwrap_or_default()));
+    let return_report = Memo::new(move |_| {
+        query.with(|q| q.get("from").and_then(|raw| valid_report_return_path(&raw)))
+    });
 
     let detail = RwSignal::new(None::<api::CaseDetail>);
     let public_target = StoredValue::new(false);
@@ -226,7 +233,7 @@ pub fn WorkCasePage() -> impl IntoView {
     });
 
     let go_back = move || {
-        back_to_queue_or("/moderation", &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -629,7 +636,7 @@ pub fn WorkCasePage() -> impl IntoView {
     view! {
         <section id="work-case-page" class="vk-admin-page" aria-labelledby="work-heading">
             <div class="vk-admin-backbar">
-                <crate::BackToList id="work-case-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
+                <ModerationBackLink id="work-case-back" return_report on_queue_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="work-case-reload"
                     variant=ButtonVariant::Outlined
@@ -671,7 +678,10 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_self_author = viewer_pid().as_deref() == Some(case.author_id.as_str());
                 let is_claimant = viewer_pid().as_deref() == case.claimed_by.as_deref();
                 let is_open = case.state != "concluded";
-                let work_href = format!("/moderation/works/{}", case.work_id);
+                let work_href = with_report_return(
+                    &format!("/moderation/works/{}", case.work_id),
+                    return_report.get_untracked().as_deref(),
+                );
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();
                 let bot = case.author_kind.as_deref() == Some("bot");
@@ -690,7 +700,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     return bot::page(case, title, doc, review, is_claimant, is_self_author, bot::Controls {
                         public: public_target.get_value(),
                         choice, reason_kind, kind_error, reason_input, reason_error, note_input, note_error,
-                        note_count, stale, locked, btn_state, action_notice, history, history_failed, raised,
+                        note_count, stale, locked, btn_state, action_notice, history, history_failed, raised, return_report,
                         claim: Callback::new(run_claim),
                         release: Callback::new(ask_release),
                         takeover: Callback::new(ask_takeover),

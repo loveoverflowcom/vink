@@ -250,7 +250,7 @@
       "source": "packages/ui-system/leptos/src/field.rs",
       "symbol": "Select",
       "entry": "field.select",
-      "consumer": "apps/vink-admin-web/src/feedback/detail_page.rs"
+      "consumer": "apps/vink-admin-web/src/system/audit_page.rs"
     },
     {
       "renderer": "leptos",

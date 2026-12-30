@@ -347,6 +347,71 @@ pub fn back_to_queue_or(fallback: &str, navigate: &impl Fn(&str)) {
     }
 }
 
+/// Back link for moderation detail pages: returns to the originating escalated report when
+/// `?from=` carries a valid internal report path (CHOICE-01); otherwise keeps “Kiểm duyệt & AI”.
+#[component]
+pub fn ModerationBackLink(
+    id: &'static str,
+    #[prop(into)] return_report: Signal<Option<String>>,
+    #[prop(into)] on_queue_back: Callback<()>,
+) -> impl IntoView {
+    let fb_store = crate::feedback::FeedbackStore::get();
+    let navigate = StoredValue::new_local(leptos_router::hooks::use_navigate());
+    move || match return_report.get() {
+        Some(report_path) => {
+            let click_path = report_path.clone();
+            view! {
+                <vink_ui::BackLink
+                    href=report_path
+                    label="báo cáo"
+                    show_destination=true
+                    attr:id=id
+                    on:click=move |ev: leptos::ev::MouseEvent| {
+                        if ev.button() == 0
+                            && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key())
+                        {
+                            ev.prevent_default();
+                            if let Some(report_id) =
+                                crate::feedback::state::report_id_from_return_path(&click_path)
+                            {
+                                fb_store.expect_return_to_conclusion(report_id);
+                            }
+                            navigate.with_value(|nav| nav(&click_path, Default::default()));
+                        }
+                    }
+                />
+            }
+            .into_any()
+        }
+        None => view! {
+            <crate::BackToList
+                id=id
+                href="/moderation"
+                label="Kiểm duyệt & AI"
+                on_back=on_queue_back
+            />
+        }
+        .into_any(),
+    }
+}
+
+/// Navigates back to the originating escalated report when `?from=` is valid, otherwise falls
+/// back to the moderation queue.
+pub fn navigate_back_from_moderation(
+    return_report: Option<String>,
+    fb_store: crate::feedback::FeedbackStore,
+    navigate: &impl Fn(&str),
+) {
+    if let Some(report_path) = return_report {
+        if let Some(report_id) = crate::feedback::state::report_id_from_return_path(&report_path) {
+            fb_store.expect_return_to_conclusion(report_id);
+        }
+        navigate(&report_path);
+    } else {
+        back_to_queue_or("/moderation", navigate);
+    }
+}
+
 pub fn restore_hub_scroll_and_focus(scroll_y: f64, focus_element_id: Option<String>) {
     #[cfg(target_arch = "wasm32")]
     {
