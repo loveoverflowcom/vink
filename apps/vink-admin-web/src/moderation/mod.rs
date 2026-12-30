@@ -30,6 +30,7 @@ pub struct ModerationStore {
     pub session: AdminSession,
     pub active_tab: RwSignal<QueueTab>,
     pub filter_text: RwSignal<String>,
+    pub work_filter: RwSignal<api::WorkQueueFilter>,
     pub works: RwSignal<QueueTabState<api::CaseSummary>>,
     pub comments: RwSignal<QueueTabState<api::CommentQueueEntry>>,
     pub appeals: RwSignal<QueueTabState<api::Appeal>>,
@@ -43,6 +44,7 @@ impl ModerationStore {
             session: AdminSession::get(),
             active_tab: RwSignal::new(QueueTab::Works),
             filter_text: RwSignal::new(String::new()),
+            work_filter: RwSignal::new(api::WorkQueueFilter::default()),
             works: RwSignal::new(QueueTabState::default()),
             comments: RwSignal::new(QueueTabState::default()),
             appeals: RwSignal::new(QueueTabState::default()),
@@ -55,6 +57,21 @@ impl ModerationStore {
 
     pub fn get() -> Self {
         expect_context::<Self>()
+    }
+
+    pub fn toggle_work_level(self, level: api::WorkLevelFilter) {
+        self.work_filter.update(|f| f.toggle_level(level));
+        self.refresh_tab(QueueTab::Works);
+    }
+
+    pub fn toggle_work_bot(self) {
+        self.work_filter.update(|f| f.toggle_bot());
+        self.refresh_tab(QueueTab::Works);
+    }
+
+    pub fn clear_work_filters(self) {
+        self.work_filter.set(api::WorkQueueFilter::default());
+        self.refresh_tab(QueueTab::Works);
     }
 
     pub fn select_tab(self, tab: QueueTab) {
@@ -161,8 +178,10 @@ impl ModerationStore {
         let Some(scope) = self.session.scope() else {
             return;
         };
+        let work_filter = self.work_filter.get_untracked();
         leptos::task::spawn_local(async move {
-            let reply = api::list_work_cases_page(ticket.cursor.as_deref(), Some(25)).await;
+            let reply =
+                api::list_work_cases_page(ticket.cursor.as_deref(), Some(25), work_filter).await;
             if self.works.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
                 return;
             }

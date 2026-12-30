@@ -1,5 +1,6 @@
 //! Queue position only: never a grant, frozen snapshot, or authority token.
 use super::ids::PrincipalId;
+use super::principal::PrincipalKind;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -13,11 +14,71 @@ pub enum QueueKind {
     // Admin cases when the same principal switches entrances.
     StaffWorks = 2,
 }
+
+/// Effective review-level bucket for the Staff work queue (`MOD-17`, D4).
+/// `Admin` covers both `review_level = admin` (including the work floor) and
+/// escalated cases of any author; `Moderator` covers everything else.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorkQueueLevelFilter {
+    Admin,
+    Moderator,
+}
+
+impl WorkQueueLevelFilter {
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "admin" => Some(Self::Admin),
+            "moderator" => Some(Self::Moderator),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Moderator => "moderator",
+        }
+    }
+
+    const fn tag(self) -> u8 {
+        match self {
+            Self::Admin => 1,
+            Self::Moderator => 2,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct WorkQueueFilters {
+    pub review_level: Option<WorkQueueLevelFilter>,
+    pub author_kind: Option<PrincipalKind>,
+}
+
+impl WorkQueueFilters {
+    pub const fn is_active(self) -> bool {
+        self.review_level.is_some() || self.author_kind.is_some()
+    }
+
+    const fn tags(self) -> [u8; 2] {
+        let level = match self.review_level {
+            None => 0,
+            Some(level) => level.tag(),
+        };
+        let author = match self.author_kind {
+            None => 0,
+            Some(PrincipalKind::Member) => 1,
+            Some(PrincipalKind::Bot) => 2,
+        };
+        [level, author]
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct QueueQuery {
     size: usize,
     scope: [u8; 32],
     after: Option<(OffsetDateTime, Uuid)>,
+    filters: WorkQueueFilters,
 }
 impl QueueQuery {
     pub fn parse(
@@ -26,6 +87,19 @@ impl QueueQuery {
         limit: Option<&str>,
         cursor: Option<&str>,
     ) -> Result<Self, &'static str> {
+        Self::parse_filtered(actor, kind, limit, cursor, WorkQueueFilters::default())
+    }
+
+    pub fn parse_filtered(
+        actor: PrincipalId,
+        kind: QueueKind,
+        limit: Option<&str>,
+        cursor: Option<&str>,
+        filters: WorkQueueFilters,
+    ) -> Result<Self, &'static str> {
+        if kind != QueueKind::StaffWorks && filters.is_active() {
+            return Err("query");
+        }
         let size = match limit {
             None => 50,
             Some(s) if !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) => s
@@ -39,10 +113,16 @@ impl QueueQuery {
         h.update(b"vink-moderation-queue-v1");
         h.update(actor.as_uuid().as_bytes());
         h.update([kind as u8, size as u8]);
+        // Preserve the exact v1 scope digest when unfiltered so existing fixtures and cursors stay valid.
+        if filters.is_active() {
+            h.update(b"\xfffilter:");
+            h.update(filters.tags());
+        }
         let mut query = Self {
             size,
             scope: h.finalize().into(),
             after: None,
+            filters,
         };
         if let Some(raw) = cursor {
             if raw.len() != 114 {
@@ -87,6 +167,9 @@ impl QueueQuery {
             }
         }
         h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+    }
+    pub fn filters(&self) -> WorkQueueFilters {
+        self.filters
     }
     pub fn size(&self) -> usize {
         self.size
@@ -139,5 +222,94 @@ mod tests {
         for raw in ["0", "101", "-1", "1.0", " 2", "9999999999999999999999999"] {
             assert!(QueueQuery::parse(actor, QueueKind::Works, Some(raw), None).is_err());
         }
+    }
+
+    #[test]
+    fn staff_work_queue_filters_are_staff_only_and_cursor_bound() {
+        let actor = PrincipalId::from_uuid(Uuid::from_u128(1));
+        let at = OffsetDateTime::UNIX_EPOCH;
+        let id = Uuid::from_u128(2);
+        let admin_only = WorkQueueFilters {
+            review_level: Some(WorkQueueLevelFilter::Admin),
+            author_kind: None,
+        };
+        let bot_only = WorkQueueFilters {
+            review_level: None,
+            author_kind: Some(PrincipalKind::Bot),
+        };
+        let admin_bot = WorkQueueFilters {
+            review_level: Some(WorkQueueLevelFilter::Admin),
+            author_kind: Some(PrincipalKind::Bot),
+        };
+        let mod_bot = WorkQueueFilters {
+            review_level: Some(WorkQueueLevelFilter::Moderator),
+            author_kind: Some(PrincipalKind::Bot),
+        };
+
+        assert_eq!(
+            QueueQuery::parse_filtered(actor, QueueKind::Works, None, None, admin_only)
+                .unwrap_err(),
+            "query"
+        );
+        assert_eq!(
+            QueueQuery::parse_filtered(actor, QueueKind::Appeals, None, None, bot_only)
+                .unwrap_err(),
+            "query"
+        );
+
+        let unfiltered = QueueQuery::parse(actor, QueueKind::StaffWorks, Some("2"), None).unwrap();
+        // The pre-filter v1 wire values for this fixed actor, limit, instant and ID.
+        assert_eq!(unfiltered.authority_key(true, &[]), "cc94879890e883c26f884a12b9af273cede220fc14520a46825f615b24cd30c5");
+        assert_eq!(unfiltered.cursor_after(at, id), "0177b0ab019ba0c3a98b3a81298a51e517ff4c359513c390a5164af992b80ec9b2000000000000000000000000000000000000000000000002");
+        let explicit_empty = QueueQuery::parse_filtered(
+            actor,
+            QueueKind::StaffWorks,
+            Some("2"),
+            None,
+            WorkQueueFilters::default(),
+        )
+        .unwrap();
+        assert_eq!(
+            unfiltered.authority_key(true, &[]),
+            explicit_empty.authority_key(true, &[])
+        );
+        assert_eq!(
+            unfiltered.cursor_after(at, id),
+            explicit_empty.cursor_after(at, id)
+        );
+
+        let q_admin =
+            QueueQuery::parse_filtered(actor, QueueKind::StaffWorks, Some("2"), None, admin_only)
+                .unwrap();
+        let c_admin = q_admin.cursor_after(at, id);
+        assert_eq!(
+            QueueQuery::parse_filtered(
+                actor,
+                QueueKind::StaffWorks,
+                Some("2"),
+                Some(&c_admin),
+                admin_only,
+            )
+            .unwrap()
+            .bounds(),
+            (Some(at), Some(id))
+        );
+        for other in [WorkQueueFilters::default(), bot_only, admin_bot, mod_bot] {
+            assert_eq!(
+                QueueQuery::parse_filtered(
+                    actor,
+                    QueueKind::StaffWorks,
+                    Some("2"),
+                    Some(&c_admin),
+                    other,
+                )
+                .unwrap_err(),
+                "cursor"
+            );
+        }
+        assert_ne!(
+            unfiltered.authority_key(true, &[]),
+            q_admin.authority_key(true, &[])
+        );
     }
 }

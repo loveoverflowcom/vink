@@ -2475,3 +2475,116 @@ body {
 .vk-admin-bot-case .vk-admin-ref[open] {
   padding-block-end: var(--vk-space-4);
 }
+
+/* D4 restores the saved window offset on Back. The status strip above the queue
+   can grow after focus returns. Do not let scroll anchoring apply that delta twice. */
+#moderation-page:has(#mod-work-filters) {
+  overflow-anchor: none;
+}
+
+/* D4 (#1292): share the search row when possible to keep the empty queue and lookup in view. */
+.vk-admin-work-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-filters .vk-ui-chip {
+  border-radius: var(--vk-radius-full);
+  background-color: var(--vk-surface-container-high);
+  color: var(--vk-on-surface);
+  padding-block: var(--vk-space-2);
+}
+
+.vk-admin-work-filters .vk-ui-chip[aria-pressed="true"] {
+  background-color: var(--vk-primary);
+  color: var(--vk-on-primary);
+}
+
+.vk-admin-work-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-1);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__excerpt {
+  font-family: var(--vk-font-reading);
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-body-size);
+  line-height: var(--vk-type-body-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2) var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+.vk-admin-work-card__author {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-card__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-2);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.vk-admin-work-card__level {
+  box-sizing: border-box;
+  gap: var(--vk-space-1);
+}
+
+.vk-admin-work-card__level > .vk-ui-icon {
+  flex: none;
+  inline-size: 0.9375rem;
+  block-size: 0.9375rem;
+}
+
+.vk-admin-work-card__origin {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+
+.vk-admin-work-card__hold {
+  margin-inline-start: auto;
+  box-sizing: border-box;
+  flex: none;
+}

@@ -470,6 +470,8 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(None::<Uuid>)
         .bind(2i64)
         .bind(false)
+        .bind(None::<&str>)
+        .bind(None::<&str>)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -486,6 +488,8 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(None::<Uuid>)
         .bind(51i64)
         .bind(false)
+        .bind(None::<&str>)
+        .bind(None::<&str>)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -516,6 +520,8 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
     .bind(None::<Uuid>)
     .bind(51i64)
     .bind(true)
+    .bind(None::<&str>)
+    .bind(None::<&str>)
     .fetch_one(&pool)
     .await
     .unwrap();
@@ -526,6 +532,24 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
             .to_string()
             .contains("principal_suspensions_active_key")
     );
+    let staff_filtered_plan: Value = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {}",
+        moderation::WORK_QUEUE_SQL
+    )))
+    .bind(actor)
+    .bind(true)
+    .bind(Vec::<Uuid>::new())
+    .bind(None::<time::OffsetDateTime>)
+    .bind(None::<Uuid>)
+    .bind(51i64)
+    .bind(true)
+    .bind(Some("admin"))
+    .bind(Some("bot"))
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    println!("WORK_STAFF_FILTERED_PLAN={staff_filtered_plan}");
+    assert_eq!(staff_filtered_plan[0]["Plan"]["Actual Rows"], 0);
     assert_eq!(global_plan[0]["Plan"]["Actual Rows"], 51);
     assert!(
         global_plan
@@ -545,6 +569,8 @@ async fn moderation_queue_large_sparse_query_plans(pool: PgPool) {
         .bind(Some(id(5900)))
         .bind(51i64)
         .bind(false)
+        .bind(None::<&str>)
+        .bind(None::<&str>)
         .fetch_one(&pool)
         .await
         .unwrap();
@@ -988,4 +1014,246 @@ async fn moderation_queue_filters_admin_before_limit_on_both_entrances(pool: PgP
     ] {
         refused(&app, &path, actor, StatusCode::UNPROCESSABLE_ENTITY).await;
     }
+}
+
+/// D4 / CHOICE-01 A (#1292): Staff work queue filters by effective review level (with escalated
+/// cases bucketed into `admin`) and author kind before pagination, binding both into the cursor.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_work_queue_filters_level_escalated_and_bot_across_pages(pool: PgPool) {
+    use prost::Message;
+    use vink_app::http::proto::moderation_pb::WorkModerationPage;
+
+    let app = app(&pool).await;
+    dev_seed::apply(&pool).await.unwrap();
+    let actor = dev_seed::OTHER_PRINCIPAL;
+    appoint(&pool, actor).await;
+    crate::work_moderation::seat_admin(&pool, actor).await;
+
+    let bot = crate::work_moderation::review_level::create_bot(&pool, "Bot Hàng Chờ")
+        .await
+        .as_uuid();
+    let member = dev_seed::SAMPLE_AUTHOR;
+    let seed_case = |n: i32,
+                     owner: Uuid,
+                     min_level: &'static str,
+                     rev_level: &'static str,
+                     state: &'static str| {
+        let pool = pool.clone();
+        async move {
+            let wid = id(n);
+            let at = time::OffsetDateTime::from_unix_timestamp(1794787200 + i64::from(n)).unwrap();
+            sqlx::query("INSERT INTO works(id, owner_id) VALUES ($1, $2)")
+                .bind(wid)
+                .bind(owner)
+                .execute(&pool)
+                .await
+                .unwrap();
+            sqlx::query(
+                "INSERT INTO revisions(id, work_id, title, document, content_hash, created_by) \
+                 VALUES ($1, $1, $2, '{\"format\":\"default\",\"source\":\"Nội dung lọc hàng chờ\"}', repeat('a', 64), $3)",
+            )
+            .bind(wid)
+            .bind(format!("[Mẫu] Ca {n}"))
+            .bind(owner)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO work_publications(work_id, audience, lifecycle, generation, intent_revision_id, intent_generation, ever_public, public_epoch, policy_version, min_review_level) \
+                 VALUES ($1, 'public', 'active', 2, $1, 2, '{}', 0, 1, $2)",
+            )
+            .bind(wid)
+            .bind(min_level)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO work_revision_moderation(work_id, revision_id, moderation, decision_version, policy_version, review_level) \
+                 VALUES ($1, $1, 'pending', 1, 1, $2)",
+            )
+            .bind(wid)
+            .bind(rev_level)
+            .execute(&pool)
+            .await
+            .unwrap();
+            sqlx::query(
+                "INSERT INTO moderation_cases(id, subject_kind, work_id, revision_id, content_digest, decision_version, target_content_owner, target_work_owner, origin, version, state, created_at) \
+                 VALUES ($1, 'work_revision', $1, $1, repeat('a', 64), 1, $2, $2, 'human_policy', 1, $3, $4)",
+            )
+            .bind(wid)
+            .bind(owner)
+            .bind(state)
+            .bind(at)
+            .execute(&pool)
+            .await
+            .unwrap();
+            wid.to_string()
+        }
+    };
+
+    let m_auto_1 = seed_case(1, member, "automatic", "automatic", "queued").await;
+    let b_mod_1 = seed_case(2, bot, "moderator", "moderator", "queued").await;
+    let m_esc = seed_case(3, member, "automatic", "automatic", "escalated").await;
+    let b_mod_esc = seed_case(4, bot, "moderator", "moderator", "escalated").await;
+    let b_admin_rev = seed_case(5, bot, "moderator", "admin", "queued").await;
+    let b_admin_floor = seed_case(6, bot, "admin", "moderator", "queued").await;
+    let b_mod_2 = seed_case(7, bot, "moderator", "moderator", "queued").await;
+    let m_auto_2 = seed_case(8, member, "automatic", "automatic", "queued").await;
+    let b_mod_3 = seed_case(9, bot, "moderator", "moderator", "queued").await;
+
+    let staff = "/api/v1/staff/moderation/works/queue/page";
+    let collect = |query: &str| {
+        let app = app.clone();
+        let query = query.to_owned();
+        async move {
+            let mut ids = Vec::new();
+            let mut cursor: Option<String> = None;
+            let mut first_cursor: Option<String> = None;
+            let mut pages = 0usize;
+            let mut first = format!("{staff}?limit=2");
+            if !query.is_empty() {
+                first.push('&');
+                first.push_str(&query);
+            }
+            loop {
+                assert!(pages < 5, "unexpected continuation for {query}");
+                let path = match cursor.as_deref() {
+                    Some(c) => format!("{first}&cursor={c}"),
+                    None => first.clone(),
+                };
+                let p = page(&app, &path, actor).await;
+                pages += 1;
+                if pages == 1 {
+                    first_cursor = p["next_cursor"].as_str().map(str::to_owned);
+                }
+                for row in p["items"].as_array().unwrap() {
+                    ids.push(row["id"].as_str().unwrap().to_owned());
+                }
+                match p["next_cursor"].as_str() {
+                    Some(next) => cursor = Some(next.to_owned()),
+                    None => break,
+                }
+            }
+            (ids, pages, first_cursor)
+        }
+    };
+
+    let (all_ids, pages, _) = collect("").await;
+    assert_eq!(pages, 5);
+    assert_eq!(
+        all_ids,
+        (1..=9).map(|n| id(n).to_string()).collect::<Vec<_>>()
+    );
+    let (members, pages, _) = collect("author_kind=member").await;
+    assert_eq!(pages, 2);
+    assert_eq!(members, [m_auto_1.clone(), m_esc.clone(), m_auto_2.clone()]);
+    let (admin_ids, admin_pages, admin_cursor) = collect("review_level=admin").await;
+    assert_eq!(admin_pages, 2);
+    assert_eq!(
+        admin_ids,
+        vec![
+            m_esc.clone(),
+            b_mod_esc.clone(),
+            b_admin_rev.clone(),
+            b_admin_floor.clone()
+        ]
+    );
+
+    let (mod_ids, mod_pages, _) = collect("review_level=moderator").await;
+    assert_eq!(mod_pages, 3);
+    assert_eq!(
+        mod_ids,
+        vec![
+            m_auto_1.clone(),
+            b_mod_1.clone(),
+            b_mod_2.clone(),
+            m_auto_2.clone(),
+            b_mod_3.clone()
+        ]
+    );
+    let mut union: Vec<_> = admin_ids.iter().chain(mod_ids.iter()).cloned().collect();
+    union.sort();
+    let mut all_sorted = all_ids.clone();
+    all_sorted.sort();
+    assert_eq!(union, all_sorted);
+
+    let (bot_ids, bot_pages, _) = collect("author_kind=bot").await;
+    assert_eq!(bot_pages, 3);
+    assert_eq!(
+        bot_ids,
+        vec![
+            b_mod_1.clone(),
+            b_mod_esc.clone(),
+            b_admin_rev.clone(),
+            b_admin_floor.clone(),
+            b_mod_2.clone(),
+            b_mod_3.clone()
+        ]
+    );
+
+    let (admin_bot_ids, admin_bot_pages, _) = collect("review_level=admin&author_kind=bot").await;
+    assert_eq!(admin_bot_pages, 2);
+    assert_eq!(admin_bot_ids, vec![b_mod_esc, b_admin_rev, b_admin_floor]);
+
+    let (mod_bot_ids, mod_bot_pages, _) = collect("review_level=moderator&author_kind=bot").await;
+    assert_eq!(mod_bot_pages, 2);
+    assert_eq!(mod_bot_ids, vec![b_mod_1, b_mod_2, b_mod_3]);
+
+    // Empty result returns an empty page and null cursor.
+    sqlx::query("UPDATE moderation_cases SET state = 'closed', close_reason = 'superseded' WHERE id = ANY($1)")
+        .bind(&[id(2), id(4), id(5), id(6), id(7), id(9)][..])
+        .execute(&pool)
+        .await
+        .unwrap();
+    let empty = page(&app, &format!("{staff}?limit=2&author_kind=bot"), actor).await;
+    assert_eq!(empty["items"].as_array().unwrap().len(), 0);
+    assert!(empty["next_cursor"].is_null());
+
+    // Reusing a cursor under a different filter (or unfiltered) fails closed.
+    let c = admin_cursor.unwrap();
+    for path in [
+        format!("{staff}?limit=2&cursor={c}"),
+        format!("{staff}?limit=2&review_level=moderator&cursor={c}"),
+        format!("{staff}?limit=2&author_kind=bot&cursor={c}"),
+        format!("{staff}?limit=2&review_level=admin&author_kind=bot&cursor={c}"),
+    ] {
+        refused(&app, &path, actor, StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
+
+    // Invalid values and Product filters fail closed.
+    for path in [
+        format!("{staff}?review_level=automatic"),
+        format!("{staff}?author_kind=other"),
+        format!("{WORKS}?review_level=admin"),
+        format!("{WORKS}?author_kind=bot"),
+        format!("{APPEALS}?review_level=moderator"),
+        format!("{APPEALS}?author_kind=bot"),
+    ] {
+        refused(&app, &path, actor, StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
+
+    // Protobuf response matches JSON for a filtered page.
+    let json_filtered = page(&app, &format!("{staff}?limit=2&review_level=admin"), actor).await;
+    let (status, _, pb_bytes) = send_raw_request(
+        &app,
+        "GET",
+        &format!("{staff}?limit=2&review_level=admin"),
+        Some(actor),
+        &[("accept", "application/protobuf")],
+        vec![],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let pb_page = WorkModerationPage::decode(pb_bytes.as_slice()).unwrap();
+    assert_eq!(
+        pb_page.authority_key,
+        json_filtered["authority_key"].as_str().unwrap()
+    );
+    assert_eq!(
+        pb_page.items.len(),
+        json_filtered["items"].as_array().unwrap().len()
+    );
+    assert_eq!(pb_page.items[0].id, m_esc);
+    assert_eq!(pb_page.items[0].author_kind.as_deref(), Some("member"));
+    assert!(pb_page.next_cursor.is_none());
 }

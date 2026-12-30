@@ -3,7 +3,7 @@
 // & revision/comment history) against live `vink-app`, `vink-identity`, loopback `admin-host`,
 // and dedicated scratch PostgreSQL (`vink_admin_moderation_scratch_web`).
 import { narrowIdentity } from './admin-identity.mjs';
-import { checkTabs } from './visual-evidence.mjs';
+import { checkTabs, collectElementAccessibility } from './visual-evidence.mjs';
 import { chooseAudience, sendToReview } from './editor-panel.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -361,6 +361,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const pubA = await (await fetch(`${base}/api/v1/works/${workA}/publication`)).json().catch(() => null);
   check(pubA && pubA.revision_id === revA, '#880 AC-02: approved workA is now live publicly at exact revision');
 
+  await botQueue(staff, staff2, origin, revA, principalAuthor, check);
   await botCases(staff, staff2, origin, revA, check);
 
   // ---- AC-03: Appeal 5m step-up conclusion + Proactive work correction 5m step-up -----------
@@ -919,4 +920,330 @@ async function botCases(staff, staff2, origin, source, check) {
   await staff.waitFor(q('#work-author-message'), 'policy message on public intervention');
   check(await staff.eval("!document.querySelector('#work-reason-kind') && document.querySelector('#work-decision').innerText.includes('vi phạm quy tắc')"),
     '#1292 AC-04: an intervention on the public revision never offers editorial rejection');
+}
+
+function scratchSql(input) {
+  const db = new URL(process.env.DATABASE_URL);
+  assert.equal(db.pathname, '/vink_admin_moderation_scratch_web');
+  assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname));
+  return execFileSync('psql', ['-XAtq', '-v', 'ON_ERROR_STOP=1'], {
+    env: {
+      ...process.env, PGDATABASE: db.pathname.slice(1), PGHOST: db.hostname.replace(/^\[(.*)\]$/, '$1'),
+      PGPORT: db.port, PGUSER: decodeURIComponent(db.username), PGPASSWORD: decodeURIComponent(db.password),
+    }, encoding: 'utf8', input, stdio: ['pipe', 'pipe', 'pipe'],
+  }).trim();
+}
+
+async function queueLayout(page, state, target, check) {
+  const failures = [];
+  try {
+    for (const width of [390, 768, 1280]) for (const scale of [100, 200]) for (const theme of ['light', 'dark']) {
+      await page.viewport(width, 900);
+      await page.send('Emulation.setEmulatedMedia', { features: [
+        { name: 'prefers-color-scheme', value: theme }, { name: 'prefers-reduced-motion', value: 'reduce' },
+      ] });
+      await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
+      await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+      await page.eval(`document.querySelector('${target}').scrollIntoView({ block: '${state === 'mixed' ? 'start' : 'center'}', behavior: 'instant' })`);
+      const fits = await page.eval(`(() => {
+        const root = document.documentElement;
+        const wide = [...document.querySelectorAll('#mod-work-filters *, #mod-list *')].filter(el => {
+          const box = el.getBoundingClientRect();
+          return box.width > 1 && (box.left < -1 || box.right > root.clientWidth + 1);
+        });
+        const pill = document.querySelector('.vk-admin-work-card__level[data-kind=warn]');
+        const shield = pill.querySelector('svg');
+        const size = parseFloat(getComputedStyle(root).fontSize);
+        const iconSize = shield.getBoundingClientRect().width;
+        const luminance = rgb => {
+          const [r, g, b] = rgb.match(/[0-9]+/g).map(channel => {
+            const c = Number(channel) / 255;
+            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+          });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const legible = [...document.querySelectorAll('#mod-work-filters button, #mod-list .vk-admin-pill, #mod-list .vk-admin-bot-label')].every(el => {
+          const style = getComputedStyle(el);
+          const a = luminance(style.backgroundColor), b = luminance(style.color);
+          return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5;
+        });
+        return legible && root.scrollWidth <= innerWidth && !wide.length &&
+          size === 16 * ${scale} / 100 && matchMedia('(prefers-color-scheme: ${theme})').matches &&
+          Boolean(document.querySelector('.vk-admin-bot-label [data-icon=smart-toy]')) &&
+          iconSize >= size * 0.85 && iconSize <= size * 1.2 &&
+          getComputedStyle(shield.querySelector('path')).fill === getComputedStyle(pill).color;
+      })()`);
+      if (!fits) failures.push(`${width}/${scale}/${theme}`);
+      await page.capture(`admin-1292-queue-${state}-${width}x900-${scale}-${theme}`, {
+        scenario: '#1292-admin-bot-queue', state, target,
+        requestedScene: { width, height: 900, scale, theme: 'system' }, emulatedColorScheme: theme,
+        boundary: 'Admin CSR · App + Identity + PostgreSQL scratch',
+      });
+    }
+  } finally {
+    await page.eval("document.documentElement.style.removeProperty('font-size')");
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+    await page.viewport(1440, 900);
+  }
+  check(!failures.length, `#1292 AC-07: queue ${state} fits and chip contrast is at least 4.5:1 in light/dark at 390/768/1280 and 100/200% root text ${failures.join(', ')}`);
+}
+
+// D4 / AC-01 (#1292): Bot label, review-level badge, escalated hiding, member origin retention,
+// Staff API filtering across multiple pages, empty states, keyboard focus, Back restoration and layout.
+async function botQueue(staff, staff2, origin, source, memberAuthor, check) {
+  assert.match(source, /^[0-9a-f-]{36}$/);
+  assert.match(memberAuthor, /^[0-9a-f-]{36}$/);
+  const waitLoaded = (label) => staff.waitFor(
+    "document.querySelector('#mod-results .vk-ui-panel, #mod-list') && " +
+    "!document.querySelector('#mod-summary')?.dataset.waiting",
+    label,
+  );
+  const pressed = (id) => staff.eval(`document.getElementById('${id}')?.getAttribute('aria-pressed') === 'true'`);
+  const listIds = () => staff.eval(`[...document.querySelectorAll('#mod-list > li')].map(li => li.dataset.modItem.replace('case:', ''))`);
+
+  await staff.goto(origin + '/moderation');
+  await staff.waitFor(q('#mod-work-filters'), 'D4 work filter chips rendered');
+  await waitLoaded('empty unfiltered works queue');
+  check(
+    await staff.eval("document.querySelector('#mod-results')?.innerText.includes('Không có bài chờ duyệt')"),
+    '#1292 AC-01: unfiltered empty queue says Không có bài chờ duyệt',
+  );
+
+  // Empty states for bot-only, combined, admin, and moderator filters.
+  await staff.click('#mod-filter-bot');
+  await waitLoaded('empty bot filter');
+  check(
+    await staff.eval("document.querySelector('#mod-results')?.innerText.includes('Không có bài của bot đang chờ')"),
+    '#1292 AC-01: empty bot filter shows exact copy',
+  );
+  await staff.click('#mod-filter-level-admin');
+  await waitLoaded('empty combined filter');
+  check(
+    await staff.eval("document.querySelector('#mod-results')?.innerText.includes('Không có bài khớp bộ lọc')"),
+    '#1292 AC-01: empty combined filter shows exact copy',
+  );
+  await staff.click('#mod-results button');
+  await staff.waitFor(
+    "document.activeElement?.id === 'mod-filter-level-admin' && " +
+    "document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'false' && " +
+    "document.getElementById('mod-filter-level-admin')?.getAttribute('aria-pressed') === 'false'",
+    'Bỏ lọc clears all chips and focuses Cần Admin duyệt',
+  );
+  await staff.click('#mod-filter-level-admin');
+  await waitLoaded('empty admin filter');
+  check(
+    await staff.eval("document.querySelector('#mod-results')?.innerText.includes('Không có bài cần Admin duyệt')"),
+    '#1292 AC-01: empty admin filter shows exact copy',
+  );
+  await staff.click('#mod-filter-level-moderator');
+  await waitLoaded('empty moderator filter');
+  check(
+    !(await pressed('mod-filter-level-admin')) && (await pressed('mod-filter-level-moderator')) &&
+    await staff.eval("document.querySelector('#mod-results')?.innerText.includes('Không có bài Moderator duyệt được')"),
+    '#1292 AC-01: switching level chip clears the other level and shows empty moderator copy',
+  );
+  await staff.click('#mod-results button');
+  await staff.waitFor("document.activeElement?.id === 'mod-filter-level-admin'", 'clear returns focus to admin chip');
+
+  // Seed 36 open cases across 2+ pages (Admin requests limit=25): 30 bot + 6 member.
+  const bot = createBot('Bản tin Sách mới');
+  const seeded = [];
+  const seed = (idx, owner, minLevel, revLevel, state, originKind, title) => {
+    const work = randomUUID(), rev = randomUUID(), id = randomUUID();
+    const ts = new Date(Date.UTC(2026, 10, 16, 0, 0, idx)).toISOString();
+    const safeTitle = title.replace(/'/g, "''");
+    seeded.push({ id, work, rev, isBot: owner === bot, isAdminBucket: state === 'escalated' || minLevel === 'admin' || revLevel === 'admin' });
+    scratchSql(`
+      BEGIN;
+      INSERT INTO works(id,owner_id) VALUES ('${work}','${owner}');
+      INSERT INTO revisions(id,work_id,title,document,content_hash,created_by)
+        SELECT '${rev}','${work}','${safeTitle}',document,content_hash,'${owner}' FROM revisions WHERE id='${source}';
+      INSERT INTO work_publications(work_id,audience,lifecycle,generation,intent_revision_id,intent_generation,
+          ever_public,public_epoch,policy_version,min_review_level)
+        VALUES ('${work}','public','active',2,'${rev}',2,'{}',0,1,'${minLevel}');
+      INSERT INTO work_revision_moderation(work_id,revision_id,moderation,decision_version,policy_version,review_level)
+        VALUES ('${work}','${rev}','pending',1,1,'${revLevel}');
+      INSERT INTO moderation_cases(id,subject_kind,work_id,revision_id,content_digest,decision_version,
+          target_content_owner,target_work_owner,origin,version,state,created_at)
+        SELECT '${id}','work_revision',work_id,id,content_hash,1,'${owner}','${owner}','${originKind}',1,'${state}','${ts}'
+        FROM revisions WHERE id='${rev}';
+      COMMIT;`);
+    return id;
+  };
+
+  try {
+    const memberAutoFirst = seed(1, memberAuthor, 'automatic', 'automatic', 'queued', 'evaluator_uncertain', '[Mẫu] Thành viên chờ duyệt 1');
+    const memberEsc = seed(2, memberAuthor, 'automatic', 'automatic', 'escalated', 'evaluator_uncertain', '[Mẫu] Thành viên đã chuyển Admin');
+    const botAdminRev = seed(3, bot, 'moderator', 'admin', 'queued', 'human_policy', '[Mẫu] Bot cần Admin theo bản gửi');
+    const botAdminFloor = seed(4, bot, 'admin', 'moderator', 'queued', 'human_policy', '[Mẫu] Bot cần Admin theo tác phẩm');
+    const botEsc = seed(5, bot, 'moderator', 'moderator', 'escalated', 'human_policy', '[Mẫu] Bot đã chuyển Admin');
+    const botModIds = [];
+    for (let i = 1; i <= 27; i++) {
+      botModIds.push(seed(10 + i, bot, 'moderator', 'moderator', 'queued', 'human_policy', `[Mẫu] Bot Moderator ${String(i).padStart(2, '0')}`));
+    }
+    for (let i = 1; i <= 4; i++) {
+      seed(40 + i, memberAuthor, 'automatic', 'automatic', 'queued', 'evaluator_uncertain', `[Mẫu] Thành viên chờ duyệt ${i + 1}`);
+    }
+
+    assert.equal(seeded.length, 36);
+    for (const [viewer, id] of [[staff, botModIds[0]], [staff2, botModIds[1]]]) {
+      const claim = await post(viewer, `/api/v1/staff/moderation/works/cases/${id}/claim`, { expected_version: 1 });
+      assert.equal(claim.status, 200);
+    }
+    await waitLoaded('unfiltered queue before refresh');
+    await staff.click('#mod-reload-tab');
+    await staff.waitFor(q(`#mod-item-case-${memberAutoFirst}`), 'seeded queue page 1 loaded');
+
+    const cardFacts = (id) => staff.eval(`(() => {
+      const el = document.getElementById('mod-item-case-${id}');
+      if (!el) return null;
+      return {
+        bot: el.querySelector('.vk-admin-bot-label')?.textContent.trim() ?? null,
+        level: el.querySelector('.vk-admin-work-card__level')?.textContent.trim() ?? null,
+        levelKind: el.querySelector('.vk-admin-work-card__level')?.dataset.kind ?? null,
+        levelIcon: Boolean(el.querySelector('.vk-admin-work-card__level svg')),
+        hold: el.querySelector('.vk-admin-work-card__hold')?.textContent.trim() ?? null,
+        origin: el.querySelector('[data-case-origin]')?.textContent.trim() ?? null,
+      };
+    })()`);
+
+    assert.deepEqual(await cardFacts(memberAutoFirst), {
+      bot: null, level: null, levelKind: null, levelIcon: false, hold: null, origin: 'AI chưa chắc chắn',
+    });
+    assert.deepEqual(await cardFacts(memberEsc), {
+      bot: null, level: null, levelKind: null, levelIcon: false, hold: 'Đã chuyển Admin', origin: 'AI chưa chắc chắn',
+    });
+    assert.deepEqual(await cardFacts(botAdminRev), {
+      bot: 'Bot', level: 'Cần Admin duyệt', levelKind: 'warn', levelIcon: true, hold: null, origin: null,
+    });
+    assert.deepEqual(await cardFacts(botAdminFloor), {
+      bot: 'Bot', level: 'Cần Admin duyệt', levelKind: 'warn', levelIcon: true, hold: null, origin: null,
+    });
+    assert.deepEqual(await cardFacts(botEsc), {
+      bot: 'Bot', level: null, levelKind: null, levelIcon: false, hold: 'Đã chuyển Admin', origin: null,
+    });
+    assert.deepEqual(await cardFacts(botModIds[0]), {
+      bot: 'Bot', level: 'Moderator duyệt được', levelKind: 'neutral', levelIcon: false, hold: 'Bạn đang duyệt', origin: null,
+    });
+    assert.equal((await cardFacts(botModIds[1])).hold, 'Người khác đang duyệt');
+    const group = await collectElementAccessibility(staff, '#mod-work-filters');
+    assert.equal(group.ax.role, 'group');
+    assert.equal(group.ax.name, 'Lọc hàng chờ');
+    const link = await collectElementAccessibility(staff, `#mod-item-case-${botAdminRev}`);
+    check(link.ax.role === 'link' && link.ax.name.includes('Bản tin Sách mới Bot'),
+      '#1292 AC-01: Chrome reads the pen name immediately before Bot in the queue link');
+    check(true, '#1292 AC-01/06: queue cards show Bot chip, effective level, hide level on escalated, and keep member origin');
+
+    await queueLayout(staff, 'mixed', '#mod-work-filters', check);
+    await queueLayout(staff, 'card', '.vk-admin-work-card__level[data-kind=warn]', check);
+
+    // Filter Bot across 2 pages (25 + 5 = 30).
+    const expectedBot = seeded.filter(c => c.isBot).map(c => c.id);
+    const expectedAdmin = seeded.filter(c => c.isAdminBucket).map(c => c.id);
+    const expectedAdminBot = seeded.filter(c => c.isAdminBucket && c.isBot).map(c => c.id);
+    const expectedMod = seeded.filter(c => !c.isAdminBucket).map(c => c.id);
+
+    await staff.click('#mod-filter-bot');
+    await waitLoaded('bot page 1');
+    await staff.waitFor("Boolean(document.querySelector('#mod-more-btn')) && document.querySelectorAll('#mod-list > li').length === 25", 'bot filter page 1 has 25 rows + Load more');
+    await setInput(staff, '#mod-q', 'Moderator 27');
+    await staff.waitFor("document.querySelector('#mod-results .vk-ui-panel')?.innerText.includes('Không có mục đã tải') && Boolean(document.querySelector('#mod-more-btn'))",
+      'a local miss on page one keeps pagination available');
+    await staff.click('#mod-more-btn');
+    await staff.waitFor(`!document.querySelector('#mod-more-btn') && Boolean(document.getElementById('mod-item-case-${botModIds[26]}'))`, 'bot filter page 2 includes the requested row');
+    assert.deepEqual(await listIds(), [botModIds[26]]);
+    await setInput(staff, '#mod-q', 'không khớp mục nào');
+    await staff.waitFor(q('#mod-results .vk-ui-panel button'), 'local clear action on last page');
+    await staff.click('#mod-results .vk-ui-panel button');
+    await staff.waitFor("document.activeElement?.id === 'mod-q' && !document.getElementById('mod-q').value && document.querySelectorAll('#mod-list > li').length === 30", 'clear only local query and focus search');
+    assert.equal(await pressed('mod-filter-bot'), true);
+    assert.deepEqual(await listIds(), expectedBot);
+    check(true, '#1292 AC-01: bot filter returns exact 30 cases across 2 pages with no gaps or duplicates');
+
+    // Combine with Cần Admin duyệt (3 bot cases).
+    await staff.click('#mod-filter-level-admin');
+    await staff.waitFor("document.querySelectorAll('#mod-list > li').length === 3", 'combined admin+bot filter returns 3 rows');
+    assert.deepEqual(await listIds(), expectedAdminBot);
+
+    // Turn off Bài của bot -> Cần Admin duyệt returns 4 cases (includes member escalated).
+    await staff.click('#mod-filter-bot');
+    await staff.waitFor("document.querySelectorAll('#mod-list > li').length === 4", 'admin-only filter returns 4 rows incl. escalated member');
+    assert.deepEqual(await listIds(), expectedAdmin);
+
+    // Switch to Moderator duyệt được across 2 pages (25 + 7 = 32).
+    await staff.click('#mod-filter-level-moderator');
+    await staff.waitFor("Boolean(document.querySelector('#mod-more-btn')) && document.querySelectorAll('#mod-list > li').length === 25", 'moderator filter page 1 has 25 rows');
+    assert.equal(await pressed('mod-filter-level-admin'), false);
+    await staff.click('#mod-more-btn');
+    await staff.waitFor("!document.querySelector('#mod-more-btn') && document.querySelectorAll('#mod-list > li').length === 32", 'moderator filter page 2 loads all 32 rows');
+    assert.deepEqual(await listIds(), expectedMod);
+    check(true, '#1292 AC-01: admin and moderator filters partition the queue across multiple pages');
+
+    // Dispatch several changes in one turn while the previous pages are in flight.
+    await staff.eval(`['admin', 'moderator', 'admin'].forEach(level => document.getElementById('mod-filter-level-' + level).click())`);
+    await staff.waitFor("document.querySelectorAll('#mod-list > li').length === 4", 'most recent filter wins');
+    assert.deepEqual(await listIds(), expectedAdmin);
+    await staff.click('#mod-filter-level-moderator');
+    await staff.waitFor("document.querySelectorAll('#mod-list > li').length === 25", 'switching back restarts from page one');
+    assert.deepEqual(await listIds(), expectedMod.slice(0, 25));
+
+    // Keyboard toggle keeps focus on chip.
+    await staff.eval("document.getElementById('mod-filter-level-moderator').focus()");
+    await staff.key('Space');
+    await staff.waitFor("document.getElementById('mod-filter-level-moderator')?.getAttribute('aria-pressed') === 'false' && document.activeElement?.id === 'mod-filter-level-moderator'", 'Space clears moderator chip keeping focus');
+    await staff.key('Tab');
+    await staff.waitFor("document.activeElement?.id === 'mod-filter-bot'", 'Tab moves to bot chip');
+    await staff.key('Space');
+    await staff.waitFor("document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'mod-filter-bot' && document.querySelectorAll('#mod-list > li').length === 25", 'Space turns on bot chip keeping focus');
+
+    // The status strip grows asynchronously above the queue. Exercise both the
+    // normal return and a real response arriving after the row already has focus.
+    const rowId = `mod-item-case-${botAdminRev}`;
+    const restored = `location.pathname === '/moderation' &&
+      document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'true' &&
+      document.activeElement?.id === '${rowId}'`;
+    for (const delayed of [false, true]) {
+      const before = await staff.eval(`(() => {
+        const row = document.getElementById('${rowId}');
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        row.focus();
+        return { y: window.scrollY, top: row.getBoundingClientRect().top };
+      })()`);
+      assert.ok(before.y > 0);
+      await staff.key('Enter');
+      await staff.waitFor(`location.pathname === '/moderation/cases/${botAdminRev}' && document.querySelector('#work-level')`,
+        'opened bot case from filtered queue');
+      const strip = delayed ? new Wire(staff) : null;
+      try {
+        if (strip) {
+          strip.holdResponse = { method: 'GET', suffix: '/api/v1/staff/moderation/automation' };
+          await strip.enable(['*' + strip.holdResponse.suffix]);
+        }
+        await staff.eval('history.back()');
+        if (strip) await strip.heldAnswer();
+        await staff.waitFor(restored, 'Back preserves active bot filter and row focus');
+        if (strip) await strip.releaseAnswer();
+        await staff.waitFor("document.querySelector('#automation-status')?.dataset.reading === 'false'", 'queue status after Back');
+        await staff.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+        const after = await staff.eval(`({ y: window.scrollY, top: document.getElementById('${rowId}').getBoundingClientRect().top })`);
+        check(await staff.eval(restored) && Math.abs(after.y - before.y) < 2 && Math.abs(after.top - before.top) < 2,
+          `#1292 AC-01/07: Back keeps filter, focus, scroll and row position (delayed=${delayed}, before=${JSON.stringify(before)}, after=${JSON.stringify(after)})`);
+      } finally {
+        if (strip) await strip.close();
+      }
+    }
+
+    // Clear bot filter before leaving for subsequent phases.
+    await staff.click('#mod-filter-bot');
+    await waitLoaded('cleared bot filter');
+  } finally {
+    if (seeded.length) {
+      const ids = seeded.map(c => `'${c.id}'`).join(',');
+      const open = scratchSql(`
+        UPDATE moderation_cases SET state='closed', close_reason='superseded',
+          claimed_by=NULL, claimed_basis_kind=NULL, claimed_basis_grant_id=NULL WHERE id IN (${ids});
+        SELECT count(*) FROM moderation_cases WHERE id IN (${ids}) AND state <> 'closed';`);
+      assert.equal(open, '0');
+    }
+  }
 }

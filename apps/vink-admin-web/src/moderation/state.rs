@@ -237,11 +237,11 @@ impl<T> QueueTabState<T> {
         self.items.retain(|item| key_fn(item) != target_key);
     }
 
-    pub fn region(&self, visible_count: usize, filter_active: bool) -> RegionState {
+    pub fn region(&self, visible_count: usize, no_results: bool) -> RegionState {
         let content = if !self.loaded && self.items.is_empty() {
             Content::Absent
         } else if visible_count == 0 {
-            Content::Empty(if filter_active && !self.items.is_empty() {
+            Content::Empty(if no_results {
                 EmptyKind::NoResults
             } else {
                 EmptyKind::FirstUse
@@ -683,6 +683,66 @@ pub fn case_origin_label(origin: &str) -> &'static str {
     }
 }
 
+pub fn is_bot_case(case: &api::CaseSummary) -> bool {
+    case.author_kind.as_deref() == Some("bot")
+}
+
+/// D4: review-level badge for bot queue cards only. Hidden while escalated to Admin or when
+/// the server omits/sends an unrecognized level (never inferred downward).
+/// Returns `(pill_kind, label, show_shield)`.
+pub fn work_queue_level_badge(
+    case: &api::CaseSummary,
+) -> Option<(&'static str, &'static str, bool)> {
+    if !is_bot_case(case) || case.state == "escalated" {
+        return None;
+    }
+    match case.review_level.as_deref() {
+        Some("admin") => Some(("warn", "Cần Admin duyệt", true)),
+        Some("moderator") => Some(("neutral", "Moderator duyệt được", false)),
+        _ => None,
+    }
+}
+
+/// D4: top-right hold badge on work queue cards; blank when nobody holds the case (`queued`).
+pub fn work_queue_hold_badge(
+    case: &api::CaseSummary,
+    viewer_principal: Option<&str>,
+) -> Option<(&'static str, &'static str)> {
+    match case.state.as_str() {
+        "escalated" => Some(("warn", "Đã chuyển Admin")),
+        "claimed" => {
+            if viewer_principal.is_some() && case.claimed_by.as_deref() == viewer_principal {
+                Some(("mod", "Bạn đang duyệt"))
+            } else {
+                Some(("neutral", "Người khác đang duyệt"))
+            }
+        }
+        _ => None,
+    }
+}
+
+/// D4: bot cases omit the case origin; member cases keep it.
+pub fn work_queue_origin_label(case: &api::CaseSummary) -> Option<&'static str> {
+    (!is_bot_case(case)).then(|| match case.origin.as_str() {
+        "invalid_output" | "retries_exhausted" => "AI lỗi",
+        "policy_rereview" => "Đánh giá lại chính sách",
+        "reviewer_intervention" => "Can thiệp hậu kiểm",
+        "illustrated" => "Bài có ảnh",
+        other => case_origin_label(other),
+    })
+}
+
+/// D4 empty-state titles for the Works queue tab.
+pub fn work_empty_title(filter: api::WorkQueueFilter) -> &'static str {
+    match (filter.level, filter.bot_only) {
+        (None, false) => "Không có bài chờ duyệt",
+        (None, true) => "Không có bài của bot đang chờ",
+        (Some(api::WorkLevelFilter::Admin), false) => "Không có bài cần Admin duyệt",
+        (Some(api::WorkLevelFilter::Moderator), false) => "Không có bài Moderator duyệt được",
+        (Some(_), true) => "Không có bài khớp bộ lọc",
+    }
+}
+
 pub fn case_state_label(state: &str) -> &'static str {
     match state {
         "queued" => "Chờ nhận ca",
@@ -690,20 +750,6 @@ pub fn case_state_label(state: &str) -> &'static str {
         "escalated" => "Đã chuyển cấp Admin",
         "concluded" => "Đã kết luận",
         _ => "Không rõ",
-    }
-}
-
-pub fn case_queue_pill(state: &str, origin: &str) -> (&'static str, &'static str) {
-    match state {
-        "escalated" => ("warn", "Chuyển cấp Admin"),
-        "claimed" => ("mod", "Đang có người giữ"),
-        "concluded" => ("neutral", "Đã kết luận"),
-        _ => match origin {
-            "retries_exhausted" => ("warn", "AI quá hạn → người"),
-            "evaluator_uncertain" => ("warn", "AI chưa chắc → người"),
-            "invalid_output" => ("warn", "AI lỗi → người"),
-            _ => ("info", "Chờ người duyệt"),
-        },
     }
 }
 
@@ -735,12 +781,18 @@ pub fn case_matches_filter(item: &api::CaseSummary, filter: &str) -> bool {
     if needle.is_empty() {
         return true;
     }
+    let origin = if is_bot_case(item) {
+        ""
+    } else {
+        item.origin.as_str()
+    };
     let haystacks = [
         item.title.as_deref().unwrap_or(""),
+        item.author_name.as_str(),
         &item.id,
         &item.work_id,
         item.revision_id.as_deref().unwrap_or(""),
-        &item.origin,
+        origin,
         &item.state,
     ];
     haystacks
@@ -868,6 +920,9 @@ mod tests {
             review_level: None,
             author_kind: None,
             author_standing: None,
+            author_name: "Tác giả mẫu".into(),
+            avatar: None,
+            excerpt: None,
             title: Some(format!("Tác phẩm {id}")),
             id: id.into(),
             subject_kind: "work_revision".into(),
@@ -1102,5 +1157,138 @@ mod tests {
         assert!(guard.finish(&t1));
         assert!(!guard.busy());
         assert!(guard.begin("case-1").is_some());
+    }
+
+    #[test]
+    fn work_queue_d4_badges_origin_empty_states_and_filter_refresh_invariants() {
+        let mut member = sample_case("m1");
+        member.author_kind = Some("member".into());
+        member.review_level = Some("automatic".into());
+        member.origin = "evaluator_uncertain".into();
+        assert!(!is_bot_case(&member));
+        assert_eq!(work_queue_level_badge(&member), None);
+        assert_eq!(work_queue_origin_label(&member), Some("AI chưa chắc chắn"));
+        assert_eq!(work_queue_hold_badge(&member, Some("admin-1")), None);
+
+        member.origin = "invalid_output".into();
+        assert_eq!(work_queue_origin_label(&member), Some("AI lỗi"));
+        assert_eq!(case_origin_label(&member.origin), "Kết quả AI không hợp lệ");
+
+        member.state = "claimed".into();
+        member.claimed_by = Some("admin-1".into());
+        assert_eq!(
+            work_queue_hold_badge(&member, Some("admin-1")),
+            Some(("mod", "Bạn đang duyệt"))
+        );
+        assert_eq!(
+            work_queue_hold_badge(&member, Some("admin-2")),
+            Some(("neutral", "Người khác đang duyệt"))
+        );
+
+        let mut bot = sample_case("b1");
+        bot.author_kind = Some("bot".into());
+        bot.review_level = Some("admin".into());
+        bot.origin = "human_policy".into();
+        assert!(is_bot_case(&bot));
+        assert_eq!(work_queue_origin_label(&bot), None);
+        assert!(!case_matches_filter(&bot, "human_policy"));
+        assert!(case_matches_filter(&bot, "Tác giả mẫu"));
+        assert_eq!(
+            work_queue_level_badge(&bot),
+            Some(("warn", "Cần Admin duyệt", true))
+        );
+
+        bot.review_level = Some("moderator".into());
+        assert_eq!(
+            work_queue_level_badge(&bot),
+            Some(("neutral", "Moderator duyệt được", false))
+        );
+
+        bot.review_level = Some("unknown_future_level".into());
+        assert_eq!(work_queue_level_badge(&bot), None);
+
+        bot.review_level = None;
+        assert_eq!(work_queue_level_badge(&bot), None);
+
+        // Escalated hides the review level pill while keeping the hold pill.
+        bot.review_level = Some("admin".into());
+        bot.state = "escalated".into();
+        assert_eq!(work_queue_level_badge(&bot), None);
+        assert_eq!(
+            work_queue_hold_badge(&bot, Some("admin-1")),
+            Some(("warn", "Đã chuyển Admin"))
+        );
+
+        assert_eq!(
+            work_empty_title(api::WorkQueueFilter::default()),
+            "Không có bài chờ duyệt"
+        );
+        assert_eq!(
+            work_empty_title(api::WorkQueueFilter {
+                level: None,
+                bot_only: true,
+            }),
+            "Không có bài của bot đang chờ"
+        );
+        assert_eq!(
+            work_empty_title(api::WorkQueueFilter {
+                level: Some(api::WorkLevelFilter::Admin),
+                bot_only: false,
+            }),
+            "Không có bài cần Admin duyệt"
+        );
+        assert_eq!(
+            work_empty_title(api::WorkQueueFilter {
+                level: Some(api::WorkLevelFilter::Moderator),
+                bot_only: false,
+            }),
+            "Không có bài Moderator duyệt được"
+        );
+        assert_eq!(
+            work_empty_title(api::WorkQueueFilter {
+                level: Some(api::WorkLevelFilter::Admin),
+                bot_only: true,
+            }),
+            "Không có bài khớp bộ lọc"
+        );
+
+        // Filter refresh invalidates in-flight reads and marks empty server results as NoResults.
+        let mut q = QueueTabState::<api::CaseSummary>::default();
+        let old_ticket = q.begin_refresh();
+        let new_ticket = q.begin_refresh();
+        assert_eq!(
+            q.complete_page(
+                &old_ticket,
+                Ok(QueuePageData {
+                    items: vec![sample_case("stale")],
+                    next_cursor: None,
+                    authority_key: Some("a1".into()),
+                    pending_total: None,
+                }),
+                |c| &c.id,
+            ),
+            ReadOutcome::Stale
+        );
+        assert_eq!(
+            q.complete_page(
+                &new_ticket,
+                Ok(QueuePageData {
+                    items: vec![],
+                    next_cursor: None,
+                    authority_key: Some("a2".into()),
+                    pending_total: None,
+                }),
+                |c| &c.id,
+            ),
+            ReadOutcome::Applied
+        );
+        assert_eq!(
+            q.region(0, true),
+            RegionState::new(Content::Empty(EmptyKind::NoResults), Phase::Idle)
+        );
+        assert_eq!(
+            q.region(0, false),
+            RegionState::new(Content::Empty(EmptyKind::FirstUse), Phase::Idle)
+        );
     }
 }

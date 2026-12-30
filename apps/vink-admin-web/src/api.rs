@@ -1359,6 +1359,12 @@ pub struct CaseSummary {
     pub author_kind: Option<String>,
     /// `active` or `suspended`; absent from an App that does not send it yet.
     pub author_standing: Option<String>,
+    #[serde(default)]
+    pub author_name: String,
+    #[serde(default)]
+    pub avatar: Option<AvatarRef>,
+    #[serde(default)]
+    pub excerpt: Option<String>,
     pub title: Option<String>,
     pub id: String,
     pub subject_kind: String,
@@ -1370,6 +1376,45 @@ pub struct CaseSummary {
     pub state: String,
     pub claimed_by: Option<String>,
     pub created_at: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkLevelFilter {
+    Admin,
+    Moderator,
+}
+
+impl WorkLevelFilter {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Moderator => "moderator",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct WorkQueueFilter {
+    pub level: Option<WorkLevelFilter>,
+    pub bot_only: bool,
+}
+
+impl WorkQueueFilter {
+    pub const fn is_active(self) -> bool {
+        self.level.is_some() || self.bot_only
+    }
+
+    pub fn toggle_level(&mut self, level: WorkLevelFilter) {
+        self.level = if self.level == Some(level) {
+            None
+        } else {
+            Some(level)
+        };
+    }
+
+    pub fn toggle_bot(&mut self) {
+        self.bot_only = !self.bot_only;
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -1543,6 +1588,9 @@ impl From<proto::shared::moderation::v1::CaseSummary> for CaseSummary {
             review_level: value.review_level,
             author_kind: value.author_kind,
             author_standing: value.author_standing,
+            author_name: value.author_name,
+            avatar: value.avatar.map(AvatarRef::from),
+            excerpt: value.excerpt,
             subject_kind: value.subject_kind,
             work_id: value.work_id,
             revision_id: value.revision_id,
@@ -2143,11 +2191,37 @@ pub fn paged_queue_path(base: &str, cursor: Option<&str>, limit: Option<u8>) -> 
     }
 }
 
+pub fn work_queue_page_path(
+    cursor: Option<&str>,
+    limit: Option<u8>,
+    filter: WorkQueueFilter,
+) -> String {
+    let mut params = Vec::new();
+    if let Some(cursor) = cursor.filter(|c| !c.is_empty()) {
+        params.push(format!("cursor={}", encode_query_component(cursor)));
+    }
+    if let Some(limit) = limit {
+        params.push(format!("limit={limit}"));
+    }
+    if let Some(level) = filter.level {
+        params.push(format!("review_level={}", level.as_str()));
+    }
+    if filter.bot_only {
+        params.push("author_kind=bot".to_owned());
+    }
+    if params.is_empty() {
+        MODERATION_WORKS_PAGE.to_owned()
+    } else {
+        format!("{MODERATION_WORKS_PAGE}?{}", params.join("&"))
+    }
+}
+
 pub async fn list_work_cases_page(
     cursor: Option<&str>,
     limit: Option<u8>,
+    filter: WorkQueueFilter,
 ) -> Result<WorkModerationPage, Failure> {
-    let path = paged_queue_path(MODERATION_WORKS_PAGE, cursor, limit);
+    let path = work_queue_page_path(cursor, limit, filter);
     request_typed_path::<(), _>(&proto::operations::STAFF_MODERATION_WORK_PAGE, &path, None).await
 }
 
@@ -3147,6 +3221,13 @@ mod tests {
             page,
             decode::<WorkModerationPage>("staff.moderation.works.page.json")
         );
+        assert_eq!(page.items[0].author_name, "Nhật Ánh");
+        assert_eq!(
+            page.items[0].excerpt.as_deref(),
+            Some("Phố cũ mưa giăng sợi mỏng.")
+        );
+        assert_eq!(page.items[0].review_level.as_deref(), Some("moderator"));
+        assert_eq!(page.items[0].author_kind.as_deref(), Some("bot"));
         for standing in [&staff.author_standing, &page.items[0].author_standing] {
             assert_eq!(standing.as_deref(), Some("suspended"));
         }
@@ -3312,6 +3393,43 @@ mod tests {
         assert_eq!(
             paged_queue_path(MODERATION_WORKS_PAGE, Some("abc+1"), Some(25)),
             "/api/v1/staff/moderation/works/queue/page?cursor=abc%2B1&limit=25"
+        );
+        assert_eq!(
+            work_queue_page_path(None, Some(25), WorkQueueFilter::default()),
+            "/api/v1/staff/moderation/works/queue/page?limit=25"
+        );
+        assert_eq!(
+            work_queue_page_path(
+                Some("abc+1"),
+                Some(25),
+                WorkQueueFilter {
+                    level: Some(WorkLevelFilter::Admin),
+                    bot_only: true,
+                },
+            ),
+            "/api/v1/staff/moderation/works/queue/page?cursor=abc%2B1&limit=25&review_level=admin&author_kind=bot"
+        );
+        assert_eq!(
+            work_queue_page_path(
+                None,
+                Some(25),
+                WorkQueueFilter {
+                    level: Some(WorkLevelFilter::Moderator),
+                    bot_only: false,
+                },
+            ),
+            "/api/v1/staff/moderation/works/queue/page?limit=25&review_level=moderator"
+        );
+        assert_eq!(
+            work_queue_page_path(
+                None,
+                Some(25),
+                WorkQueueFilter {
+                    level: None,
+                    bot_only: true,
+                },
+            ),
+            "/api/v1/staff/moderation/works/queue/page?limit=25&author_kind=bot"
         );
     }
 

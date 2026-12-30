@@ -6,20 +6,38 @@ use leptos::prelude::*;
 use leptos_router::hooks::use_navigate;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, ContentRegion, EmptyKind,
-    FieldVariant, Heading, HeadingLevel, Icon, IconName, InlineNotice, ListEnd, PanelContent,
-    Problem, ProblemKind, Radius, RecoveryAction, RecoveryIntent, SearchBar, Select, SelectVariant,
-    SkeletonShape, Space, Stack, Surface, SurfaceTone, TabItem, Tabs, Text, TextField, TextInput,
-    TextTone, Tone, TypeRole,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ChoiceOption,
+    ContentRegion, EmptyKind, FieldVariant, FilterChip, Heading, HeadingLevel, Icon, IconName,
+    InlineNotice, ListEnd, PanelContent, Problem, ProblemKind, Radius, RecoveryAction,
+    RecoveryIntent, SearchBar, Select, SelectVariant, SkeletonShape, Space, Stack, Surface,
+    SurfaceTone, TabItem, Tabs, Text, TextField, TextInput, TextTone, Tone, TypeRole,
 };
 
 use super::ModerationStore;
 use super::state::{
-    QueueTab, appeal_matches_filter, appeal_state_label, case_matches_filter, case_origin_label,
-    case_queue_pill, comment_matches_filter,
+    QueueTab, appeal_matches_filter, appeal_state_label, case_matches_filter,
+    comment_matches_filter, is_bot_case, work_empty_title, work_queue_hold_badge,
+    work_queue_level_badge, work_queue_origin_label,
 };
 use crate::api;
-use crate::identity::short_id;
+use crate::identity::{BotLabel, avatar_image, short_id};
+
+fn focus_queue_control(id: &'static str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = id;
+    #[cfg(target_arch = "wasm32")]
+    {
+        use wasm_bindgen::JsCast;
+        request_animation_frame(move || {
+            if let Some(el) = document()
+                .get_element_by_id(id)
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+            {
+                let _ = el.focus();
+            }
+        });
+    }
+}
 
 fn lookup_options() -> Vec<ChoiceOption> {
     vec![
@@ -47,6 +65,13 @@ pub fn ModerationHubPage() -> impl IntoView {
 
     let active_tab = store.active_tab;
     let filter = store.filter_text;
+    let work_filter = store.work_filter;
+    let viewer_principal = Memo::new(move |_| {
+        store.session.gate.with(|gate| match gate {
+            crate::session::Gate::Active { staff, .. } => Some(staff.principal_id.clone()),
+            _ => None,
+        })
+    });
 
     let visible_works = Memo::new(move |_| {
         let q = filter.get();
@@ -87,15 +112,25 @@ pub fn ModerationHubPage() -> impl IntoView {
         match active_tab.get() {
             QueueTab::Works => {
                 let count = visible_works.with(Vec::len);
-                store.works.with(|q| q.region(count, filter_active))
+                let wf = work_filter.get();
+                store.works.with(|q| {
+                    q.region(
+                        count,
+                        (wf.is_active() && !q.has_more()) || (filter_active && !q.items.is_empty()),
+                    )
+                })
             }
             QueueTab::Comments => {
                 let count = visible_comments.with(Vec::len);
-                store.comments.with(|q| q.region(count, filter_active))
+                store
+                    .comments
+                    .with(|q| q.region(count, filter_active && !q.items.is_empty()))
             }
             QueueTab::Appeals => {
                 let count = visible_appeals.with(Vec::len);
-                store.appeals.with(|q| q.region(count, filter_active))
+                store
+                    .appeals
+                    .with(|q| q.region(count, filter_active && !q.items.is_empty()))
             }
         }
     });
@@ -105,9 +140,18 @@ pub fn ModerationHubPage() -> impl IntoView {
         match active_tab.get() {
             QueueTab::Works => {
                 let count = visible_works.with(Vec::len);
-                store
-                    .works
-                    .with(|state| state.summary(QueueTab::Works, count, &q))
+                let wf = work_filter.get();
+                store.works.with(|state| {
+                    if !state.reading() && state.loaded() && state.items.is_empty() {
+                        if state.has_more() {
+                            "Còn bài ở trang tiếp theo.".to_owned()
+                        } else {
+                            work_empty_title(wf).to_owned()
+                        }
+                    } else {
+                        state.summary(QueueTab::Works, count, &q)
+                    }
+                })
             }
             QueueTab::Comments => {
                 let count = visible_comments.with(Vec::len);
@@ -161,6 +205,37 @@ pub fn ModerationHubPage() -> impl IntoView {
             QueueTab::Comments => store.comments.with(|s| s.items.len()),
             QueueTab::Appeals => store.appeals.with(|s| s.items.len()),
         };
+        if tab == QueueTab::Works && raw_len == 0 {
+            if store.works.with(|s| s.has_more()) {
+                return PanelContent::empty(
+                    EmptyKind::FirstUse,
+                    "Đã xử lý các bài đã tải",
+                    "Tải thêm để xem các bài tiếp theo.",
+                    Vec::new(),
+                )
+                .ok();
+            }
+            let wf = work_filter.get();
+            if wf.is_active() {
+                return PanelContent::empty(
+                    EmptyKind::NoResults,
+                    work_empty_title(wf),
+                    "Bỏ bộ lọc để xem toàn bộ bài đang chờ duyệt.",
+                    vec![RecoveryAction {
+                        intent: RecoveryIntent::ClearFilter,
+                        label: "Bỏ lọc".into(),
+                    }],
+                )
+                .ok();
+            }
+            return PanelContent::empty(
+                EmptyKind::FirstUse,
+                work_empty_title(wf),
+                "Bạn có thể mở trực tiếp theo mã UUID ở khung bên dưới.",
+                Vec::new(),
+            )
+            .ok();
+        }
         if raw_len == 0 || trimmed.is_empty() {
             PanelContent::empty(
                 EmptyKind::FirstUse,
@@ -174,7 +249,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                 EmptyKind::NoResults,
                 "Không có mục đã tải nào khớp bộ lọc",
                 format!(
-                    "Bộ lọc “{trimmed}” chỉ lọc trên {raw_len} mục đã tải của tab {}. Hãy tải thêm trang hoặc xóa bộ lọc.",
+                    "Bộ lọc “{trimmed}” chỉ áp dụng cho {raw_len} mục đã tải của tab {}.",
                     tab.label()
                 ),
                 vec![RecoveryAction {
@@ -188,7 +263,19 @@ pub fn ModerationHubPage() -> impl IntoView {
 
     let on_recover = Callback::new(move |intent: RecoveryIntent| match intent {
         RecoveryIntent::Retry => store.retry_active(),
-        RecoveryIntent::ClearFilter => filter.set(String::new()),
+        RecoveryIntent::ClearFilter => {
+            if active_tab.get_untracked() == QueueTab::Works
+                && store.works.with_untracked(|s| s.items.is_empty())
+                && store.work_filter.get_untracked().is_active()
+            {
+                store.clear_work_filters();
+                filter.set(String::new());
+                focus_queue_control("mod-filter-level-admin");
+            } else {
+                filter.set(String::new());
+                focus_queue_control("mod-q");
+            }
+        }
         _ => {}
     });
 
@@ -298,6 +385,28 @@ pub fn ModerationHubPage() -> impl IntoView {
                    })}
 
                    <div class="vk-admin-search">
+                       <Show when=move || active_tab.get() == QueueTab::Works>
+                           <div id="mod-work-filters" class="vk-admin-work-filters" role="group" aria-label="Lọc hàng chờ">
+                               <FilterChip
+                                   id="mod-filter-level-admin"
+                                   label="Cần Admin duyệt"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Admin)))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Admin))
+                               />
+                               <FilterChip
+                                   id="mod-filter-level-moderator"
+                                   label="Moderator duyệt được"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.level == Some(api::WorkLevelFilter::Moderator)))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_level(api::WorkLevelFilter::Moderator))
+                               />
+                               <FilterChip
+                                   id="mod-filter-bot"
+                                   label="Bài của bot"
+                                   selected=Signal::derive(move || work_filter.with(|f| f.bot_only))
+                                   on_toggle=Callback::new(move |_| store.toggle_work_bot())
+                               />
+                           </div>
+                       </Show>
                        <div class="vk-admin-search__field">
                            <SearchBar
                                id="mod-q"
@@ -308,12 +417,12 @@ pub fn ModerationHubPage() -> impl IntoView {
                                clear_available=Signal::derive(move || !filter.with(String::is_empty))
                                clear_id="mod-q-clear"
                                on_clear=Callback::new(move |_| filter.set(String::new()))
-                               placeholder="Lọc theo tiêu đề, ID, tác giả hoặc trạng thái…"
+                               placeholder="Lọc nhanh"
                            />
                        </div>
                    </div>
                    <p id="mod-filter-scope" class="vk-admin-summary">
-                       "Chỉ lọc trên các mục đã tải ở tab đang chọn (API phân trang con trỏ không nhận tham số `q`)."
+                       "Ô lọc nhanh chỉ tìm trong các mục đã tải ở tab đang chọn."
                    </p>
 
                    <p id="mod-summary" class="vk-admin-summary"
@@ -340,7 +449,14 @@ pub fn ModerationHubPage() -> impl IntoView {
                                    <ul id="mod-list" class="vk-admin-list">
                                        <For
                                            each=move || visible_works.get()
-                                           key=|item| format!("{}:{}", item.id, item.version)
+                                           key=|item| (
+                                               item.id.clone(),
+                                               item.version,
+                                               item.state.clone(),
+                                               item.claimed_by.clone(),
+                                               item.review_level.clone(),
+                                               item.author_kind.clone(),
+                                           )
                                            children=move |case: api::CaseSummary| {
                                                let case_id = case.id.clone();
                                                let case_id_click = case_id.clone();
@@ -351,34 +467,72 @@ pub fn ModerationHubPage() -> impl IntoView {
                                                    .clone()
                                                    .filter(|t| !t.trim().is_empty())
                                                    .unwrap_or_else(|| format!("Tác phẩm {}", short_id(&case.work_id)));
-                                               let subtitle = format!(
-                                                   "{} · qđ v{} · ca v{} · mã {}",
-                                                   case_origin_label(&case.origin),
-                                                   case.decision_version,
-                                                   case.version,
-                                                   short_id(&case.work_id)
-                                               );
-                                               let (pill_kind, state_pill) = case_queue_pill(&case.state, &case.origin);
+                                               let excerpt = case
+                                                   .excerpt
+                                                   .clone()
+                                                   .filter(|e| !e.trim().is_empty());
+                                               let author_name = if case.author_name.trim().is_empty() {
+                                                   "Tác giả".to_owned()
+                                               } else {
+                                                   case.author_name.clone()
+                                               };
+                                               let bot = is_bot_case(&case);
+                                               let level_badge = work_queue_level_badge(&case);
+                                               let origin_label = work_queue_origin_label(&case);
+                                               let origin_attr = (!bot).then(|| case.origin.clone());
+                                               let case_for_hold = case.clone();
+                                               let hold_badge = Signal::derive(move || {
+                                                   let me = viewer_principal.get();
+                                                   work_queue_hold_badge(&case_for_hold, me.as_deref())
+                                               });
+                                               let avatar_name = author_name.clone();
+                                               let avatar_key = case.work_id.clone();
+                                               let avatar_state = avatar_image(case.avatar.as_ref());
                                                view! {
                                                    <li class="vk-admin-list__item" data-mod-item=format!("case:{case_id}")>
                                                        <a
                                                            id=link_id
-                                                           class="vk-admin-row"
+                                                           class="vk-admin-row vk-admin-work-card"
                                                            href=href
                                                            on:click=move |_| store.record_open_case(&case_id_click)
                                                        >
-                                                           <span class="vk-admin-row__identity">
-                                                               <span class="vk-admin-row__title--reading">{title}</span>
+                                                           <span class="vk-admin-work-card__top">
                                                                <span class="vk-admin-row__handle">
-                                                                   {subtitle}
-                                                                   {" · "}
                                                                    <Timestamp instant=case.created_at mode=TimeMode::Absolute />
                                                                </span>
+                                                               {move || hold_badge.get().map(|(kind, label)| view! {
+                                                                   <span class="vk-admin-pill vk-admin-work-card__hold" data-kind=kind>{label}</span>
+                                                               })}
                                                            </span>
-                                                           <span class="vk-admin-row__badges">
-                                                               <span class="vk-admin-pill" data-kind=pill_kind>{state_pill}</span>
-                                                               <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                                   <Icon name=IconName::ExpandMore />
+                                                           <span class="vk-admin-work-card__body">
+                                                               <span class="vk-admin-row__title--reading">{title}</span>
+                                                               {excerpt.map(|text| view! {
+                                                                   <span class="vk-admin-work-card__excerpt">{text}</span>
+                                                               })}
+                                                           </span>
+                                                           <span class="vk-admin-work-card__foot">
+                                                               <span class="vk-admin-work-card__author">
+                                                                   <Avatar
+                                                                       name=avatar_name
+                                                                       identity_key=avatar_key
+                                                                       image=avatar_state
+                                                                       size=AvatarSize::Small
+                                                                       kind=AvatarKind::Account
+                                                                       decorative=true
+                                                                   />
+                                                                   <span class="vk-admin-row__name">{author_name}</span>
+                                                                   {bot.then(|| view! { " "<BotLabel /> })}
+                                                               </span>
+                                                               <span class="vk-admin-work-card__meta">
+                                                                   {level_badge.map(|(kind, label, shield)| view! {
+                                                                       <span class="vk-admin-pill vk-admin-work-card__level" data-kind=kind>
+                                                                           {shield.then(|| view! { <Icon name=IconName::VerifiedUser /> })}
+                                                                           <span>{label}</span>
+                                                                       </span>
+                                                                   })}
+                                                                   {origin_label.zip(origin_attr).map(|(label, origin)| view! {
+                                                                       <span class="vk-admin-work-card__origin" data-case-origin=origin>{label}</span>
+                                                                   })}
                                                                </span>
                                                            </span>
                                                        </a>
@@ -494,25 +648,24 @@ pub fn ModerationHubPage() -> impl IntoView {
                                    </ul>
                                }.into_any(),
                            }}
-
-                           <div id="mod-more" class="vk-admin-more">
-                               <Show
-                                   when=move || has_more.get()
-                                   fallback=move || view! {
-                                       <Show when=move || loaded.get()>
-                                           <ListEnd label="Đã hết trang của nguồn hiện tại." />
-                                       </Show>
-                                   }
-                               >
-                                   <Button
-                                       id="mod-more-btn"
-                                       variant=ButtonVariant::Tonal
-                                       state=load_more_state
-                                       on_press=move |_| store.load_more_active()
-                                   >"Tải thêm"</Button>
-                               </Show>
-                           </div>
                        </ContentRegion>
+                       <div id="mod-more" class="vk-admin-more">
+                           <Show
+                               when=move || has_more.get()
+                               fallback=move || view! {
+                                   <Show when=move || loaded.get() && crate::has_list_rows(region_state)>
+                                       <ListEnd label="Đã hết trang của nguồn hiện tại." />
+                                   </Show>
+                               }
+                           >
+                               <Button
+                                   id="mod-more-btn"
+                                   variant=ButtonVariant::Tonal
+                                   state=load_more_state
+                                   on_press=move |_| store.load_more_active()
+                               >"Tải thêm"</Button>
+                           </Show>
+                       </div>
                    </div>
                    </div>
                </section>
