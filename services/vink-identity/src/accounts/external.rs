@@ -194,7 +194,10 @@ impl AccountStore {
 
         // CHOICE-01 Option A: initial attempt + at most one retry after a confirmed rollback.
         for _attempt in 0..2 {
-            let mut tx = self.pool.begin().await?;
+            let mut tx = self
+                .pool
+                .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+                .await?;
 
             // Pre-read only to determine which account (if any) must be locked first.
             let linked_hint: Option<Uuid> = sqlx::query_scalar(
@@ -243,6 +246,24 @@ impl AccountStore {
                     return Ok(ExternalSignInOutcome::Rejected(
                         ExternalSignInRejection::AccountDisabled,
                     ));
+                }
+                if let Some(pending) = self
+                    .pending(
+                        &mut tx,
+                        account_id,
+                        "google",
+                        None,
+                        Some((handle.id, claims.subject.as_str())),
+                    )
+                    .await?
+                {
+                    if !sign_in_still_open_and_unexpired(&mut tx, handle.id).await? {
+                        return Ok(ExternalSignInOutcome::Rejected(
+                            ExternalSignInRejection::Closed,
+                        ));
+                    }
+                    tx.commit().await?;
+                    return Ok(ExternalSignInOutcome::FactorRequired(pending));
                 }
                 let grant = match decide_session_issuance(
                     account_id,
@@ -551,7 +572,10 @@ impl AccountStore {
         let hint_target: Option<Uuid> = hint.try_get("target_account_id")?;
         let hint_address: String = hint.try_get("address")?;
 
-        let mut tx = self.pool.begin().await?;
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await?;
 
         // Collect all potentially involved account IDs and lock in strict ascending UUID order.
         let mut accounts_to_lock: Vec<Uuid> = Vec::with_capacity(3);
@@ -773,6 +797,28 @@ impl AccountStore {
                         ExternalLinkRejection::AlreadyLinked,
                     )
                     .await;
+                }
+                if let Some(pending) = self
+                    .pending(
+                        &mut tx,
+                        target_id,
+                        "google_link",
+                        None,
+                        Some((sign_in_handle.id, provider_subject.as_str())),
+                    )
+                    .await?
+                {
+                    let spent=sqlx::query(
+                        "DELETE FROM external_link_proofs p USING email_challenges c WHERE p.challenge_id=$1
+                         AND p.challenge_id=c.id AND c.expires_at>clock_timestamp()",
+                    ).bind(challenge_handle.id).execute(&mut *tx).await?;
+                    if spent.rows_affected() != 1
+                        || !sign_in_still_open_and_unexpired(&mut tx, sign_in_handle.id).await?
+                    {
+                        return closed;
+                    }
+                    tx.commit().await?;
+                    return Ok(ExternalLinkOutcome::FactorRequired(pending));
                 }
                 let insert_link = sqlx::query(
                     "INSERT INTO account_external_identities (provider, provider_subject, account_id)
@@ -1351,7 +1397,7 @@ async fn lock_open_sign_in(
     Ok(OpenSignIn::Open(LockedSignIn { expires_at }))
 }
 
-async fn is_unlinked_since(
+pub(super) async fn is_unlinked_since(
     tx: &mut Transaction<'_, Postgres>,
     provider: ExternalProvider,
     subject_hash: &[u8; 32],
@@ -1390,7 +1436,7 @@ async fn mark_sign_in_cancelled(
     Ok(())
 }
 
-async fn bind_issued_session(
+pub(super) async fn bind_issued_session(
     tx: &mut Transaction<'_, Postgres>,
     sign_in_id: Uuid,
     session_id: Uuid,

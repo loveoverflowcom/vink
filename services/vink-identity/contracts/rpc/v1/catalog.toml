@@ -1,0 +1,22 @@
+[[operation]]
+operation_id = "identity-rpc.identity.second_factor"
+domain = "identity"
+owner = "services/vink-identity/src/http/factors.rs"
+surface = "identity-rpc"
+method = "POST"
+path = "/identity/v1/second-factor"
+admission = "Unix socket; UID caller được cấu hình; xác minh phiên hoặc lượt chờ; no-store"
+fixtures = ["factor.request.json", "factor.response.json","factor.required.json","factor.setup.json","factor.codes.json","factor.status.json","factor.challenge.json","factor.authenticated.json","factor.used.json","factor.verify.json", "error.caller_unauthenticated.json", "error.deadline_exceeded.json"]
+test_selector = "http::factors::tests::golden_factor_contract"
+disposition = "DOCUMENT"
+provider = "vink-identity"
+callers = ["vink-app"]
+migration_pr = "PR-02"
+wire_status = "protobuf_dual"
+proto_schema = "vink/identity/rpc/v1/identity.proto"
+proto_request = "vink.identity.rpc.v1.FactorRequest"
+proto_response = "vink.identity.rpc.v1.FactorResponse"
+proto_error = "vink.identity.rpc.v1.ErrorEnvelope"
+proto_fixtures = ["factor.request.pb", "factor.response.pb","factor.required.pb","factor.setup.pb","factor.codes.pb","factor.status.pb","factor.challenge.pb","factor.authenticated.pb","factor.used.pb","factor.verify.pb", "error.caller_unauthenticated.pb", "error.deadline_exceeded.pb"]
+max_request_bytes = 32768
+cacheable = false

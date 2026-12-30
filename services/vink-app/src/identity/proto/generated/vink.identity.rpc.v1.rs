@@ -37,6 +37,7 @@ pub struct SessionFacts {
 }
 /// Newly issued session; the credential appears only at issuance.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct IssuedSession {
     #[prost(string, tag = "1")]
     pub id: ::prost::alloc::string::String,
@@ -77,6 +78,7 @@ pub struct CapabilitiesResponse {
 }
 /// Request payload for POST /identity/v1/verify-credential.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct VerifyCredentialRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -121,6 +123,7 @@ pub struct SignInChallengeRequest {
 }
 /// Response payload (202) for challenge issuance.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct ChallengeIssuedResponse {
     #[prost(string, tag = "1")]
     pub challenge: ::prost::alloc::string::String,
@@ -129,6 +132,7 @@ pub struct ChallengeIssuedResponse {
 }
 /// Request payload for POST /identity/v1/sign-in/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct SignInCompleteRequest {
     #[prost(string, optional, tag = "1")]
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
@@ -157,6 +161,7 @@ pub struct SignInRejected {
     pub reason: i32,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct SignInRegistrationRequired {
     #[prost(string, tag = "1")]
     pub registration_token: ::prost::alloc::string::String,
@@ -185,6 +190,7 @@ pub mod sign_in_response {
 }
 /// Request payload for POST /identity/v1/sessions/revoke.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct RevokeSessionRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -199,6 +205,7 @@ pub struct RevokeSessionResponse {
 }
 /// Request payload for POST /identity/v1/email-change/challenges.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct EmailChangeChallengeRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -207,7 +214,10 @@ pub struct EmailChangeChallengeRequest {
 }
 /// Request payload for POST /identity/v1/email-change/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct EmailChangeCompleteRequest {
+    #[prost(message, optional, tag = "4")]
+    pub factor: ::core::option::Option<FactorInput>,
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
     #[prost(string, optional, tag = "2")]
@@ -248,6 +258,7 @@ pub struct VerifiedEmailResponse {
 }
 /// Request payload for POST /identity/v1/staff/members/by-email.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffMemberByEmailRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -288,6 +299,7 @@ pub struct StaffMemberEmailsResponse {
 }
 /// Request payload for POST /identity/v1/password/register/verify.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct VerifyRegistrationRequest {
     #[prost(string, optional, tag = "1")]
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
@@ -295,6 +307,7 @@ pub struct VerifyRegistrationRequest {
     pub code: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct VerifyRegistrationVerified {
     #[prost(string, tag = "1")]
     pub registration_token: ::prost::alloc::string::String,
@@ -330,6 +343,7 @@ pub mod verify_registration_response {
 }
 /// Request payload for POST /identity/v1/password/register/revoke.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct RevokeRegistrationRequest {
     #[prost(string, optional, tag = "1")]
     pub registration_token: ::core::option::Option<::prost::alloc::string::String>,
@@ -342,6 +356,7 @@ pub struct RevokeRegistrationResponse {
 }
 /// Request payload for POST /identity/v1/password/register.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct RegisterPasswordRequest {
     #[prost(string, optional, tag = "1")]
     pub email: ::core::option::Option<::prost::alloc::string::String>,
@@ -390,6 +405,7 @@ pub mod register_password_response {
 /// Request payload for POST /identity/v1/password/sign-in. Exactly one of email and username;
 /// both or neither is refused with 422 invalid_identifier.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct SignInPasswordRequest {
     /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "1")]
@@ -405,6 +421,7 @@ pub struct SignInPasswordRequest {
 /// Request payload for POST /identity/v1/password/staff-reauthentication.
 /// A legacy identifier is an additional match condition, never an account selector.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct StaffReauthenticationRequest {
     #[prost(string, optional, tag = "1")]
     pub credential: ::core::option::Option<::prost::alloc::string::String>,
@@ -425,6 +442,7 @@ pub struct SignInPasswordAuthenticated {
     pub session: ::core::option::Option<IssuedSession>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct SignInPasswordSecondFactorRequired {
     #[prost(string, tag = "1")]
     pub challenge: ::prost::alloc::string::String,
@@ -456,6 +474,7 @@ pub mod sign_in_password_response {
 }
 /// Request payload for POST /identity/v1/password/reset/challenges.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct PasswordResetChallengeRequest {
     #[prost(string, optional, tag = "1")]
     pub email: ::core::option::Option<::prost::alloc::string::String>,
@@ -464,6 +483,7 @@ pub struct PasswordResetChallengeRequest {
 }
 /// Request payload for POST /identity/v1/password/reset/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct PasswordResetCompleteRequest {
     #[prost(string, optional, tag = "1")]
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
@@ -476,6 +496,7 @@ pub struct PasswordResetCompleteRequest {
 }
 /// Request payload for POST /identity/v1/password/reset/status.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct PasswordResetStatusRequest {
     #[prost(string, optional, tag = "1")]
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
@@ -499,6 +520,7 @@ pub struct AccountDeletionChallengeRequest {
 /// With expected (the account of the caller's session) the identifier may be left out, and one
 /// that is sent must belong to that account. Without expected, exactly one of email and username.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct AccountDeletionPasswordProof {
     /// Deprecated (#1357): use email. Removed by #1360.
     #[prost(string, optional, tag = "1")]
@@ -514,6 +536,7 @@ pub struct AccountDeletionPasswordProof {
     pub email: ::core::option::Option<::prost::alloc::string::String>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct AccountDeletionEmailCodeProof {
     #[prost(string, optional, tag = "1")]
     pub challenge: ::core::option::Option<::prost::alloc::string::String>,
@@ -601,6 +624,7 @@ pub mod accounts_created_response {
 pub struct GoogleStartRequest {}
 /// Response payload for POST /identity/v1/google/start.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct GoogleStartResponse {
     #[prost(string, tag = "1")]
     pub authorize_url: ::prost::alloc::string::String,
@@ -611,6 +635,7 @@ pub struct GoogleStartResponse {
 }
 /// Request payload for POST /identity/v1/google/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct GoogleCompleteRequest {
     #[prost(string, optional, tag = "1")]
     pub handle: ::core::option::Option<::prost::alloc::string::String>,
@@ -622,6 +647,7 @@ pub struct GoogleCompleteRequest {
 /// Nested message and enum types in `GoogleCompleteRequest`.
 pub mod google_complete_request {
     #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    #[prost(skip_debug)]
     pub enum Result {
         #[prost(string, tag = "3")]
         Code(::prost::alloc::string::String),
@@ -639,6 +665,7 @@ pub struct GoogleCompleteAuthenticated {
     pub session: ::core::option::Option<IssuedSession>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct GoogleCompleteConfirmRequired {
     #[prost(string, tag = "1")]
     pub challenge: ::prost::alloc::string::String,
@@ -670,6 +697,7 @@ pub mod google_complete_response {
 }
 /// Request payload for POST /identity/v1/google/link/complete.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct GoogleLinkCompleteRequest {
     #[prost(string, optional, tag = "1")]
     pub handle: ::core::option::Option<::prost::alloc::string::String>,
@@ -701,6 +729,7 @@ pub mod google_link_complete_response {
 }
 /// Request payload for POST /identity/v1/google/cancel.
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
 pub struct GoogleCancelRequest {
     #[prost(string, optional, tag = "1")]
     pub handle: ::core::option::Option<::prost::alloc::string::String>,
@@ -710,6 +739,121 @@ pub struct GoogleCancelRequest {
 pub struct GoogleCancelResponse {
     #[prost(bool, tag = "1")]
     pub cancelled: bool,
+}
+/// Additive v1 wire views. Old callers decode the original tags unchanged. A pending
+/// factor is tag 4 across all sign-in replies so it cannot decode as a session.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct PendingFactor {
+    #[prost(string, tag = "1")]
+    pub challenge: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "3")]
+    pub methods: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(enumeration = "SessionPurpose", tag = "4")]
+    pub purpose: i32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct PendingFactorResponse {
+    #[prost(message, optional, tag = "4")]
+    pub second_factor_required: ::core::option::Option<PendingFactor>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct FactorInput {
+    #[prost(string, tag = "1")]
+    pub method: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub code: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct FactorRequest {
+    #[prost(string, tag = "1")]
+    pub operation: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "2")]
+    pub credential: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub password: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "4")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "5")]
+    pub code: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "6")]
+    pub factor: ::core::option::Option<FactorInput>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct FactorResponse {
+    #[prost(string, tag = "1")]
+    pub outcome: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "2")]
+    pub key: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub expires_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, repeated, tag = "4")]
+    pub recovery_codes: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "5")]
+    pub enabled_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(int64, optional, tag = "6")]
+    pub remaining: ::core::option::Option<i64>,
+    #[prost(bool, optional, tag = "7")]
+    pub has_password: ::core::option::Option<bool>,
+    #[prost(string, optional, tag = "8")]
+    pub challenge: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "9")]
+    pub subject: ::core::option::Option<Subject>,
+    #[prost(string, optional, tag = "10")]
+    pub authenticated_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "11")]
+    pub session: ::core::option::Option<IssuedSession>,
+    #[prost(string, repeated, tag = "12")]
+    pub factors: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactorDeletionRequest {
+    #[prost(message, optional, tag = "3")]
+    pub factor: ::core::option::Option<FactorInput>,
+    #[prost(oneof = "factor_deletion_request::Method", tags = "1, 2")]
+    pub method: ::core::option::Option<factor_deletion_request::Method>,
+}
+/// Nested message and enum types in `FactorDeletionRequest`.
+pub mod factor_deletion_request {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Method {
+        #[prost(message, tag = "1")]
+        Password(super::AccountDeletionPasswordProof),
+        #[prost(message, tag = "2")]
+        EmailCode(super::AccountDeletionEmailCodeProof),
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactorSessionFacts {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, tag = "2")]
+    pub expires_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(enumeration = "SessionPurpose", optional, tag = "3")]
+    pub purpose: ::core::option::Option<i32>,
+    #[prost(string, optional, tag = "4")]
+    pub second_factor: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactorVerified {
+    #[prost(message, optional, tag = "1")]
+    pub subject: ::core::option::Option<Subject>,
+    #[prost(string, tag = "2")]
+    pub authenticated_at_rfc3339: ::prost::alloc::string::String,
+    #[prost(message, optional, tag = "3")]
+    pub session: ::core::option::Option<FactorSessionFacts>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct FactorVerificationResponse {
+    #[prost(message, optional, tag = "1")]
+    pub authenticated: ::core::option::Option<FactorVerified>,
+    #[prost(message, optional, tag = "2")]
+    pub rejected: ::core::option::Option<VerifyCredentialRejected>,
 }
 /// Purpose for which an Identity session is issued or verified (#744).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, ::prost::Enumeration)]
@@ -1060,6 +1204,156 @@ impl GoogleLinkRejection {
             "GOOGLE_LINK_REJECTION_ACCOUNT_DISABLED" => Some(Self::AccountDisabled),
             _ => None,
         }
+    }
+}
+impl ::core::fmt::Debug for GoogleCompleteRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("GoogleCompleteRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for SignInRegistrationRequired {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("SignInRegistrationRequired(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for RevokeSessionRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("RevokeSessionRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for EmailChangeChallengeRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("EmailChangeChallengeRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for StaffMemberByEmailRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffMemberByEmailRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for VerifyRegistrationRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("VerifyRegistrationRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for VerifyRegistrationVerified {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("VerifyRegistrationVerified(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for RevokeRegistrationRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("RevokeRegistrationRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for RegisterPasswordRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("RegisterPasswordRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for PasswordResetChallengeRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("PasswordResetChallengeRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for PasswordResetCompleteRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("PasswordResetCompleteRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for PasswordResetStatusRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("PasswordResetStatusRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for PendingFactor {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("PendingFactor(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for FactorRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("FactorRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for FactorInput {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("FactorInput(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for FactorResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("FactorResponse(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for SignInPasswordSecondFactorRequired {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("SignInPasswordSecondFactorRequired(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for IssuedSession {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("IssuedSession(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for SignInCompleteRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("SignInCompleteRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for SignInPasswordRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("SignInPasswordRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for EmailChangeCompleteRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("EmailChangeCompleteRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for AccountDeletionPasswordProof {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("AccountDeletionPasswordProof(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for AccountDeletionEmailCodeProof {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("AccountDeletionEmailCodeProof(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for VerifyCredentialRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("VerifyCredentialRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for StaffReauthenticationRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("StaffReauthenticationRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for GoogleLinkCompleteRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("GoogleLinkCompleteRequest(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for GoogleCompleteConfirmRequired {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("GoogleCompleteConfirmRequired(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for GoogleStartResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("GoogleStartResponse(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for ChallengeIssuedResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("ChallengeIssuedResponse(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for GoogleCancelRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("GoogleCancelRequest(<redacted>)")
     }
 }
 impl ::core::fmt::Debug for StaffMemberEmailsRequest {

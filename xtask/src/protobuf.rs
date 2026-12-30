@@ -397,6 +397,36 @@ fn compile_prost_fds(
         // prost's derived Debug would include Staff credentials and verified email addresses,
         // including through the enclosing page or report. Keep both ends of each wire identical.
         let sensitive = [
+            ".vink.identity.rpc.v1.GoogleCompleteRequest",
+            ".vink.identity.rpc.v1.SignInRegistrationRequired",
+            ".vink.identity.rpc.v1.RevokeSessionRequest",
+            ".vink.identity.rpc.v1.EmailChangeChallengeRequest",
+            ".vink.identity.rpc.v1.StaffMemberByEmailRequest",
+            ".vink.identity.rpc.v1.VerifyRegistrationRequest",
+            ".vink.identity.rpc.v1.VerifyRegistrationVerified",
+            ".vink.identity.rpc.v1.RevokeRegistrationRequest",
+            ".vink.identity.rpc.v1.RegisterPasswordRequest",
+            ".vink.identity.rpc.v1.PasswordResetChallengeRequest",
+            ".vink.identity.rpc.v1.PasswordResetCompleteRequest",
+            ".vink.identity.rpc.v1.PasswordResetStatusRequest",
+            ".vink.identity.rpc.v1.PendingFactor",
+            ".vink.identity.rpc.v1.FactorRequest",
+            ".vink.identity.rpc.v1.FactorInput",
+            ".vink.identity.rpc.v1.FactorResponse",
+            ".vink.identity.rpc.v1.SignInPasswordSecondFactorRequired",
+            ".vink.identity.rpc.v1.IssuedSession",
+            ".vink.identity.rpc.v1.SignInCompleteRequest",
+            ".vink.identity.rpc.v1.SignInPasswordRequest",
+            ".vink.identity.rpc.v1.EmailChangeCompleteRequest",
+            ".vink.identity.rpc.v1.AccountDeletionPasswordProof",
+            ".vink.identity.rpc.v1.AccountDeletionEmailCodeProof",
+            ".vink.identity.rpc.v1.VerifyCredentialRequest",
+            ".vink.identity.rpc.v1.StaffReauthenticationRequest",
+            ".vink.identity.rpc.v1.GoogleLinkCompleteRequest",
+            ".vink.identity.rpc.v1.GoogleCompleteConfirmRequired",
+            ".vink.identity.rpc.v1.GoogleStartResponse",
+            ".vink.identity.rpc.v1.ChallengeIssuedResponse",
+            ".vink.identity.rpc.v1.GoogleCancelRequest",
             ".vink.identity.rpc.v1.StaffMemberEmailsRequest",
             ".vink.identity.rpc.v1.StaffMemberEmailEntry",
             ".vink.staff.moderation.v1.Member",
@@ -792,6 +822,10 @@ fn render_operations_rs(ops: &[&CatalogOperation]) -> String {
 fn load_catalog(root: &Path) -> Result<Catalog, String> {
     let path = root.join(CATALOG_FILE);
     let raw = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let raw = format!(
+        "{raw}\n{}",
+        include_str!("../../services/vink-identity/contracts/rpc/v1/catalog.toml")
+    );
     toml::from_str(&raw).map_err(|e| format!("{}: {e}", path.display()))
 }
 

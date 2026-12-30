@@ -170,3 +170,9 @@ gửi thật qua Resend cần kiểm riêng
 role đã provision: cấu hình sai, migrate hai lần, sai database/schema, role migrator bị từ chối,
 mất kết nối, header gửi dở, SIGTERM/restart, socket cũ, log không lộ credential; và App thật gọi
 Identity thật (dừng/khởi động lại độc lập, đọc công khai không phụ thuộc).
+
+## TOTP và mã dự phòng
+
+[RPC riêng](contracts/rpc/v1/README.md) và [vận hành](../../docs/domains/accounts/authentication-operations.md).
+Biến `VINK_IDENTITY_TOTP_KEYS_FILE` trỏ tới tệp khóa của Identity. Mặc định không có khóa, nên không thể
+thiết lập mới. Mất khóa không bỏ được yêu cầu bước hai trên tài khoản đã bật. Chưa mở ở App hay production.

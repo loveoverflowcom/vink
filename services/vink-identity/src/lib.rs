@@ -18,8 +18,8 @@
 //!
 //! | Level | Modules | Role |
 //! | --- | --- | --- |
-//! | 0 | `credential`, `password`, `persistence` | Shared session/challenge credentials and OS randomness; password policy; migrator and pools |
-//! | 1 | `session_policy`, `email_code`, `automation`, `contract` | Pure session issuance policy; email-code policy & registration token; automation token policy; wire types |
+//! | 0 | `totp`, `credential`, `password`, `persistence` | Shared session/challenge credentials and OS randomness; password policy; migrator and pools |
+//! | 1 | `backup`, `factor_keys`, `session_policy`, `email_code`, `automation`, `contract` | Pure session issuance policy; email-code policy & registration token; automation token policy; wire types |
 //! | 2 | `identifier`, `proto`, `mail`, `external` | Password sign-in identifier; Protobuf codecs; mail transports; external identity policy |
 //! | 3 | `google`, `outcome`, `delivery` | Google OIDC client; use-case outcomes; outbox and worker |
 //! | 4 | `config`, `accounts` | Configuration; transactions over the Identity database |
@@ -33,12 +33,14 @@
 pub mod accounts;
 pub mod authority;
 pub mod automation;
+mod backup;
 pub mod config;
 pub mod contract;
 pub mod credential;
 pub mod delivery;
 pub mod email_code;
 pub mod external;
+pub mod factor_keys;
 pub mod google;
 pub mod http;
 pub mod identifier;
@@ -51,6 +53,7 @@ pub mod runtime;
 pub mod server;
 /// Pure session issuance decisions shared by the account flows.
 mod session_policy;
+mod totp;
 
 /// Owner-local levelization check: each module may name (`crate::…`, outside comments and its
 /// `tests` module) only the modules listed for it. Adding an edge is a design change: update the
@@ -62,6 +65,9 @@ mod levels {
         ("password", 0),
         ("persistence", 0),
         ("session_policy", 1),
+        ("totp", 0),
+        ("backup", 1),
+        ("factor_keys", 1),
         ("email_code", 1),
         ("automation", 1),
         ("contract", 1),
@@ -85,6 +91,9 @@ mod levels {
         ("password", &[]),
         ("persistence", &[]),
         ("session_policy", &["credential"]),
+        ("totp", &[]),
+        ("backup", &["password", "credential"]),
+        ("factor_keys", &["credential"]),
         ("email_code", &["credential"]),
         ("automation", &["credential"]),
         ("contract", &["credential", "password"]),
@@ -98,7 +107,7 @@ mod levels {
             &["contract", "credential", "email_code", "external"],
         ),
         ("delivery", &["credential", "email_code", "mail"]),
-        ("config", &["google", "mail"]),
+        ("config", &["google", "mail", "factor_keys"]),
         (
             "accounts",
             &[
@@ -113,6 +122,9 @@ mod levels {
                 "outcome",
                 "password",
                 "session_policy",
+                "backup",
+                "totp",
+                "factor_keys",
             ],
         ),
         (
@@ -424,7 +436,7 @@ mod levels {
         assert_eq!(
             session_inserts(body),
             2,
-            "Product default and explicit Staff only"
+            "Product default and explicit two-factor grants only"
         );
     }
 

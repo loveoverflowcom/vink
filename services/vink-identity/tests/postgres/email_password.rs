@@ -695,6 +695,12 @@ async fn the_migration_keeps_existing_rows_and_rolls_back_only_with_usernames(po
     let down = async || {
         let mut tx = pool.begin().await.unwrap();
         sqlx::raw_sql(include_str!(
+            "../../migrations-rollback/20261231000000_second_factor.down.sql"
+        ))
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+        sqlx::raw_sql(include_str!(
             "../../migrations-rollback/20261228010000_staff_reauthentication.down.sql"
         ))
         .execute(&mut *tx)
@@ -709,7 +715,7 @@ async fn the_migration_keeps_existing_rows_and_rolls_back_only_with_usernames(po
     for _ in 0..2 {
         assert_eq!(
             migrate(&pool).await.unwrap().applied,
-            [20261228000000, 20261228010000],
+            [20261228000000, 20261228010000, 20261231000000],
             "password and Staff session migrations were pending"
         );
         assert_eq!(rows().await, before);

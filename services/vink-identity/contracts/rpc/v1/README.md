@@ -35,6 +35,40 @@ The caller is the OS user of the connecting process (`SO_PEERCRED`/`getpeereid`)
 never reaches this socket and nothing it sends can name a caller or a subject.
 Golden JSON and `.pb` fixtures live together in [fixtures](fixtures/).
 
+## Bước hai ở Identity (#1467)
+
+RPC riêng, `Cache-Control: no-store`. Chưa mở ở App. Mật khẩu Product/Staff, mã email, Google và hoàn tất
+liên kết Google có thể trả `200 second_factor_required` sau bước một. Kết quả gồm `challenge`,
+`methods` (`totp`, `recovery_code`), `purpose` và `expires_at` RFC3339. Chưa có phiên hay liên kết mới.
+Lượt chờ sống 5 phút, tối đa đến hạn Google. Staff đã bật dùng lượt này thay cho mã email.
+Bản Protobuf dùng `PendingFactorResponse.second_factor_required` ở tag 4 trên cùng các route.
+Đọc trường này trước khi diễn giải kết quả cũ. Decoder cũ thấy thiếu outcome và phải từ chối.
+
+`POST /identity/v1/second-factor` nhận `FactorRequest`, trả `FactorResponse`. Trường `factor` có `method` và
+`code`. Mã dự phòng chấp nhận hoa, thường, gạch và khoảng trắng. Các thao tác quản lý cần `credential` Product.
+Bằng chứng bước một để quản lý là `password` hoặc, nếu chưa có mật khẩu, `challenge` và `code` từ email cùng phiên.
+
+| `operation` | Dữ liệu bổ sung | `outcome` khi thành công |
+| --- | --- | --- |
+| `status` | — | `status` gồm `enabled_at`, `remaining`, `has_password` |
+| `email_challenge` | Chỉ khi chưa có mật khẩu | `challenge` gồm handle và hạn |
+| `begin`, `rotate` | Bước một. Khi đổi cần thêm `factor` hiện tại | `setup` gồm `key` Base32 một lần và hạn 30 phút |
+| `confirm` | `code` từ khóa mới, cùng phiên | `codes` gồm 10 `recovery_codes` một lần khi bật, `completed` khi đổi |
+| `cancel_setup` | Cùng phiên | `completed` |
+| `disable`, `regenerate` | Bước một và `factor` hiện tại | `completed` khi tắt, `codes` thay toàn bộ mã khi tạo lại |
+| `complete` | `challenge` và `factor`. Chỉ gửi thêm credential Staff gốc khi xác thực lại | `authenticated` gồm subject, phiên, mốc xác thực, `factors` và `remaining` |
+| `cancel` | `challenge` của lượt chờ đăng nhập | `completed` |
+
+Kết quả `already_used` không cấp phiên. Mã sai dùng lỗi `invalid_code`. Đóng lượt khi sai 5 lần
+(`challenge_closed`), chặn sau 10 lần sai trong 15 phút trên tài khoản (`rate_limited`). Lỗi phụ thuộc trả 503.
+`remaining` cho phép App nhắc khi còn 1–3 mã và khi hết. Không ghi lại body. Sau khi mất phản hồi chứa bộ mã,
+phải xác minh và tạo lại. Không có thao tác đọc khóa đang hoạt động hay đọc lại mã.
+
+`FactorVerificationResponse` giữ các tag xác minh, thêm `session.second_factor` ở tag 4 của `FactorSessionFacts`.
+Chỉ trả trường mới cho `totp` và `recovery_code`. Phản hồi Staff bằng email giữ nguyên.
+`FactorDeletionRequest` giữ hai nhánh cũ, thêm `factor` ở tag 3. `EmailChangeCompleteRequest` thêm `factor`
+ở tag 4 và chỉ nhận `totp` khi đã bật. Xem các cặp JSON và Protobuf `factor.*` trong [fixtures](fixtures/).
+
 ## Xóa tài khoản
 
 Dành cho App đã xác thực bằng peer UID. Các path riêng dưới `/identity/v1/account-deletion`.
@@ -42,8 +76,8 @@ Dành cho App đã xác thực bằng peer UID. Các path riêng dưới `/ident
 - `POST /challenges` nhận email và subject UUID dự kiến nếu có phiên. Phát mã một lần theo purpose
   `delete_account`, khác sign-in. Mã gắn với địa chỉ đang xác minh và account lúc phát.
 - `POST /confirm` nhận `method` (`password` hoặc `email_code`), `operation_id` UUID và
-  `expected` UUID tùy chọn. Password gửi `password`; có `expected` thì không cần gì thêm,
-  không có thì kèm đúng một trong `email` hoặc `username` (`422 invalid_identifier` nếu sai). Email gửi private handle/mã.
+  `expected` UUID tùy chọn. Password gửi `password`; có `expected` thì không cần định danh khác,
+  không có thì kèm đúng một trong `email` hoặc `username` (`422 invalid_identifier` nếu sai). Email gửi private handle/mã. Khi đã bật TOTP, cả hai cần thêm `factor` ứng dụng hoặc dự phòng.
   Thành công trả `account_id`, `operation_id`, `accepted_at` RFC3339; credential đã được thu hồi.
   `422` sai proof, `409 challenge_closed` hết hạn/đã dùng, `429` quá hạn mức.
 - `GET /pending?after=<operation_id>` duyệt tối đa 32 biên nhận chưa xử lý theo mỗi lượt. `POST /status` nhận `operation_id`, trả biên nhận

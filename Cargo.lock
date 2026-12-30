@@ -4613,6 +4613,7 @@ dependencies = [
  "argon2",
  "axum",
  "base64 0.22.1",
+ "data-encoding",
  "email_address",
  "futures-util",
  "getrandom 0.3.4",

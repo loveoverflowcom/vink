@@ -114,10 +114,7 @@ impl ChallengeHandle {
 
 impl fmt::Debug for ChallengeHandle {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("ChallengeHandle")
-            .field("id", &self.id)
-            .field("secret", &"<redacted>")
-            .finish()
+        f.write_str("ChallengeHandle(<redacted>)")
     }
 }
 
@@ -281,5 +278,21 @@ mod tests {
             "product hashing is unchanged for every session issued before #744"
         );
         assert!(!format!("{staff:?}").contains(&encoded[8..]));
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SecondMethod {
+    Totp,
+    RecoveryCode,
+}
+
+impl SecondMethod {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Totp => "totp",
+            Self::RecoveryCode => "recovery_code",
+        }
     }
 }

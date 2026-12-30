@@ -33,6 +33,9 @@ use vink_identity::server;
 
 use crate::google_issuer::{CLIENT_ID, Issuer, REDIRECT_URI, SECRET};
 
+#[path = "second_factor.rs"]
+mod second_factor;
+
 const START: &str = "/identity/v1/google/start";
 const COMPLETE: &str = "/identity/v1/google/complete";
 const LINK: &str = "/identity/v1/google/link/complete";
@@ -70,6 +73,13 @@ struct Attempt {
 impl Live {
     /// `pool` serves the RPCs; the caller may give it a single connection.
     async fn new(pool: PgPool, caller: Option<u32>) -> Self {
+        Self::with_keys(pool, caller, Default::default()).await
+    }
+    async fn with_keys(
+        pool: PgPool,
+        caller: Option<u32>,
+        keys: vink_identity::factor_keys::FactorKeys,
+    ) -> Self {
         // Short path: a Unix socket path is limited to about 100 bytes.
         let dir = std::env::temp_dir().join(format!("vg-{}", Uuid::now_v7().simple()));
         let outbox = dir.join("outbox");
@@ -102,7 +112,8 @@ impl Live {
         )
         .unwrap();
         let wake = Arc::new(Notify::new());
-        let store = AccountStore::new(pool.clone(), Policy::default(), wake.clone());
+        let store =
+            AccountStore::new(pool.clone(), Policy::default(), wake.clone()).with_factor_keys(keys);
         let transport = Arc::new(LocalOutbox::open(&outbox).unwrap());
         let worker = Worker::new(pool.clone(), transport, DeliveryPolicy::default(), wake);
         let authority = Authority::new_native(
@@ -116,7 +127,10 @@ impl Live {
         let socket = dir.join("id.sock");
         let (listener, bound) = server::bind(&socket).unwrap();
         let uid = std::fs::metadata(&dir).unwrap().uid();
-        let app = router(IdentityState::new(pool, authority, caller.or(Some(uid))));
+        let state = IdentityState::new(pool, authority, caller.or(Some(uid)));
+        #[cfg(feature = "recovery-fixture")]
+        let state = state.for_password_recovery_fixture();
+        let app = router(state);
         let (stop, stopped) = oneshot::channel::<()>();
         tokio::spawn(server::serve(listener, bound, app, async {
             let _ = stopped.await;
@@ -145,7 +159,12 @@ impl Live {
         let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
         let head = String::from_utf8_lossy(&raw[..split]).to_lowercase();
         assert!(head.contains("cache-control: no-store"), "{head}");
-        assert!(head.contains(&format!("content-type: {media}")), "{head}");
+        if head.starts_with("http/1.1 204 ") {
+            assert_eq!(path, "/identity/v1/password/reset/complete");
+            assert!(raw[split + 4..].is_empty());
+        } else {
+            assert!(head.contains(&format!("content-type: {media}")), "{head}");
+        }
         (head[9..12].parse().unwrap(), raw[split + 4..].to_vec())
     }
 

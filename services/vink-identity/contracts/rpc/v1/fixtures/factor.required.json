@@ -1,0 +1,10 @@
+{
+  "challenge": "vink_c1.00000000000000000000000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "expires_at": "2026-12-30T11:00:00Z",
+  "methods": [
+    "totp",
+    "recovery_code"
+  ],
+  "outcome": "second_factor_required",
+  "purpose": "product"
+}

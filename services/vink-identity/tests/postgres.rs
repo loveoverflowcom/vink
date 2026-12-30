@@ -94,6 +94,7 @@ async fn serve_is_not_ready_until_identity_migrates_and_migrating_twice_is_a_no_
             20261223000000,
             20261228000000,
             20261228010000,
+            20261231000000,
         ]
     );
     assert!(migrate(&pool).await.unwrap().applied.is_empty());
@@ -135,6 +136,8 @@ async fn identity_owns_only_credential_and_session_tables(pool: PgPool) {
             "account_emails",
             "account_external_identities",
             "account_passwords",
+            "account_recovery_codes",
+            "account_totp",
             "accounts",
             "automation_subjects",
             "automation_tokens",
@@ -145,7 +148,11 @@ async fn identity_owns_only_credential_and_session_tables(pool: PgPool) {
             "mail_deliveries",
             "password_login_attempts",
             "registration_sessions",
-            "sessions"
+            "second_factor_attempts",
+            "second_factor_challenges",
+            "security_notices",
+            "sessions",
+            "totp_setups"
         ]
     );
 }

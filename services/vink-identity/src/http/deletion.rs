@@ -46,12 +46,14 @@ pub(super) enum Confirm {
         password: Bounded<{ crate::contract::MAX_PASSWORD_FIELD_BYTES }>,
         expected: Option<Uuid>,
         operation_id: Uuid,
+        factor: Option<crate::contract::FactorInput>,
     },
     EmailCode {
         challenge: Bounded<256>,
         code: Bounded<16>,
         expected: Option<Uuid>,
         operation_id: Uuid,
+        factor: Option<crate::contract::FactorInput>,
     },
 }
 
@@ -100,22 +102,25 @@ pub(super) async fn confirm(
     wire::respond(&headers, async |format| {
         let request: Confirm = wire::read_body_with_limit::<
             Confirm,
-            rpc_pb::AccountDeletionConfirmRequest,
+            rpc_pb::FactorDeletionRequest,
             _,
         >(&headers, body, MAX_PASSWORD_BODY_BYTES, |pb| {
-            use rpc_pb::account_deletion_confirm_request::Method as PbMethod;
+            use rpc_pb::factor_deletion_request::Method as PbMethod;
+            let factor = pb.factor.map(TryInto::try_into).transpose()?;
             match pb.method.ok_or(ContractError::MalformedRequest)? {
                 PbMethod::Password(p) => Ok(Confirm::Password {
                     email: opt_bounded(p.email)?,
                     username: opt_bounded(p.username)?,
                     password: req_bounded(p.password)?,
                     expected: opt_uuid(p.expected)?,
+                    factor,
                     operation_id: req_uuid(p.operation_id)?,
                 }),
                 PbMethod::EmailCode(c) => Ok(Confirm::EmailCode {
                     challenge: req_bounded(c.challenge)?,
                     code: req_bounded(c.code)?,
                     expected: opt_uuid(c.expected)?,
+                    factor,
                     operation_id: req_uuid(c.operation_id)?,
                 }),
             }
@@ -129,6 +134,7 @@ pub(super) async fn confirm(
                 password,
                 expected,
                 operation_id,
+                factor,
             } => {
                 authority.require(Method::Password)?;
                 let identifier = identifier(email.as_ref(), username.as_ref())?;
@@ -141,6 +147,7 @@ pub(super) async fn confirm(
                         password.expose(),
                         expected,
                         operation_id,
+                        factor.as_ref(),
                     )
                     .await?
             }
@@ -149,12 +156,13 @@ pub(super) async fn confirm(
                 code,
                 expected,
                 operation_id,
+                factor,
             } => {
                 let handle = ChallengeHandle::parse(challenge.expose())
                     .ok_or(ContractError::ChallengeClosed)?;
                 let code = Code::parse(code.expose()).ok_or(ContractError::InvalidCode)?;
                 authority
-                    .confirm_deletion_code(&handle, &code, expected, operation_id)
+                    .confirm_deletion_code(&handle, &code, expected, operation_id, factor.as_ref())
                     .await?
             }
         };

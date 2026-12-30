@@ -20,8 +20,9 @@ không đặt mật khẩu, chỉ chọn họ tên hoặc bút danh. App ([#1357
 **Ngoài phạm vi V1:** Vink Admin, nút Google trong Reader, ứng dụng mobile, tự gỡ liên kết, thêm mật khẩu sau đăng nhập
 ([#703](https://github.com/loveoverflowcom/vink/issues/703)), Google One Tap và mọi script của Google trên trang Vink.
 
-**Đích ngày 30/12/2026, chưa triển khai.** Khi tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#3-đăng-nhập), Google chỉ là
-bước một và liên kết chỉ được ghi sau bước hai. Mã đang chạy vẫn cấp phiên và ghi liên kết ngay sau Google hoặc mã email.
+**Identity (#1467), chưa mở ở App.** Khi tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#3-đăng-nhập), Google chỉ là
+bước một và liên kết chỉ được ghi sau bước hai. Lượt chờ kéo dài tối đa 5 phút và kết thúc trước hoặc cùng lúc với giao dịch Google.
+Hủy, hết hạn hoặc lỗi khi ghi phiên đều không tạo liên kết mới. Tài khoản chưa bật vẫn dùng luồng dưới đây.
 
 Hai VDR chốt quy tắc sản phẩm. Các lựa chọn về schema, thời hạn OAuth, API và vận hành bên dưới là đề xuất để kiểm chứng.
 Không suy phê duyệt từ trường `requires` ([mục 9](#9-điểm-còn-mở)).

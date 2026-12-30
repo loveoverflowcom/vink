@@ -380,7 +380,66 @@ impl Worker {
                 tracing::warn!("delivery outcome not recorded; the code will be retried");
             }
         }
-        Ok(claimed)
+        Ok(claimed + self.notice().await?)
+    }
+
+    // Claim one notice independently of the OTP queue. Reclaim after a crashed worker using
+    // the same provider idempotency key. No challenge, code or sign-in URL is persisted here.
+    async fn notice(&self) -> Result<usize, sqlx::Error> {
+        if !sqlx::query_scalar::<_, bool>("SELECT to_regclass('security_notices') IS NOT NULL")
+            .fetch_one(&self.pool)
+            .await?
+        {
+            return Ok(0);
+        }
+        let lease = Uuid::now_v7();
+        let Some(row) = sqlx::query(
+            "WITH due AS (SELECT id FROM security_notices
+             WHERE finished_at IS NULL AND due_at<=clock_timestamp() ORDER BY due_at LIMIT 1
+             FOR UPDATE SKIP LOCKED)
+             UPDATE security_notices n SET lease=$1,attempts=attempts+1,
+             due_at=clock_timestamp()+make_interval(secs=>$2)
+             FROM due WHERE due.id=n.id RETURNING n.id,n.event,n.address,n.attempts,n.created_at",
+        )
+        .bind(lease)
+        .bind(self.policy.lease.as_secs_f64())
+        .fetch_optional(&self.pool)
+        .await?
+        else {
+            return Ok(0);
+        };
+        let id = row.try_get("id")?;
+        let attempts = row.try_get("attempts")?;
+        let event = crate::mail::SecurityEvent::parse(row.try_get("event")?)
+            .ok_or(sqlx::Error::RowNotFound)?;
+        let msg = Message {
+            delivery: id,
+            purpose: Purpose::Notice(event),
+            to: EmailAddress::parse(row.try_get("address")?).ok_or(sqlx::Error::RowNotFound)?,
+            // The shared transport's code slot is ignored by both notice renderers.
+            code: Code::parse("000000").expect("six digits"),
+            expires_at: row.try_get::<OffsetDateTime, _>("created_at")? + time::Duration::hours(23),
+        };
+        let result = self.transport.send(&msg).await;
+        let (done, delay) =
+            match decide_outcome(attempts, result, &self.policy, jitter(&self.policy)) {
+                Outcome::Sent => (Some(true), 0.0),
+                Outcome::Failed => (Some(false), 0.0),
+                Outcome::Retry { after } => (None, after.as_secs_f64()),
+            };
+        sqlx::query(
+            "UPDATE security_notices SET delivered=$3,lease=NULL,
+             due_at=clock_timestamp()+make_interval(secs=>$4),
+             finished_at=CASE WHEN $3::boolean IS NULL THEN NULL ELSE clock_timestamp() END
+             WHERE id=$1 AND lease=$2",
+        )
+        .bind(id)
+        .bind(lease)
+        .bind(done)
+        .bind(delay)
+        .execute(&self.pool)
+        .await?;
+        Ok(1)
     }
 
     /// The loop of `serve`. On shutdown it stops claiming, lets the batch in flight finish

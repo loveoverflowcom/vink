@@ -389,6 +389,7 @@ impl TryFrom<rpc_pb::EmailChangeCompleteRequest> for EmailChangeCompleteRequest 
 
     fn try_from(req: rpc_pb::EmailChangeCompleteRequest) -> Result<Self, Self::Error> {
         Ok(Self {
+            factor: req.factor.map(TryInto::try_into).transpose()?,
             credential: req_credential(req.credential)?,
             challenge: req_bounded(req.challenge)?,
             code: req_bounded(req.code)?,

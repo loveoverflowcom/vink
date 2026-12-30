@@ -99,6 +99,9 @@ pub(super) async fn complete(
                     .complete_google_sign_in(&handle, request.state.expose(), code.expose())
                     .await?
                 {
+                    ExternalSignInOutcome::FactorRequired(p) => {
+                        return Ok(super::factors::required(format, p, SessionPurpose::Product));
+                    }
                     ExternalSignInOutcome::Authenticated(session) => {
                         tracing::info!(
                             purpose = session.credential.purpose().as_str(),
@@ -183,6 +186,9 @@ pub(super) async fn link_complete(
                     .complete_google_link(&handle, &challenge, &code)
                     .await?
                 {
+                    ExternalLinkOutcome::FactorRequired(p) => {
+                        return Ok(super::factors::required(format, p, SessionPurpose::Product));
+                    }
                     ExternalLinkOutcome::Authenticated(session) => {
                         tracing::info!(
                             purpose = session.credential.purpose().as_str(),

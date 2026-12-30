@@ -428,7 +428,7 @@ pub struct HashError;
 // Each Argon2 operation uses about 19 MiB. Bound concurrent work across all password RPCs.
 static PASSWORD_WORK: Semaphore = Semaphore::const_new(4);
 
-async fn run_password_work<T: Send + 'static>(
+pub(crate) async fn run_password_work<T: Send + 'static>(
     work: impl FnOnce() -> T + Send + 'static,
 ) -> Result<T, HashError> {
     let permit = PASSWORD_WORK.acquire().await.map_err(|_| HashError)?;

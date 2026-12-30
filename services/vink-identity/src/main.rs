@@ -569,7 +569,10 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             let wake = Arc::new(Notify::new());
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
             (
-                Authority::new_password(AccountStore::new(pool.clone(), Policy::default(), wake)),
+                Authority::new_password(
+                    AccountStore::new(pool.clone(), Policy::default(), wake)
+                        .with_factor_keys(config.factor_keys.clone()),
+                ),
                 "password",
                 None,
             )
@@ -593,7 +596,10 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             background.spawn(worker.run(stopped.clone()));
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
             (
-                Authority::new_email_code(AccountStore::new(pool.clone(), policy, wake)),
+                Authority::new_email_code(
+                    AccountStore::new(pool.clone(), policy, wake)
+                        .with_factor_keys(config.factor_keys.clone()),
+                ),
                 "email_code",
                 Some(mail.label()),
             )
@@ -644,7 +650,8 @@ async fn serve(config: ServeConfig) -> Result<(), Failure> {
             background.spawn(worker.run(stopped.clone()));
             background.spawn(prune_periodically(pool.clone(), stopped.clone()));
             let mut authority = Authority::new_native(
-                AccountStore::new(pool.clone(), policy, wake),
+                AccountStore::new(pool.clone(), policy, wake)
+                    .with_factor_keys(config.factor_keys.clone()),
                 vink_identity::authority::MethodCapabilities {
                     email_code: true,
                     password: true,

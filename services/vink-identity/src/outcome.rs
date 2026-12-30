@@ -48,6 +48,7 @@ impl Throttle {
 /// A session verified now.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ActiveSession {
+    pub second_factor: Option<String>,
     pub session_id: Uuid,
     pub account_id: Uuid,
     pub authenticated_at: OffsetDateTime,
@@ -92,6 +93,7 @@ pub enum VerifyRegistrationOutcome {
 
 #[derive(Debug)]
 pub enum SignInOutcome {
+    FactorRequired(PendingFactor),
     Authenticated(NewSession),
     /// Email-code sign-in verified a mailbox with no existing account in native mode: direct the
     /// user to Stage 3 account setup with a 30-minute registration session instead of creating a
@@ -111,6 +113,7 @@ pub enum EmailChangeStart {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EmailChangeOutcome {
+    RateLimited,
     Changed,
     Rejected(ChallengeRejection),
     CredentialRejected,
@@ -145,6 +148,7 @@ pub enum PasswordSignInRejection {
 /// went to the account's verified address, or why not. No session exists yet in any case.
 #[derive(Debug)]
 pub enum StaffSignInStart {
+    FactorRequired(PendingFactor),
     SecondFactor {
         handle: ChallengeHandle,
         expires_at: OffsetDateTime,
@@ -216,6 +220,7 @@ pub enum ExternalSignInConsume {
 /// Outcome of T2 (`complete_external_sign_in`) after verifying the provider's ID token.
 #[derive(Debug)]
 pub enum ExternalSignInOutcome {
+    FactorRequired(PendingFactor),
     /// Rules 1 or 4: a Product session was issued atomically.
     Authenticated(NewSession),
     /// Rules 3 (`google_link`) or 5 (`google_sign_up`): mailbox OTP required.
@@ -243,6 +248,7 @@ pub enum ExternalSignInRejection {
 /// Outcome of T3 (`complete_external_link_challenge`).
 #[derive(Debug)]
 pub enum ExternalLinkOutcome {
+    FactorRequired(PendingFactor),
     Authenticated(NewSession),
     Rejected(ExternalLinkRejection),
 }
@@ -283,4 +289,46 @@ pub enum ExternalIdentityUnlink {
     },
     /// The account does not exist or does not hold that exact `(provider, provider_subject)` link.
     NotLinked,
+}
+
+#[derive(Debug)]
+pub struct PendingFactor {
+    pub handle: ChallengeHandle,
+    pub expires_at: OffsetDateTime,
+}
+#[derive(Debug)]
+pub enum PasswordStart {
+    Authenticated(NewSession),
+    FactorRequired(PendingFactor),
+}
+
+pub enum FactorOutcome {
+    Status {
+        enabled_at: Option<OffsetDateTime>,
+        remaining: i64,
+        has_password: bool,
+    },
+    Setup {
+        key: String,
+        expires_at: OffsetDateTime,
+    },
+    Codes(Vec<String>),
+    Challenge(ChallengeHandle, OffsetDateTime),
+    Completed,
+    SignedIn {
+        session: NewSession,
+        first: String,
+        second: crate::credential::SecondMethod,
+        remaining: i64,
+    },
+    Invalid,
+    Reused,
+    Closed,
+    Throttled,
+    Unauthorized,
+}
+impl std::fmt::Debug for FactorOutcome {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FactorOutcome(<redacted>)")
+    }
 }

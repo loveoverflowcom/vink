@@ -111,7 +111,11 @@ pub(super) async fn complete(
             .complete_recovery(&handle, &code, password, request.operation_id)
             .await?
         {
-            Ok(()) => Ok(StatusCode::NO_CONTENT.into_response()),
+            Ok(()) => Ok((
+                StatusCode::NO_CONTENT,
+                [(axum::http::header::CACHE_CONTROL, "no-store")],
+            )
+                .into_response()),
             Err(ChallengeRejection::InvalidCode) => Err(ContractError::InvalidCode),
             Err(_) => Err(ContractError::ChallengeClosed),
         }

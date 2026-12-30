@@ -676,7 +676,8 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
             20261222000000,
             20261223000000,
             20261228000000,
-            20261228010000
+            20261228010000,
+            20261231000000
         ],
         "only the purpose, second-factor, registration-session, google-sign-in and automation migrations were pending"
     );
@@ -728,6 +729,12 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     // the schema is the pre-#744 one again, and migrating forward restores the column.
     // Rollback runs newest first: the second-factor down migration, then the purpose one.
     let live_staff = sign_in(&rig, "phien_cu", Staff).await;
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261231000000_second_factor.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     for down in [DOWN_SECOND_FACTOR, DOWN] {
         let mut tx = pool.begin().await.unwrap();
         sqlx::raw_sql(down).execute(&mut *tx).await.unwrap();
@@ -751,7 +758,7 @@ async fn legacy_sessions_stay_product_and_rollback_never_exposes_staff(pool: PgP
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
     assert_eq!(
         migrate(&pool).await.unwrap().applied,
-        [20261210000000, 20261211000000]
+        [20261210000000, 20261211000000, 20261231000000]
     );
     assert_eq!(verify(&rig, &legacy, Product).await, Ok(legacy.account_id));
     assert_eq!(
@@ -798,7 +805,8 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
             20261222000000,
             20261223000000,
             20261228000000,
-            20261228010000
+            20261228010000,
+            20261231000000
         ]
     );
     assert_eq!(
@@ -826,6 +834,12 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
     else {
         panic!("staff first factor");
     };
+    sqlx::raw_sql(include_str!(
+        "../../migrations-rollback/20261231000000_second_factor.down.sql"
+    ))
+    .execute(&pool)
+    .await
+    .unwrap();
     let mut tx = pool.begin().await.unwrap();
     sqlx::raw_sql(DOWN_SECOND_FACTOR)
         .execute(&mut *tx)
@@ -847,7 +861,10 @@ async fn the_second_factor_migration_retires_single_factor_staff_sessions(pool: 
         Ok(product.account_id)
     );
     assert_eq!(schema_state(&pool).await.unwrap(), SchemaState::Pending);
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261211000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261211000000, 20261231000000]
+    );
 }
 
 /// #747 Q14 (proposed ceiling, under review): Staff second-factor codes count per account, ten
