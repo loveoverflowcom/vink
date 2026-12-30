@@ -2654,6 +2654,24 @@ mod tests {
         }
         // A Product projection carries no Staff block and is not a Staff answer.
         assert!(StaffReportDetail::decode(200, &read("reports.product.detail")).is_none());
+        // AC-11: current Admin (which ignores `target`) decodes both new App payloads with
+        // `target` and legacy App payloads lacking `target` cleanly.
+        let mut legacy_json: serde_json::Value = decode("reports.staff.escalated.detail.json");
+        assert!(legacy_json.as_object_mut().unwrap().remove("target").is_some());
+        let legacy_detail: StaffReportDetail = serde_json::from_value(legacy_json).unwrap();
+        let new_detail: StaffReportDetail = decode("reports.staff.escalated.detail.json");
+        assert_eq!(legacy_detail, new_detail);
+        let legacy_pb = prost::Message::decode(read("reports.staff.escalated.detail").as_slice())
+            .map(|mut detail: proto::reports::ReportDetail| {
+                if let Some(report) = detail.report.as_mut() {
+                    report.target = None;
+                }
+                detail
+            })
+            .unwrap();
+        let legacy_pb_bytes = prost::Message::encode_to_vec(&legacy_pb);
+        let decoded_legacy_pb = StaffReportDetail::decode(200, &legacy_pb_bytes).unwrap();
+        assert_eq!(decoded_legacy_pb, new_detail);
         for (code, failure) in [
             ("report_version_stale", Failure::Conflict),
             ("report_closed", Failure::ReportClosed),

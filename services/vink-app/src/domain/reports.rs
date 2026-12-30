@@ -160,3 +160,180 @@ pub struct Resolution {
     pub disposition: Disposition,
     pub reason: DecisionReason,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkTargetState {
+    ReportedRevisionPublic,
+    ReportedRevisionWithdrawn,
+    NewerRevisionPublic,
+    NotPublic,
+}
+
+impl WorkTargetState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::ReportedRevisionPublic => "reported_revision_public",
+            Self::ReportedRevisionWithdrawn => "reported_revision_withdrawn",
+            Self::NewerRevisionPublic => "newer_revision_public",
+            Self::NotPublic => "not_public",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentTargetState {
+    Public,
+    Hidden,
+    RemovedByModeration,
+    RemovedByAuthor,
+    PendingReview,
+    Unknown,
+}
+
+impl CommentTargetState {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Public => "public",
+            Self::Hidden => "hidden",
+            Self::RemovedByModeration => "removed_by_moderation",
+            Self::RemovedByAuthor => "removed_by_author",
+            Self::PendingReview => "pending_review",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+
+pub fn classify_work_target_state(
+    reported_revision: Option<Uuid>,
+    current_public_revision: Option<Uuid>,
+    reported_revision_withdrawn: bool,
+    reported_revision_moderation: Option<&str>,
+) -> WorkTargetState {
+    if reported_revision.is_some() && current_public_revision == reported_revision {
+        WorkTargetState::ReportedRevisionPublic
+    } else if reported_revision_withdrawn && reported_revision_moderation == Some("rejected") {
+        WorkTargetState::ReportedRevisionWithdrawn
+    } else if current_public_revision.is_some() {
+        WorkTargetState::NewerRevisionPublic
+    } else {
+        WorkTargetState::NotPublic
+    }
+}
+
+pub fn classify_comment_target_state(
+    removal: Option<&str>,
+    review: Option<&str>,
+    latest_decision_action: Option<&str>,
+) -> CommentTargetState {
+    match (removal, review) {
+        (Some("author"), _) => CommentTargetState::RemovedByAuthor,
+        (Some("moderation"), _) => CommentTargetState::RemovedByModeration,
+        (Some(_), _) => CommentTargetState::Unknown,
+        (None, Some("approved")) => CommentTargetState::Public,
+        (None, Some("rejected")) if latest_decision_action == Some("hide") => {
+            CommentTargetState::Hidden
+        }
+        (None, Some("pending")) => CommentTargetState::PendingReview,
+        _ => CommentTargetState::Unknown,
+    }
+}
+
+pub fn disclosed_title(raw: Option<String>) -> Option<String> {
+    raw.filter(|title| !title.trim().is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn classifies_work_target_states_without_conflating_later_revisions() {
+        let rev_a = Some(Uuid::from_u128(1));
+        let rev_b = Some(Uuid::from_u128(2));
+
+        // Reported revision still public.
+        assert_eq!(
+            classify_work_target_state(rev_a, rev_a, false, Some("approved")),
+            WorkTargetState::ReportedRevisionPublic
+        );
+        // Withdrawn then republished as the same revision.
+        assert_eq!(
+            classify_work_target_state(rev_a, rev_a, true, Some("approved")),
+            WorkTargetState::ReportedRevisionPublic
+        );
+        // Withdrawn then author publishes a newer revision.
+        assert_eq!(
+            classify_work_target_state(rev_a, rev_b, true, Some("rejected")),
+            WorkTargetState::ReportedRevisionWithdrawn
+        );
+        // Withdrawn then appeal reversed while a newer revision is public.
+        assert_eq!(
+            classify_work_target_state(rev_a, rev_b, true, Some("approved")),
+            WorkTargetState::NewerRevisionPublic
+        );
+        // Reported revision not withdrawn, author published a newer revision.
+        assert_eq!(
+            classify_work_target_state(rev_a, rev_b, false, Some("approved")),
+            WorkTargetState::NewerRevisionPublic
+        );
+        // Newer revision later withdrawn, reported revision never withdrawn.
+        assert_eq!(
+            classify_work_target_state(rev_a, None, false, Some("approved")),
+            WorkTargetState::NotPublic
+        );
+        // Missing reported revision and no public revision.
+        assert_eq!(
+            classify_work_target_state(None, None, false, None),
+            WorkTargetState::NotPublic
+        );
+    }
+
+    #[test]
+    fn classifies_comment_target_states_fail_closed_on_unknown() {
+        assert_eq!(
+            classify_comment_target_state(None, Some("approved"), Some("approve")),
+            CommentTargetState::Public
+        );
+        assert_eq!(
+            classify_comment_target_state(None, Some("rejected"), Some("hide")),
+            CommentTargetState::Hidden
+        );
+        assert_eq!(
+            classify_comment_target_state(Some("moderation"), Some("approved"), Some("remove")),
+            CommentTargetState::RemovedByModeration
+        );
+        assert_eq!(
+            classify_comment_target_state(Some("author"), Some("approved"), None),
+            CommentTargetState::RemovedByAuthor
+        );
+        assert_eq!(
+            classify_comment_target_state(None, Some("pending"), None),
+            CommentTargetState::PendingReview
+        );
+        // Unknown or inconsistent values never default to Public.
+        for (removal, review, action) in [
+            (Some("legacy_other"), Some("approved"), None),
+            (None, Some("rejected"), Some("reject")),
+            (None, Some("rejected"), None),
+            (None, Some("future_state"), None),
+            (None, None, None),
+        ] {
+            assert_eq!(
+                classify_comment_target_state(removal, review, action),
+                CommentTargetState::Unknown,
+                "{removal:?}/{review:?}/{action:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn disclosed_title_rejects_blank_and_preserves_vietnamese() {
+        assert_eq!(
+            disclosed_title(Some("Mưa trên phố cũ".into())),
+            Some("Mưa trên phố cũ".into())
+        );
+        assert_eq!(disclosed_title(None), None);
+        assert_eq!(disclosed_title(Some("".into())), None);
+        assert_eq!(disclosed_title(Some("   \t ".into())), None);
+    }
+}

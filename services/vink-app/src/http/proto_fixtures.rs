@@ -2545,6 +2545,7 @@ mod community {
             status: "open".into(),
             version: 1,
             created_at: datetime!(2026-12-04 12:00 UTC),
+            target: None,
         };
         assert_pair(
             "reports.product.detail.json",
@@ -2569,6 +2570,7 @@ mod community {
                     status: "open".into(),
                     version: 1,
                     created_at: datetime!(2026-12-04 12:00 UTC),
+                    target: None,
                 }],
                 next_cursor: Some(comment_report_id),
             },

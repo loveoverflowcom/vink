@@ -5,6 +5,8 @@ use sqlx::{AssertSqlSafe, PgConnection, Postgres, Transaction, query, query_as, 
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use std::collections::HashMap;
+
 use super::PgStore;
 use super::abuse::count;
 use super::moderation::{lock_actor_authority, people};
@@ -12,13 +14,18 @@ use super::postgres::classify;
 use super::principal::require_active;
 use crate::application::{
     moderation::ModerationActionError as Error,
-    reports::{ReportDetail, ReportEvent, ReportStore, ReportSummary, StaffReportDetail},
+    reports::{
+        ReportDetail, ReportEvent, ReportStore, ReportSummary, ReportTarget, StaffReportDetail,
+    },
 };
 use crate::domain::{
     abuse::{Admission, Network, RateLimit, decide},
     ids::{PrincipalId, WorkId},
     moderation::authority::{AuthorityBasis, ModerationDirectory, ReviewCapability, ReviewTarget},
-    reports::{ReportReviewer, ReportSubject, Resolution, Submission},
+    reports::{
+        ReportReviewer, ReportSubject, Resolution, Submission, classify_comment_target_state,
+        classify_work_target_state, disclosed_title,
+    },
 };
 
 const USER_LIMIT: RateLimit = RateLimit {
@@ -189,7 +196,7 @@ impl ReportRow {
         }
     }
 
-    fn summary(self) -> ReportSummary {
+    fn summary(self, target: Option<ReportTarget>) -> ReportSummary {
         ReportSummary {
             id: self.id,
             kind: self.kind,
@@ -201,8 +208,198 @@ impl ReportRow {
             status: self.status,
             version: self.version,
             created_at: self.created_at,
+            target,
         }
     }
+}
+
+#[derive(sqlx::FromRow)]
+struct ReportTargetRow {
+    report_id: Uuid,
+    kind: String,
+    revision_id: Option<Uuid>,
+    disclose_work: bool,
+    work_title: Option<String>,
+    title_revision_id: Option<Uuid>,
+    public_title: Option<String>,
+    public_revision_id: Option<Uuid>,
+    work_owner_id: Option<Uuid>,
+    comment_author_id: Option<Uuid>,
+    reported_revision_withdrawn: bool,
+    reported_revision_moderation: Option<String>,
+    comment_removal: Option<String>,
+    comment_review: Option<String>,
+    latest_comment_action: Option<String>,
+}
+
+const SELECT_REPORT_TARGETS: &str = "
+    SELECT r.id AS report_id,
+           r.kind,
+           r.revision_id,
+           COALESCE(
+               (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+               AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id),
+               false
+           ) AS disclose_work,
+           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                THEN COALESCE(pub_rev.title, latest_mod.title) END AS work_title,
+           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                THEN COALESCE(pub.revision_id, latest_mod.revision_id) END AS title_revision_id,
+           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                THEN pub_rev.title END AS public_title,
+           pub.revision_id AS public_revision_id,
+           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                THEN w.owner_id END AS work_owner_id,
+           CASE WHEN r.kind = 'content_comment'
+                     AND (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+                THEN c.author_id END AS comment_author_id,
+           COALESCE(
+               r.kind = 'content_work' AND EXISTS (
+                   SELECT 1 FROM work_revision_decision_history h
+                   WHERE h.work_id = r.work_id
+                     AND h.revision_id = r.revision_id
+                     AND (r.observed_version IS NULL OR h.decision_version > r.observed_version)
+                     AND (
+                         h.publicly_withdrawn
+                         OR (
+                             h.moderation = 'rejected'
+                             AND h.case_id IS NOT NULL
+                             AND EXISTS (
+                                 SELECT 1 FROM work_revision_decision_history prior
+                                 WHERE prior.work_id = h.work_id
+                                   AND prior.revision_id = h.revision_id
+                                   AND prior.decision_version = h.decision_version - 1
+                                   AND prior.moderation = 'approved'
+                             )
+                         )
+                     )
+               ),
+               false
+           ) AS reported_revision_withdrawn,
+           rep_mod.moderation AS reported_revision_moderation,
+           c.removal AS comment_removal,
+           c.review AS comment_review,
+           latest_cd.action AS latest_comment_action
+    FROM user_reports r
+    LEFT JOIN works w ON w.id = r.work_id
+    LEFT JOIN work_publications wp ON wp.work_id = r.work_id
+    LEFT JOIN readable_work_publications pub ON pub.work_id = r.work_id
+    LEFT JOIN revisions pub_rev ON pub_rev.id = pub.revision_id AND pub_rev.work_id = pub.work_id
+    LEFT JOIN LATERAL (
+        SELECT m.revision_id, rev.title
+        FROM work_revision_moderation m
+        JOIN revisions rev ON rev.id = m.revision_id AND rev.work_id = m.work_id
+        WHERE m.work_id = r.work_id AND rev.title IS NOT NULL
+        ORDER BY rev.created_at DESC, rev.id DESC
+        LIMIT 1
+    ) latest_mod ON pub.revision_id IS NULL AND r.work_id IS NOT NULL
+    LEFT JOIN work_revision_moderation rep_mod ON rep_mod.work_id = r.work_id AND rep_mod.revision_id = r.revision_id
+    LEFT JOIN comments c ON c.id = r.comment_id
+    LEFT JOIN comment_moderation_decisions latest_cd
+           ON latest_cd.comment_id = c.id AND latest_cd.version = c.moderation_version
+    WHERE r.id = ANY($1)";
+
+async fn fetch_report_target_rows(
+    conn: &mut PgConnection,
+    rows: &[ReportRow],
+) -> Result<Vec<ReportTargetRow>, Error> {
+    let ids: Vec<Uuid> = rows
+        .iter()
+        .filter(|row| row.kind != "account_privacy_tech")
+        .map(|row| row.id)
+        .collect();
+    if ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(query_as(SELECT_REPORT_TARGETS)
+        .bind(&ids)
+        .fetch_all(conn)
+        .await
+        .map_err(classify)?)
+}
+
+fn disclosed_people_ids(rows: &[ReportTargetRow]) -> impl Iterator<Item = Option<Uuid>> + '_ {
+    rows.iter().filter(|row| row.disclose_work).flat_map(|row| {
+        [
+            row.work_owner_id,
+            (row.kind == "content_comment")
+                .then_some(row.comment_author_id)
+                .flatten(),
+        ]
+    })
+}
+
+fn build_report_targets(
+    rows: Vec<ReportTargetRow>,
+    people: &people::People,
+) -> HashMap<Uuid, ReportTarget> {
+    rows.into_iter()
+        .map(|row| {
+            let is_work = row.kind == "content_work";
+            let is_comment = row.kind == "content_comment";
+            let (
+                work_title,
+                work_title_matches_reported_revision,
+                work_author,
+                comment_author,
+                public_work_is_readable,
+                public_work_title,
+            ) = if row.disclose_work {
+                let title = disclosed_title(row.work_title);
+                let matches_reported = (is_work && title.is_some()).then(|| {
+                    row.title_revision_id.is_some() && row.title_revision_id == row.revision_id
+                });
+                let public_work_is_readable = row.public_revision_id.is_some();
+                let public_work_title =
+                    public_work_is_readable.then(|| disclosed_title(row.public_title)).flatten();
+                (
+                    title,
+                    matches_reported,
+                    people.get(row.work_owner_id),
+                    is_comment
+                        .then(|| people.get(row.comment_author_id))
+                        .flatten(),
+                    public_work_is_readable,
+                    public_work_title,
+                )
+            } else {
+                (None, None, None, None, false, None)
+            };
+            let work_state = is_work.then(|| {
+                classify_work_target_state(
+                    row.revision_id,
+                    row.public_revision_id,
+                    row.reported_revision_withdrawn,
+                    row.reported_revision_moderation.as_deref(),
+                )
+            });
+            let comment_state = is_comment.then(|| {
+                classify_comment_target_state(
+                    row.comment_removal.as_deref(),
+                    row.comment_review.as_deref(),
+                    row.latest_comment_action.as_deref(),
+                )
+            });
+            (
+                row.report_id,
+                ReportTarget {
+                    work_title,
+                    work_title_matches_reported_revision,
+                    work_author,
+                    comment_author,
+                    work_state,
+                    comment_state,
+                    public_work_is_readable,
+                    public_work_title,
+                },
+            )
+        })
+        .collect()
 }
 
 async fn select_reports(
@@ -408,9 +605,22 @@ impl ReportStore for PgStore {
         let mut tx = self.pool().begin().await.map_err(classify)?;
         let directory = review_directory(&mut tx, reviewer).await?;
         let rows = select_reports(&mut tx, reviewer, after, None, limit, false).await?;
+        let mut targets = if matches!(reviewer, ReportReviewer::Product(_)) {
+            HashMap::new()
+        } else {
+            let target_rows = fetch_report_target_rows(&mut tx, &rows).await?;
+            let people = people::load(&mut tx, disclosed_people_ids(&target_rows)).await?;
+            build_report_targets(target_rows, &people)
+        };
         check_lane(&mut tx, &directory, reviewer).await?;
         tx.commit().await.map_err(classify)?;
-        Ok(rows.into_iter().map(ReportRow::summary).collect())
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let target = targets.remove(&row.id);
+                row.summary(target)
+            })
+            .collect())
     }
 
     async fn report_detail(
@@ -424,8 +634,8 @@ impl ReportStore for PgStore {
             .await?
             .pop()
             .ok_or(Error::NotFound)?;
-        let staff = if matches!(reviewer, ReportReviewer::Product(_)) {
-            None
+        let (target, staff) = if matches!(reviewer, ReportReviewer::Product(_)) {
+            (None, None)
         } else {
             let mut history: Vec<ReportEvent> = query_as::<
                 _,
@@ -470,22 +680,34 @@ impl ReportStore for PgStore {
                 },
             )
             .collect();
-            let named = history.iter().map(|event| event.actor_id);
-            let people = people::load(&mut tx, named.chain([row.reporter_id]).map(Some)).await?;
+            let target_rows = fetch_report_target_rows(&mut tx, std::slice::from_ref(&row)).await?;
+            let people = people::load(
+                &mut tx,
+                history
+                    .iter()
+                    .map(|event| Some(event.actor_id))
+                    .chain([Some(row.reporter_id)])
+                    .chain(disclosed_people_ids(&target_rows)),
+            )
+            .await?;
+            let target = build_report_targets(target_rows, &people).remove(&row.id);
             for event in &mut history {
                 event.actor = people.get(Some(event.actor_id));
             }
-            Some(StaffReportDetail {
-                reporter_id: row.reporter_id,
-                reporter: people.get(Some(row.reporter_id)),
-                details: row.details.take(),
-                history,
-            })
+            (
+                target,
+                Some(StaffReportDetail {
+                    reporter_id: row.reporter_id,
+                    reporter: people.get(Some(row.reporter_id)),
+                    details: row.details.take(),
+                    history,
+                }),
+            )
         };
         check_lane(&mut tx, &directory, reviewer).await?;
         tx.commit().await.map_err(classify)?;
         Ok(ReportDetail {
-            summary: row.summary(),
+            summary: row.summary(target),
             staff,
         })
     }
