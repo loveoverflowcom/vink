@@ -527,7 +527,7 @@ Cùng ngày, sau khi đặc tả được viết, chủ sản phẩm trả lời
 | 8 | Chữ và hành vi đánh dấu † bên dưới | D4, D5, D7 |
 | 9 | Ẩn nhãn mức trong lúc ca ở trạng thái đã chuyển Admin. Mức đã lưu không đổi | D4, D5 |
 
-Các mục 3–9 thắng ảnh ở chỗ khác nhau. Các lời duyệt này không ký `VDR-BOT-ACCOUNT@r2` hay `VDR-REVIEW-LEVEL@r1`; cả hai vẫn `PENDING`.
+Các mục 3–9 thắng ảnh ở chỗ khác nhau. Các lời duyệt này không ký `VDR-BOT-ACCOUNT@r2` hay `VDR-REVIEW-LEVEL@r1`; quyết định hiện hành là [VDR-BOT-ACCOUNT@r3](../../decisions/signoffs/account/VDR-BOT-ACCOUNT.r3.toml) và [VDR-REVIEW-LEVEL@r2](../../decisions/signoffs/moderation/VDR-REVIEW-LEVEL.r2.toml).
 Dấu † là chỗ ảnh không vẽ: đã duyệt theo chữ ở đây, chưa có ảnh để đối chiếu.
 
 ```text

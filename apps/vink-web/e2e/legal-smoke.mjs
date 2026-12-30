@@ -2,8 +2,8 @@ import { inspectSnippet } from './public-head.mjs';
 // #1238: drafts are public by default but never presented as terms in force.
 const STATUS = 'Bản nháp · Chưa có hiệu lực';
 const PAGES = [
-  { path: '/privacy', title: 'Chính sách quyền riêng tư', blanks: 4, next: '/terms' },
-  { path: '/terms', title: 'Điều khoản sử dụng', blanks: 4, next: '/privacy' },
+  { path: '/privacy', title: 'Chính sách quyền riêng tư', copy: 'tối đa 30 ngày kể từ khi tạo', next: '/terms' },
+  { path: '/terms', title: 'Điều khoản sử dụng', copy: 'được gắn nhãn Bot', next: '/privacy' },
 ];
 const LINKS = `a[href="/privacy"], a[href="/terms"]`;
 const HYDRATED = `document.documentElement.dataset.hydrated === 'true'`;
@@ -25,7 +25,7 @@ const readable = (page, args, textContrast, surface, targets) => ['light', 'dark
 export async function legalClosed(page, { args, check }) {
   for (const { path } of PAGES) {
     const answer = await html(args.base, path);
-    check(answer.status === 404 && !answer.text.includes('vk-legal__pending'), `#1238 ${path} is 404 when drafts are disabled`);
+    check(answer.status === 404 && !answer.text.includes(STATUS), `#1238 ${path} is 404 when drafts are disabled`);
   }
   await page.goto(`${args.base}/`);
   await page.waitFor(HYDRATED, 'Explore without the drafts');
@@ -38,12 +38,12 @@ export async function legalClosed(page, { args, check }) {
 }
 
 async function documents(page, { args, check, textContrast }) {
-  for (const { path, title, blanks, next } of PAGES) {
+  for (const { path, title, copy, next } of PAGES) {
     const answer = await html(args.base, path);
     const canonical = answer.text.match(/<link[^>]+rel="canonical"[^>]*>/g) ?? [];
     check(answer.status === 200 && !answer.headers.get('set-cookie') && answer.text.includes(`<h1 id="legal-title" tabindex="-1">${title}</h1>`),
       `#1238 ${path} answers a reader without cookies from the server`);
-    check(answer.text.includes(STATUS) && !answer.text.includes('Có hiệu lực từ') &&
+    check(answer.text.includes(STATUS) && answer.text.includes(copy) && answer.text.includes('vink.forum@gmail.com') && !answer.text.includes('Có hiệu lực từ') &&
       (path !== '/terms' || answer.text.includes('đủ 16 tuổi, kể cả khi đăng ký bằng Google')),
       `#1238 ${path} identifies the draft before hydration and shows the applicable age`);
     check(canonical.length === 1 && canonical[0].includes(path) && /name="robots"[^>]+noindex/.test(answer.text),
@@ -56,17 +56,21 @@ async function documents(page, { args, check, textContrast }) {
       const box = s => document.querySelector(s).getBoundingClientRect();
       const main = box('.vk-main'), article = box('#legal');
       const items = [...document.querySelectorAll('.vk-legal__summary li')].map(li => li.getBoundingClientRect());
+      const paragraphs = [...document.querySelectorAll('.vk-legal__text')];
       return { path: location.pathname, width: article.width, centred: Math.abs(article.x + article.width / 2 - main.x - main.width / 2),
         rows: new Set(items.map(r => Math.round(r.y))).size, items: items.length,
         h1: getComputedStyle(document.querySelector('h1')).fontSize, h1s: document.querySelectorAll('h1').length,
-        text: Math.max(...[...document.querySelectorAll('.vk-legal__text')].map(p => p.getBoundingClientRect().width)),
-        blanks: document.querySelectorAll('.vk-legal__pending').length,
+        text: Math.max(...paragraphs.map(p => p.getBoundingClientRect().width)),
+        aligned: paragraphs.every(p => Math.abs(p.getBoundingClientRect().left -
+          p.closest('section').querySelector('h2 span:last-child').getBoundingClientRect().left) <= 1),
+        hasCopy: document.querySelector('#legal').textContent.includes(${JSON.stringify(copy)}),
         current: document.querySelectorAll('.vk-ui-nav-item[aria-current]').length };
     })()`);
     check(wide.path === path && wide.width === 768 && wide.centred <= 1 && wide.rows === 2 && wide.items === 4 && wide.h1 === '40px' &&
-      wide.h1s === 1 && wide.text <= 640 && wide.blanks === blanks && wide.current === 0, `#1238 ${path} wide layout ${JSON.stringify(wide)}`);
+      wide.h1s === 1 && wide.text <= 640 && wide.aligned && wide.hasCopy && wide.current === 0, `#1238 ${path} wide layout ${JSON.stringify(wide)}`);
     await readable(page, args, textContrast, `legal${path.replace('/', '-')}`,
-      ['#legal-title', '.vk-legal__header p', '.vk-legal__text', '.vk-legal__pending', '.vk-legal__summary li', '.vk-legal__next a']);
+      ['#legal-title', '.vk-legal__header p', '.vk-legal__text', '.vk-legal__summary li', '.vk-legal__next a',
+        '.vk-legal__section h2 .vk-ui-icon', '.vk-legal__summary .vk-ui-icon']);
     await page.eval(`delete document.documentElement.dataset.theme`);
 
     await page.viewport(834, 900);
@@ -81,9 +85,11 @@ async function documents(page, { args, check, textContrast }) {
     await page.eval(`document.documentElement.style.fontSize = ''`);
     await page.viewport(390, 844);
     const narrow = await page.eval(`({ h1: getComputedStyle(document.querySelector('h1')).fontSize,
+      fullWidth: [...document.querySelectorAll('.vk-legal__text')].every(p =>
+        Math.abs(p.getBoundingClientRect().width - document.querySelector('#legal').getBoundingClientRect().width) <= 1),
       rows: new Set([...document.querySelectorAll('.vk-legal__summary li')].map(li => Math.round(li.getBoundingClientRect().y))).size,
       targets: [...document.querySelectorAll('#legal a')].every(a => a.getBoundingClientRect().height >= 44) })`);
-    check(narrow.h1 === '32px' && narrow.rows === 4 && narrow.targets, `#1238 ${path} narrow layout ${JSON.stringify(narrow)}`);
+    check(narrow.h1 === '32px' && narrow.rows === 4 && narrow.fullWidth && narrow.targets, `#1238 ${path} narrow layout ${JSON.stringify(narrow)}`);
     await page.capture(`legal${path.replace('/', '-')}-390`);
     await page.viewport(320, 800);
     check(await fits(page), `#1238 ${path} does not scroll sideways at 320px`);
@@ -261,11 +267,11 @@ export async function legalStandalone(parent, { args, check, openPage }) {
     await page.waitFor(`document.querySelector('#legal-title')`, 'CSR privacy draft');
     check(await page.eval(`document.querySelector('meta[name="vink-legal-draft"]')?.content === 'enabled' &&
       document.querySelector('.vk-legal__header').textContent.includes(${JSON.stringify(STATUS)}) &&
-      document.querySelectorAll('.vk-legal__pending').length === ${PAGES[0].blanks} && document.title === ${JSON.stringify(PAGES[0].title + ' — Vink')} &&
+      document.querySelector('#legal').textContent.includes(${JSON.stringify(PAGES[0].copy)}) && document.title === ${JSON.stringify(PAGES[0].title + ' — Vink')} &&
       document.querySelectorAll('meta[name=robots][content*=noindex]').length === 1`), '#1238 CSR renders the draft and keeps it out of search');
     await page.click('.vk-legal__next a[href="/terms"]');
     await page.waitFor(`location.pathname === '/terms' && document.querySelector('#legal-title')?.textContent === ${JSON.stringify(PAGES[1].title)} &&
-      document.querySelectorAll('.vk-legal__pending').length === ${PAGES[1].blanks}`, 'CSR policy to the terms');
+      document.querySelector('#legal').textContent.includes(${JSON.stringify(PAGES[1].copy)})`, 'CSR policy to the terms');
     await page.click('.vk-legal__home');
     await page.waitFor(`location.pathname === '/' && document.querySelectorAll('#about-vink a').length === 2`, 'CSR terms to Khám phá');
     await page.goto(`${args.base}/me`);

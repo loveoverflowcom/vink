@@ -131,11 +131,11 @@ publication công khai đọc được.
 
 ### Tác giả là tài khoản bot
 
-Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026. Đã có mức duyệt và quyền trên ca ([#1282](https://github.com/loveoverflowcom/vink/issues/1282), [#1283](https://github.com/loveoverflowcom/vink/issues/1283)) và [tạm dừng duyệt khi bot bị đình chỉ](../moderation/implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284). Lý do biên tập và tham số HTTP còn `NOT_IMPLEMENTED`. Bot là tác giả của
+Quy tắc đích từ [#1269](https://github.com/loveoverflowcom/vink/issues/1269) ngày 24/12/2026. Đã có mức duyệt và quyền trên ca ([#1282](https://github.com/loveoverflowcom/vink/issues/1282), [#1283](https://github.com/loveoverflowcom/vink/issues/1283)) và [tạm dừng duyệt khi bot bị đình chỉ](../moderation/implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284). Xem [lý do biên tập](../moderation/implementation.md#từ-chối-bài-bot-vì-lý-do-biên-tập-1285) và [tham số HTTP](../accounts/bot-accounts.md#4-hạn-mức). Bot là tác giả của
 tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. Nguồn: [ACC-06](../accounts/README.md#acc-06),
 [MOD-17](../moderation/README.md#mod-17). Quyền của Moderator cần bổ nhiệm Product còn hiệu lực. Quyền của Admin cần ghế và phiên Staff hợp lệ. Ghế Admin không cấp quyền kiểm duyệt trên Product.
 
-[N5, N8](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) và N13 đã chốt; chỉ còn đề xuất N7 (không mở phản đối) đang chờ chủ sản phẩm. Ở mọi trạng thái bot không được đổi cài đặt bình luận hay xóa vĩnh viễn; theo mặc định N7, bot không mở phản đối. Thu hồi bản công khai vẫn cần lý do chính sách (N13, đã chốt).
+[N5, N7, N8](../accounts/bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) và N13 đã chốt. Ở mọi trạng thái, bot không được đổi cài đặt bình luận, xóa vĩnh viễn hay mở phản đối. Thu hồi bản công khai vẫn cần lý do chính sách (N13, đã chốt).
 
 | Trạng thái | Bot | Evaluator | Moderator `works` | Admin |
 | --- | --- | --- | --- | --- |
@@ -143,7 +143,7 @@ tác phẩm mình nộp và theo ma trận trên, trừ các khác biệt sau. N
 | Chờ duyệt bản r, mức `moderator` | Đọc trạng thái, chuyển riêng tư | Không, ở mọi chế độ duyệt | Đọc r trong ca mở. Duyệt hoặc từ chối, kể cả vì lý do biên tập | Như Moderator, qua phiên Staff |
 | Chờ duyệt bản r, mức `admin` | Như trên. Nộp lại ở mức thấp hơn vẫn cần Admin | Không | Không thấy, đọc, nhận hay quyết định ca | Đọc r trong ca mở. Duyệt hoặc từ chối |
 | Công khai r1, bản r2 chờ mức `admin` | Như trên | Không | Đọc r1 như mọi người. Thu hồi r1, kể cả khi Admin đã duyệt. Không biết có r2 | Thu hồi r1. Duyệt hoặc từ chối r2 |
-| Bị từ chối hoặc bị thu hồi | Đọc lý do, sửa rồi nộp bản mới cùng tác phẩm. Không phản đối (đề xuất N7) | Không | Theo mức của bản mới | Theo mức của bản mới |
+| Bị từ chối hoặc bị thu hồi | Đọc lý do, sửa rồi nộp bản mới cùng tác phẩm. Không phản đối (N7) | Không | Theo mức của bản mới | Theo mức của bản mới |
 | Bot bị đình chỉ | Từ chối ngay yêu cầu tiếp theo. Mở lại không tự đăng | Không | Chỉ thấy ca mức `moderator`, không được duyệt đăng. Vẫn được thu hồi đúng bản công khai, kể cả bản do Admin duyệt | Giữ ca ở cả hai mức, tạm dừng đăng. Vẫn được thu hồi đúng bản công khai |
 
 Với mọi tác giả, thu hồi r1 không phụ thuộc vào việc r2 đang chờ: r2 giữ nguyên ca và ý định đăng (PUB-02, MOD-13).

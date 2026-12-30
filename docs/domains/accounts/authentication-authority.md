@@ -411,8 +411,10 @@ không có HTTP cấp token, refresh token hay token cho thành viên.
   thái principal là quyết định của App ([#1280](https://github.com/loveoverflowcom/vink/issues/1280),
   [cách App xử lý](bot-accounts.md#app-xử-lý-token-bot)). Cổng `VINK_AUTOMATION` mặc định tắt.
 
-Thiết kế theo [VDR-BOT-TOKEN@r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml), đang
-`PENDING`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
+<!-- vdr: active VDR-BOT-TOKEN@r2 -->
+
+Thiết kế theo [VDR-BOT-TOKEN@r2](../../decisions/proposals/account/VDR-BOT-TOKEN.r2.toml),
+`ACCEPTED`. Hạn và trần hai token đã chốt trong EPIC. Chủ sản phẩm đã xác nhận riêng
 [N9 và N11](bot-accounts.md#1-điểm-đã-chốt-và-điểm-còn-là-đề-xuất) ngày 25/12/2026 khi rà
 [#1332](https://github.com/loveoverflowcom/vink/pull/1332).
 

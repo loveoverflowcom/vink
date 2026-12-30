@@ -1,0 +1,92 @@
+version = 1
+id = "VDR-PRIVACY-POLICY"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Chính sách quyền riêng tư tại /privacy"
+resolution = """
+# Chính sách quyền riêng tư
+
+## Tóm tắt
+
+- Email của bạn không hiện công khai.
+- Đăng nhập bằng Google là lựa chọn của bạn.
+- Bản nháp chỉ hiển thị cho bạn. Bản gửi duyệt được lưu riêng.
+- Bạn có thể xóa tài khoản trong Cài đặt.
+
+## Phạm vi và liên hệ
+
+Chính sách này giải thích cách Vink xử lý dữ liệu khi bạn đọc, viết và góp ý tại vink.forum. Bạn có thể đọc tác phẩm công khai mà không cần đăng nhập.
+
+Để hỏi về dữ liệu cá nhân hoặc gửi yêu cầu, hãy liên hệ vink.forum@gmail.com. Đừng gửi mật khẩu hoặc mã xác nhận qua email.
+
+## Vink dùng dữ liệu nào và để làm gì
+
+- **Tài khoản** — Vink dùng email và trạng thái xác minh để tạo và bảo vệ tài khoản, gửi mã xác nhận và thông báo thay đổi quan trọng. Nếu bạn đặt mật khẩu, Vink lưu bản băm để kiểm tra khi đăng nhập.
+- **Hồ sơ** — Bút danh, địa chỉ trang tác giả, ảnh đại diện và lời giới thiệu giúp người đọc nhận ra bạn. Bạn có thể sửa hồ sơ và xem các lựa chọn hiển thị trong Cài đặt.
+- **Tác phẩm** — Vink lưu bản nháp để bạn viết tiếp. Khi bạn xin đăng, Vink lưu riêng bản đã gửi để xét duyệt. Sửa bản nháp không thay đổi bản đang công khai. Người có quyền duyệt được xem bản gửi và thông tin cần thiết để xử lý.
+- **Cộng đồng** — Vink lưu nhận xét, phản hồi, lượt tương tác và quan hệ theo dõi để hiển thị thảo luận, cập nhật danh sách bài và gửi thông báo. Khi bạn báo cáo nội dung, người có quyền xử lý được xem thông tin liên quan.
+- **Tủ sách** — Vink lưu các bài bạn đã lưu và đọc gần đây để bạn có thể tìm lại. Chỉ bạn xem được hai danh sách này.
+- **Hỗ trợ** — Khi bạn liên hệ, Vink dùng địa chỉ email và nội dung bạn gửi để xác minh, trả lời và xử lý yêu cầu.
+
+## Cookie và thông báo
+
+Vink dùng cookie để duy trì phiên đăng nhập và bảo vệ quá trình xác thực. Bạn có thể chặn hoặc xóa cookie trong trình duyệt. Khi đó, bạn có thể cần đăng nhập lại hoặc không hoàn tất được bước xác thực.
+
+Để tránh đếm trùng lượt xem, Vink dùng mã tài khoản khi bạn đăng nhập. Với khách, Vink dùng một mã ngẫu nhiên trong cookie trên trình duyệt. Mã này hết hạn sau 24 giờ.
+
+Nếu bạn bật thông báo trên trình duyệt, Vink dùng thông tin đăng ký của trình duyệt để chuyển thông báo qua dịch vụ của trình duyệt đó. Bạn có thể tắt quyền này trong trình duyệt.
+
+## Khi bạn đăng nhập bằng Google
+
+Phần này chỉ áp dụng khi bạn chọn “Tiếp tục với Google”. Bạn vẫn có thể đăng nhập bằng email và mã xác nhận.
+
+- **Dữ liệu nhận được** — Vink nhận địa chỉ email, trạng thái xác minh email, mã định danh tài khoản Google (sub) và tên miền tổ chức nếu có. Vink không yêu cầu quyền đọc thư, danh bạ, tên hay ảnh đại diện trên Google.
+- **Xác minh** — Vink dùng email, trạng thái xác minh và tên miền để quyết định khi nào cần gửi thêm mã. Nếu email đã có tài khoản Vink, bạn phải nhập đúng mã gửi đến hộp thư đó trước khi liên kết lần đầu.
+- **Liên kết** — Vink lưu mã định danh Google để nhận ra bạn ở lần đăng nhập sau. Đổi email trên Vink không làm mất liên kết. Vink không dùng dữ liệu Google để quảng cáo.
+- **Chia sẻ** — Khi cần gửi mã, Vink chuyển email người nhận, tiêu đề và nội dung thư chứa mã cho Resend. Mã định danh Google không hiển thị trên hồ sơ công khai.
+- **Bỏ liên kết** — Vink giữ liên kết cho đến khi bạn xóa tài khoản Vink hoặc liên kết được gỡ. Hiện chưa có nút tự gỡ trên Vink. Thu hồi quyền trong tài khoản Google không xóa dữ liệu đã lưu tại Vink. Bạn có thể liên hệ Vink để được hỗ trợ.
+
+## Nơi lưu trữ và các dịch vụ hỗ trợ
+
+Máy chủ chính và bản sao lưu trên cùng máy chủ được đặt tại Việt Nam. Vink không gửi nội dung của bạn cho bên ngoài để kiểm duyệt.
+
+- **Cloudflare** — Cloudflare chuyển tiếp và bảo vệ kết nối tới vink.forum. Dữ liệu đi qua dịch vụ này có thể gồm địa chỉ IP, thông tin trình duyệt, đường dẫn và nội dung yêu cầu.
+- **Resend** — Resend xử lý địa chỉ người nhận và nội dung thư để chuyển email của Vink đến bạn.
+- **Google** — Khi bạn chọn đăng nhập bằng Google, Google xử lý yêu cầu xác thực và trả kết quả cho Vink như mô tả ở trên.
+
+Các dịch vụ hỗ trợ có thể xử lý dữ liệu bên ngoài Việt Nam. Nếu bạn gửi thư tới địa chỉ hỗ trợ của Vink, thư đi qua dịch vụ Gmail của Google.
+
+## Vink lưu dữ liệu trong bao lâu
+
+Vink lưu dữ liệu tài khoản và nội dung để bạn sử dụng dịch vụ cho đến khi bạn xóa chúng hoặc chúng được gỡ theo quy định của Vink. Một số dữ liệu có thời hạn riêng.
+
+- **Mã xác nhận** — Vink xóa mã trong thư sau khi xử lý xong và giữ bản ghi yêu cầu thêm 7 ngày kể từ lúc mã hết hạn.
+- **Phiên đăng nhập** — Vink giữ bản ghi phiên trong 30 ngày sau khi phiên kết thúc. Bản ghi này không cho phép đăng nhập lại.
+- **Chống lạm dụng** — Vink xóa bộ đếm theo mạng sau 1 ngày. Bộ đếm không lưu địa chỉ mạng gốc.
+- **Bản sao dự phòng** — Mỗi bản sao được giữ tối đa 30 ngày kể từ khi tạo để khôi phục dịch vụ khi có sự cố. Dữ liệu đã xóa khỏi hệ thống chính có thể còn trong bản sao cho đến khi bản sao hết hạn.
+
+## Quyền và lựa chọn của bạn
+
+Bạn có thể xem và sửa thông tin tài khoản, điều chỉnh quyền hiển thị hoặc chuyển tác phẩm về chế độ “Chỉ mình tôi”. Những gì bạn công khai có thể được người khác đọc, chia sẻ đường dẫn hoặc tìm thấy qua công cụ tìm kiếm.
+
+Bạn có thể gửi yêu cầu xem, nhận bản sao, sửa hoặc xóa dữ liệu, rút lại sự đồng ý, hạn chế hoặc phản đối việc xử lý và khiếu nại qua vink.forum@gmail.com. Hãy nêu rõ yêu cầu và tài khoản liên quan. Vink có thể cần xác minh bạn là chủ tài khoản trước khi xử lý.
+
+## Khi bạn xóa tài khoản
+
+Trong Cài đặt, mở Quản lý tài khoản rồi chọn Xóa tài khoản. Khi chấp nhận yêu cầu, Vink kết thúc các phiên đăng nhập và xóa email, mật khẩu cùng liên kết Google. Vink gỡ tác phẩm và dọn dữ liệu thuộc diện xóa trên hệ thống chính trong 30 ngày kể từ khi chấp nhận yêu cầu.
+
+Nhận xét công khai còn hợp lệ có thể tiếp tục hiển thị mà không gắn tên bạn. Địa chỉ trang tác giả cũ không được cấp lại. Vink giữ một số mã, lịch sử thao tác và bằng chứng kiểm duyệt có giới hạn để đối soát và tránh khôi phục nhầm dữ liệu đã xóa.
+
+Khi gỡ liên kết Google, Vink giữ bản băm của mã định danh để chặn lượt đăng nhập bắt đầu trước khi gỡ. Nếu tài khoản Vink đã xóa, bản băm được dọn trong đợt định kỳ sau khi gỡ liên kết ít nhất một ngày. Nếu tài khoản còn hoạt động, Vink giữ bản băm để đối soát.
+
+## Hiệu lực và thay đổi
+
+Chính sách này có hiệu lực từ ngày Vink công bố bản chính thức. Ngày đó được ghi ở đầu trang.
+
+Khi có thay đổi lớn, Vink sẽ thông báo trên Vink hoặc qua email ít nhất 7 ngày trước khi thay đổi có hiệu lực. Thông báo sẽ nêu nội dung thay đổi và ngày áp dụng.
+"""
+rationale = "Chủ sản phẩm chốt các hạn lưu và thông báo thay đổi lớn trong phiên Codex ngày 30/12/2026 về #1238, xác nhận máy chủ ở Việt Nam, không gửi nội dung ra ngoài để kiểm duyệt và địa chỉ hỗ trợ. Phải kiểm chứng giới hạn 30 ngày của từng bản sao, kể cả khi sao lưu gián đoạn, trước khi phát hành. Ký bản này xác nhận toàn văn. Việc phát hành và bật Google cần quyết định riêng. Ngày hiệu lực được điền khi công bố bản chính thức."
+requires = ["VDR-AUTH-GOOGLE-SIGN-IN@r2"]

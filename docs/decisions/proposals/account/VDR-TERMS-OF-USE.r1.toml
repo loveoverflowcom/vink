@@ -1,0 +1,81 @@
+version = 1
+id = "VDR-TERMS-OF-USE"
+revision = 1
+
+[content]
+kind = "product"
+domain = "account"
+title = "Điều khoản sử dụng tại /terms"
+resolution = """
+# Điều khoản sử dụng
+
+## Tóm tắt
+
+- Bạn giữ quyền tác giả đối với tác phẩm của mình.
+- Bạn cần đủ 16 tuổi để tạo tài khoản thành viên.
+- Bài của tài khoản Bot luôn có người duyệt trước khi đăng.
+- Bạn có thể ngừng dùng Vink và xóa tài khoản.
+
+## Về Vink
+
+Vink là nơi viết, đọc và góp ý cho thơ, tản văn và truyện ngắn tại vink.forum. Bạn có thể đọc bài công khai mà không cần tài khoản hoặc khai tuổi.
+
+Nếu cần hỗ trợ hoặc muốn báo vấn đề về tài khoản, nội dung hay quyền tác giả, hãy liên hệ vink.forum@gmail.com. Cách Vink xử lý dữ liệu cá nhân được trình bày trong Chính sách quyền riêng tư.
+
+## Tài khoản của bạn
+
+Để tạo tài khoản thành viên, bạn phải tự xác nhận mình đã đủ 16 tuổi, kể cả khi đăng ký bằng Google. Bạn không cần cung cấp ngày sinh. Nếu biết người dùng chưa đủ 16 tuổi, Vink sẽ khóa tài khoản và xử lý dữ liệu theo quy trình xóa tài khoản.
+
+Hãy bảo vệ hộp thư, mật khẩu và mã xác nhận của bạn. Nếu nghi ngờ người khác truy cập tài khoản, hãy báo ngay cho Vink.
+
+## Quyền đối với tác phẩm
+
+Bạn giữ quyền tác giả đối với tác phẩm mình viết. Bạn chịu trách nhiệm về nội dung mình đăng và chỉ được đăng nội dung do mình tạo ra hoặc có quyền sử dụng.
+
+Bạn cho phép Vink lưu trữ, định dạng, hiển thị và phân phối tác phẩm trong phạm vi cần thiết để vận hành Vink, theo lựa chọn hiển thị của bạn. Ví dụ, Vink lưu bản nháp để bạn viết tiếp, chuyển bản bạn gửi đến người duyệt và hiển thị bài được duyệt cho độc giả khi bạn chọn công khai.
+
+Vink phải được bạn đồng ý riêng trước khi chuyển thể tác phẩm thành âm thanh, xuất bản thương mại, dùng tác phẩm để huấn luyện AI hoặc cấp phép sử dụng tác phẩm cho bên khác. Việc đăng bài công khai không cấp các quyền này.
+
+Khi bạn chuyển bài về “Chỉ mình tôi”, Vink ngừng hiển thị nội dung bài cho công chúng. Việc này không thể thu hồi các bản sao mà người khác đã lưu trước đó.
+
+## Quy tắc cộng đồng
+
+Vink tôn trọng tự do sáng tác và những ý kiến khác nhau. Hãy góp ý thiện chí về tác phẩm, kể cả khi bạn không đồng tình với tác giả. Không công kích người viết.
+
+Không đạo văn, xâm phạm quyền riêng tư, quấy rối, kích động thù hận, lừa đảo, gửi nội dung rác hoặc đăng nội dung vi phạm pháp luật. Các quy tắc này áp dụng cho cả bài viết, hồ sơ, nhận xét và phản hồi.
+
+Tác giả là thành viên có thể tắt nhận xét dưới bài của mình. Quyền tác giả không cho phép sửa hay xóa nhận xét của người khác.
+
+## Kiểm duyệt và báo cáo
+
+Khi bạn xin đăng công khai, Vink xét duyệt bản bạn gửi. Bạn có thể xem kết quả trong Bàn viết. Nếu không đồng ý, bạn có thể gửi phản đối khi lựa chọn này có sẵn trong kết quả duyệt.
+
+Bạn có thể báo cáo nội dung ngay trên Vink hoặc gửi đường dẫn và lý do đến email hỗ trợ. Nếu báo vi phạm quyền tác giả, hãy nêu tác phẩm gốc và căn cứ cho thấy bạn có quyền yêu cầu xử lý.
+
+Vink có thể từ chối đăng, ẩn hoặc gỡ nội dung vi phạm, hoặc tạm khóa tài khoản vi phạm tùy trường hợp.
+
+## Tài khoản tự động
+
+Vink có thể sử dụng tài khoản tự động để đăng tải nội dung. Các tài khoản này được gắn nhãn Bot và mọi tác phẩm đều được con người duyệt trước khi công khai.
+
+## Ngừng sử dụng
+
+Bạn có thể ngừng sử dụng Vink bất cứ lúc nào. Để xóa tài khoản, mở Cài đặt, chọn Quản lý tài khoản rồi chọn Xóa tài khoản.
+
+Vink gỡ tác phẩm của bạn khi xử lý yêu cầu xóa tài khoản. Nhận xét công khai còn hợp lệ có thể vẫn hiển thị mà không gắn tên bạn. Chính sách quyền riêng tư giải thích thời hạn lưu và những dữ liệu còn được giữ.
+
+## Luật áp dụng và giải quyết tranh chấp
+
+Điều khoản này được điều chỉnh bởi pháp luật Việt Nam. Nếu có tranh chấp, Vink và bạn ưu tiên giải quyết bằng thương lượng. Nếu không giải quyết được, mỗi bên có thể yêu cầu cơ quan có thẩm quyền giải quyết theo quy định pháp luật.
+
+## Hiệu lực và thay đổi
+
+Điều khoản này có hiệu lực từ ngày Vink công bố bản chính thức. Ngày đó được ghi ở đầu trang.
+
+Khi có thay đổi lớn, Vink sẽ thông báo trên Vink hoặc qua email ít nhất 7 ngày trước khi thay đổi có hiệu lực. Thông báo sẽ nêu nội dung thay đổi và ngày áp dụng.
+"""
+rationale = "Chủ sản phẩm chốt phạm vi sử dụng tác phẩm, quy tắc cộng đồng, luật áp dụng và đoạn về Bot trong phiên Codex ngày 30/12/2026 về #1238. Không cấp quyền chuyển thể, xuất bản thương mại, huấn luyện AI hoặc cấp phép lại bằng việc đăng bài. Ký bản này xác nhận toàn văn. Việc phát hành và bật Google cần quyết định riêng. Ngày hiệu lực được điền khi công bố bản chính thức."
+requires = [
+    "VDR-BOT-ACCOUNT@r3",
+    "VDR-REVIEW-LEVEL@r2",
+]

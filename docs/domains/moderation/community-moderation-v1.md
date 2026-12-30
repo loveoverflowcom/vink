@@ -105,11 +105,13 @@ Hậu kiểm trên bản công khai hoặc nhận xét kiểm đúng target/vers
 
 ## Mức duyệt của bài bot
 
+<!-- vdr: active VDR-REVIEW-LEVEL@r2 -->
+
 [MOD-17](README.md#mod-17) đã có [lưu mức và phân quyền ca](implementation.md#phân-quyền-ca-theo-mức-duyệt-1283)
 và [tạm dừng duyệt khi bot bị đình chỉ](implementation.md#đình-chỉ-bot-tạm-dừng-duyệt-đăng-1284) ở App.
-Lý do biên tập thuộc lát tiếp theo. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
-[#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r1](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r1.toml) `PENDING`.
-Theo đề xuất Q2, thành viên không gửi `review_level` thì theo bảng chế độ ở mục trên. Nếu gửi, họ nhận `403`.
+Lý do biên tập chỉ áp dụng khi từ chối bản bot đang chờ. Chủ sản phẩm chốt hướng ngày 24/12/2026 trong
+[#1269](https://github.com/loveoverflowcom/vink/issues/1269). [VDR-REVIEW-LEVEL@r2](../../decisions/proposals/moderation/VDR-REVIEW-LEVEL.r2.toml) đã được duyệt ngày 30/12/2026.
+Theo Q2, thành viên không gửi `review_level` thì theo bảng chế độ ở mục trên. Nếu gửi, họ nhận `403`.
 
 | Mức có hiệu lực | Moderator, phiên Product | Admin, phiên Staff |
 | --- | --- | --- |

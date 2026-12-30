@@ -24,7 +24,7 @@ Gateway dùng dịch vụ nội bộ của `#347` để đọc nhóm và ghi ACK
 
 ### 1.1. Event Envelope & Chính sách tối thiểu dữ liệu
 
-Theo mặc định N6 còn chờ ký (#1285), App giữ lại người nhận là thành viên trước khi tạo envelope.
+Theo N6 của `VDR-BOT-ACCOUNT@r3` (#1285), App giữ lại người nhận là thành viên trước khi tạo envelope.
 Nếu lọc hết người nhận, App bỏ thông báo đó. Sự kiện vô hiệu hóa vốn không có người nhận vẫn được
 ghi. Thay đổi chỉ áp dụng cho sự kiện mới, không sửa dữ liệu relay đã lưu.
 

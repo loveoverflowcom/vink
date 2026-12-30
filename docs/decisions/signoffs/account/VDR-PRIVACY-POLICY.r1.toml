@@ -1,0 +1,11 @@
+version = 1
+id = "VDR-PRIVACY-POLICY"
+revision = 1
+sha256 = "70a8fca8e8ec40eadc0533868fa8f99b2e4461f91db5bdcc33f1382d0085f0e6"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2026-12-30"
+source = """
+Chủ sản phẩm trả lời trong phiên Codex ngày 30/12/2026 về toàn văn hai trang pháp lý (#1238), sau khi nhận bản đọc và câu hỏi ký riêng cho VDR-PRIVACY-POLICY@r1, SHA-256 70a8fca8e8ec40eadc0533868fa8f99b2e4461f91db5bdcc33f1382d0085f0e6:
+“Duyệt toàn văn VDR-PRIVACY-POLICY@r1 theo SHA đã nêu”
+Chủ sản phẩm chọn “Có hiệu lực từ ngày Vink công bố bản chính thức, ghi ngày cụ thể khi phát hành”. Chữ ký xác nhận toàn văn, chưa cho phép phát hành hoặc bật Google.
+"""

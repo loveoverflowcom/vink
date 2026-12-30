@@ -354,7 +354,7 @@ Phản hồi tác phẩm thành viên không có trường này.
 
 ### Bot nộp bài
 
-Theo mặc định [Q2](../../../../../docs/domains/accounts/bot-accounts.md#4-hạn-mức),
+Theo [Q2](../../../../../docs/domains/accounts/bot-accounts.md#4-hạn-mức),
 `POST …/publication/request-public` yêu cầu bot gửi [`review_level`](fixtures/publication.request_public.bot.request.json)
 là `moderator` hoặc `admin`. Thiếu mức trả [`422 review_level_required`](fixtures/error.review_level_required.json),
 giá trị khác trả `422`. Thành viên gửi trường này nhận `403`, bỏ trường thì giữ hợp đồng cũ.
