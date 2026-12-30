@@ -1196,22 +1196,42 @@ async function botQueue(staff, staff2, origin, source, memberAuthor, check) {
     await staff.key('Space');
     await staff.waitFor("document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'mod-filter-bot' && document.querySelectorAll('#mod-list > li').length === 25", 'Space turns on bot chip keeping focus');
 
-    // Opening a case while filtered and navigating Back preserves filter + row focus.
-    const scrollBefore = await staff.eval(`(() => {
-      const row = document.getElementById('mod-item-case-${botAdminRev}');
-      row.scrollIntoView({ block: 'center', behavior: 'instant' });
-      row.focus();
-      return window.scrollY;
-    })()`);
-    await staff.key('Enter');
-    await staff.waitFor(`location.pathname === '/moderation/cases/${botAdminRev}'`, 'opened bot case from filtered queue');
-    await staff.eval('history.back()');
-    await staff.waitFor(
-      `location.pathname === '/moderation' && document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'true' && document.activeElement?.id === 'mod-item-case-${botAdminRev}'`,
-      'Back preserves active bot filter and row focus',
-    );
-    await staff.waitFor(`Math.abs(window.scrollY - ${scrollBefore}) < 2`, 'Back restores queue scroll position');
-    check(true, '#1292 AC-01/07: keyboard toggles keep focus and Back restores filter, scroll and row focus');
+    // The status strip grows asynchronously above the queue. Exercise both the
+    // normal return and a real response arriving after the row already has focus.
+    const rowId = `mod-item-case-${botAdminRev}`;
+    const restored = `location.pathname === '/moderation' &&
+      document.getElementById('mod-filter-bot')?.getAttribute('aria-pressed') === 'true' &&
+      document.activeElement?.id === '${rowId}'`;
+    for (const delayed of [false, true]) {
+      const before = await staff.eval(`(() => {
+        const row = document.getElementById('${rowId}');
+        row.scrollIntoView({ block: 'center', behavior: 'instant' });
+        row.focus();
+        return { y: window.scrollY, top: row.getBoundingClientRect().top };
+      })()`);
+      assert.ok(before.y > 0);
+      await staff.key('Enter');
+      await staff.waitFor(`location.pathname === '/moderation/cases/${botAdminRev}' && document.querySelector('#work-level')`,
+        'opened bot case from filtered queue');
+      const strip = delayed ? new Wire(staff) : null;
+      try {
+        if (strip) {
+          strip.holdResponse = { method: 'GET', suffix: '/api/v1/staff/moderation/automation' };
+          await strip.enable(['*' + strip.holdResponse.suffix]);
+        }
+        await staff.eval('history.back()');
+        if (strip) await strip.heldAnswer();
+        await staff.waitFor(restored, 'Back preserves active bot filter and row focus');
+        if (strip) await strip.releaseAnswer();
+        await staff.waitFor("document.querySelector('#automation-status')?.dataset.reading === 'false'", 'queue status after Back');
+        await staff.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
+        const after = await staff.eval(`({ y: window.scrollY, top: document.getElementById('${rowId}').getBoundingClientRect().top })`);
+        check(await staff.eval(restored) && Math.abs(after.y - before.y) < 2 && Math.abs(after.top - before.top) < 2,
+          `#1292 AC-01/07: Back keeps filter, focus, scroll and row position (delayed=${delayed}, before=${JSON.stringify(before)}, after=${JSON.stringify(after)})`);
+      } finally {
+        if (strip) await strip.close();
+      }
+    }
 
     // Clear bot filter before leaving for subsequent phases.
     await staff.click('#mod-filter-bot');

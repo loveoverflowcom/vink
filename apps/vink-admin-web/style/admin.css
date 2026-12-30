@@ -2476,6 +2476,12 @@ body {
   padding-block-end: var(--vk-space-4);
 }
 
+/* D4 restores the saved window offset on Back. The status strip above the queue
+   can grow after focus returns. Do not let scroll anchoring apply that delta twice. */
+#moderation-page:has(#mod-work-filters) {
+  overflow-anchor: none;
+}
+
 /* D4 (#1292): share the search row when possible to keep the empty queue and lookup in view. */
 .vk-admin-work-filters {
   display: flex;
