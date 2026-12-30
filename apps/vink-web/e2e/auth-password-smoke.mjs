@@ -1708,9 +1708,18 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await page.waitFor(q(LOGIN + '-email'), 'AC-02 back on login');
   check(await page.eval(`!${q(LOGIN)}.innerText.toLowerCase().includes('tên đăng nhập')`),
     'AC-02 login form contains no legacy username hint');
+  // The compatibility case and lost-ACK recovery are separate from the many
+  // profile journeys above. Start a fresh password-login window in this scratch
+  // App only, keeping the real limit and every other bucket unchanged.
+  const previousLogins = authorFixtureSql(`
+    WITH prior AS (DELETE FROM auth_rate_limits WHERE bucket = 'password.login' RETURNING hits)
+    SELECT COALESCE(sum(hits), 0) FROM prior`);
+  check(Number(previousLogins) > 0, `AC-02 separate scratch login window after ${previousLogins} earlier attempts`);
   await loginCredentials(page, legacyUser, SECRET_A);
   await page.click(LOGIN + '-submit');
   await page.waitFor(`${STANDING} === 'needs_principal'`, 'AC-02 legacy username still signs in via Email field');
+  check(authorFixtureSql("SELECT sum(hits) FROM auth_rate_limits WHERE bucket = 'password.login'") === '1',
+    'AC-02 legacy sign-in sends one real request');
   await signOut(page, base);
   await page.click('#use-registration');
   const lostEmail = 'lost-ack@example.test';
@@ -1749,7 +1758,11 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(await page.eval(`${q(LOGIN + '-password')}.value === '' && ${q(LOGIN + '-password')}.type === 'password'`),
     'switching flow forgets the password and starts hidden');
   await loginCredentials(page, lostEmail, SECRET_A);
+  const recoveredLogin = await holdAnswer(page, 'POST', LOGIN_URL);
   await page.click(LOGIN + '-submit');
+  const recoveredStatus = await recoveredLogin.held();
+  await recoveredLogin.finish();
+  check(recoveredStatus === 200, `explicit login after lost registration ACK (HTTP ${recoveredStatus})`);
   await page.waitFor(`${STANDING} === 'needs_principal'`, 'explicit login recovers committed registration');
   check((await read(page, '/api/v1/auth/session')).data.principal_id === undefined, 'unbound session never becomes an active principal');
   check(await page.eval(`(() => {
@@ -1785,8 +1798,26 @@ async function deletionLayout(page, check, guest) {
         })()`), `AC-08 ${scene} fields and actions fit`);
         if (scale === 200) {
           await checkKeyboardPath(page, check, stops, scene);
+        }
+        if (scale === 200 || width === 390) {
+          // The page introduction can fill the viewport. Capture the proof itself.
+          const fields = ['#account-delete-password', '#confirm-account-deletion-password'];
+          if (guest) fields.unshift('#account-delete-password-email');
+          const visible = await page.eval(`(() => {
+            document.querySelector('#account-delete-password').scrollIntoView({ block: 'center', behavior: 'instant' });
+            const bar = document.querySelector('#bottom-navigation');
+            const bottom = bar?.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
+            return ${JSON.stringify(fields)}.every(selector => {
+              const el = document.querySelector(selector);
+              const r = el.getBoundingClientRect();
+              return r.top >= 0 && r.bottom <= bottom + 1 &&
+                el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            });
+          })()`);
+          check(visible, `AC-08 ${scene} deletion fields and submit are visible above navigation`);
           await page.capture(scene, {
-            scenario: 'account-deletion', textScale: scale, textScaleLane: 'dom-override-geometry-only',
+            scenario: 'account-deletion', textScale: scale, requiredTargets: fields,
+            textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only',
             boundary: 'native Identity + App + scratch PostgreSQL', emulatedColorScheme: theme,
           });
         }
