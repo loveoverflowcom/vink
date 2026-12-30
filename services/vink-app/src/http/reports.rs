@@ -265,10 +265,8 @@ impl ReportTargetDto {
             .then_some(work_id)
             .flatten()
             .map(|id| {
-                vink_public_url::Page::Work.href(
-                    &id.to_string(),
-                    target.public_work_title.as_deref(),
-                )
+                vink_public_url::Page::Work
+                    .href(&id.to_string(), target.public_work_title.as_deref())
             });
         Self {
             work_title: target.work_title,

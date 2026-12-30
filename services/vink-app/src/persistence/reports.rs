@@ -236,27 +236,13 @@ const SELECT_REPORT_TARGETS: &str = "
     SELECT r.id AS report_id,
            r.kind,
            r.revision_id,
-           COALESCE(
-               (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-               AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id),
-               false
-           ) AS disclose_work,
-           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
-                THEN COALESCE(pub_rev.title, latest_mod.title) END AS work_title,
-           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
-                THEN COALESCE(pub.revision_id, latest_mod.revision_id) END AS title_revision_id,
-           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
-                THEN pub_rev.title END AS public_title,
+           visible_work.id IS NOT NULL AS disclose_work,
+           title_rev.title AS work_title,
+           title_rev.id AS title_revision_id,
+           CASE WHEN pub.revision_id IS NOT NULL THEN title_rev.title END AS public_title,
            pub.revision_id AS public_revision_id,
-           CASE WHEN (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
-                THEN w.owner_id END AS work_owner_id,
-           CASE WHEN r.kind = 'content_comment'
-                     AND (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
-                     AND NOT EXISTS (SELECT 1 FROM account_deletions a WHERE a.principal_id = w.owner_id)
+           visible_work.owner_id AS work_owner_id,
+           CASE WHEN visible_work.id IS NOT NULL AND r.kind = 'content_comment'
                 THEN c.author_id END AS comment_author_id,
            COALESCE(
                r.kind = 'content_work' AND EXISTS (
@@ -264,6 +250,14 @@ const SELECT_REPORT_TARGETS: &str = "
                    WHERE h.work_id = r.work_id
                      AND h.revision_id = r.revision_id
                      AND (r.observed_version IS NULL OR h.decision_version > r.observed_version)
+                     -- Re-approval cancels this withdrawal. A later correction to a
+                     -- historical revision does not withdraw the current public one.
+                     AND NOT EXISTS (
+                         SELECT FROM work_revision_decision_history later
+                         WHERE later.work_id = h.work_id AND later.revision_id = h.revision_id
+                           AND later.decision_version > h.decision_version
+                           AND later.moderation = 'approved'
+                     )
                      AND (
                          h.publicly_withdrawn
                          OR (
@@ -286,18 +280,21 @@ const SELECT_REPORT_TARGETS: &str = "
            c.review AS comment_review,
            latest_cd.action AS latest_comment_action
     FROM user_reports r
-    LEFT JOIN works w ON w.id = r.work_id
     LEFT JOIN work_publications wp ON wp.work_id = r.work_id
+    -- A legacy public projection may have no paired row. Once present, the author's
+    -- current audience and pointer take precedence over any stale projection.
     LEFT JOIN readable_work_publications pub ON pub.work_id = r.work_id
-    LEFT JOIN revisions pub_rev ON pub_rev.id = pub.revision_id AND pub_rev.work_id = pub.work_id
-    LEFT JOIN LATERAL (
-        SELECT m.revision_id, rev.title
-        FROM work_revision_moderation m
-        JOIN revisions rev ON rev.id = m.revision_id AND rev.work_id = m.work_id
-        WHERE m.work_id = r.work_id AND rev.title IS NOT NULL
-        ORDER BY rev.created_at DESC, rev.id DESC
-        LIMIT 1
-    ) latest_mod ON pub.revision_id IS NULL AND r.work_id IS NOT NULL
+           AND (wp.work_id IS NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'
+                                       AND wp.pointer_revision_id = pub.revision_id))
+    LEFT JOIN works visible_work ON visible_work.id = r.work_id
+           AND (pub.work_id IS NOT NULL OR (wp.audience = 'public' AND wp.lifecycle = 'active'))
+           AND NOT EXISTS (SELECT FROM account_deletions a WHERE a.principal_id = visible_work.owner_id)
+    -- With no public pointer, only the current submission may supply a title.
+    -- Never search older revisions for a nonempty title.
+    LEFT JOIN work_revision_moderation latest_mod ON pub.revision_id IS NULL
+           AND latest_mod.work_id = visible_work.id AND latest_mod.revision_id = wp.intent_revision_id
+    LEFT JOIN revisions title_rev ON title_rev.work_id = visible_work.id
+           AND title_rev.id = COALESCE(pub.revision_id, latest_mod.revision_id)
     LEFT JOIN work_revision_moderation rep_mod ON rep_mod.work_id = r.work_id AND rep_mod.revision_id = r.revision_id
     LEFT JOIN comments c ON c.id = r.comment_id
     LEFT JOIN comment_moderation_decisions latest_cd
@@ -355,8 +352,9 @@ fn build_report_targets(
                     row.title_revision_id.is_some() && row.title_revision_id == row.revision_id
                 });
                 let public_work_is_readable = row.public_revision_id.is_some();
-                let public_work_title =
-                    public_work_is_readable.then(|| disclosed_title(row.public_title)).flatten();
+                let public_work_title = public_work_is_readable
+                    .then(|| disclosed_title(row.public_title))
+                    .flatten();
                 (
                     title,
                     matches_reported,

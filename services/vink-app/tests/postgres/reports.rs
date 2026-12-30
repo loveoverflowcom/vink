@@ -1324,12 +1324,14 @@ async fn publish_next_revision(
     )
     .await
     .unwrap();
-    sqlx::query("UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1 AND revision_id=$2")
-        .bind(work.as_uuid())
-        .bind(rev.as_uuid())
-        .execute(pool)
-        .await
-        .unwrap();
+    sqlx::query(
+        "UPDATE work_evaluation_jobs SET scenario='approve' WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work.as_uuid())
+    .bind(rev.as_uuid())
+    .execute(pool)
+    .await
+    .unwrap();
     assert!(
         EvaluationWorker::run_once(pool, "reports-1460-test")
             .await
@@ -1437,18 +1439,27 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     seat(&pool, admin).await;
 
     // 1. Product lane stays clean (AC-09); Staff shows reported_revision_public (AC-04 #1).
-    let (work_a, rev_a1) =
-        publish_titled_work(&vink, &pool, owner_a, "Mùa mưa trên phố cũ", "a1").await;
+    let (work_a, _) = publish_titled_work(&vink, &pool, owner_a, "Mùa mưa trên phố cũ", "a1").await;
     let prod_rep = report(
         &app,
         REPORTER,
         content("prod-clean-1460", "content_work", work_a.as_uuid()),
     )
     .await;
-    let (_, prod_detail) =
-        report_call(&app, "GET", &format!("{PRODUCT}/{prod_rep}"), moderator, None).await;
+    let (status, prod_detail) = report_call(
+        &app,
+        "GET",
+        &format!("{PRODUCT}/{prod_rep}"),
+        moderator,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{prod_detail}");
+    assert_eq!(prod_detail["report_id"], prod_rep.to_string());
     assert!(prod_detail.get("target").is_none());
-    let (_, prod_page) = report_call(&app, "GET", PRODUCT, moderator, None).await;
+    let (status, prod_page) = report_call(&app, "GET", PRODUCT, moderator, None).await;
+    assert_eq!(status, StatusCode::OK, "{prod_page}");
+    assert_eq!(prod_page["items"][0]["report_id"], prod_rep.to_string());
     assert!(prod_page["items"][0].get("target").is_none());
     post_action(
         &app,
@@ -1506,10 +1517,14 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         "a2",
     )
     .await;
-    let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
+    let (_, detail) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
     assert_eq!(detail["target"]["work_state"], "newer_revision_public");
     assert_eq!(detail["target"]["work_title"], "Mùa nắng trên phố mới");
-    assert_eq!(detail["target"]["work_title_matches_reported_revision"], false);
+    assert_eq!(
+        detail["target"]["work_title_matches_reported_revision"],
+        false
+    );
     assert_eq!(
         detail["target"]["work_public_path"],
         format!("/w/{}/mua-nang-tren-pho-moi", work_a.as_uuid())
@@ -1531,14 +1546,14 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         json!({"expected_revision_id": rev_a2.to_string(), "expected_decision_version": a2_ver, "reason": "Hậu kiểm bản mới"}),
     )
     .await;
-    let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
+    let (_, detail) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
     assert_eq!(detail["target"]["work_state"], "not_public");
     assert!(detail["target"].get("work_public_path").is_none());
 
     // 2. Withdrawing reported revision then publishing a newer revision STILL reports
     // `reported_revision_withdrawn` (AC-04 #2).
-    let (work_b, rev_b1) =
-        publish_titled_work(&vink, &pool, owner_b, "Bản B một", "b1").await;
+    let (work_b, rev_b1) = publish_titled_work(&vink, &pool, owner_b, "Bản B một", "b1").await;
     let b1_ver: i64 = sqlx::query_scalar(
         "SELECT decision_version FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
     )
@@ -1568,7 +1583,10 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     )
     .await;
     let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep_b}"), admin, None).await;
-    assert_eq!(detail["target"]["work_state"], "reported_revision_withdrawn");
+    assert_eq!(
+        detail["target"]["work_state"],
+        "reported_revision_withdrawn"
+    );
     assert!(detail["target"].get("work_public_path").is_none());
     publish_next_revision(
         &vink,
@@ -1581,17 +1599,59 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     )
     .await;
     let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep_b}"), admin, None).await;
-    assert_eq!(detail["target"]["work_state"], "reported_revision_withdrawn");
+    assert_eq!(
+        detail["target"]["work_state"],
+        "reported_revision_withdrawn"
+    );
     assert_eq!(detail["target"]["work_title"], "Bản B hai");
-    assert_eq!(detail["target"]["work_title_matches_reported_revision"], false);
+    assert_eq!(
+        detail["target"]["work_title_matches_reported_revision"],
+        false
+    );
     assert_eq!(
         detail["target"]["work_public_path"],
         format!("/w/{}/ban-b-hai", work_b.as_uuid())
     );
 
+    // A successful appeal undoes B1's withdrawal without replacing the newer public B2.
+    let filed = post_action(
+        &app,
+        &format!("/api/v1/works/{work_b}/revisions/{rev_b1}/appeals"),
+        owner_b,
+        json!({"expected_decision_version": b1_ver + 1}),
+    )
+    .await;
+    let appeal = filed["appeal"]["id"].as_str().unwrap();
+    let reversed = post_action(
+        &app,
+        &format!("/api/v1/staff/moderation/appeals/{appeal}/conclude"),
+        admin,
+        json!({"expected_decision_version": b1_ver + 1, "verdict":"reverse", "reason":"Đã kiểm tra lại bản B một"}),
+    )
+    .await;
+    assert_eq!(reversed["state"], "reversed");
+    let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep_b}"), admin, None).await;
+    assert_eq!(detail["target"]["work_state"], "newer_revision_public");
+    assert_eq!(detail["target"]["work_title"], "Bản B hai");
+    assert_eq!(
+        detail["target"]["work_title_matches_reported_revision"],
+        false
+    );
+
+    // A correction on the now historical B1 is not a new withdrawal of a public pointer.
+    post_action(
+        &app,
+        &format!("/api/v1/staff/moderation/works/{work_b}/revisions/{rev_b1}/corrections"),
+        admin,
+        json!({"expected_decision_version": b1_ver + 2, "verdict":"rejected", "reason":"Sửa quyết định của bản cũ"}),
+    )
+    .await;
+    let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep_b}"), admin, None).await;
+    assert_eq!(detail["target"]["work_state"], "newer_revision_public");
+    assert_eq!(detail["target"]["work_title"], "Bản B hai");
+
     // 3. Proactive correction withdrawing the reported revision yields `reported_revision_withdrawn`.
-    let (work_c, rev_c1) =
-        publish_titled_work(&vink, &pool, owner_c, "Bản C sửa sai", "c1").await;
+    let (work_c, rev_c1) = publish_titled_work(&vink, &pool, owner_c, "Bản C sửa sai", "c1").await;
     let c1_ver: i64 = sqlx::query_scalar(
         "SELECT decision_version FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
     )
@@ -1628,13 +1688,22 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     .await
     .unwrap();
     let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep_c}"), admin, None).await;
-    assert_eq!(detail["target"]["work_state"], "reported_revision_withdrawn");
+    assert_eq!(
+        detail["target"]["work_state"],
+        "reported_revision_withdrawn"
+    );
     assert!(detail["target"].get("work_public_path").is_none());
+
+    assert_eq!(detail["target"]["work_title"], "Bản C sửa sai");
+    assert_eq!(
+        detail["target"]["work_title_matches_reported_revision"],
+        true
+    );
 
     // 4. Legacy untitled (whitespace-only) revision omits work_title and uses bare /w/{id} (AC-03).
     let work_untitled = Uuid::now_v7();
     let rev_untitled = Uuid::now_v7();
-    let doc_json = json!({"schema_version": 1, "blocks": [{"kind": "paragraph", "text": "Nội dung"}]});
+    let doc_json = json!({"format": "markdown", "source": "Nội dung"});
     sqlx::query("INSERT INTO works (id, owner_id) VALUES ($1, $2)")
         .bind(work_untitled)
         .bind(owner_untitled)
@@ -1694,8 +1763,14 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         "other",
     )
     .await;
-    let (_, detail) =
-        report_call(&app, "GET", &format!("{ESCALATED}/{rep_untitled}"), admin, None).await;
+    let (_, detail) = report_call(
+        &app,
+        "GET",
+        &format!("{ESCALATED}/{rep_untitled}"),
+        admin,
+        None,
+    )
+    .await;
     assert!(detail["target"].get("work_title").is_none());
     assert!(
         detail["target"]
@@ -1727,9 +1802,14 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         "spam",
     )
     .await;
-    vink.set_private(Some(PrincipalId::from_uuid(owner_priv)), work_priv, "priv-1460", 2)
-        .await
-        .unwrap();
+    vink.set_private(
+        Some(PrincipalId::from_uuid(owner_priv)),
+        work_priv,
+        "priv-1460",
+        2,
+    )
+    .await
+    .unwrap();
 
     let (work_del, rev_del) =
         publish_titled_work(&vink, &pool, owner_del, "Bài sắp xóa", "del").await;
@@ -1746,12 +1826,23 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         "spam",
     )
     .await;
-    vink.delete_work(Some(PrincipalId::from_uuid(owner_del)), work_del, "del-1460", 2)
-        .await
-        .unwrap();
+    vink.delete_work(
+        Some(PrincipalId::from_uuid(owner_del)),
+        work_del,
+        "del-1460",
+        2,
+    )
+    .await
+    .unwrap();
 
-    let (work_ret, rev_ret) =
-        publish_titled_work(&vink, &pool, owner_retired, "Bài chủ đã xóa tài khoản", "ret").await;
+    let (work_ret, rev_ret) = publish_titled_work(
+        &vink,
+        &pool,
+        owner_retired,
+        "Bài chủ đã xóa tài khoản",
+        "ret",
+    )
+    .await;
     let rep_ret = insert_escalated_report(
         &pool,
         REPORTER,
@@ -1767,7 +1858,7 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     .await;
     sqlx::query(
         "INSERT INTO principal_bindings (authority, subject_id, principal_id)
-         VALUES ('fixture', $1::text, $1)",
+         VALUES ('fixture', $1::uuid::text, $1)",
     )
     .bind(owner_retired)
     .execute(&pool)
@@ -1782,20 +1873,45 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     .await
     .unwrap();
 
+    let (status, masked_page) = report_call(&app, "GET", ESCALATED, admin, None).await;
+    assert_eq!(status, StatusCode::OK);
     for rep in [rep_priv, rep_del, rep_ret] {
-        let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep}"), admin, None).await;
+        let (_, detail) =
+            report_call(&app, "GET", &format!("{ESCALATED}/{rep}"), admin, None).await;
         let target = &detail["target"];
-        assert_eq!(target["work_state"], "not_public", "{rep}: {target}");
-        assert!(target.get("work_title").is_none(), "{rep}: {target}");
-        assert!(
-            target.get("work_title_matches_reported_revision").is_none(),
-            "{rep}: {target}"
-        );
-        assert!(target.get("work_author").is_none(), "{rep}: {target}");
-        assert!(target.get("work_public_path").is_none(), "{rep}: {target}");
+        let row = masked_page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["report_id"] == rep.to_string())
+            .unwrap();
+        assert_eq!(row["target"], *target, "{rep}");
+        assert_eq!(*target, json!({"work_state":"not_public"}), "{rep}");
     }
 
-    let _ = rev_a1;
+    // A stale public projection must not override an explicit private decision.
+    sqlx::query(
+        "INSERT INTO publications (work_id, revision_id, generation, published_at)
+         VALUES ($1,$2,2,now())",
+    )
+    .bind(work_priv.as_uuid())
+    .bind(rev_priv.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, page) = report_call(&app, "GET", ESCALATED, admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let row = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["report_id"] == rep_priv.to_string())
+        .unwrap();
+    assert_eq!(row["target"], json!({"work_state":"not_public"}));
+    let (status, detail) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{rep_priv}"), admin, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(detail["target"], row["target"]);
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -1819,21 +1935,25 @@ async fn reports_staff_comment_target_states_and_body_never_leaks(pool: PgPool) 
     let c_auth = approved_comment_with_body(&app, &pool, work, commenter, moderator, CANARY).await;
     let c_pend = approved_comment_with_body(&app, &pool, work, commenter, moderator, CANARY).await;
 
-    let r_pub = insert_escalated_report(
-        &pool, REPORTER, moderator, grant, "content_comment", work.as_uuid(), None, Some(c_pub.as_uuid()), 2, "harassment",
-    ).await;
-    let r_hide = insert_escalated_report(
-        &pool, REPORTER, moderator, grant, "content_comment", work.as_uuid(), None, Some(c_hide.as_uuid()), 2, "harassment",
-    ).await;
-    let r_mod = insert_escalated_report(
-        &pool, REPORTER, moderator, grant, "content_comment", work.as_uuid(), None, Some(c_mod.as_uuid()), 2, "harassment",
-    ).await;
-    let r_auth = insert_escalated_report(
-        &pool, REPORTER, moderator, grant, "content_comment", work.as_uuid(), None, Some(c_auth.as_uuid()), 2, "harassment",
-    ).await;
-    let r_pend = insert_escalated_report(
-        &pool, REPORTER, moderator, grant, "content_comment", work.as_uuid(), None, Some(c_pend.as_uuid()), 2, "harassment",
-    ).await;
+    let report_comment = |comment: CommentId| {
+        insert_escalated_report(
+            &pool,
+            REPORTER,
+            moderator,
+            grant,
+            "content_comment",
+            work.as_uuid(),
+            None,
+            Some(comment.as_uuid()),
+            2,
+            "harassment",
+        )
+    };
+    let r_pub = report_comment(c_pub).await;
+    let r_hide = report_comment(c_hide).await;
+    let r_mod = report_comment(c_mod).await;
+    let r_auth = report_comment(c_auth).await;
+    let r_pend = report_comment(c_pend).await;
 
     post_action(
         &app,
@@ -1859,6 +1979,7 @@ async fn reports_staff_comment_target_states_and_body_never_leaks(pool: PgPool) 
         .unwrap();
 
     let (_, queue) = report_call(&app, "GET", ESCALATED, admin, None).await;
+    assert_eq!(queue["items"].as_array().unwrap().len(), 5);
     assert!(!queue.to_string().contains(CANARY));
 
     for (rep, expected_state) in [
@@ -1868,7 +1989,15 @@ async fn reports_staff_comment_target_states_and_body_never_leaks(pool: PgPool) 
         (r_auth, "removed_by_author"),
         (r_pend, "pending_review"),
     ] {
-        let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{rep}"), admin, None).await;
+        let (_, detail) =
+            report_call(&app, "GET", &format!("{ESCALATED}/{rep}"), admin, None).await;
+        let row = queue["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["report_id"] == rep.to_string())
+            .unwrap();
+        assert_eq!(row["target"], detail["target"], "{expected_state}");
         assert!(!detail.to_string().contains(CANARY), "{expected_state}");
         assert_eq!(detail["target"]["comment_state"], expected_state);
         assert_eq!(detail["target"]["work_title"], "Một ngày tháng Ba");
@@ -1883,15 +2012,16 @@ async fn reports_staff_comment_target_states_and_body_never_leaks(pool: PgPool) 
     }
 
     // Setting the parent work private hides work_title, both authors and work_public_path (AC-06).
-    vink.set_private(Some(PrincipalId::from_uuid(work_owner)), work, "cm-priv-1460", 2)
-        .await
-        .unwrap();
+    vink.set_private(
+        Some(PrincipalId::from_uuid(work_owner)),
+        work,
+        "cm-priv-1460",
+        2,
+    )
+    .await
+    .unwrap();
     let (_, detail) = report_call(&app, "GET", &format!("{ESCALATED}/{r_pub}"), admin, None).await;
-    assert_eq!(detail["target"]["comment_state"], "public");
-    assert!(detail["target"].get("work_title").is_none());
-    assert!(detail["target"].get("work_author").is_none());
-    assert!(detail["target"].get("comment_author").is_none());
-    assert!(detail["target"].get("work_public_path").is_none());
+    assert_eq!(detail["target"], json!({"comment_state":"public"}));
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -1957,6 +2087,7 @@ async fn reports_staff_queue_query_count_is_constant_for_1_and_25_rows(pool: PgP
         .matches("sqlx::query:")
         .count();
 
+    eprintln!("Staff reports SQL queries: limit=1 {count_1}, limit=25 {count_25}");
     assert!(count_1 > 0, "expected sqlx::query tracing events");
     assert_eq!(
         count_25, count_1,

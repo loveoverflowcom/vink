@@ -229,7 +229,11 @@ pub fn classify_comment_target_state(
         (Some("author"), _) => CommentTargetState::RemovedByAuthor,
         (Some("moderation"), _) => CommentTargetState::RemovedByModeration,
         (Some(_), _) => CommentTargetState::Unknown,
-        (None, Some("approved")) => CommentTargetState::Public,
+        (None, Some("approved"))
+            if matches!(latest_decision_action, None | Some("approve" | "restore")) =>
+        {
+            CommentTargetState::Public
+        }
         (None, Some("rejected")) if latest_decision_action == Some("hide") => {
             CommentTargetState::Hidden
         }
@@ -290,10 +294,12 @@ mod tests {
 
     #[test]
     fn classifies_comment_target_states_fail_closed_on_unknown() {
-        assert_eq!(
-            classify_comment_target_state(None, Some("approved"), Some("approve")),
-            CommentTargetState::Public
-        );
+        for action in [None, Some("approve"), Some("restore")] {
+            assert_eq!(
+                classify_comment_target_state(None, Some("approved"), action),
+                CommentTargetState::Public
+            );
+        }
         assert_eq!(
             classify_comment_target_state(None, Some("rejected"), Some("hide")),
             CommentTargetState::Hidden
@@ -313,6 +319,8 @@ mod tests {
         // Unknown or inconsistent values never default to Public.
         for (removal, review, action) in [
             (Some("legacy_other"), Some("approved"), None),
+            (None, Some("approved"), Some("future_action")),
+            (None, Some("approved"), Some("hide")),
             (None, Some("rejected"), Some("reject")),
             (None, Some("rejected"), None),
             (None, Some("future_state"), None),
