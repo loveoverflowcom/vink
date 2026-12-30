@@ -674,13 +674,11 @@ pub fn derive_comment_lifecycle(
 pub fn case_origin_label(origin: &str) -> &'static str {
     match origin {
         "evaluator_uncertain" => "AI chưa chắc chắn",
-        "invalid_output" => "AI lỗi",
+        "invalid_output" => "Kết quả AI không hợp lệ",
         "retries_exhausted" => "AI lỗi / hết lượt thử",
         "automation_paused" => "Đang dừng tự động (MOD-14)",
         "human_policy" => "Chính sách duyệt Thủ công",
-        "policy_rereview" => "Đánh giá lại chính sách",
-        "reviewer_intervention" | "admin_intervention" => "Can thiệp hậu kiểm",
-        "illustrated" => "Bài có ảnh",
+        "admin_intervention" => "Admin mở can thiệp",
         _ => "Hàng chờ người duyệt",
     }
 }
@@ -725,7 +723,13 @@ pub fn work_queue_hold_badge(
 
 /// D4: bot cases omit the case origin; member cases keep it.
 pub fn work_queue_origin_label(case: &api::CaseSummary) -> Option<&'static str> {
-    (!is_bot_case(case)).then(|| case_origin_label(&case.origin))
+    (!is_bot_case(case)).then(|| match case.origin.as_str() {
+        "invalid_output" | "retries_exhausted" => "AI lỗi",
+        "policy_rereview" => "Đánh giá lại chính sách",
+        "reviewer_intervention" => "Can thiệp hậu kiểm",
+        "illustrated" => "Bài có ảnh",
+        other => case_origin_label(other),
+    })
 }
 
 /// D4 empty-state titles for the Works queue tab.
@@ -746,20 +750,6 @@ pub fn case_state_label(state: &str) -> &'static str {
         "escalated" => "Đã chuyển cấp Admin",
         "concluded" => "Đã kết luận",
         _ => "Không rõ",
-    }
-}
-
-pub fn case_queue_pill(state: &str, origin: &str) -> (&'static str, &'static str) {
-    match state {
-        "escalated" => ("warn", "Chuyển cấp Admin"),
-        "claimed" => ("mod", "Đang có người giữ"),
-        "concluded" => ("neutral", "Đã kết luận"),
-        _ => match origin {
-            "retries_exhausted" => ("warn", "AI quá hạn → người"),
-            "evaluator_uncertain" => ("warn", "AI chưa chắc → người"),
-            "invalid_output" => ("warn", "AI lỗi → người"),
-            _ => ("info", "Chờ người duyệt"),
-        },
     }
 }
 
@@ -1179,6 +1169,10 @@ mod tests {
         assert_eq!(work_queue_level_badge(&member), None);
         assert_eq!(work_queue_origin_label(&member), Some("AI chưa chắc chắn"));
         assert_eq!(work_queue_hold_badge(&member, Some("admin-1")), None);
+
+        member.origin = "invalid_output".into();
+        assert_eq!(work_queue_origin_label(&member), Some("AI lỗi"));
+        assert_eq!(case_origin_label(&member.origin), "Kết quả AI không hợp lệ");
 
         member.state = "claimed".into();
         member.claimed_by = Some("admin-1".into());

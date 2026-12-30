@@ -605,7 +605,7 @@ Cả hai route đọc cùng bề mặt Staff có `Cache-Control: no-store`.
   Riêng hai route Staff tác phẩm (`queue` và `queue/page`) nhận thêm `review_level` (`admin` | `moderator`;
   `admin` gồm cả ca `state = escalated` của bot và thành viên, `moderator` gồm phần còn lại) và `author_kind`
   (`bot` | `member`). Hai bộ lọc chạy trước `LIMIT + 1` và gắn vào dấu vân `cursor`/`authority_key` khi có mặt
-  (chuỗi rỗng không lọc giữ nguyên cursor và `authority_key` v1). Đổi bộ lọc phải bắt đầu lại từ trang đầu;
+  (bỏ cả hai tham số sẽ giữ nguyên `cursor` và `authority_key` v1). Đổi bộ lọc phải bắt đầu lại từ trang đầu;
   dùng lại cursor sang bộ lọc khác trả `422` (`field: cursor`). Product và Appeals từ chối hai tham số này
   với `422` (`field: query`). Giá trị lọc sai/rỗng trả `422` đúng `field` (`review_level` hoặc `author_kind`).
   `next_cursor: null` chỉ có nghĩa hết trang sau response 200. Không có total.

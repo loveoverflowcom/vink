@@ -22,13 +22,15 @@ use super::state::{
 use crate::api;
 use crate::identity::{BotLabel, avatar_image, short_id};
 
-fn focus_work_filter_start() {
+fn focus_queue_control(id: &'static str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = id;
     #[cfg(target_arch = "wasm32")]
     {
         use wasm_bindgen::JsCast;
         request_animation_frame(move || {
             if let Some(el) = document()
-                .get_element_by_id("mod-filter-level-admin")
+                .get_element_by_id(id)
                 .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
             {
                 let _ = el.focus();
@@ -64,7 +66,12 @@ pub fn ModerationHubPage() -> impl IntoView {
     let active_tab = store.active_tab;
     let filter = store.filter_text;
     let work_filter = store.work_filter;
-    let viewer_principal = Signal::derive(move || store.session.principal());
+    let viewer_principal = Memo::new(move |_| {
+        store.session.gate.with(|gate| match gate {
+            crate::session::Gate::Active { staff, .. } => Some(staff.principal_id.clone()),
+            _ => None,
+        })
+    });
 
     let visible_works = Memo::new(move |_| {
         let q = filter.get();
@@ -109,7 +116,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                 store.works.with(|q| {
                     q.region(
                         count,
-                        wf.is_active() || (filter_active && !q.items.is_empty()),
+                        (wf.is_active() && !q.has_more()) || (filter_active && !q.items.is_empty()),
                     )
                 })
             }
@@ -135,12 +142,12 @@ pub fn ModerationHubPage() -> impl IntoView {
                 let count = visible_works.with(Vec::len);
                 let wf = work_filter.get();
                 store.works.with(|state| {
-                    if !state.reading()
-                        && state.loaded()
-                        && state.items.is_empty()
-                        && wf.is_active()
-                    {
-                        work_empty_title(wf).to_owned()
+                    if !state.reading() && state.loaded() && state.items.is_empty() {
+                        if state.has_more() {
+                            "Còn bài ở trang tiếp theo.".to_owned()
+                        } else {
+                            work_empty_title(wf).to_owned()
+                        }
                     } else {
                         state.summary(QueueTab::Works, count, &q)
                     }
@@ -199,6 +206,15 @@ pub fn ModerationHubPage() -> impl IntoView {
             QueueTab::Appeals => store.appeals.with(|s| s.items.len()),
         };
         if tab == QueueTab::Works && raw_len == 0 {
+            if store.works.with(|s| s.has_more()) {
+                return PanelContent::empty(
+                    EmptyKind::FirstUse,
+                    "Đã xử lý các bài đã tải",
+                    "Tải thêm để xem các bài tiếp theo.",
+                    Vec::new(),
+                )
+                .ok();
+            }
             let wf = work_filter.get();
             if wf.is_active() {
                 return PanelContent::empty(
@@ -233,7 +249,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                 EmptyKind::NoResults,
                 "Không có mục đã tải nào khớp bộ lọc",
                 format!(
-                    "Bộ lọc “{trimmed}” chỉ lọc trên {raw_len} mục đã tải của tab {}. Hãy tải thêm trang hoặc xóa bộ lọc.",
+                    "Bộ lọc “{trimmed}” chỉ áp dụng cho {raw_len} mục đã tải của tab {}.",
                     tab.label()
                 ),
                 vec![RecoveryAction {
@@ -254,9 +270,10 @@ pub fn ModerationHubPage() -> impl IntoView {
             {
                 store.clear_work_filters();
                 filter.set(String::new());
-                focus_work_filter_start();
+                focus_queue_control("mod-filter-level-admin");
             } else {
                 filter.set(String::new());
+                focus_queue_control("mod-q");
             }
         }
         _ => {}
@@ -433,14 +450,13 @@ pub fn ModerationHubPage() -> impl IntoView {
                                    <ul id="mod-list" class="vk-admin-list">
                                        <For
                                            each=move || visible_works.get()
-                                           key=|item| format!(
-                                               "{}:{}:{}:{}:{}:{}",
-                                               item.id,
+                                           key=|item| (
+                                               item.id.clone(),
                                                item.version,
-                                               item.state,
-                                               item.claimed_by.as_deref().unwrap_or(""),
-                                               item.review_level.as_deref().unwrap_or(""),
-                                               item.author_kind.as_deref().unwrap_or("")
+                                               item.state.clone(),
+                                               item.claimed_by.clone(),
+                                               item.review_level.clone(),
+                                               item.author_kind.clone(),
                                            )
                                            children=move |case: api::CaseSummary| {
                                                let case_id = case.id.clone();
@@ -633,25 +649,24 @@ pub fn ModerationHubPage() -> impl IntoView {
                                    </ul>
                                }.into_any(),
                            }}
-
-                           <div id="mod-more" class="vk-admin-more">
-                               <Show
-                                   when=move || has_more.get()
-                                   fallback=move || view! {
-                                       <Show when=move || loaded.get()>
-                                           <ListEnd label="Đã hết trang của nguồn hiện tại." />
-                                       </Show>
-                                   }
-                               >
-                                   <Button
-                                       id="mod-more-btn"
-                                       variant=ButtonVariant::Tonal
-                                       state=load_more_state
-                                       on_press=move |_| store.load_more_active()
-                                   >"Tải thêm"</Button>
-                               </Show>
-                           </div>
                        </ContentRegion>
+                       <div id="mod-more" class="vk-admin-more">
+                           <Show
+                               when=move || has_more.get()
+                               fallback=move || view! {
+                                   <Show when=move || loaded.get() && crate::has_list_rows(region_state)>
+                                       <ListEnd label="Đã hết trang của nguồn hiện tại." />
+                                   </Show>
+                               }
+                           >
+                               <Button
+                                   id="mod-more-btn"
+                                   variant=ButtonVariant::Tonal
+                                   state=load_more_state
+                                   on_press=move |_| store.load_more_active()
+                               >"Tải thêm"</Button>
+                           </Show>
+                       </div>
                    </div>
                    </div>
                </section>

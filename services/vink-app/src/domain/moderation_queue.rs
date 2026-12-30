@@ -258,6 +258,9 @@ mod tests {
         );
 
         let unfiltered = QueueQuery::parse(actor, QueueKind::StaffWorks, Some("2"), None).unwrap();
+        // The pre-filter v1 wire values for this fixed actor, limit, instant and ID.
+        assert_eq!(unfiltered.authority_key(true, &[]), "cc94879890e883c26f884a12b9af273cede220fc14520a46825f615b24cd30c5");
+        assert_eq!(unfiltered.cursor_after(at, id), "0177b0ab019ba0c3a98b3a81298a51e517ff4c359513c390a5164af992b80ec9b2000000000000000000000000000000000000000000000002");
         let explicit_empty = QueueQuery::parse_filtered(
             actor,
             QueueKind::StaffWorks,

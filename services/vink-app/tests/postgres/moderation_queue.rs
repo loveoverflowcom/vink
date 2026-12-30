@@ -1029,14 +1029,9 @@ async fn staff_work_queue_filters_level_escalated_and_bot_across_pages(pool: PgP
     appoint(&pool, actor).await;
     crate::work_moderation::seat_admin(&pool, actor).await;
 
-    let bot = Uuid::now_v7();
-    sqlx::query(
-        "INSERT INTO principals(id, kind, display_name) VALUES ($1, 'bot', 'Bot Hàng Chờ')",
-    )
-    .bind(bot)
-    .execute(&pool)
-    .await
-    .unwrap();
+    let bot = crate::work_moderation::review_level::create_bot(&pool, "Bot Hàng Chờ")
+        .await
+        .as_uuid();
     let member = dev_seed::SAMPLE_AUTHOR;
     let seed_case = |n: i32,
                      owner: Uuid,
@@ -1115,11 +1110,16 @@ async fn staff_work_queue_filters_level_escalated_and_bot_across_pages(pool: PgP
             let mut cursor: Option<String> = None;
             let mut first_cursor: Option<String> = None;
             let mut pages = 0usize;
+            let mut first = format!("{staff}?limit=2");
+            if !query.is_empty() {
+                first.push('&');
+                first.push_str(&query);
+            }
             loop {
+                assert!(pages < 5, "unexpected continuation for {query}");
                 let path = match cursor.as_deref() {
-                    Some(c) => format!("{staff}?limit=2&{query}&cursor={c}"),
-                    None if query.is_empty() => format!("{staff}?limit=2"),
-                    None => format!("{staff}?limit=2&{query}"),
+                    Some(c) => format!("{first}&cursor={c}"),
+                    None => first.clone(),
                 };
                 let p = page(&app, &path, actor).await;
                 pages += 1;
@@ -1138,7 +1138,15 @@ async fn staff_work_queue_filters_level_escalated_and_bot_across_pages(pool: PgP
         }
     };
 
-    let (all_ids, _, _) = collect("").await;
+    let (all_ids, pages, _) = collect("").await;
+    assert_eq!(pages, 5);
+    assert_eq!(
+        all_ids,
+        (1..=9).map(|n| id(n).to_string()).collect::<Vec<_>>()
+    );
+    let (members, pages, _) = collect("author_kind=member").await;
+    assert_eq!(pages, 2);
+    assert_eq!(members, [m_auto_1.clone(), m_esc.clone(), m_auto_2.clone()]);
     let (admin_ids, admin_pages, admin_cursor) = collect("review_level=admin").await;
     assert_eq!(admin_pages, 2);
     assert_eq!(
@@ -1218,6 +1226,8 @@ async fn staff_work_queue_filters_level_escalated_and_bot_across_pages(pool: PgP
         format!("{staff}?author_kind=other"),
         format!("{WORKS}?review_level=admin"),
         format!("{WORKS}?author_kind=bot"),
+        format!("{APPEALS}?review_level=moderator"),
+        format!("{APPEALS}?author_kind=bot"),
     ] {
         refused(&app, &path, actor, StatusCode::UNPROCESSABLE_ENTITY).await;
     }
