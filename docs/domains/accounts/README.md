@@ -53,7 +53,9 @@ Mỗi ID một dòng. `cur` là revision có hiệu lực, `head` là revision m
 | `VDR-BOT-LABEL` | Nhãn Bot trên Product Web và CMP Reader (#1276) | Sản phẩm | [r1](../../decisions/proposals/account/VDR-BOT-LABEL.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-BOT-LABEL.r1.toml) | ≡ |  |
 | `VDR-BOT-TOKEN` | Token automation do Identity quản lý, có hạn và chỉ mở đúng thao tác của bot | Kiến trúc | [r2](../../decisions/proposals/account/VDR-BOT-TOKEN.r2.toml) [ACCEPTED](../../decisions/signoffs/account/VDR-BOT-TOKEN.r2.toml) | ≡ | [r1](../../decisions/proposals/account/VDR-BOT-TOKEN.r1.toml) PENDING |
 | `VDR-PERSONAL-LIBRARY` | Tìm lại bài đọc trong Tài khoản và mở Cài đặt riêng | Sản phẩm | ∅ | [r3](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r3.toml) PENDING | [r1](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r1.toml) PENDING · [r2](../../decisions/proposals/account/VDR-PERSONAL-LIBRARY.r2.toml) PENDING |
+| `VDR-PRIVACY-POLICY` | Chính sách quyền riêng tư tại /privacy | Sản phẩm | [r1](../../decisions/proposals/account/VDR-PRIVACY-POLICY.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-PRIVACY-POLICY.r1.toml) | ≡ |  |
 | `VDR-STAFF-SECURITY` | Tham số bảo mật của phiên Vink Admin (Staff) | Sản phẩm | ∅ | [r1](../../decisions/proposals/account/VDR-STAFF-SECURITY.r1.toml) PENDING |  |
+| `VDR-TERMS-OF-USE` | Điều khoản sử dụng tại /terms | Sản phẩm | [r1](../../decisions/proposals/account/VDR-TERMS-OF-USE.r1.toml) [PRODUCT_CONFIRMED](../../decisions/signoffs/account/VDR-TERMS-OF-USE.r1.toml) | ≡ |  |
 
 ## 8. Xác thực, dữ liệu và vận hành
 

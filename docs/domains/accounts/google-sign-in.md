@@ -405,7 +405,8 @@ là việc riêng, không được cấp quyền chỉ nhờ merge.
 - **Trang công khai.** Trang chủ trên domain đã xác minh phải mô tả sản phẩm và dẫn tới điều khoản và chính sách
   quyền riêng tư. Chính sách cùng domain với trang chủ, được dẫn từ consent screen, nói rõ dữ liệu Google được
   đọc, dùng, lưu, chia sẻ và xóa thế nào. Kiểm URL công khai không cần phiên, không coi trang cài đặt là chính sách.
-  Product Web đã có `/privacy` và `/terms` nhưng còn là [bản nháp sau cờ, chờ duyệt nội dung](legal-pages-design.md).
+  Chủ sản phẩm đã ký toàn văn `/privacy` và `/terms`. Hai trang còn hiển thị bản nháp cho tới khi đáp ứng
+  [điều kiện công bố](legal-pages-design.md#toàn-văn-và-điều-kiện-công-bố) và ghi ngày hiệu lực.
 - **HTTPS staging.** Dùng tài khoản thử được phép, kiểm trình duyệt ngoài, hủy, callback, OTP thật và đăng xuất.
   Không điều hướng OAuth trong WebView nhúng. Giữ mật khẩu, mã email và hướng dẫn mở trình duyệt ngoài.
   Xác nhận cả Cloudflare, proxy và ứng dụng không lưu query callback, không cache redirect.

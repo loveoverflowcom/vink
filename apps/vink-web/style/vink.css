@@ -934,15 +934,6 @@ html:has(.vk-legal) { scrollbar-gutter: stable; }
 .vk-legal__facts > :last-child { border-end-start-radius: 24px; border-end-end-radius: 24px; }
 .vk-legal__facts dt { font-size: var(--vk-type-card-excerpt-size); font-weight: var(--vk-type-page-title-weight); }
 .vk-legal__facts dd { min-inline-size: 0; color: var(--vk-on-surface-variant); }
-.vk-legal__pending {
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: var(--vk-warning-container);
-  color: var(--vk-on-warning-container);
-  font-weight: var(--vk-type-label-weight);
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-}
 .vk-legal__next { display: flex; flex-wrap: wrap; gap: var(--vk-space-2); }
 .vk-legal__next > a {
   display: inline-flex;

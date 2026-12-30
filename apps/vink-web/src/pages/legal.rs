@@ -15,8 +15,6 @@ const TERMS_TITLE: &str = "Điều khoản sử dụng";
 
 enum Block {
     Paragraph(&'static str),
-    /// A fact still awaiting confirmation from the operator.
-    Pending(&'static str),
     Facts(&'static [(&'static str, &'static str)]),
 }
 
@@ -38,27 +36,20 @@ struct Document {
     next: (IconName, &'static str, &'static str),
 }
 
-use Block::{Facts, Paragraph, Pending};
+use Block::{Facts, Paragraph};
 
 const DRAFT_STATUS: &str = "Bản nháp · Chưa có hiệu lực";
-const CONTACT: Block = Pending("Email hỗ trợ đang chờ xác nhận.");
 
 static PRIVACY: Document = Document {
     path: PRIVACY_PATH,
     title: PRIVACY_TITLE,
     description: "Vink lưu dữ liệu nào, dùng để làm gì, chia sẻ với ai và xóa ra sao.",
     summary: [
-        (
-            IconName::Mail,
-            "Email chỉ dùng cho tài khoản, không hiện công khai.",
-        ),
-        (
-            IconName::Key,
-            "Vink dùng mã tài khoản Google để nhận ra bạn khi đăng nhập.",
-        ),
+        (IconName::Mail, "Email của bạn không hiện công khai."),
+        (IconName::Key, "Đăng nhập bằng Google là lựa chọn của bạn."),
         (
             IconName::EditOutline,
-            "Chỉ bạn thấy bản nháp. Bản gửi duyệt được lưu riêng.",
+            "Bản nháp chỉ hiển thị cho bạn. Bản gửi duyệt được lưu riêng.",
         ),
         (
             IconName::DeleteOutline,
@@ -69,67 +60,91 @@ static PRIVACY: Document = Document {
         Section {
             id: None,
             icon: None,
-            title: "Ai vận hành Vink",
+            title: "Phạm vi và liên hệ",
             blocks: &[
                 Paragraph(
-                    "Chính sách này mô tả cách Vink xử lý dữ liệu khi bạn đọc, viết và góp ý tại vink.forum.",
+                    "Chính sách này giải thích cách Vink xử lý dữ liệu khi bạn đọc, viết và góp ý tại vink.forum. Bạn có thể đọc tác phẩm công khai mà không cần đăng nhập.",
                 ),
-                CONTACT,
+                Paragraph(
+                    "Để hỏi về dữ liệu cá nhân hoặc gửi yêu cầu, hãy liên hệ vink.forum@gmail.com. Đừng gửi mật khẩu hoặc mã xác nhận qua email.",
+                ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::DescriptionOutline),
-            title: "Dữ liệu Vink lưu",
+            title: "Vink dùng dữ liệu nào và để làm gì",
             blocks: &[Facts(&[
                 (
                     "Tài khoản",
-                    "Email, trạng thái xác minh và tên đăng nhập nếu có. Nếu bạn đặt mật khẩu, Vink lưu bản băm của mật khẩu để kiểm tra khi đăng nhập.",
+                    "Vink dùng email và trạng thái xác minh để tạo và bảo vệ tài khoản, gửi mã xác nhận và thông báo thay đổi quan trọng. Nếu bạn đặt mật khẩu, Vink lưu bản băm để kiểm tra khi đăng nhập.",
                 ),
                 (
                     "Hồ sơ",
-                    "Bút danh, địa chỉ trang tác giả, ảnh đại diện và lời giới thiệu bạn chọn. Bạn có thể chỉnh quyền hiển thị trong Cài đặt.",
+                    "Bút danh, địa chỉ trang tác giả, ảnh đại diện và lời giới thiệu giúp người đọc nhận ra bạn. Bạn có thể sửa hồ sơ và xem các lựa chọn hiển thị trong Cài đặt.",
                 ),
                 (
-                    "Bài viết",
-                    "Bản nháp, các bản đã gửi duyệt và nhận xét. Khi bạn sửa bản nháp, bản đang công khai vẫn giữ nguyên.",
+                    "Tác phẩm",
+                    "Vink lưu bản nháp để bạn viết tiếp. Khi bạn xin đăng, Vink lưu riêng bản đã gửi để xét duyệt. Sửa bản nháp không thay đổi bản đang công khai. Người có quyền duyệt được xem bản gửi và thông tin cần thiết để xử lý.",
                 ),
                 (
-                    "Hoạt động",
-                    "Bài đọc gần đây, bài đã lưu và người bạn theo dõi. Danh sách đọc gần đây và bài đã lưu chỉ hiển thị cho bạn.",
+                    "Cộng đồng",
+                    "Vink lưu nhận xét, phản hồi, lượt tương tác và quan hệ theo dõi để hiển thị thảo luận, cập nhật danh sách bài và gửi thông báo. Khi bạn báo cáo nội dung, người có quyền xử lý được xem thông tin liên quan.",
                 ),
                 (
-                    "Lượt xem",
-                    "Để tránh đếm trùng, Vink dùng mã tài khoản nếu bạn đã đăng nhập. Với khách, Vink lưu một mã ngẫu nhiên trong cookie của trình duyệt trong 24 giờ.",
+                    "Tủ sách",
+                    "Vink lưu các bài bạn đã lưu và đọc gần đây để bạn có thể tìm lại. Chỉ bạn xem được hai danh sách này.",
+                ),
+                (
+                    "Hỗ trợ",
+                    "Khi bạn liên hệ, Vink dùng địa chỉ email và nội dung bạn gửi để xác minh, trả lời và xử lý yêu cầu.",
                 ),
             ])],
+        },
+        Section {
+            id: None,
+            icon: Some(IconName::Devices),
+            title: "Cookie và thông báo",
+            blocks: &[
+                Paragraph(
+                    "Vink dùng cookie để duy trì phiên đăng nhập và bảo vệ quá trình xác thực. Bạn có thể chặn hoặc xóa cookie trong trình duyệt. Khi đó, bạn có thể cần đăng nhập lại hoặc không hoàn tất được bước xác thực.",
+                ),
+                Paragraph(
+                    "Để tránh đếm trùng lượt xem, Vink dùng mã tài khoản khi bạn đăng nhập. Với khách, Vink dùng một mã ngẫu nhiên trong cookie trên trình duyệt. Mã này hết hạn sau 24 giờ.",
+                ),
+                Paragraph(
+                    "Nếu bạn bật thông báo trên trình duyệt, Vink dùng thông tin đăng ký của trình duyệt để chuyển thông báo qua dịch vụ của trình duyệt đó. Bạn có thể tắt quyền này trong trình duyệt.",
+                ),
+            ],
         },
         Section {
             id: Some("google"),
             icon: Some(IconName::Key),
             title: "Khi bạn đăng nhập bằng Google",
             blocks: &[
-                Paragraph("Mục này chỉ áp dụng nếu bạn chọn Tiếp tục với Google."),
+                Paragraph(
+                    "Phần này chỉ áp dụng khi bạn chọn “Tiếp tục với Google”. Bạn vẫn có thể đăng nhập bằng email và mã xác nhận.",
+                ),
                 Facts(&[
                     (
-                        "Vink nhận",
-                        "Địa chỉ email, trạng thái xác minh email, mã định danh tài khoản Google (sub) và tên miền tổ chức nếu có. Vink không xin tên, ảnh, danh bạ hay thư của bạn.",
+                        "Dữ liệu nhận được",
+                        "Vink nhận địa chỉ email, trạng thái xác minh email, mã định danh tài khoản Google (sub) và tên miền tổ chức nếu có. Vink không yêu cầu quyền đọc thư, danh bạ, tên hay ảnh đại diện trên Google.",
                     ),
                     (
-                        "Dùng để",
-                        "Vink dùng mã định danh để nhận ra tài khoản đã liên kết. Khi bạn dùng Google lần đầu với email đã có trên Vink, bạn phải nhập mã gửi đến email đó để liên kết hai tài khoản.",
+                        "Xác minh",
+                        "Vink dùng email, trạng thái xác minh và tên miền để quyết định khi nào cần gửi thêm mã. Nếu email đã có tài khoản Vink, bạn phải nhập đúng mã gửi đến hộp thư đó trước khi liên kết lần đầu.",
                     ),
                     (
-                        "Lưu bao lâu",
-                        "Vink giữ liên kết với Google cho đến khi bạn xóa tài khoản Vink. Đổi email trên Vink không làm mất liên kết.",
+                        "Liên kết",
+                        "Vink lưu mã định danh Google để nhận ra bạn ở lần đăng nhập sau. Đổi email trên Vink không làm mất liên kết. Vink không dùng dữ liệu Google để quảng cáo.",
                     ),
                     (
                         "Chia sẻ",
-                        "Khi cần gửi mã xác nhận, Vink chuyển địa chỉ email người nhận, tiêu đề và nội dung thư chứa mã cho Resend.",
+                        "Khi cần gửi mã, Vink chuyển email người nhận, tiêu đề và nội dung thư chứa mã cho Resend. Mã định danh Google không hiển thị trên hồ sơ công khai.",
                     ),
                     (
                         "Bỏ liên kết",
-                        "Vink chưa có nút tự bỏ liên kết. Thu hồi quyền trong tài khoản Google không xóa dữ liệu đã lưu ở Vink. Bạn có thể xóa tài khoản Vink trong Cài đặt.",
+                        "Vink giữ liên kết cho đến khi bạn xóa tài khoản Vink hoặc liên kết được gỡ. Hiện chưa có nút tự gỡ trên Vink. Thu hồi quyền trong tài khoản Google không xóa dữ liệu đã lưu tại Vink. Bạn có thể liên hệ Vink để được hỗ trợ.",
                     ),
                 ]),
             ],
@@ -137,33 +152,69 @@ static PRIVACY: Document = Document {
         Section {
             id: None,
             icon: Some(IconName::Devices),
-            title: "Bên xử lý dữ liệu cùng Vink",
+            title: "Nơi lưu trữ và các dịch vụ hỗ trợ",
             blocks: &[
                 Paragraph(
-                    "Resend chuyển thư xác nhận đến email của bạn. Cloudflare chuyển tiếp và bảo vệ kết nối tới vink.forum.",
+                    "Máy chủ chính và bản sao lưu trên cùng máy chủ được đặt tại Việt Nam. Vink không gửi nội dung của bạn cho bên ngoài để kiểm duyệt.",
                 ),
-                Pending(
-                    "Vink đang xác nhận phạm vi xử lý của Cloudflare, nhà cung cấp và vị trí máy chủ, cùng các dịch vụ kiểm duyệt bên ngoài nếu có.",
+                Facts(&[
+                    (
+                        "Cloudflare",
+                        "Cloudflare chuyển tiếp và bảo vệ kết nối tới vink.forum. Dữ liệu đi qua dịch vụ này có thể gồm địa chỉ IP, thông tin trình duyệt, đường dẫn và nội dung yêu cầu.",
+                    ),
+                    (
+                        "Resend",
+                        "Resend xử lý địa chỉ người nhận và nội dung thư để chuyển email của Vink đến bạn.",
+                    ),
+                    (
+                        "Google",
+                        "Khi bạn chọn đăng nhập bằng Google, Google xử lý yêu cầu xác thực và trả kết quả cho Vink như mô tả ở trên.",
+                    ),
+                ]),
+                Paragraph(
+                    "Các dịch vụ hỗ trợ có thể xử lý dữ liệu bên ngoài Việt Nam. Nếu bạn gửi thư tới địa chỉ hỗ trợ của Vink, thư đi qua dịch vụ Gmail của Google.",
                 ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::History),
-            title: "Lưu trong bao lâu",
+            title: "Vink lưu dữ liệu trong bao lâu",
             blocks: &[
+                Paragraph(
+                    "Vink lưu dữ liệu tài khoản và nội dung để bạn sử dụng dịch vụ cho đến khi bạn xóa chúng hoặc chúng được gỡ theo quy định của Vink. Một số dữ liệu có thời hạn riêng.",
+                ),
                 Facts(&[
                     (
                         "Mã xác nhận",
                         "Vink xóa mã trong thư sau khi xử lý xong và giữ bản ghi yêu cầu thêm 7 ngày kể từ lúc mã hết hạn.",
                     ),
-                    ("Phiên đăng nhập", "30 ngày sau khi phiên kết thúc."),
+                    (
+                        "Phiên đăng nhập",
+                        "Vink giữ bản ghi phiên trong 30 ngày sau khi phiên kết thúc. Bản ghi này không cho phép đăng nhập lại.",
+                    ),
                     (
                         "Chống lạm dụng",
                         "Vink xóa bộ đếm theo mạng sau 1 ngày. Bộ đếm không lưu địa chỉ mạng gốc.",
                     ),
+                    (
+                        "Bản sao dự phòng",
+                        "Mỗi bản sao được giữ tối đa 30 ngày kể từ khi tạo để khôi phục dịch vụ khi có sự cố. Dữ liệu đã xóa khỏi hệ thống chính có thể còn trong bản sao cho đến khi bản sao hết hạn.",
+                    ),
                 ]),
-                Pending("Thời gian lưu bản sao dự phòng đang chờ xác nhận."),
+            ],
+        },
+        Section {
+            id: None,
+            icon: Some(IconName::PersonOutline),
+            title: "Quyền và lựa chọn của bạn",
+            blocks: &[
+                Paragraph(
+                    "Bạn có thể xem và sửa thông tin tài khoản, điều chỉnh quyền hiển thị hoặc chuyển tác phẩm về chế độ “Chỉ mình tôi”. Những gì bạn công khai có thể được người khác đọc, chia sẻ đường dẫn hoặc tìm thấy qua công cụ tìm kiếm.",
+                ),
+                Paragraph(
+                    "Bạn có thể gửi yêu cầu xem, nhận bản sao, sửa hoặc xóa dữ liệu, rút lại sự đồng ý, hạn chế hoặc phản đối việc xử lý và khiếu nại qua vink.forum@gmail.com. Hãy nêu rõ yêu cầu và tài khoản liên quan. Vink có thể cần xác minh bạn là chủ tài khoản trước khi xử lý.",
+                ),
             ],
         },
         Section {
@@ -172,23 +223,27 @@ static PRIVACY: Document = Document {
             title: "Khi bạn xóa tài khoản",
             blocks: &[
                 Paragraph(
-                    "Trong Cài đặt, mở Quản lý tài khoản rồi chọn Xóa tài khoản. Vink xóa email, mật khẩu và liên kết Google, đăng xuất mọi thiết bị, gỡ tác phẩm và dọn dữ liệu thuộc diện xóa trong 30 ngày.",
+                    "Trong Cài đặt, mở Quản lý tài khoản rồi chọn Xóa tài khoản. Khi chấp nhận yêu cầu, Vink kết thúc các phiên đăng nhập và xóa email, mật khẩu cùng liên kết Google. Vink gỡ tác phẩm và dọn dữ liệu thuộc diện xóa trên hệ thống chính trong 30 ngày kể từ khi chấp nhận yêu cầu.",
                 ),
                 Paragraph(
-                    "Để chặn các lượt đăng nhập đã bắt đầu trước khi gỡ liên kết, Vink giữ bản băm của mã định danh Google. Với tài khoản đã xóa, Vink xóa bản băm trong đợt dọn định kỳ sau khi đã gỡ liên kết ít nhất một ngày. Với tài khoản còn hoạt động, Vink giữ bản băm để đối soát.",
+                    "Nhận xét công khai còn hợp lệ có thể tiếp tục hiển thị mà không gắn tên bạn. Địa chỉ trang tác giả cũ không được cấp lại. Vink giữ một số mã, lịch sử thao tác và bằng chứng kiểm duyệt có giới hạn để đối soát và tránh khôi phục nhầm dữ liệu đã xóa.",
                 ),
                 Paragraph(
-                    "Nhận xét công khai còn hợp lệ vẫn hiển thị nhưng không gắn tên bạn. Địa chỉ trang tác giả cũ không được cấp lại. Vink giữ một số mã và lịch sử thao tác không chứa nội dung bài viết.",
+                    "Khi gỡ liên kết Google, Vink giữ bản băm của mã định danh để chặn lượt đăng nhập bắt đầu trước khi gỡ. Nếu tài khoản Vink đã xóa, bản băm được dọn trong đợt định kỳ sau khi gỡ liên kết ít nhất một ngày. Nếu tài khoản còn hoạt động, Vink giữ bản băm để đối soát.",
                 ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::Schedule),
-            title: "Khi chính sách thay đổi",
+            title: "Hiệu lực và thay đổi",
             blocks: &[
-                Paragraph("Khi chính sách được duyệt, ngày có hiệu lực sẽ xuất hiện ở đầu trang."),
-                Pending("Cách thông báo cho bạn khi có thay đổi lớn đang chờ xác nhận."),
+                Paragraph(
+                    "Chính sách này có hiệu lực từ ngày Vink công bố bản chính thức. Ngày đó được ghi ở đầu trang.",
+                ),
+                Paragraph(
+                    "Khi có thay đổi lớn, Vink sẽ thông báo trên Vink hoặc qua email ít nhất 7 ngày trước khi thay đổi có hiệu lực. Thông báo sẽ nêu nội dung thay đổi và ngày áp dụng.",
+                ),
             ],
         },
     ],
@@ -200,18 +255,21 @@ static TERMS: Document = Document {
     title: TERMS_TITLE,
     description: "Quyền và trách nhiệm khi bạn viết, đọc và góp ý trên Vink.",
     summary: [
-        (IconName::EditOutline, "Tác phẩm bạn viết vẫn là của bạn."),
+        (
+            IconName::EditOutline,
+            "Bạn giữ quyền tác giả đối với tác phẩm của mình.",
+        ),
         (
             IconName::PersonOutline,
             "Bạn cần đủ 16 tuổi để tạo tài khoản thành viên.",
         ),
         (
             IconName::VerifiedUserOutline,
-            "Bài và nhận xét có thể được kiểm duyệt.",
+            "Bài của tài khoản Bot luôn có người duyệt trước khi đăng.",
         ),
         (
-            IconName::DeleteOutline,
-            "Bạn có thể ngừng dùng và xóa tài khoản.",
+            IconName::Logout,
+            "Bạn có thể ngừng dùng Vink và xóa tài khoản.",
         ),
     ],
     sections: &[
@@ -221,68 +279,104 @@ static TERMS: Document = Document {
             title: "Về Vink",
             blocks: &[
                 Paragraph(
-                    "Vink là nơi viết, đọc và góp ý cho thơ, tản văn và truyện ngắn. Bạn có thể đọc bài công khai mà không cần tài khoản hoặc khai tuổi.",
+                    "Vink là nơi viết, đọc và góp ý cho thơ, tản văn và truyện ngắn tại vink.forum. Bạn có thể đọc bài công khai mà không cần tài khoản hoặc khai tuổi.",
                 ),
-                CONTACT,
+                Paragraph(
+                    "Nếu cần hỗ trợ hoặc muốn báo vấn đề về tài khoản, nội dung hay quyền tác giả, hãy liên hệ vink.forum@gmail.com. Cách Vink xử lý dữ liệu cá nhân được trình bày trong Chính sách quyền riêng tư.",
+                ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::PersonOutline),
-            title: "Tài khoản",
+            title: "Tài khoản của bạn",
             blocks: &[
                 Paragraph(
-                    "Để tạo tài khoản thành viên, bạn phải tự xác nhận mình đã đủ 16 tuổi, kể cả khi đăng ký bằng Google. Bạn không cần cung cấp ngày sinh.",
+                    "Để tạo tài khoản thành viên, bạn phải tự xác nhận mình đã đủ 16 tuổi, kể cả khi đăng ký bằng Google. Bạn không cần cung cấp ngày sinh. Nếu biết người dùng chưa đủ 16 tuổi, Vink sẽ khóa tài khoản và xử lý dữ liệu theo quy trình xóa tài khoản.",
                 ),
                 Paragraph(
-                    "Nếu biết người dùng chưa đủ 16 tuổi, Vink sẽ khóa tài khoản và xử lý dữ liệu theo quy trình xóa tài khoản.",
-                ),
-                Paragraph(
-                    "Hãy giữ kín mật khẩu và mã xác nhận. Báo cho Vink nếu bạn nghĩ có người khác vào tài khoản của mình.",
+                    "Hãy bảo vệ hộp thư, mật khẩu và mã xác nhận của bạn. Nếu nghi ngờ người khác truy cập tài khoản, hãy báo ngay cho Vink.",
                 ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::EditOutline),
-            title: "Tác phẩm của bạn",
+            title: "Quyền đối với tác phẩm",
             blocks: &[
                 Paragraph(
-                    "Bạn giữ quyền tác giả với những gì mình viết. Khi bạn đăng công khai, Vink hiển thị tác phẩm đó cho người đọc trên Vink.",
+                    "Bạn giữ quyền tác giả đối với tác phẩm mình viết. Bạn chịu trách nhiệm về nội dung mình đăng và chỉ được đăng nội dung do mình tạo ra hoặc có quyền sử dụng.",
                 ),
                 Paragraph(
-                    "Bạn chịu trách nhiệm về nội dung mình đăng. Chỉ đăng tác phẩm của bạn hoặc tác phẩm bạn được phép đăng.",
+                    "Bạn cho phép Vink lưu trữ, định dạng, hiển thị và phân phối tác phẩm trong phạm vi cần thiết để vận hành Vink, theo lựa chọn hiển thị của bạn. Ví dụ, Vink lưu bản nháp để bạn viết tiếp, chuyển bản bạn gửi đến người duyệt và hiển thị bài được duyệt cho độc giả khi bạn chọn công khai.",
                 ),
-                Pending(
-                    "Phạm vi sử dụng tác phẩm ngoài việc hiển thị trên Vink đang chờ xác nhận.",
+                Paragraph(
+                    "Vink phải được bạn đồng ý riêng trước khi chuyển thể tác phẩm thành âm thanh, xuất bản thương mại, dùng tác phẩm để huấn luyện AI hoặc cấp phép sử dụng tác phẩm cho bên khác. Việc đăng bài công khai không cấp các quyền này.",
+                ),
+                Paragraph(
+                    "Khi bạn chuyển bài về “Chỉ mình tôi”, Vink ngừng hiển thị nội dung bài cho công chúng. Việc này không thể thu hồi các bản sao mà người khác đã lưu trước đó.",
+                ),
+            ],
+        },
+        Section {
+            id: None,
+            icon: Some(IconName::ChatBubbleOutline),
+            title: "Quy tắc cộng đồng",
+            blocks: &[
+                Paragraph(
+                    "Vink tôn trọng tự do sáng tác và những ý kiến khác nhau. Hãy góp ý thiện chí về tác phẩm, kể cả khi bạn không đồng tình với tác giả. Không công kích người viết.",
+                ),
+                Paragraph(
+                    "Không đạo văn, xâm phạm quyền riêng tư, quấy rối, kích động thù hận, lừa đảo, gửi nội dung rác hoặc đăng nội dung vi phạm pháp luật. Các quy tắc này áp dụng cho cả bài viết, hồ sơ, nhận xét và phản hồi.",
+                ),
+                Paragraph(
+                    "Tác giả là thành viên có thể tắt nhận xét dưới bài của mình. Quyền tác giả không cho phép sửa hay xóa nhận xét của người khác.",
                 ),
             ],
         },
         Section {
             id: None,
             icon: Some(IconName::VerifiedUserOutline),
-            title: "Nội dung và kiểm duyệt",
+            title: "Kiểm duyệt và báo cáo",
             blocks: &[
                 Paragraph(
-                    "Bài viết được duyệt trước khi hiện công khai. Vink có thể từ chối, ẩn hoặc gỡ nội dung vi phạm. Bạn có thể xem kết quả duyệt trong Bàn viết.",
+                    "Khi bạn xin đăng công khai, Vink xét duyệt bản bạn gửi. Bạn có thể xem kết quả trong Bàn viết. Nếu không đồng ý, bạn có thể gửi phản đối khi lựa chọn này có sẵn trong kết quả duyệt.",
                 ),
-                Pending("Quy tắc cộng đồng đang chờ duyệt."),
+                Paragraph(
+                    "Bạn có thể báo cáo nội dung ngay trên Vink hoặc gửi đường dẫn và lý do đến email hỗ trợ. Nếu báo vi phạm quyền tác giả, hãy nêu tác phẩm gốc và căn cứ cho thấy bạn có quyền yêu cầu xử lý.",
+                ),
+                Paragraph(
+                    "Vink có thể từ chối đăng, ẩn hoặc gỡ nội dung vi phạm, hoặc tạm khóa tài khoản vi phạm tùy trường hợp.",
+                ),
             ],
         },
         Section {
             id: None,
-            icon: Some(IconName::ChatBubbleOutline),
-            title: "Góp ý và nhận xét",
+            icon: Some(IconName::PersonOutline),
+            title: "Tài khoản tự động",
             blocks: &[Paragraph(
-                "Hãy góp ý về tác phẩm, không công kích người viết. Tác giả có thể tắt nhận xét ở bài của mình nhưng không sửa hay xóa nhận xét của người khác.",
+                "Vink có thể sử dụng tài khoản tự động để đăng tải nội dung. Các tài khoản này được gắn nhãn Bot và mọi tác phẩm đều được con người duyệt trước khi công khai.",
             )],
         },
         Section {
             id: None,
             icon: Some(IconName::Logout),
             title: "Ngừng sử dụng",
+            blocks: &[
+                Paragraph(
+                    "Bạn có thể ngừng sử dụng Vink bất cứ lúc nào. Để xóa tài khoản, mở Cài đặt, chọn Quản lý tài khoản rồi chọn Xóa tài khoản.",
+                ),
+                Paragraph(
+                    "Vink gỡ tác phẩm của bạn khi xử lý yêu cầu xóa tài khoản. Nhận xét công khai còn hợp lệ có thể vẫn hiển thị mà không gắn tên bạn. Chính sách quyền riêng tư giải thích thời hạn lưu và những dữ liệu còn được giữ.",
+                ),
+            ],
+        },
+        Section {
+            id: None,
+            icon: Some(IconName::DescriptionOutline),
+            title: "Luật áp dụng và giải quyết tranh chấp",
             blocks: &[Paragraph(
-                "Để xóa tài khoản, mở Cài đặt, chọn Quản lý tài khoản rồi chọn Xóa tài khoản. Nhận xét công khai còn hợp lệ có thể vẫn hiển thị mà không gắn tên bạn. Vink có thể tạm khóa tài khoản vi phạm điều khoản.",
+                "Điều khoản này được điều chỉnh bởi pháp luật Việt Nam. Nếu có tranh chấp, Vink và bạn ưu tiên giải quyết bằng thương lượng. Nếu không giải quyết được, mỗi bên có thể yêu cầu cơ quan có thẩm quyền giải quyết theo quy định pháp luật.",
             )],
         },
         Section {
@@ -290,8 +384,12 @@ static TERMS: Document = Document {
             icon: Some(IconName::Schedule),
             title: "Hiệu lực và thay đổi",
             blocks: &[
-                Paragraph("Khi điều khoản được duyệt, ngày có hiệu lực sẽ xuất hiện ở đầu trang."),
-                Pending("Thông tin về luật áp dụng đang chờ xác nhận."),
+                Paragraph(
+                    "Điều khoản này có hiệu lực từ ngày Vink công bố bản chính thức. Ngày đó được ghi ở đầu trang.",
+                ),
+                Paragraph(
+                    "Khi có thay đổi lớn, Vink sẽ thông báo trên Vink hoặc qua email ít nhất 7 ngày trước khi thay đổi có hiệu lực. Thông báo sẽ nêu nội dung thay đổi và ngày áp dụng.",
+                ),
             ],
         },
     ],
@@ -301,10 +399,6 @@ static TERMS: Document = Document {
 fn block(value: &'static Block) -> AnyView {
     match value {
         Paragraph(text) => view! { <p class="vk-legal__text">{*text}</p> }.into_any(),
-        Pending(text) => view! {
-            <p class="vk-legal__text"><mark class="vk-legal__pending">{*text}</mark></p>
-        }
-        .into_any(),
         Facts(rows) => view! {
             <dl class="vk-legal__facts">
                 {rows.iter().map(|(term, detail)| view! {
@@ -469,21 +563,63 @@ mod tests {
     }
 
     #[test]
-    fn public_drafts_identify_their_status_and_unconfirmed_details() {
+    fn public_drafts_identify_their_status_and_support_address() {
         for document in [&PRIVACY, &TERMS] {
             let html = render(true, || document_view(document));
-            assert_eq!(
-                html.matches("vk-legal__pending").count(),
-                4,
-                "{}",
-                document.path
-            );
             assert_eq!(html.matches("<h1").count(), 1);
             assert!(html.contains("Bản nháp · Chưa có hiệu lực"));
-            assert!(html.contains("Email hỗ trợ đang chờ xác nhận."));
-            assert!(!html.contains("Tên đơn vị vận hành"));
+            assert!(html.contains("vink.forum@gmail.com"));
+            assert!(html.contains("ít nhất 7 ngày"));
+            assert!(!html.contains("đang chờ xác nhận"));
             assert!(!html.contains("Có hiệu lực từ"));
             assert!(!html.contains("Bạn có thể tự bỏ liên kết"));
+        }
+    }
+
+    // Keep the complete public copy in sync with the exact text submitted for signoff.
+    #[test]
+    fn public_copy_matches_the_decision_texts() {
+        use std::fmt::Write;
+        for (document, proposal) in [
+            (
+                &PRIVACY,
+                include_str!(
+                    "../../../../docs/decisions/proposals/account/VDR-PRIVACY-POLICY.r1.toml"
+                ),
+            ),
+            (
+                &TERMS,
+                include_str!(
+                    "../../../../docs/decisions/proposals/account/VDR-TERMS-OF-USE.r1.toml"
+                ),
+            ),
+        ] {
+            let mut text = format!("# {}\n\n## Tóm tắt\n\n", document.title);
+            for (_, item) in document.summary {
+                writeln!(text, "- {item}").unwrap();
+            }
+            for section in document.sections {
+                writeln!(text, "\n## {}", section.title).unwrap();
+                for block in section.blocks {
+                    text.push('\n');
+                    match block {
+                        Paragraph(body) => writeln!(text, "{body}").unwrap(),
+                        Facts(rows) => {
+                            for (term, detail) in *rows {
+                                writeln!(text, "- **{term}** — {detail}").unwrap();
+                            }
+                        }
+                    }
+                }
+            }
+            let expected = proposal
+                .split_once("resolution = \"\"\"\n")
+                .unwrap()
+                .1
+                .split_once("\"\"\"")
+                .unwrap()
+                .0;
+            assert_eq!(text, expected, "{}", document.path);
         }
     }
 
