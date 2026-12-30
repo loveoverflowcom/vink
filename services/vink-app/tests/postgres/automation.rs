@@ -304,14 +304,26 @@ async fn a_bot_writes_its_own_drafts_and_tags_and_sees_nobody_elses(pool: PgPool
         edge.save(first, work, 1, "# Mưa\n\nBản A"),
         edge.save(second, work, 1, "# Mưa\n\nBản B")
     );
-    let (won, lost) = if a.0 == StatusCode::OK {
-        (a, b)
-    } else {
-        (b, a)
-    };
+    let a_won = a.0 == StatusCode::OK;
+    let (won, lost) = if a_won { (a, b) } else { (b, a) };
     assert_eq!(won.0, StatusCode::OK, "{}", won.1);
     assert_eq!(lost.0, StatusCode::CONFLICT, "{}", lost.1);
     assert_eq!(lost.1["error"]["current_version"], 2);
+    let (status, reread) = edge
+        .call(
+            if a_won { second } else { first },
+            "GET",
+            &format!("/api/v1/drafts/{work}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{reread}");
+    assert_eq!(reread["version"], 2);
+    let winning_text = if a_won { "Bản A" } else { "Bản B" };
+    assert_eq!(
+        reread["document"]["source"],
+        format!("# Mưa\n\n{winning_text}")
+    );
     let (status, _) = edge.create(first, work, "# Mưa\n\nMột dòng").await;
     assert!(
         status.is_client_error(),
@@ -619,4 +631,174 @@ async fn writes_share_a_ceiling_per_bot_and_wrong_tokens_count_by_network(pool: 
     .await
     .unwrap();
     assert_eq!(sign_in, 0);
+}
+
+/// AC-01, AC-06: Staff, member and guest responses match with the automation gate off or on;
+/// outside the 12 operations, valid and wrong bot tokens both get `403` without counting.
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn staff_member_and_guest_keep_their_behaviour_when_gate_toggles(pool: PgPool) {
+    use vink_app::http::StaffEntrance;
+    use vink_app::identity::{IdentityClient, STAFF_SESSION_COOKIE, StaffCredential, StaffFuture};
+    use vink_app::persistence::moderation;
+
+    struct GateIdentity {
+        admin_subject: String,
+        admin_authenticated_at: time::OffsetDateTime,
+        member: PrincipalId,
+    }
+
+    impl IdentityResolver for GateIdentity {
+        fn resolve<'a>(&'a self, parts: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
+            let member = parts
+                .headers
+                .get(header::COOKIE)
+                .and_then(|v| v.to_str().ok())
+                .is_some_and(|c| c.contains("member=ok"));
+            Box::pin(std::future::ready(if member {
+                Resolution::Principal(self.member)
+            } else {
+                Resolution::Anonymous
+            }))
+        }
+
+        fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+            let answer = if credential == "admin" {
+                SubjectKey::new("vink-identity", &self.admin_subject).map_or(
+                    StaffCredential::Rejected,
+                    |subject| {
+                        StaffCredential::Subject(vink_app::identity::StaffSessionFacts {
+                            subject,
+                            authenticated_at: self.admin_authenticated_at,
+                            expires_at: self.admin_authenticated_at + time::Duration::hours(8),
+                        })
+                    },
+                )
+            } else {
+                StaffCredential::Rejected
+            };
+            Box::pin(std::future::ready(answer))
+        }
+
+        fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
+            let answer = if token == "vink_a1_first" {
+                AutomationCredential::Subject {
+                    subject: SubjectKey::automation(SUBJECT),
+                    expires_at: time::macros::datetime!(2027-01-24 09:00 UTC),
+                }
+            } else {
+                AutomationCredential::Rejected
+            };
+            Box::pin(std::future::ready(answer))
+        }
+    }
+
+    seed(&pool).await;
+    let store = PgStore::new(pool.clone());
+    let bot_name = PenName::parse("Bot thử").unwrap();
+    let _bot = bot::create(&store, SUBJECT, &bot_name)
+        .await
+        .unwrap()
+        .bound
+        .principal;
+    let admin = dev_seed::OTHER_PRINCIPAL;
+    let admin_subject = "admin-1280";
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+         VALUES ($1, 'vink-identity', $2)",
+    )
+    .bind(admin)
+    .bind(admin_subject)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut conn = pool.acquire().await.unwrap();
+    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
+        .await
+        .unwrap();
+    drop(conn);
+
+    let identity = Arc::new(GateIdentity {
+        admin_subject: admin_subject.into(),
+        admin_authenticated_at: time::OffsetDateTime::now_utc(),
+        member: PrincipalId::from_uuid(dev_seed::SAMPLE_AUTHOR),
+    });
+    let build = |enabled: bool| {
+        let client = IdentityClient::new(std::path::PathBuf::from("/nonexistent/identity.sock"), 0);
+        router(
+            AppState::new(
+                Vink::new(PgStore::new(pool.clone())),
+                identity.clone(),
+                ORIGIN,
+                std::path::Path::new("target/site"),
+            )
+            .with_staff(Some(StaffEntrance::new(STAFF_ORIGIN, client, true)))
+            .with_automation_enabled(enabled),
+        )
+        .layer(axum::Extension(ConnectInfo(SocketAddr::from((
+            [203, 0, 113, 9],
+            50_000,
+        )))))
+    };
+    let closed = build(false);
+    let open = build(true);
+
+    let get = async |app: &Router, path: &str, headers: &[(&str, String)]| {
+        let mut req = Request::get(path);
+        for (name, value) in headers {
+            req = req.header(*name, value);
+        }
+        let resp = exchange(app, req.body(Body::empty()).unwrap()).await;
+        let status = resp.status();
+        let cache = resp
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+        let body: Value = serde_json::from_slice(&bytes).unwrap();
+        (status, cache, body)
+    };
+
+    // Staff routes keep identical responses when the gate flips.
+    let staff_cookie = [("cookie", format!("{STAFF_SESSION_COOKIE}=admin"))];
+    for path in ["/api/v1/staff/auth/session", "/api/v1/staff/members"] {
+        let off = get(&closed, path, &staff_cookie).await;
+        let on = get(&open, path, &staff_cookie).await;
+        assert_eq!(off.0, StatusCode::OK, "{path} {:?}", off.2);
+        assert_eq!(off.1.as_deref(), Some("no-store"), "{path}");
+        assert_eq!(off, on, "{path}");
+    }
+
+    // Member and guest routes keep identical responses when the gate flips.
+    let member_cookie = [("cookie", "member=ok".to_owned())];
+    let member_off = get(&closed, ACCOUNT, &member_cookie).await;
+    let member_on = get(&open, ACCOUNT, &member_cookie).await;
+    assert_eq!(member_off.0, StatusCode::OK, "{:?}", member_off.2);
+    assert_eq!(member_off, member_on);
+    let guest_off = get(&closed, "/api/v1/works", &[]).await;
+    let guest_on = get(&open, "/api/v1/works", &[]).await;
+    assert_eq!(guest_off.0, StatusCode::OK, "{:?}", guest_off.2);
+    assert_eq!(guest_off, guest_on);
+
+    // The gate still controls the bot token itself.
+    let bot_header = [("authorization", "Bearer vink_a1_first".to_owned())];
+    let (off_status, _, off_body) = get(&closed, ACCOUNT, &bot_header).await;
+    assert_eq!(
+        (off_status, code(&off_body)),
+        (StatusCode::UNAUTHORIZED, "unauthenticated")
+    );
+    let (on_status, _, on_body) = get(&open, ACCOUNT, &bot_header).await;
+    assert_eq!(on_status, StatusCode::OK, "{on_body}");
+
+    // Outside the 12 operations, valid and wrong bot tokens both get 403 without counting.
+    for token in ["vink_a1_first", "vink_a1_wrong"] {
+        let headers = [("authorization", format!("Bearer {token}"))];
+        let (status, cache, body) = get(&open, "/api/v1/staff/auth/session", &headers).await;
+        assert_eq!(
+            (status, cache.as_deref(), code(&body)),
+            (StatusCode::FORBIDDEN, Some("no-store"), "forbidden"),
+            "{token}"
+        );
+    }
+    assert_eq!(hits(&pool, "automation.rejected").await, 0);
 }

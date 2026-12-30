@@ -19,7 +19,8 @@ use crate::domain::principal::{Standing, SubjectKey};
 use crate::http::{AdmitFuture, SignInLimiter, StaffEntrance};
 use crate::identity::{
     AutomationFuture, DirectoryFuture, DirectoryUnavailable, IdentityClient, IdentityResolver,
-    PrincipalDirectory, ResolveFuture, SESSION_COOKIE, STAFF_SESSION_COOKIE,
+    PrincipalDirectory, ResolveFuture, SESSION_COOKIE, STAFF_SESSION_COOKIE, StaffCredential,
+    StaffFuture, StaffSessionFacts,
 };
 use crate::persistence::PgStore;
 
@@ -72,6 +73,25 @@ impl IdentityResolver for Script {
         Box::pin(std::future::ready(Resolution::Principal(
             PrincipalId::from_uuid(uuid(9)),
         )))
+    }
+
+    fn verify_staff<'a>(&'a self, credential: &'a str) -> StaffFuture<'a> {
+        let answer = if credential == "staff" {
+            let now = time::OffsetDateTime::now_utc();
+            SubjectKey::new("vink-identity", "staff-subject").map_or(
+                StaffCredential::Rejected,
+                |subject| {
+                    StaffCredential::Subject(StaffSessionFacts {
+                        subject,
+                        authenticated_at: now,
+                        expires_at: now + time::Duration::hours(8),
+                    })
+                },
+            )
+        } else {
+            StaffCredential::Rejected
+        };
+        Box::pin(std::future::ready(answer))
     }
 
     fn verify_automation<'a>(&'a self, token: &'a str) -> AutomationFuture<'a> {
@@ -370,13 +390,41 @@ async fn a_closed_gate_refuses_every_bot_token_and_changes_nobody_else() {
             });
         }
     }
+    let staff_cookie = format!("{STAFF_SESSION_COOKIE}=staff");
+    let bad_staff_cookie = format!("{STAFF_SESSION_COOKIE}=wrong");
+    for headers in [
+        vec![],
+        vec![("cookie", staff_cookie.clone())],
+        vec![("cookie", staff_cookie), ("origin", STAFF_ORIGIN.into())],
+        vec![("cookie", bad_staff_cookie)],
+    ] {
+        for (method, path) in [
+            ("GET", "/api/v1/staff/auth/session"),
+            ("GET", "/api/v1/staff/members"),
+            ("DELETE", "/api/v1/staff/auth/session"),
+        ] {
+            let (closed, open, headers) = (closed.clone(), open.clone(), headers.clone());
+            pairs.spawn(async move {
+                let headers: Vec<_> = headers.iter().map(|(n, v)| (*n, v.as_str())).collect();
+                let (off, on) = tokio::join!(
+                    send(&closed, method, path, &headers),
+                    send(&open, method, path, &headers)
+                );
+                assert_eq!(
+                    (off.status, off.code, off.no_store),
+                    (on.status, on.code, on.no_store),
+                    "{method} {path} {headers:?}"
+                );
+            });
+        }
+    }
     while let Some(pair) = pairs.join_next().await {
         pair.unwrap();
     }
     assert_eq!(
         script.take_verified(),
         0,
-        "no member credential is a program's"
+        "no member or staff credential is a program's"
     );
 }
 
@@ -488,6 +536,23 @@ async fn outcomes_are_distinct_and_only_refused_tokens_are_counted() {
             &[]
         };
         assert_eq!(script.take_counted(), expected, "{token}");
+    }
+    assert_eq!(script.take_verified(), 7);
+    for path in ["/api/v1/works", "/api/v1/staff/auth/session"] {
+        for token in [
+            "vink_a1_wrong",
+            "vink_a1_unbound",
+            "vink_a1_suspended",
+            "vink_a1_down",
+            GOOD,
+        ] {
+            let answer = send(&router, "GET", path, &[("authorization", &bearer(token))]).await;
+            assert_eq!(answer.status, StatusCode::FORBIDDEN, "{path} {token}");
+            assert_eq!(answer.code, "forbidden", "{path} {token}");
+            assert!(answer.no_store, "{path} {token}");
+            assert_eq!(script.take_verified(), 0, "{path} {token}");
+            assert!(script.take_counted().is_empty(), "{path} {token}");
+        }
     }
 }
 
