@@ -21,6 +21,33 @@ use sqlx::{AssertSqlSafe, Connection, Executor, PgConnection};
 use crate::lifecycle::{self, Guard};
 use crate::process::Report;
 
+/// The evaluator-message browser fixture gives admin add a stripped environment.
+/// Bind just the scratch endpoint to its executable. The existing SocketDir owns
+/// the private launcher and the symlink, never the real binary or any credential.
+pub(crate) fn scratch_operator(dir: &Path, binary: &Path) -> Result<PathBuf, String> {
+    use std::os::unix::fs::{OpenOptionsExt, symlink};
+    let uid = dir.metadata().map_err(|e| e.to_string())?.uid();
+    let entry = dir.join("operator");
+    symlink(binary, dir.join("vink-app")).map_err(|e| e.to_string())?;
+    let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .mode(0o700)
+        .open(&entry)
+        .map_err(|e| e.to_string())?;
+    writeln!(
+        file,
+        r#"#!/bin/sh
+set -eu
+dir="${{0%/*}}"
+export VINK_IDENTITY_SOCKET="$dir/identity.sock"
+export VINK_IDENTITY_SERVER_UID={uid}
+exec "$dir/vink-app" "$@""#
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(entry)
+}
+
 /// A credential marker sent to the contract; it must never reach a log.
 const CREDENTIAL: &str = "vink-verify-credential-marker-7f3a";
 
@@ -1388,6 +1415,12 @@ impl Run<'_> {
     // Keep credentials off the command line. Only a fresh, provisioned loopback pair is passed.
     fn two_factor(&self) -> Result<(), String> {
         let s = self.scratch;
+        let operator = scratch_operator(
+            self.socket
+                .parent()
+                .ok_or("missing private socket directory")?,
+            &lifecycle::binary(s.root, "vink-app"),
+        )?;
         let mut child = Command::new("python3")
             .args(["-I", "-B", "xtask/src/identity/two_factor.py"])
             .current_dir(s.root)
@@ -1398,6 +1431,7 @@ impl Run<'_> {
             .map_err(|e| e.to_string())?;
         let input = serde_json::json!({
             "dir":self.dir,"socket":self.socket,"app":s.app_runtime,"identity":s.identity_runtime,
+            "operator":operator,
             "admin":s.admin_identity,"admin_app":s.admin_app,"migrator":s.identity_migrator,
             "recovery_drill":std::env::var("VINK_RECOVERY_DRILL").as_deref()==Ok("1"),
             "drill":std::env::var("VINK_TWO_FACTOR_DRILL").as_deref()==Ok("1")

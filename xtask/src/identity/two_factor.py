@@ -82,9 +82,10 @@ def sql(statement, database=None, fail=False):
 
 
 def operator(*args, legacy=False):
-    result = sp.run([(OLD if legacy else BIN) / "vink-app", *args],
-                    env=dict(ENV, DATABASE_URL=cfg["app"], VINK_PUBLIC_ORIGIN=origin,
-                             VINK_IDENTITY_SOCKET=cfg["socket"], VINK_IDENTITY_SERVER_UID=str(os.getuid())),
+    # Exercise the same real CLI and stripped environment as evaluator-message.
+    binary = OLD / "vink-app" if legacy else cfg["operator"]
+    result = sp.run([binary, *args],
+                    env=dict(ENV, DATABASE_URL=cfg["app"], VINK_PUBLIC_ORIGIN=origin),
                     capture_output=True, timeout=20)
     require(result.returncode == 0, "operator " + " ".join(args[:2]))
 
