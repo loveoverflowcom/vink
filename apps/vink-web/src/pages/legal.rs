@@ -41,7 +41,7 @@ struct Document {
 use Block::{Facts, Paragraph, Pending};
 
 const DRAFT_STATUS: &str = "Bản nháp · Chưa có hiệu lực";
-const CONTACT: Block = Pending("Tên đơn vị vận hành và email hỗ trợ đang chờ xác nhận.");
+const CONTACT: Block = Pending("Email hỗ trợ đang chờ xác nhận.");
 
 static PRIVACY: Document = Document {
     path: PRIVACY_PATH,
@@ -480,6 +480,8 @@ mod tests {
             );
             assert_eq!(html.matches("<h1").count(), 1);
             assert!(html.contains("Bản nháp · Chưa có hiệu lực"));
+            assert!(html.contains("Email hỗ trợ đang chờ xác nhận."));
+            assert!(!html.contains("Tên đơn vị vận hành"));
             assert!(!html.contains("Có hiệu lực từ"));
             assert!(!html.contains("Bạn có thể tự bỏ liên kết"));
         }

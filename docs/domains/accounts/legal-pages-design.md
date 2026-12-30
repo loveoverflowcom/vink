@@ -125,7 +125,7 @@ Trên CMP:
 
 | Chỗ chờ | Trang |
 | --- | --- |
-| Tên đơn vị vận hành, email hỗ trợ, ngày hiệu lực | Cả hai |
+| Email hỗ trợ, ngày hiệu lực | Cả hai |
 | Nơi đặt máy chủ, phạm vi dùng Cloudflare, dịch vụ kiểm duyệt ngoài nếu đang bật | Chính sách |
 | Số ngày giữ bản sao lưu, cách báo khi thay đổi lớn | Chính sách |
 | Phạm vi cho phép với tác phẩm, quy tắc cộng đồng, luật áp dụng | Điều khoản |
