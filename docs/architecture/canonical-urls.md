@@ -159,7 +159,7 @@ Chỉ giữ `q` và `cursor` đơn trị, không rỗng và không có ký tự 
 Đối chiếu [runbook](../../infra/production/admin-edge.md) trước khi chuẩn bị candidate.
 
 Trên SPA Vink Admin, ba trang `/moderation/works/:id`, `/moderation/cases/:id` và `/moderation/comments/:id`
-chấp nhận thêm tham số tùy chọn `?from=/feedback/escalated/:id` (`#1459`, `CHOICE-01`) để hiển thị
+chấp nhận thêm tham số đơn trị tùy chọn `?from=/feedback/escalated/:id` (`#1459`, `CHOICE-01`) để hiển thị
 nút “Về báo cáo”. Giá trị được kiểm tra nghiêm ngặt chỉ nhận đường dẫn báo cáo chuyển lên nội bộ
 một đoạn (`[A-Za-z0-9_-]+`); mọi giá trị khác hoặc trỏ ra ngoài bị bỏ qua và nút quay lại giữ
 “Kiểm duyệt & AI” (`/moderation`).

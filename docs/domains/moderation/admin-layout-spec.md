@@ -253,7 +253,7 @@ Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài kho
 (`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
 Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
 
-Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01 của #881, A-16). Cập nhật #1459 theo đề xuất R4 (`#1462`, `DESIGN_PROPOSED`, chưa có chữ ký duyệt giao diện của chủ sản phẩm): bỏ ô nhập phiên bản quyết định nội bộ (`#fb-resolve-related`) và dialog cũ, thay bằng khu Kết luận trực tiếp theo năm trạng thái cùng liên kết “Về báo cáo” qua tham số `?from=/feedback/escalated/:id` đã kiểm tra (`CHOICE-01` của #1459). Quy tắc đóng báo cáo “Sửa sai → Từ chối” và “Đóng do nội dung đã thay đổi” thuộc #1461 (chưa triển khai ở đây).
+Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01 của #881, A-16). Cập nhật #1459 theo đề xuất R4 (`#1462`, `DESIGN_PROPOSED`, chưa có chữ ký duyệt giao diện của chủ sản phẩm): bỏ ô nhập phiên bản quyết định nội bộ và dialog cũ, thay bằng khu Kết luận trực tiếp theo năm trạng thái cùng liên kết “Về báo cáo” qua tham số `?from=/feedback/escalated/:id` đã kiểm tra (`CHOICE-01` của #1459). Quy tắc đóng báo cáo “Sửa sai → Từ chối” và “Đóng do nội dung đã thay đổi” thuộc #1461 (chưa triển khai ở đây).
 
 ```text
 LayoutSpec: Vink Admin · Phản hồi (cập nhật #1459 theo R4) — bỏ nhập phiên bản quyết định → dẫn đúng trang kiểm duyệt → quay về đúng báo cáo (DESIGN_PROPOSED; chủ sản phẩm chưa duyệt giao diện R4)
@@ -265,7 +265,7 @@ Sources: apps/vink-admin-web/src/feedback/{state.rs,detail_page.rs,mod.rs}, apps
   apps/vink-admin-web/src/drafts.rs, services/vink-app/src/persistence/reports.rs (`recorded_action`), #1459, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
 References: R4 HTML prototype SHA-256 `46fd06715cc18a6a4e333a771d9b3803c6fdc96ba2c111f8342aa43510890a17` (`DESIGN_PROPOSED`, #1462).
 
-Screen #admin — trong vùng cuộn #adm-main
+Screen #admin — trong vùng cuộn #main
   Column #feedback-page — hộp tiếp nhận
     Region #feedback-heading — H1 “Phản hồi” + mô tả hai nguồn; nút “Đọc lại hộp” (#fb-reload)
     Column #fb-queue-section — H2 “Hộp tiếp nhận”
@@ -296,9 +296,9 @@ Screen #admin — trong vùng cuộn #adm-main
       - Báo cáo chuyển lên đang mở (năm trạng thái, không có ô nhập phiên bản):
         1. Chưa có quyết định phù hợp: “Chưa có quyết định gỡ.” / “Chưa có quyết định ẩn hoặc gỡ.” + nút chính “Mở trang kiểm duyệt” (`#fb-open-moderation`, `<a>` mang `?from=/feedback/escalated/:id`) + “Bỏ qua báo cáo” (`#fb-open-dismiss`; mở ô “Lý do bỏ qua” + “Bỏ qua báo cáo” Filled + “Thôi”)
         2. Có một quyết định phù hợp: thẻ `#fb-candidates` nền thành công (hành động: “Đã thu hồi bản bị báo cáo” / “Đã ẩn nhận xét” / “Đã gỡ nhận xét”, ảnh đại diện, tên người xử lý, vai trò, thời điểm) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
-        3. Có nhiều quyết định phù hợp: nhóm radio `#fb-candidates` (“Chọn quyết định làm căn cứ”, mỗi mục gồm hành động, người, vai trò, giờ; không dùng nhãn “v…”) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
+        3. Có nhiều quyết định phù hợp: nhóm radio `#fb-candidates` (“Chọn quyết định làm căn cứ”, mỗi mục gồm hành động, người, vai trò, giờ thiết bị như thẻ đơn (dự phòng có nhãn UTC); không dùng nhãn “v…”) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
         4. Không tải được lịch sử: `#fb-candidates` lỗi “Chưa tải được quyết định.” + “Thử lại” (`#fb-candidates-retry`, Tonal) + “Bỏ qua báo cáo” (`#fb-open-dismiss`); không nói “chưa có quyết định” và không hiện “Ghi đã xử lý”
-        5. Người khác vừa kết luận / mất ACK: tự đọc lại hồ sơ (không tự gửi lần hai); hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) trên thẻ `#fb-resolution`, giữ lý do đang viết trong `<details id="fb-unsent-draft" open>` (“Lý do bạn đang viết”) kèm nút “Sao chép” (`#fb-copy-draft`). Nếu đọc lại lỗi thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
+        5. Người khác vừa kết luận / mất ACK: tự đọc lại hồ sơ (không tự gửi lần hai); nếu đã ghi đúng kết luận của mình thì xóa nháp. Nếu người khác đã ghi thì hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) trên thẻ `#fb-resolution`, giữ lý do đang viết trong `<details id="fb-unsent-draft" open>` (“Lý do bạn đang viết”) kèm nút “Sao chép” (`#fb-copy-draft`). Nếu đọc lại lỗi thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
       - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, vai trò/“Bạn”, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal)
     Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (chuyển lên, đã xử lý, bỏ qua; người thực hiện, lý do, phiên bản) | #fb-history-empty
 
@@ -309,18 +309,19 @@ Screen #admin — trong vùng cuộn #adm-main
 Hierarchy: trang chi tiết đọc theo thứ tự trạng thái → sự kiện → lý do chuyển lên → lời người gửi → kết luận → lịch sử;
   khu Kết luận chỉ hiện trạng thái, người, giờ, ô lý do và nút (không lặp lại tooltip hay đoạn hướng dẫn dư).
 Sizing: nội dung tối đa 64 rem; mã dùng `.vk-admin-code` (`overflow-wrap: anywhere`); lời người gửi là `pre` xuống dòng tự nhiên.
-Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhóm chip xếp dọc, chip tự xuống dòng; nút hành động xếp dọc và rộng hết cột trong thẻ Kết luận.
-Scroll: cuộn chính ở `#adm-main`; mở chi tiết lưu `scroll_top` và mục focus vào `fb_queue` để Back trả đúng chỗ.
+Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhóm chip xếp dọc, chip tự xuống dòng; nút hành động xếp dọc và rộng hết cột trong thẻ Kết luận. Khi vùng nội dung hồ sơ hẹp dưới 48 rem, dữ kiện, Kết luận và lịch sử lần lượt xếp một cột cả trên màn hình rộng. Khi cột Kết luận hẹp dưới 16 rem, thẻ giảm đệm ngang, ảnh đại diện, nút radio và biểu tượng xác nhận nằm trên chữ để giữ trọn từ khi tăng cỡ chữ.
+Scroll: cuộn chính theo cửa sổ; mở chi tiết lưu `scroll_y` và mục focus vào `fb_queue` để Back trả đúng chỗ.
 Themes: sáng/tối dùng token role `--vk-*` có sẵn; không chép mã màu viết thẳng.
 States & Interaction:
+  - “Về danh sách” sau vòng kiểm duyệt mở lại danh sách báo cáo chuyển lên. Nếu hồ sơ đã được người khác đóng trong lúc đi kiểm duyệt, giữ riêng lý do chưa gửi trong thẻ sao chép.
   - Ghi thành công: cập nhật trạng thái tại chỗ, xóa nháp lý do của báo cáo, đọc lại hồ sơ và đưa focus về `#fb-resolution`.
   - Quay lại từ trang kiểm duyệt qua “Về báo cáo”: đọc lại hồ sơ không tải lại trang, giữ lý do viết dở trong bộ nhớ trang (`Drafts`) đúng tài khoản và đưa focus về `#fb-actions-heading`.
-  - `report_decision_mismatch` (409): giữ nguyên lý do đang viết, báo một câu ngắn ở `#fb-resolve-error` và tự tải lại danh sách quyết định.
+  - `report_decision_mismatch` (409): giữ nguyên lý do đang viết, báo một câu ngắn ở `#fb-resolve-error` và đọc lại hồ sơ một lần để cập nhật quyết định hoặc hiển thị kết luận mới nhất.
   - Người khác vừa xử lý (`report_version_stale` / `report_closed`) hoặc mất kết nối khi ghi: giữ lý do, khóa nút, tự đọc lại một lần (không tự gửi lại `POST /resolve`). Nếu vẫn chưa đọc được thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
   - Hết phiên / mất quyền: dừng toàn màn, xóa dữ liệu phản hồi và nháp khỏi màn (`Drafts` theo cổng phiên).
 Accessibility: mỗi trang đúng một H1 (`#feedback-heading`, `#feedback-detail-heading`, `tabindex="-1"`); nhóm chip và nhóm radio có nhãn;
   danh sách là `ul`; kết quả và tóm tắt qua vùng polite; không chuyển focus vì tải nền hay phản hồi muộn (chỉ chuyển khi người dùng vừa ghi kết luận hoặc vừa bấm “Về báo cáo”).
-Invariants: tại 320, 390, 834, 1280 px và 200% chữ không cuộn ngang trong `#adm-main`; danh sách không chứa
+Invariants: tại 320, 390, 834, 1280 px và 200% chữ không cuộn ngang trong `#main`; danh sách không chứa
   lời người gửi hay mã người gửi; không ghi lý do nháp vào `localStorage`, `sessionStorage` hay URL; một lần ghi cho mỗi lần xác nhận.
 Compare: 1280, 834, 390, 320 px; sáng/tối; chữ 100% và 200%; giảm chuyển động; năm trạng thái khu Kết luận.
 ```

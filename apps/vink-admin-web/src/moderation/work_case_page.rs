@@ -4,7 +4,7 @@
 mod bot;
 
 use leptos::prelude::*;
-use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
+use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonKind, ButtonVariant, ChoiceOption, FieldVariant, Heading,
@@ -25,7 +25,7 @@ use crate::api::{self, CaseVerdict, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
 use crate::feedback::FeedbackStore;
-use crate::feedback::state::{valid_report_return_path, with_report_return};
+use crate::feedback::state::with_report_return;
 use crate::session::Gate;
 
 fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
@@ -72,11 +72,8 @@ pub fn WorkCasePage() -> impl IntoView {
     let fb_store = FeedbackStore::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
-    let query = use_query_map();
     let case_id = Memo::new(move |_| params.with(|p| p.get("case_id").unwrap_or_default()));
-    let return_report = Memo::new(move |_| {
-        query.with(|q| q.get("from").and_then(|raw| valid_report_return_path(&raw)))
-    });
+    let return_report = super::report_return();
 
     let detail = RwSignal::new(None::<api::CaseDetail>);
     let public_target = StoredValue::new(false);
@@ -233,7 +230,7 @@ pub fn WorkCasePage() -> impl IntoView {
     });
 
     let go_back = move || {
-        navigate_back_from_moderation(return_report.get_untracked(), fb_store, &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -636,7 +633,7 @@ pub fn WorkCasePage() -> impl IntoView {
     view! {
         <section id="work-case-page" class="vk-admin-page" aria-labelledby="work-heading">
             <div class="vk-admin-backbar">
-                <ModerationBackLink id="work-case-back" return_report on_queue_back=Callback::new(move |_| go_back()) />
+                <ModerationBackLink id="work-case-back" return_report on_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="work-case-reload"
                     variant=ButtonVariant::Outlined
@@ -665,7 +662,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     problem
                     missing="Không tìm thấy bài đang duyệt này"
                     on_retry=Callback::new(move |_| load_case(case_id.get_untracked(), Some("work-actions-title")))
-                    on_back=Callback::new(move |_| go_back())
+                    on_back=Callback::new(move |_| navigate.with_value(|nav| nav("/moderation", Default::default())))
                 />
             })}
 
@@ -680,7 +677,7 @@ pub fn WorkCasePage() -> impl IntoView {
                 let is_open = case.state != "concluded";
                 let work_href = with_report_return(
                     &format!("/moderation/works/{}", case.work_id),
-                    return_report.get_untracked().as_deref(),
+                    return_report.get().as_deref(),
                 );
                 let illustrated = !case.images.is_empty();
                 let review = super::snapshot::Review::new();

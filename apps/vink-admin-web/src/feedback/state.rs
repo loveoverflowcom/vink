@@ -292,10 +292,9 @@ pub fn decision_candidates(
                     },
                     actor: event.actor.clone(),
                     actor_id: event.actor_id.clone(),
-                    actor_role: event
-                        .actor_role
-                        .clone()
-                        .or_else(|| inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)),
+                    actor_role: event.actor_role.clone().or_else(|| {
+                        inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)
+                    }),
                     occurred_at: event.occurred_at.clone(),
                 })
             })
@@ -317,10 +316,9 @@ pub fn decision_candidates(
                     action_label: "Đã thu hồi bản bị báo cáo",
                     actor: event.actor.clone(),
                     actor_id: event.actor_id.clone(),
-                    actor_role: event
-                        .actor_role
-                        .clone()
-                        .or_else(|| inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)),
+                    actor_role: event.actor_role.clone().or_else(|| {
+                        inferred_role_key(event.provenance_kind.as_deref()).map(str::to_owned)
+                    }),
                     occurred_at: event.occurred_at.clone(),
                 })
             })
@@ -350,6 +348,7 @@ pub fn actor_display_name(actor: Option<&api::PersonRef>, actor_id: Option<&str>
         return name.to_owned();
     }
     actor_id
+        .filter(|id| !id.is_empty())
         .map(crate::identity::short_id)
         .unwrap_or_else(|| "Hệ thống".into())
 }
@@ -401,9 +400,12 @@ pub fn moderation_target_path(report: &StaffReportSummary) -> Option<String> {
 pub fn candidate_option_label(item: &DecisionCandidate, is_viewer: bool) -> String {
     let name = actor_display_name(item.actor.as_ref(), item.actor_id.as_deref());
     let role_prefix = actor_role_prefix(is_viewer, role_display_label(item.actor_role.as_deref()));
-    let time = vink_intl::utc_instant(&item.occurred_at)
-        .map(vink_intl::utc_label)
-        .unwrap_or_else(|| item.occurred_at.clone());
+    // Match Timestamp::Absolute on the single-decision card, including its explicit UTC fallback.
+    let time = vink_patterns::viewer_clock_time(&item.occurred_at)
+        .zip(vink_patterns::viewer_calendar_day(&item.occurred_at))
+        .map(|(clock, day)| format!("{clock}, {day}"))
+        .or_else(|| vink_intl::utc_instant(&item.occurred_at).map(vink_intl::utc_label))
+        .unwrap_or_else(|| vink_intl::INVALID.to_owned());
     match role_prefix {
         Some(role) => format!("{} · {name} · {role} · {time}", item.action_label),
         None => format!("{} · {name} · {time}", item.action_label),
@@ -413,11 +415,11 @@ pub fn candidate_option_label(item: &DecisionCandidate, is_viewer: bool) -> Stri
 /// Validates a `?from=` return path so moderation pages only ever link back to an escalated
 /// report inside Vink Admin (CHOICE-01).
 pub fn valid_report_return_path(raw: &str) -> Option<String> {
-    let rest = raw.strip_prefix('/')?;
-    let mut parts = rest.split('/');
-    let ("feedback", "escalated", id, None) = (parts.next()?, parts.next()?, parts.next()?, parts.next()) else {
-        return None;
-    };
+    report_id_from_return_path(raw).map(|_| raw.to_owned())
+}
+
+pub fn report_id_from_return_path(raw: &str) -> Option<&str> {
+    let (_, id) = raw.rsplit_once('/')?;
     if id.is_empty()
         || !id
             .bytes()
@@ -425,7 +427,7 @@ pub fn valid_report_return_path(raw: &str) -> Option<String> {
     {
         return None;
     }
-    Some(raw.to_owned())
+    (detail_href(ReportLane::Escalated, id) == raw).then_some(id)
 }
 
 /// Appends a validated `?from=` parameter to a moderation route path.
@@ -433,16 +435,6 @@ pub fn with_report_return(target_path: &str, return_path: Option<&str>) -> Strin
     match return_path.and_then(valid_report_return_path) {
         Some(from) => format!("{target_path}?from={}", api::encode_query_component(&from)),
         None => target_path.to_owned(),
-    }
-}
-
-/// Extracts the report ID from a validated `/feedback/escalated/<id>` return path.
-pub fn report_id_from_return_path(valid_path: &str) -> Option<&str> {
-    let rest = valid_path.strip_prefix('/')?;
-    let mut parts = rest.split('/');
-    match (parts.next(), parts.next(), parts.next(), parts.next()) {
-        (Some("feedback"), Some("escalated"), Some(id), None) if !id.is_empty() => Some(id),
-        _ => None,
     }
 }
 
@@ -534,8 +526,7 @@ pub fn draft_after_reconcile(
         return None;
     }
     unsent_draft
-        .map(str::trim)
-        .filter(|text| !text.is_empty())
+        .filter(|text| !text.trim().is_empty())
         .map(str::to_owned)
 }
 
@@ -793,10 +784,7 @@ mod tests {
         assert!(other_label.contains("UTC"), "{other_label}");
         assert!(!other_label.contains("v5"), "{other_label}");
         let self_label = candidate_option_label(&named, true);
-        assert!(
-            self_label.contains("Bạn · Quản trị viên"),
-            "{self_label}"
-        );
+        assert!(self_label.contains("Bạn · Quản trị viên"), "{self_label}");
         let hide_label = candidate_option_label(&list[1], false);
         assert!(hide_label.contains("Đã ẩn nhận xét"), "{hide_label}");
         assert!(hide_label.contains("Kiểm duyệt viên"), "{hide_label}");
@@ -829,6 +817,9 @@ mod tests {
             "/feedback/escalated/r1?x=1",
             "/feedback/escalated/r1#frag",
             "/feedback/escalated/r1%2f..",
+            "/feedback/escalated/a\\b",
+            "/feedback/escalated/..",
+            "/feedback/escalated/a\nb",
         ] {
             assert_eq!(valid_report_return_path(rejected), None, "{rejected}");
             assert_eq!(
@@ -934,7 +925,7 @@ mod tests {
 
         assert_eq!(
             draft_after_reconcile(Some("  Nháp chưa ghi  "), Some(&Reconciled::Other), false),
-            Some("Nháp chưa ghi".to_string())
+            Some("  Nháp chưa ghi  ".to_string())
         );
         assert_eq!(
             draft_after_reconcile(Some("  Nháp  "), Some(&Reconciled::Ours), false),

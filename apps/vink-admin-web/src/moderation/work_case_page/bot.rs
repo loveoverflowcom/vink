@@ -247,7 +247,9 @@ pub(super) fn page(
             {notice(ui)}
             {closed.then(|| view! {
                 {move || result.get().map(reviewer)}
-                <Button id="work-return" variant=ButtonVariant::Tonal on_press=ui.back>"Về hàng chờ"</Button>
+                <Button id="work-return" variant=ButtonVariant::Tonal on_press=ui.back>
+                    {move || if ui.return_report.get().is_some() { "Về báo cáo" } else { "Về hàng chờ" }}
+                </Button>
             })}
             {(!recused && queued && case.claimed_by.is_none()).then(|| view! {
                 <Button id="work-case-claim" state=ui.btn_state on_press=ui.claim>"Nhận duyệt"</Button>
@@ -317,7 +319,7 @@ pub(super) fn page(
                 </details>
                 <a id="work-case-to-work" href=crate::feedback::state::with_report_return(
                     &format!("/moderation/works/{}", case.work_id),
-                    ui.return_report.get_untracked().as_deref(),
+                    ui.return_report.get().as_deref(),
                 )>"Mở trang Tác phẩm"</a>
                 <crate::identity::ReferenceBlock id="work-reference" list_id="work-facts">
                     <crate::identity::ReferenceRow term="Mã ca" value_id="work-case-id" copy_id="work-copy-case-id" value=case.id />

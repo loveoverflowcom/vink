@@ -3,7 +3,7 @@
 //! author-removal refusal, MOD-12 self-recusal, and append-only comment history.
 
 use leptos::prelude::*;
-use leptos_router::hooks::{use_navigate, use_params_map, use_query_map};
+use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
     Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
@@ -19,7 +19,6 @@ use crate::api::{self, CommentDecisionAction, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
 use crate::feedback::FeedbackStore;
-use crate::feedback::state::valid_report_return_path;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CommentDialogOp {
@@ -39,11 +38,8 @@ pub fn CommentPage() -> impl IntoView {
     let fb_store = FeedbackStore::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
-    let query = use_query_map();
     let comment_id = Memo::new(move |_| params.with(|p| p.get("comment_id").unwrap_or_default()));
-    let return_report = Memo::new(move |_| {
-        query.with(|q| q.get("from").and_then(|raw| valid_report_return_path(&raw)))
-    });
+    let return_report = super::report_return();
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::CommentPostReview, Failure>>);
@@ -126,7 +122,7 @@ pub fn CommentPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        navigate_back_from_moderation(return_report.get_untracked(), fb_store, &move |to| {
+        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
             navigate.with_value(|nav| nav(to, Default::default()));
         });
     };
@@ -262,7 +258,7 @@ pub fn CommentPage() -> impl IntoView {
     view! {
         <section id="comment-mod-page" class="vk-admin-page" aria-labelledby="comment-heading">
             <div class="vk-admin-backbar">
-                <ModerationBackLink id="comment-back" return_report on_queue_back=Callback::new(move |_| go_back()) />
+                <ModerationBackLink id="comment-back" return_report on_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="comment-reload"
                     variant=ButtonVariant::Outlined
@@ -291,7 +287,7 @@ pub fn CommentPage() -> impl IntoView {
                     problem
                     missing="Không tìm thấy nhận xét này"
                     on_retry=Callback::new(move |_| load_comment(comment_id.get_untracked(), true))
-                    on_back=Callback::new(move |_| go_back())
+                    on_back=Callback::new(move |_| navigate.with_value(|nav| nav("/moderation", Default::default())))
                 />
             })}
 
@@ -378,7 +374,7 @@ pub fn CommentPage() -> impl IntoView {
                                         <Stack gap=Space::S3>
                                             <dl id="comment-facts" class="vk-admin-facts">
                                                 <dt>"Thuộc tác phẩm"</dt>
-                                                <dd><a class="vk-admin-code" href=format!("/moderation/works/{}", h.work_id)>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
+                                                <dd><a class="vk-admin-code" href=crate::feedback::state::with_report_return(&format!("/moderation/works/{}", h.work_id), return_report.get().as_deref())>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
                                                 <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
                                                 <dd>{format!("v{version_display}")}</dd>
                                                 {entry_for_facts.map(|author| view! {

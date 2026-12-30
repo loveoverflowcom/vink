@@ -1469,6 +1469,53 @@ body {
   grid-area: actions;
 }
 
+#feedback-detail-page,
+#feedback-detail-page .vk-admin-detail-area--actions {
+  container-type: inline-size;
+}
+
+/* With enlarged text, the viewport can still be wide while the report is not. */
+@container (width < 48rem) {
+  #feedback-detail-page .vk-admin-detail-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: "evidence" "actions" "history";
+    gap: var(--vk-space-3);
+  }
+}
+
+/* At 200% text, leave room for whole words and the draft's copy action. */
+@container (width < 16rem) {
+  #feedback-detail-page .vk-admin-detail-area--actions > .vk-ui-surface {
+    padding-inline: var(--vk-space-1);
+  }
+
+  .vk-admin-decision .vk-admin-decision-card,
+  .vk-admin-decision .vk-admin-result-card,
+  .vk-admin-decision .vk-admin-draft-card {
+    padding-inline: var(--vk-space-2);
+  }
+
+  #fb-actions .vk-ui-button {
+    padding-inline: var(--vk-space-1);
+    border-radius: var(--vk-radius-md);
+  }
+
+  .vk-admin-decision .vk-admin-decision-picker .vk-ui-choice__target {
+    padding-inline: var(--vk-space-1);
+    gap: var(--vk-space-1);
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .vk-admin-decision .vk-admin-decision-person,
+  .vk-admin-decision .vk-admin-decision-card__title,
+  .vk-admin-decision .vk-admin-result-card__title {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 .vk-admin-detail-area--history {
   grid-area: history;
 }
@@ -1886,7 +1933,7 @@ body {
   gap: var(--vk-space-2);
 }
 
-.vk-admin-decision .vk-ui-group > legend {
+.vk-admin-decision .vk-ui-group:not(#fb-candidates) > legend {
   position: absolute;
   inline-size: 1px;
   block-size: 1px;
@@ -2035,7 +2082,7 @@ body {
 
 .vk-admin-decision-person__text {
   display: grid;
-  gap: 2px;
+  gap: var(--vk-space-1);
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
@@ -2058,8 +2105,8 @@ body {
   min-inline-size: 0;
 }
 
-.vk-admin-decision-picker__legend {
-  margin: 0;
+.vk-admin-decision-picker .vk-ui-group > legend {
+  margin-block-end: var(--vk-space-2);
   font-size: var(--vk-type-label-size);
   line-height: var(--vk-type-label-line-height);
   font-weight: var(--vk-type-label-weight);
@@ -2100,7 +2147,7 @@ body {
   gap: var(--vk-space-2);
   font-size: var(--vk-type-body-size);
   line-height: var(--vk-type-body-line-height);
-  font-weight: var(--vk-type-section-weight);
+  font-weight: 600;
 }
 
 .vk-admin-result-card__meta {
@@ -2134,7 +2181,7 @@ body {
   gap: var(--vk-space-2);
   font-size: var(--vk-type-label-size);
   line-height: var(--vk-type-label-line-height);
-  font-weight: 600;
+  font-weight: var(--vk-type-section-weight);
   color: var(--vk-on-surface);
   cursor: pointer;
   list-style: none;

@@ -112,7 +112,7 @@ enum Candidates {
     Idle,
     Loading,
     Ready(Vec<DecisionCandidate>),
-    Failed(String),
+    Failed,
 }
 
 #[component]
@@ -136,7 +136,7 @@ fn actor_row(
     let display_name = actor_display_name(actor.as_ref(), Some(&actor_id));
     let image = Signal::stored(avatar_image(actor.as_ref().and_then(|p| p.avatar.as_ref())));
     let role_prefix = actor_role_prefix(is_viewer, role_display_label(role.as_deref()));
-    let has_member_link = actor.is_some();
+    let has_member_link = actor.is_some() && !actor_id.is_empty();
     let member_href = format!("/members/{actor_id}");
     let body = view! {
         <Avatar
@@ -190,6 +190,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     let unsettled = StoredValue::new(None::<ResolveStaffReport>);
     // Focus `#fb-resolution` after a confirmed conclusion on this page.
     let focus_resolution_next = StoredValue::new(false);
+    // After a moderation round trip history.back() would reopen moderation, not the inbox.
+    let via_moderation = StoredValue::new(false);
 
     let reason = RwSignal::new(String::new());
     let reason_err = RwSignal::new(None::<String>);
@@ -234,16 +236,17 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             return;
         };
         let id = report.report_id.clone();
+        if report.comment_id.is_none() && report.work_id.is_none() {
+            selected_candidate.set(None);
+            candidates.set(Candidates::Failed);
+            return;
+        }
         candidates.set(Candidates::Loading);
         leptos::task::spawn_local(async move {
             let reply = match (&report.comment_id, &report.work_id) {
                 (Some(comment), _) => api::get_comment_history(comment).await,
                 (None, Some(work)) => api::get_work_history(work).await,
-                (None, None) => {
-                    selected_candidate.set(None);
-                    candidates.set(Candidates::Ready(Vec::new()));
-                    return;
-                }
+                (None, None) => return,
             };
             if candidates.is_disposed()
                 || session.scope().as_ref() != Some(&scope)
@@ -253,15 +256,19 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 return;
             }
             match reply {
-                Ok(history) => {
+                Ok(history)
+                    if history.comment_id == report.comment_id
+                        && report
+                            .work_id
+                            .as_ref()
+                            .is_none_or(|id| id == &history.work_id) =>
+                {
                     let list = decision_candidates(&report, &history);
                     let next_selected =
                         reconcile_selected_candidate(selected_candidate.get_untracked(), &list);
                     selected_candidate.set(next_selected);
                     if !list.is_empty() {
                         dismiss_open.set(false);
-                    } else if reason.with_untracked(|text| !text.trim().is_empty()) {
-                        dismiss_open.set(true);
                     }
                     candidates.set(Candidates::Ready(list));
                 }
@@ -269,9 +276,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     clear_private_inputs();
                     session.refused(&err);
                 }
-                Err(err) => {
+                Ok(_) | Err(_) => {
                     selected_candidate.set(None);
-                    candidates.set(Candidates::Failed(err.message()));
+                    candidates.set(Candidates::Failed);
                 }
             }
         });
@@ -327,6 +334,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 Ok(d) => {
                     let report_open = is_open(&d.report.status);
                     let returning_to_conclusion = store.take_return_to_conclusion(&id);
+                    if returning_to_conclusion {
+                        via_moderation.set_value(true);
+                    }
                     let just_submitted = focus_resolution_next.get_value();
                     focus_resolution_next.set_value(false);
                     let mut reconciled_outcome = None;
@@ -367,22 +377,18 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             reconcile: false,
                         }));
                     }
-                    let preserved = if !report_open
-                        && (conflict_unwritten.get_untracked()
-                            || matches!(reconciled_outcome, Some(Reconciled::Other)))
-                    {
-                        unsent_draft.with_untracked(|saved| {
-                            let fallback = reason.get_untracked();
-                            let candidate = saved.as_deref().or(Some(fallback.as_str()));
-                            draft_after_reconcile(
-                                candidate,
-                                reconciled_outcome.as_ref(),
-                                report_open,
-                            )
-                        })
-                    } else {
-                        None
-                    };
+                    // Another Admin may have closed it while we were away in moderation.
+                    let draft = unsent_draft
+                        .get_untracked()
+                        .unwrap_or_else(|| reason.get_untracked());
+                    let preserved = draft_after_reconcile(
+                        Some(&draft),
+                        reconciled_outcome.as_ref(),
+                        report_open,
+                    );
+                    if preserved.is_some() {
+                        conflict_unwritten.set(true);
+                    }
                     if !report_open {
                         forget_draft();
                         reason_err.set(None);
@@ -404,7 +410,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     } else if returning_to_conclusion {
                         focus_element("fb-actions-heading");
                     } else if reading_back && report_open {
-                        focus_element("fb-resolve-reason");
+                        focus_element(if lane == ReportLane::Feedback {
+                            "fb-resolve-reason"
+                        } else {
+                            "fb-actions-heading"
+                        });
                     }
                 }
                 Err(err) if err.ends_session() => {
@@ -413,6 +423,10 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 }
                 Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) => {
+                    if focus_resolution_next.get_value() {
+                        focus_resolution_next.set_value(false);
+                        focus_element("fb-resolution");
+                    }
                     if detail.with_untracked(Option::is_none) {
                         load_error.set(Some(err.message()));
                     } else {
@@ -429,6 +443,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
     Effect::new(move |_| {
         let id = report_id.get();
+        via_moderation.set_value(false);
         read_seq.update_value(|seq| *seq += 1);
         candidate_seq.update_value(|seq| *seq += 1);
         loading.set(false);
@@ -466,7 +481,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             && store
                 .queue(tab)
                 .with_untracked(|queue| queue.focus.as_deref() == Some(row.as_str()));
-        if !opened_from_inbox || !browser_back() {
+        if !opened_from_inbox || via_moderation.get_value() || !browser_back() {
             if !opened_from_inbox {
                 store.clear_return_restore();
             }
@@ -552,7 +567,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                         message: "Đã ghi kết luận.".into(),
                         reconcile: false,
                     }));
-                    focus_element("fb-resolution");
                     load(id, false);
                 }
                 Err(err) if err.ends_session() => {
@@ -560,12 +574,10 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     session.refused(&err);
                 }
                 Err(Failure::ReportDecisionMismatch) => {
-                    resolve_err.set(Some(
-                        "Quyết định vừa chọn không còn khớp. Đã tải lại danh sách quyết định."
-                            .into(),
-                    ));
-                    load_candidates(current.report.clone());
-                    focus_element("fb-resolve-error");
+                    resolve_err.set(Some("Quyết định vừa chọn không còn khớp.".into()));
+                    selected_candidate.set(None);
+                    stale.set(true);
+                    load(id, false);
                 }
                 Err(Failure::Invalid) => {
                     resolve_err.set(Some(Failure::Invalid.message()));
@@ -720,7 +732,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let comment_id_ref = report.comment_id.clone();
                 let report_id_ref = report.report_id.clone();
                 let current_report_path = (lane == ReportLane::Escalated)
-                    .then(|| format!("/feedback/escalated/{}", report.report_id));
+                    .then(|| super::state::detail_href(lane, &report.report_id));
                 let work_href = report.work_id.as_ref().map(|w| {
                     with_report_return(
                         &format!("/moderation/works/{w}"),
@@ -944,6 +956,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                     <ActionNoticeView id="fb-notice" notice=notice on_reconcile=Callback::new(move |_| reload()) />
                                                 </Show>
                                             </div>
+                                            {move || resolve_err.get().map(|message| view! {
+                                                <div id="fb-resolve-error" class="vk-admin-focus-anchor" tabindex="-1">
+                                                    <InlineNotice tone=Tone::Error message />
+                                                </div>
+                                            })}
                                             {if recused {
                                                 view! {
                                                     <p id="fb-recused" class="vk-admin-summary">
@@ -953,11 +970,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                             } else if open {
                                                 let render_reason_field = move |label: &'static str| {
                                                     view! {
-                                                        {move || resolve_err.get().map(|message| view! {
-                                                            <div id="fb-resolve-error" class="vk-admin-focus-anchor" tabindex="-1">
-                                                                <InlineNotice tone=Tone::Error message />
-                                                            </div>
-                                                        })}
                                                         <div class="vk-admin-decision__field">
                                                             <TextArea
                                                                 id="fb-resolve-reason"
@@ -1048,7 +1060,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| dismiss_open.set(false)
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1069,7 +1081,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                         }}
                                                                     }.into_any()
                                                                 }
-                                                                Candidates::Failed(_) => {
+                                                                Candidates::Failed => {
                                                                     let retry_report = report_for_retry.clone();
                                                                     view! {
                                                                         <div id="fb-candidates" data-state="failed">
@@ -1089,7 +1101,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| dismiss_open.set(false)
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1138,7 +1150,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| dismiss_open.set(false)
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1232,9 +1244,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                     });
                                                                     view! {
                                                                         <div class="vk-admin-decision-picker" data-state="ready" data-count=count>
-                                                                            <p class="vk-admin-decision-picker__legend" aria-hidden="true">
-                                                                                "Chọn quyết định làm căn cứ"
-                                                                            </p>
                                                                             <RadioGroup
                                                                                 id="fb-candidates"
                                                                                 legend="Chọn quyết định làm căn cứ"
