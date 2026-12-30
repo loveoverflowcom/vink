@@ -547,7 +547,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await escapeReturnsFocus(staff, 'mod-action-dialog', 'comment-hide', check);
   const expiryWire = new Wire(staff);
   try {
-    check(shortenStaffSessions(admin1Account.username) >= 1, 'scratch Identity set a near-term Staff deadline');
+    check(shortenStaffSessions(admin1Account.email) >= 1, 'scratch Identity set a near-term Staff deadline');
     const readsBefore = await staff.eval("Number(document.querySelector('#admin-session').dataset.reads)");
     await staff.eval("dispatchEvent(new Event('online'))");
     await staff.waitFor(`Number(document.querySelector('#admin-session').dataset.reads) > ${readsBefore}`, 'the shortened deadline is read');

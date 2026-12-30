@@ -3,6 +3,23 @@ use crate::contract::{DeletionMethod, DeletionProof};
 
 pub(super) const FIELD_VARIANT: FieldVariant = FieldVariant::AuthTonal;
 
+fn has_deletion_session(standing: &crate::session::Standing) -> bool {
+    matches!(
+        standing,
+        crate::session::Standing::Active(_)
+            | crate::session::Standing::NeedsPrincipal
+            | crate::session::Standing::Suspended
+    )
+}
+
+fn deletion_invalid_credentials_message(needs_email: bool) -> &'static str {
+    if needs_email {
+        "Email hoặc mật khẩu không đúng."
+    } else {
+        "Mật khẩu chưa đúng."
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum DeletionStage {
@@ -18,6 +35,8 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
     let receipt = RwSignal::<Option<String>>::new(None);
     let stage = RwSignal::<Option<DeletionStage>>::new(None);
     let error = RwSignal::<Option<AuthError>>::new(None);
+    let session_expired_midway = RwSignal::new(false);
+    let was_signed_in = RwSignal::new(false);
     Effect::new(move |_| {
         if stage.with(Option::is_some)
             && matches!(
@@ -29,6 +48,21 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
             stage.set(None);
             open.set(false);
             error.set(None);
+            session_expired_midway.set(false);
+            was_signed_in.set(false);
+        }
+    });
+    Effect::new(move |_| {
+        let standing = session.standing.get();
+        if open.get() && receipt.with(Option::is_none) {
+            if has_deletion_session(&standing) {
+                was_signed_in.set(true);
+            } else if was_signed_in.get_untracked()
+                && standing == crate::session::Standing::Anonymous
+            {
+                session_expired_midway.set(true);
+                was_signed_in.set(false);
+            }
         }
     });
     let available = move || {
@@ -73,17 +107,24 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
             <Show when=move || available() && receipt.with(Option::is_none)>
                 <Button id="open-account-deletion" variant=ButtonVariant::DangerText state=idle
                     expanded=Signal::derive(move || open.get())
-                    on_press=move |_| { error.set(None); open.set(true); }>
+                    on_press=move |_| {
+                        error.set(None);
+                        session_expired_midway.set(false);
+                        was_signed_in.set(has_deletion_session(&session.standing.get_untracked()));
+                        open.set(true);
+                    }>
                     "Xóa tài khoản"
                 </Button>
             </Show>
             {move || {
                 let epoch = session.epoch.get();
                 (available() && open.get() && receipt.with(Option::is_none)).then(|| view! {
-                    <DeletionForm epoch now receipt stage error
+                    <DeletionForm epoch now receipt stage error session_expired_midway
                         close=Callback::new(move |()| {
                             open.set(false);
                             error.set(None);
+                            session_expired_midway.set(false);
+                            was_signed_in.set(false);
                             focus("open-account-deletion");
                         }) />
                 })
@@ -115,17 +156,23 @@ fn DeletionForm(
     receipt: RwSignal<Option<String>>,
     stage: RwSignal<Option<DeletionStage>>,
     error: RwSignal<Option<AuthError>>,
+    session_expired_midway: RwSignal<bool>,
     close: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
     let email_mode = RwSignal::new(false);
     let challenge = RwSignal::<Option<String>>::new(None);
-    let username = InputValue::new();
+    let remembered_email = RwSignal::new(String::new());
+    let identifier = InputValue::new();
+    let identifier_error = RwSignal::new(None::<LoginIdentifierError>);
     let password = InputValue::new();
     let email = InputValue::new();
     let code = InputValue::new();
     let confirm_action = session.action(Operation::ConfirmDeletion, now);
     let challenge_action = session.action(Operation::DeletionChallenge, now);
+    let needs_email = Memo::new(move |_| {
+        !has_deletion_session(&session.standing.get()) || session_expired_midway.get()
+    });
     let idle = Signal::derive(move || {
         if session.auth.with(|gate| gate.active().is_some()) {
             ActionState::Disabled { reason: None }
@@ -134,12 +181,18 @@ fn DeletionForm(
         }
     });
     let heading = NodeRef::<leptos::html::H2>::new();
+    let focused_expired = StoredValue::new(false);
     Effect::new(move |_| {
-        if heading.get().is_some() {
+        if session_expired_midway.get() && !email_mode.get() {
+            if !focused_expired.get_value() {
+                focused_expired.set_value(true);
+                identifier.focus_on_mount(true);
+            }
+        } else if heading.get().is_some() && !focused_expired.get_value() {
             focus("account-deletion-title");
         }
     });
-    let confirm = move |method: DeletionMethod| {
+    let confirm = move |method: DeletionMethod, sent_without_email: bool| {
         let Some(id) = operation_id() else {
             error.set(Some(AuthError::Network));
             return;
@@ -152,15 +205,27 @@ fn DeletionForm(
             }),
             move |result| match result {
                 Ok(Reply::Deletion(next)) => {
+                    let _ = session_expired_midway.try_set(false);
                     let _ = stage.try_set(Some(next));
                     let _ = error.try_set(None);
                     let _ = receipt.try_set(Some(id));
                 }
                 Err(failure) if failure.uncertain() => {
+                    let _ = session_expired_midway.try_set(false);
                     let _ = error.try_set(None);
                     let _ = receipt.try_set(Some(id));
                 }
+                Err(AuthError::InvalidEmail | AuthError::Unauthenticated)
+                    if sent_without_email =>
+                {
+                    let _ = error.try_set(None);
+                    let _ = session_expired_midway.try_set(true);
+                    session.refresh();
+                }
                 Err(failure) => {
+                    if failure == AuthError::InvalidCredentials {
+                        password.focus();
+                    }
                     let _ = error.try_set(Some(failure));
                 }
                 _ => {}
@@ -193,17 +258,58 @@ fn DeletionForm(
         if email_mode.get_untracked() == use_email {
             return;
         }
+        if use_email {
+            if let Some(raw) = identifier.node.get_untracked().map(|node| node.value()) {
+                let trimmed = raw.trim();
+                if valid_email(trimmed) {
+                    remembered_email.set(trimmed.to_owned());
+                }
+            }
+        } else if let Some(raw) = email.node.get_untracked().map(|node| node.value()) {
+            let trimmed = raw.trim();
+            if valid_email(trimmed) {
+                remembered_email.set(trimmed.to_owned());
+            }
+        }
         error.set(None);
-        username.reset();
-        password.reset();
+        identifier_error.set(None);
+        identifier.reset();
+        password.clear();
         email.reset();
-        code.reset();
+        code.clear();
         email_mode.set(use_email);
     };
+    let password_error = Signal::derive(move || {
+        if password.blocked.get() {
+            return Some("Bộ gõ chưa xác nhận nội dung. Hãy gõ lại ký tự cuối rồi gửi lại.".into());
+        }
+        if password.missing.get() {
+            return Some("Hãy nhập mật khẩu.".to_owned());
+        }
+        error.with(|e| match e {
+            Some(AuthError::InvalidCredentials) if !needs_email.get() => {
+                Some(deletion_invalid_credentials_message(false).to_owned())
+            }
+            Some(err) if secret_error(err) => Some(err.message()),
+            _ => None,
+        })
+    });
+    let identifier_field_error = Signal::derive(move || {
+        if identifier.blocked.get() {
+            return Some("Bộ gõ chưa xác nhận nội dung. Hãy gõ lại ký tự cuối rồi gửi lại.".into());
+        }
+        if let Some(problem) = identifier_error.get() {
+            return Some(problem.message().to_owned());
+        }
+        error.with(|err| {
+            matches!(err, Some(AuthError::InvalidEmail))
+                .then(|| LoginIdentifierError::InvalidEmail.message().to_owned())
+        })
+    });
     view! {
         <section id="delete-account-form" class="vk-account-form" aria-labelledby="account-deletion-title">
             <h2 id="account-deletion-title" node_ref=heading tabindex="-1">"Xóa vĩnh viễn tài khoản"</h2>
-            <p>"Tác phẩm và bản nháp của bạn sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục tài khoản."</p>
+            <p>"Tác phẩm và bản nháp sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục."</p>
             <div class="vk-account-actions">
                 <Button id="account-delete-with-password" variant=ButtonVariant::Text state=idle
                     on_press=move |_| switch_method(false)>"Dùng mật khẩu"</Button>
@@ -211,15 +317,114 @@ fn DeletionForm(
                     on_press=move |_| switch_method(true)>"Dùng mã email"</Button>
             </div>
             {move || if !email_mode.get() {
+                let require_email = needs_email.get();
+                let initial_identifier = Signal::stored(remembered_email.get_untracked());
                 view! {
-                    <form class="vk-account-form" method="post" on:submit=move |event| {
+                    <form class="vk-account-form" method="post" novalidate on:submit=move |event| {
                         event.prevent_default();
-                        if let (Some(username), Some(value)) = (username.read(), password.read()) {
+                        error.set(None);
+                        identifier_error.set(None);
+                        let require_email = needs_email.get_untracked();
+                        if require_email {
+                            let Some(raw_identifier) = identifier.read() else { return; };
+                            let Some(value) = password.read() else { return; };
+                            let no_secret = value.is_empty();
+                            password.missing.set(no_secret);
+                            let parsed = match parse_login_identifier(&raw_identifier) {
+                                Ok(parsed) => parsed,
+                                Err(problem) => {
+                                    identifier_error.set(Some(problem));
+                                    identifier.focus();
+                                    return;
+                                }
+                            };
+                            if no_secret {
+                                password.focus();
+                                return;
+                            }
+                            let (email_value, username_value) = parsed.into_deletion_pair();
                             password.clear();
-                            confirm(DeletionMethod::Password { username, password: value });
+                            confirm(
+                                DeletionMethod::Password {
+                                    email: email_value,
+                                    username: username_value,
+                                    password: value,
+                                },
+                                false,
+                            );
+                        } else {
+                            let Some(value) = password.read() else { return; };
+                            let no_secret = value.is_empty();
+                            password.missing.set(no_secret);
+                            if no_secret {
+                                password.focus();
+                                return;
+                            }
+                            password.clear();
+                            confirm(
+                                DeletionMethod::Password {
+                                    email: None,
+                                    username: None,
+                                    password: value,
+                                },
+                                true,
+                            );
                         }
                     }>
-                        <PasswordFields purpose=PasswordUse::Deletion username password error />
+                        {move || session_expired_midway.get().then(|| view! {
+                            <p id="account-delete-session-expired" class="vk-account-error" role="alert">
+                                "Phiên đã hết. Nhập thêm email để tiếp tục."
+                            </p>
+                        })}
+                        {require_email.then(|| view! {
+                            <TextField
+                                id="account-delete-password-email"
+                                name="email"
+                                label="Email"
+                                kind=TextKind::Text
+                                inputmode="email"
+                                autocomplete="username"
+                                autocapitalize="none"
+                                autocorrect="off"
+                                spellcheck="false"
+                                variant=FIELD_VARIANT
+                                required=true
+                                input_ref=identifier.node
+                                value=initial_identifier
+                                on_input=Callback::new(move |input: TextInput| {
+                                    let committed = !input.composing;
+                                    identifier.record_edit(input);
+                                    if committed {
+                                        identifier_error.set(None);
+                                        if error.with_untracked(|err| {
+                                            matches!(
+                                                err,
+                                                Some(AuthError::InvalidEmail | AuthError::InvalidCredentials)
+                                            )
+                                        }) {
+                                            error.set(None);
+                                        }
+                                    }
+                                })
+                                error=identifier_field_error
+                            />
+                        })}
+                        <TextField
+                            id="account-delete-password"
+                            name="password"
+                            label="Mật khẩu"
+                            kind=TextKind::Password
+                            autocomplete="current-password"
+                            variant=FIELD_VARIANT
+                            reveal_password=true
+                            required=true
+                            input_ref=password.node
+                            value=empty_value()
+                            on_input=password.edit_error(error, |error| {
+                                secret_error(error) || *error == AuthError::InvalidCredentials
+                            })
+                            error=password_error
+                        />
                         <Button id="confirm-account-deletion-password" variant=ButtonVariant::Danger kind=ButtonKind::Submit
                             state=confirm_action>"Xóa vĩnh viễn"</Button>
                     </form>
@@ -230,7 +435,13 @@ fn DeletionForm(
                     <form class="vk-account-form" method="post" on:submit=move |event| {
                         event.prevent_default();
                         if let Some(value) = code_value(code, error) {
-                            confirm(DeletionMethod::EmailCode { challenge_id: challenge_id.clone(), code: value });
+                            confirm(
+                                DeletionMethod::EmailCode {
+                                    challenge_id: challenge_id.clone(),
+                                    code: value,
+                                },
+                                false,
+                            );
                         }
                     }>
                         <p role="status">"Nếu email đã được xác minh trên tài khoản, Vink sẽ gửi mã đến địa chỉ đó."</p>
@@ -248,21 +459,70 @@ fn DeletionForm(
                     </form>
                 }.into_any()
             } else {
+                let initial_email = Signal::stored(remembered_email.get_untracked());
                 view! {
                     <form class="vk-account-form" method="post" on:submit=move |event| { event.prevent_default(); send(); }>
                         <TextField id="account-delete-email" name="email" label="Email đã xác minh"
                             kind=TextKind::Email required=true autocomplete="email" max_length=254
-                            variant=FIELD_VARIANT input_ref=email.node value=empty_value()
+                            variant=FIELD_VARIANT input_ref=email.node value=initial_email
                             on_input=email.edit() error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
                         <Button id="send-account-deletion-code" variant=ButtonVariant::Tonal kind=ButtonKind::Submit
                             state=challenge_action>"Gửi mã xác minh"</Button>
                     </form>
                 }.into_any()
             }}
-            {move || error.get().map(|failure| view! {
-                <p class="vk-account-error" role="alert">{action_error(Operation::ConfirmDeletion, &failure)}</p>
+            {move || error.get().map(|failure| {
+                let is_password_mode = !email_mode.get();
+                let require_email = needs_email.get();
+                if is_password_mode && failure == AuthError::InvalidCredentials {
+                    let message = deletion_invalid_credentials_message(require_email);
+                    if require_email {
+                        view! { <p class="vk-account-error" role="alert">{message}</p> }.into_any()
+                    } else {
+                        view! { <p class="vk-ui-visually-hidden" role="alert">{message}</p> }.into_any()
+                    }
+                } else {
+                    view! {
+                        <p class="vk-account-error" role="alert">{action_error(Operation::ConfirmDeletion, &failure)}</p>
+                    }.into_any()
+                }
             })}
             <Button variant=ButtonVariant::Text state=idle on_press=move |_| close.run(())>"Hủy"</Button>
         </section>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contract::CurrentAccount;
+    use crate::session::Standing;
+
+    #[test]
+    fn deletion_session_detection_and_error_copy_match_spec() {
+        let active = Standing::Active(CurrentAccount {
+            moderation: None,
+            notification_scope: None,
+            web_push_available: false,
+            account_kind: None,
+            avatar: None,
+            principal_id: "p".into(),
+            display_name: "An".into(),
+        });
+        assert!(has_deletion_session(&active));
+        assert!(has_deletion_session(&Standing::NeedsPrincipal));
+        assert!(has_deletion_session(&Standing::Suspended));
+        assert!(!has_deletion_session(&Standing::Anonymous));
+        assert!(!has_deletion_session(&Standing::Unknown));
+        assert!(!has_deletion_session(&Standing::Unavailable));
+
+        assert_eq!(
+            deletion_invalid_credentials_message(false),
+            "Mật khẩu chưa đúng."
+        );
+        assert_eq!(
+            deletion_invalid_credentials_message(true),
+            "Email hoặc mật khẩu không đúng."
+        );
     }
 }

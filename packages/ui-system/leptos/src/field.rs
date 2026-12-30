@@ -193,6 +193,9 @@ struct TextProps {
     described: Signal<Option<String>>,
     placeholder: Option<String>,
     autocomplete: Option<String>,
+    autocapitalize: Option<&'static str>,
+    autocorrect: Option<&'static str>,
+    spellcheck: Option<&'static str>,
     name: Option<String>,
     max_length: Option<u32>,
     revealed: Signal<bool>,
@@ -364,7 +367,8 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                         _ => None,
                     }
                     enterkeyhint=(control == TextControl::Search).then_some("search")
-                    spellcheck=(control == TextControl::Search).then_some("false")
+                    autocapitalize=p.autocapitalize
+                    spellcheck=p.spellcheck.or_else(|| (control == TextControl::Search).then_some("false"))
                     maxlength=p.max_length
                     value=initial
                     prop:value=move || value.get()
@@ -409,6 +413,7 @@ fn text_control(control: TextControl, p: TextProps, node: NodeRef<leptos::html::
                     }
                 />
             }
+            .attr("autocorrect", p.autocorrect)
             .into_any()
         }
     }
@@ -436,6 +441,9 @@ struct TextParts {
     mode: Signal<FieldMode>,
     placeholder: Option<String>,
     autocomplete: Option<String>,
+    autocapitalize: Option<&'static str>,
+    autocorrect: Option<&'static str>,
+    spellcheck: Option<&'static str>,
     name: Option<String>,
     max_length: Option<u32>,
     input_ref: Option<NodeRef<leptos::html::Input>>,
@@ -470,6 +478,9 @@ impl TextParts {
             mode: Signal::default(),
             placeholder: None,
             autocomplete: None,
+            autocapitalize: None,
+            autocorrect: None,
+            spellcheck: None,
             name: None,
             max_length: None,
             input_ref: None,
@@ -498,6 +509,9 @@ fn text_field(parts: TextParts) -> impl IntoView {
         mode,
         placeholder,
         autocomplete,
+        autocapitalize,
+        autocorrect,
+        spellcheck,
         name,
         max_length,
         input_ref,
@@ -565,6 +579,9 @@ fn text_field(parts: TextParts) -> impl IntoView {
             placeholder
         },
         autocomplete,
+        autocapitalize,
+        autocorrect,
+        spellcheck,
         name,
         max_length,
         revealed: Signal::derive(move || reveal() && revealed.get()),
@@ -709,6 +726,9 @@ pub fn TextField(
     #[prop(optional)] variant: FieldVariant,
     #[prop(optional, into)] placeholder: Option<String>,
     #[prop(optional, into)] autocomplete: Option<String>,
+    #[prop(optional)] autocapitalize: Option<&'static str>,
+    #[prop(optional)] autocorrect: Option<&'static str>,
+    #[prop(optional)] spellcheck: Option<&'static str>,
     #[prop(optional, into)] name: Option<String>,
     #[prop(optional)] max_length: Option<u32>,
     #[prop(optional)] input_ref: Option<NodeRef<leptos::html::Input>>,
@@ -738,6 +758,9 @@ pub fn TextField(
         mode,
         placeholder,
         autocomplete,
+        autocapitalize,
+        autocorrect,
+        spellcheck,
         name,
         max_length,
         input_ref,
@@ -927,6 +950,9 @@ pub fn SearchBar(
         described: Signal::stored(described),
         placeholder: placeholder.or_else(|| Some(label.clone())),
         autocomplete: None,
+        autocapitalize: None,
+        autocorrect: None,
+        spellcheck: None,
         name,
         max_length: None,
         revealed: Signal::default(),
@@ -1760,9 +1786,39 @@ mod tests {
             .into_any()
         });
         assert!(
-            !plain.contains("enterkeyhint") && !plain.contains("spellcheck"),
+            !plain.contains("enterkeyhint")
+                && !plain.contains("spellcheck")
+                && !plain.contains("autocapitalize")
+                && !plain.contains("autocorrect"),
             "{plain}"
         );
+    }
+
+    #[test]
+    fn text_field_passes_identifier_input_hints_when_requested() {
+        let html = render(|| {
+            view! {
+                <TextField
+                    id="email"
+                    label="Email"
+                    value=Signal::stored(String::new())
+                    on_input=|_| {}
+                    inputmode="email"
+                    autocapitalize="none"
+                    autocorrect="off"
+                    spellcheck="false"
+                />
+            }
+            .into_any()
+        });
+        for needle in [
+            "inputmode=\"email\"",
+            "autocapitalize=\"none\"",
+            "autocorrect=\"off\"",
+            "spellcheck=\"false\"",
+        ] {
+            assert_eq!(html.matches(needle).count(), 1, "{needle} in {html}");
+        }
     }
 
     #[test]

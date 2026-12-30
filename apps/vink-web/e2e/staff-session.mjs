@@ -72,18 +72,26 @@ export function ageStaffSessions(minutes) {
   return updateStaffSessions(`created_at = created_at - interval '${minutes} minutes'`);
 }
 
-/** Gives the visible Admin tab a real near-term expiry to observe. With `username`, only that
- * person's sessions end; other signed-in Admins keep theirs. */
-export function shortenStaffSessions(username) {
-  if (username !== undefined) assert.match(username, /^[a-z0-9]+$/);
-  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`,
-    username && `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
+function staffAccountClause(identifier) {
+  if (identifier.includes('@')) {
+    assert.match(identifier, /^[a-z0-9@._+\-]+$/i);
+    return `AND account_id = (SELECT account_id FROM account_emails WHERE address = '${identifier}')`;
+  }
+  assert.match(identifier, /^[a-z0-9]+$/);
+  return `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${identifier}')`;
 }
 
-export function expireStaffSessions(username) {
-  assert.match(username, /^[a-z0-9]+$/);
+/** Gives the visible Admin tab a real near-term expiry to observe. With `identifier`, only that
+ * person's sessions end; other signed-in Admins keep theirs. */
+export function shortenStaffSessions(identifier) {
+  return updateStaffSessions(`expires_at = now() + interval '12 seconds'`,
+    identifier && staffAccountClause(identifier));
+}
+
+export function expireStaffSessions(identifier) {
+  assert.ok(typeof identifier === 'string' && identifier.length > 0);
   return updateStaffSessions("created_at = now() - interval '9 hours', expires_at = now() - interval '1 second'",
-    `AND account_id = (SELECT account_id FROM account_passwords WHERE username = '${username}')`);
+    staffAccountClause(identifier));
 }
 
 // Exercise the real Identity RPC without altering a login or pending challenge.

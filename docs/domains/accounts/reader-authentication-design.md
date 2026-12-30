@@ -2,7 +2,7 @@
 
 **Intent.** Người đọc đang viết nhận xét gốc hoặc phản hồi và muốn đăng nhập ngay tại bài.
 Quay lại đúng ô soạn sau khi phiên đã được đối soát, không mất chữ hoặc bị gửi thay.
-Bảng dưới ghi ô Tên đăng nhập theo code hiện tại. [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) đổi ô này thành Email; [#1358](https://github.com/loveoverflowcom/vink/issues/1358) sửa bảng cùng code.
+Bảng dưới đã cập nhật sang ô Email theo [USER-08@r3](../../decisions/proposals/account/USER-08.r3.toml) và [#1358](https://github.com/loveoverflowcom/vink/issues/1358).
 
 **Reference.** [Auth R3.1](https://github.com/loveoverflowcom/vink/issues/559) và
 [HTML preview đã duyệt](https://drive.google.com/file/d/1PC5meJCs_J_5ig3jwaZT-OEP6RzSAUY3/view)
@@ -14,7 +14,7 @@ thứ tự hành động, lỗi và đối soát phiên.
 | Vùng | Bố cục và thứ tự đọc |
 | --- | --- |
 | Reader + composer | Giữ bài và ô soạn phía sau scrim. Khách và thành viên cùng dùng nút Gửi cho nhận xét gốc và phản hồi. Khách có thể bấm Gửi cả khi ô trống. Thấm, Ưng, Lưu và Gửi mở cùng Auth theo ngữ cảnh. Khi gate đóng, Auth giải thích tại đây sau thao tác. IME đang nhập, đích mất hiệu lực và nhận xét đóng vẫn chặn Gửi. Phiên đã xác thực nhưng thiếu bút danh vào thẳng bước Chọn bút danh. |
-| Sheet/dialog | Logo Vink nằm bên trái tiêu đề, cả cụm căn giữa. Bước đăng ký nằm trên cụm này. Nút Đóng ở góc trên bên phải. Tiêu đề và lời dẫn theo mục đích, căn giữa trước form. Tên đăng nhập → Mật khẩu → Đăng nhập (Filled) → Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text). Khi đăng ký, Đã có tài khoản? Đăng nhập dùng Text. Ở bước nhập email, Gửi mã đăng nhập (Filled) đứng trước Dùng mật khẩu (Tonal, Key). Các bước chuyển phương thức, OTP và bút danh dùng form chung. |
+| Sheet/dialog | Logo Vink nằm bên trái tiêu đề, cả cụm căn giữa. Bước đăng ký nằm trên cụm này. Nút Đóng ở góc trên bên phải. Tiêu đề và lời dẫn theo mục đích, căn giữa trước form. Email → Mật khẩu → Đăng nhập (Filled) → Dùng mã email (Tonal, thư) → Chưa có tài khoản? Tạo tài khoản (Text). Khi đăng ký, Đã có tài khoản? Đăng nhập dùng Text. Ở bước nhập email, Gửi mã đăng nhập (Filled) đứng trước Dùng mật khẩu (Tonal, Key). Các bước chuyển phương thức, OTP và bút danh dùng form chung. |
 | Responsive | Sheet chạm đáy viewport dưới 760 CSS px. Từ 760 CSS px trở lên, dialog căn giữa, rộng tối đa 30rem. Cột Auth căn giữa, tối đa 24rem như Tôi. Cả hai dùng cùng kiểu chữ và kích thước logo (2,5rem ở màn hẹp, 2,75rem từ 760 CSS px). Tiêu đề ở cả hai nơi dùng cỡ 1,625rem. Vùng form cuộn dọc bên trong dialog, chừa lề 20–24 px và giữ tiêu đề nhìn thấy khi mở ở 320 CSS px/chữ gốc 200%. Tab tới được nút cuối. |
 
 **Interaction.** Native dialog làm nền inert. Kích hoạt Gửi bằng chuột, chạm hoặc bàn phím mới mở dialog, focus đầu tại Đóng. Focus ô soạn, nhập chữ, Enter xuống dòng và mở ô trả lời không mở Auth.

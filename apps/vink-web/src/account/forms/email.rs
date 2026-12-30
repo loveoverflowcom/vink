@@ -461,9 +461,9 @@ fn RegistrationVerifyStage(
     }
 }
 
-/// Stage 3: set up username + password under the 30-minute fixed registration session.
+/// Stage 3: set password under the 30-minute fixed registration session.
 /// If the registration session expires before submission, re-verification runs in place below
-/// the credentials while keeping the typed values in memory (never written to storage/URL/log),
+/// the password field while keeping the typed value in memory (never written to storage/URL/log),
 /// then returns focus to `[ Tạo tài khoản ]` without auto-submitting.
 #[component]
 fn RegistrationAccountStage(
@@ -476,10 +476,9 @@ fn RegistrationAccountStage(
     on_change_email: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
-    let username = InputValue::new();
     let password = InputValue::new();
     let reverify_code = InputValue::new();
-    username.focus_on_mount(true);
+    password.focus_on_mount(true);
 
     let error = RwSignal::new(None::<AuthError>);
     let edited = RwSignal::new(false);
@@ -490,9 +489,9 @@ fn RegistrationAccountStage(
     let reverify_error = RwSignal::new(None::<AuthError>);
     let reverified_notice = RwSignal::new(false);
     let already_registered = RwSignal::new(false);
+    let password_error = field_error(password, error, secret_error);
 
     let show_existing_account = move || {
-        username.clear();
         password.clear();
         reverify_code.clear();
         already_registered.set(true);
@@ -530,7 +529,6 @@ fn RegistrationAccountStage(
                 return;
             }
             if matches!(outcome, Ok(Reply::Done)) {
-                username.clear();
                 password.clear();
                 reverify_code.clear();
                 on_change_email.run(());
@@ -645,7 +643,7 @@ fn RegistrationAccountStage(
     };
 
     view! {
-        <AuthHeading title="Thiết lập tài khoản" step=(3, 3) />
+        <AuthHeading title="Tạo mật khẩu" step=(3, 3) />
         <form id="password-register" class="vk-account-form" method="post" novalidate
             on:input=move |_| {
                 edited.set(false);
@@ -668,40 +666,25 @@ fn RegistrationAccountStage(
                 edited.set(false);
                 reverified_notice.set(false);
                 error.set(None);
-                let Some(user) = username.read() else { return; };
                 let Some(secret) = password.read() else { return; };
-                let (no_user, no_secret) = (user.trim().is_empty(), secret.is_empty());
-                username.missing.set(no_user);
+                let no_secret = secret.is_empty();
                 password.missing.set(no_secret);
-                if no_user || no_secret {
-                    if no_user {
-                        username.focus();
-                    } else {
-                        password.focus();
-                    }
+                if no_secret {
+                    password.focus();
                     return;
                 }
-                if let Err(problem) = validate_registration(&user, &secret) {
-                    if username_error(&problem) {
-                        username.focus();
-                    } else {
-                        password.focus();
-                    }
+                if let Err(problem) = validate_new_password_length(&secret) {
+                    password.focus();
                     error.set(Some(problem));
                     return;
                 }
-                let input = PasswordCredentials {
-                    username: user,
-                    password: secret,
-                };
-                let user_revision = username.revision.get_value();
                 let password_revision = password.revision.get_value();
                 session.dispatch(
                     epoch,
                     Command::Register(crate::contract::Registration {
                         email: Some(address.get_untracked()),
                         code: None,
-                        credentials: input,
+                        password: secret,
                     }),
                     move |outcome| {
                         if result.try_get_untracked().is_none() {
@@ -709,7 +692,6 @@ fn RegistrationAccountStage(
                         }
                         let next = match outcome {
                             Ok(_) | Err(AuthError::AlreadySignedIn) => {
-                                username.clear();
                                 password.clear();
                                 reverify_code.clear();
                                 GuestResult::CheckSession
@@ -719,8 +701,8 @@ fn RegistrationAccountStage(
                                 GuestResult::Uncertain
                             }
                             Err(AuthError::RegistrationSessionExpired) => {
-                                // Keep username & password intact in the open DOM inputs; open
-                                // inline re-verification right inside Stage 3.
+                                // Keep password intact in the open DOM input; open inline
+                                // re-verification right inside Stage 3.
                                 reverify_error.set(None);
                                 error.set(None);
                                 reverify.set(Some(ReverifyState::Prompt));
@@ -731,9 +713,7 @@ fn RegistrationAccountStage(
                                 GuestResult::Ready
                             }
                             Err(error_value) => {
-                                let current = if username_error(&error_value) {
-                                    username.show_error(user_revision)
-                                } else if secret_error(&error_value) {
+                                let current = if secret_error(&error_value) {
                                     password.show_error(password_revision)
                                 } else {
                                     true
@@ -756,25 +736,57 @@ fn RegistrationAccountStage(
             <div class="vk-code-row">
                 <span role="status" class="wrap-anywhere"><strong>{address}</strong></span>
                 <Button id="registration-back" variant=ButtonVariant::Text
+                    accessible_label="Đổi email".to_owned()
                     state=Signal::derive(move || match revoke_state.get() {
                         ActionState::Disabled { .. } => ActionState::Disabled { reason: None },
                         state => state,
                     })
-                    on_press=change_email>"Đổi email"</Button>
+                    on_press=change_email>"Đổi"</Button>
             </div>
             {move || revoke_failed.get().then(|| view! {
                 <p id="registration-revoke-error" class="vk-account-error" role="alert">
-                    "Chưa thể hủy phiên xác minh. Hãy chọn Đổi email để thử lại."
+                    "Chưa thể hủy phiên xác minh. Hãy chọn Đổi để thử lại."
                 </p>
             })}
             <Show when=move || !already_registered.get()
                 fallback=move || view! { <ExistingAccountActions switch /> }>
                 {from_sign_in.then(|| view! {
                     <p id="registration-from-sign-in" class="m-0 text-vk-label text-vk-on-surface-variant">
-                        "Email này chưa có tài khoản Vink. Hãy chọn tên đăng nhập và mật khẩu để tạo tài khoản."
+                        "Email này chưa có tài khoản Vink. Đặt mật khẩu để tạo tài khoản."
                     </p>
                 })}
-                <PasswordFields purpose=PasswordUse::Register username password error />
+                <input
+                    type="email"
+                    name="email"
+                    autocomplete="username"
+                    value=move || address.get()
+                    readonly
+                    tabindex="-1"
+                    aria-hidden="true"
+                    class="vk-ui-visually-hidden"
+                />
+                <TextField
+                    id="password-register-password"
+                    name="password"
+                    label="Mật khẩu"
+                    kind=TextKind::Password
+                    autocomplete="new-password"
+                    variant=FieldVariant::Underline
+                    reveal_password=true
+                    leading=IconName::LockOutline
+                    required=true
+                    help="Dùng từ 10 đến 128 ký tự, có thể viết tiếng Việt.".to_owned()
+                    input_ref=password.node
+                    value=empty_value()
+                    on_input=password.edit_error(error, secret_error)
+                    error=Signal::derive(move || {
+                        if password.missing.get() {
+                            Some("Hãy nhập mật khẩu.".to_owned())
+                        } else {
+                            password_error.get()
+                        }
+                    })
+                />
                 {move || reverify.get().map(|reverify_step| {
                     let reverify_code_problem = field_error(reverify_code, reverify_error, code_error);
                     view! {
@@ -869,7 +881,7 @@ fn RegistrationAccountStage(
                     }.into_any(),
                     GuestResult::Uncertain => view! {
                         <p class="vk-account-error" role="alert">
-                            "Chưa xác nhận được việc tạo tài khoản. Tài khoản có thể đã được tạo. Hãy kiểm tra phiên hoặc thử đăng nhập bằng tên bạn vừa chọn."
+                            "Chưa xác nhận được việc tạo tài khoản. Tài khoản có thể đã được tạo. Hãy kiểm tra phiên hoặc thử đăng nhập bằng email của bạn."
                         </p>
                     }.into_any(),
                 }}

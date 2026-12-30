@@ -132,7 +132,6 @@ export async function enterAdmin(page, ctx, address, penName) {
   await page.waitFor(q('#use-registration'), 'registration entry for ' + address);
   await page.click('#use-registration');
   await registrationProof(page, ctx.args.outbox, address, ctx.seen);
-  await fill(page, '#password-register-username', username);
   await fill(page, '#password-register-password', password);
   await page.click('#password-register-submit');
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name')}`, `pen-name step for ${address}`);

@@ -1483,7 +1483,6 @@ export async function reputation(page, { args, check }) {
     await page.click('#use-registration');
     const username = 'rep678' + Date.now().toString(36);
     await registrationProof(page, args.outbox, username + '@example.test');
-    await fill(page, '#password-register-username', username);
     await fill(page, '#password-register-password', 'Vink-678-scratch-only!');
     await page.click('#password-register-submit');
     await page.waitFor("document.querySelector('#pen-name')", 'native identity approved enrollment');

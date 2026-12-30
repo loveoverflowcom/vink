@@ -260,7 +260,6 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await page.waitFor(q('#password-login'), 'guest reaches real Auth R3 with the Following return');
   await page.click('#use-registration');
   await registrationProof(page, outbox, username + '@example.test');
-  await fill(page, '#password-register-username', username);
   await fill(page, '#password-register-password', password);
   await page.click('#password-register-submit');
   await page.waitFor(`${STANDING} === 'needs_principal' && ${q('#pen-name-form')}`, 'Identity registration needs a principal');
@@ -307,7 +306,7 @@ async function followingGuest(page, base, check, outbox, openSibling) {
   await page.send('Page.bringToFront');
   await page.goto(base + account);
   await page.waitFor(q('#password-login'), 'password sign-in retains Following return context');
-  await fill(page, '#password-login-username', username);
+  await fill(page, '#password-login-email', username + '@example.test');
   await fill(page, '#password-login-password', password);
   await page.click('#password-login-submit');
   await page.waitFor(returnLink, 'password sign-in confirms a new session');

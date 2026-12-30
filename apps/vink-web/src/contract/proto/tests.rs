@@ -166,13 +166,44 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
             .starts_with("https://accounts.google.com/o/oauth2/v2/auth?")
     );
     request(
+        "auth.login.request.email.pb",
+        auth_pb::LoginRequest::from(&json::<PasswordCredentials>("auth.login.request.email.json")),
+    );
+    request(
         "auth.login.request.pb",
         auth_pb::LoginRequest::from(&json::<PasswordCredentials>("auth.login.request.json")),
     );
     request(
-        "auth.register.request.pb",
-        auth_pb::RegisterRequest::from(&json::<Registration>("auth.register.request.json")),
+        "auth.register.request.password_only.pb",
+        auth_pb::RegisterRequest::from(&json::<Registration>(
+            "auth.register.request.password_only.json",
+        )),
     );
+    for (fixture, email, username) in [
+        ("auth.deletion.confirm.password.request.session.pb", None, None),
+        (
+            "auth.deletion.confirm.password.request.email.pb",
+            Some("trieu.nguyen@vi-du.vn"),
+            None,
+        ),
+        (
+            "auth.deletion.confirm.password.request.pb",
+            None,
+            Some("trieu_nguyen"),
+        ),
+    ] {
+        request(
+            fixture,
+            auth_pb::AccountDeletionConfirmRequest::from(&crate::contract::DeletionProof {
+                operation_id: "018f3c2e-0000-7000-8000-00000000d001".into(),
+                method: crate::contract::DeletionMethod::Password {
+                    email: email.map(str::to_owned),
+                    username: username.map(str::to_owned),
+                    password: "correct-horse-battery-staple".into(),
+                },
+            }),
+        );
+    }
     request(
         "auth.principal.request.pb",
         auth_pb::ProvisionPrincipalRequest::from(&json::<ProvisionPrincipalRequest>(

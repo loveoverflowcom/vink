@@ -178,7 +178,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.waitFor(`!${isOpen} && ${active('save-work')}`, 'Escape returns focus to Lưu');
     await page.key('Space');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'Space on Lưu opens the sheet again');
-    await fill(page, '#password-login-username', reader.username);
+    await fill(page, '#password-login-email', reader.email ?? reader.username);
     await fill(page, '#password-login-password', reader.password);
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')} &&
@@ -384,7 +384,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.eval(`${q(SAVE)}.focus()`);
     await page.key('Enter');
     await page.waitFor(`${isOpen} && ${active('reader-auth-close')}`, 'sheet for account B');
-    await fill(page, '#password-login-username', other.username);
+    await fill(page, '#password-login-email', other.email ?? other.username);
     await fill(page, '#password-login-password', other.password);
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')}`, 'B returns to Lưu with B\'s own unsaved pair');

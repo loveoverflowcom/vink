@@ -3,8 +3,8 @@ import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 // Shared Auth composition (R3.3) on the actual Product hosts. The caller supplies the route,
 // theme and text size, and decides which matched scenes to capture.
 const modes = {
-  login: { form: '#password-login', inputs: ['#password-login-username', '#password-login-password'],
-    icons: ['person-outline', 'lock-outline'], primary: ['#password-login-submit', 'Đăng nhập', null],
+  login: { form: '#password-login', inputs: ['#password-login-email', '#password-login-password'],
+    icons: ['mail', 'lock-outline'], primary: ['#password-login-submit', 'Đăng nhập', null],
     method: ['#use-email-code', 'Dùng mã email', 'mail'],
     account: ['#use-registration', 'Tạo tài khoản', 'Chưa có tài khoản?', null],
     divider: true },
@@ -19,8 +19,8 @@ const modes = {
     account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', null],
     step: [2, 3] },
   'registration-complete': { form: '#password-register',
-    inputs: ['#password-register-username', '#password-register-password'],
-    icons: ['person-outline', 'lock-outline'],
+    inputs: ['#password-register-password'],
+    icons: ['lock-outline'],
     primary: ['#password-register-submit', 'Tạo tài khoản', null],
     account: ['#use-password', 'Đăng nhập', 'Đã có tài khoản?', null],
     step: [3, 3] },
@@ -251,9 +251,9 @@ export async function checkModeSwitches(page, check, scene) {
   try {
     for (const [control, firstField] of [
       ['use-registration', 'registration-address'],
-      ['use-password', 'password-login-username'],
+      ['use-password', 'password-login-email'],
       ['use-email-code', 'sign-in-address'],
-      ['use-password', 'password-login-username'],
+      ['use-password', 'password-login-email'],
     ]) {
       await page.eval(`document.getElementById('${control}').focus()`);
       await page.key('Enter');

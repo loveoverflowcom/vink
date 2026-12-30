@@ -88,11 +88,32 @@ impl<P> SessionAnswer<P> {
 
 /// `POST /auth/login` input. It exists only in the form and the request that
 /// consumes it, so it has no `Debug` or `Clone`. `Deserialize` serves contract tests of
-/// request bodies that embed it.
+/// request bodies that embed it. Exactly one of `email` or legacy `username` is sent.
 #[derive(Serialize, Deserialize)]
 pub struct PasswordCredentials {
-    pub username: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub email: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<String>,
     pub password: String,
+}
+
+impl PasswordCredentials {
+    pub fn email(email: String, password: String) -> Self {
+        Self {
+            email: Some(email),
+            username: None,
+            password,
+        }
+    }
+
+    pub fn legacy_username(username: String, password: String) -> Self {
+        Self {
+            email: None,
+            username: Some(username),
+            password,
+        }
+    }
 }
 
 /// What the surface may assume about the session.
@@ -386,8 +407,31 @@ mod tests {
         let mut no_state = golden("auth.session.needs_principal.json");
         no_state.as_object_mut().unwrap().remove("state");
         assert!(serde_json::from_value::<SessionAnswer<Account>>(no_state).is_err());
-        let _: PasswordCredentials =
+        let email_login: PasswordCredentials =
+            serde_json::from_value(golden("auth.login.request.email.json")).unwrap();
+        assert_eq!(email_login.email.as_deref(), Some("trieu.nguyen@vi-du.vn"));
+        assert_eq!(email_login.username, None);
+        let email_json = serde_json::to_value(&email_login).unwrap();
+        assert!(email_json.get("email").is_some());
+        assert!(email_json.get("username").is_none());
+
+        let legacy_login: PasswordCredentials =
             serde_json::from_value(golden("auth.login.request.json")).unwrap();
+        assert_eq!(legacy_login.email, None);
+        assert_eq!(legacy_login.username.as_deref(), Some("trieu_nguyen"));
+        let legacy_json = serde_json::to_value(&legacy_login).unwrap();
+        assert!(legacy_json.get("username").is_some());
+        assert!(legacy_json.get("email").is_none());
+
+        let built = PasswordCredentials::email("a@b.vn".into(), "secret".into());
+        assert!(serde_json::to_value(&built).unwrap().get("username").is_none());
+        let built_legacy = PasswordCredentials::legacy_username("old_user".into(), "secret".into());
+        assert!(
+            serde_json::to_value(&built_legacy)
+                .unwrap()
+                .get("email")
+                .is_none()
+        );
     }
 
     #[test]
