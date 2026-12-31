@@ -1226,9 +1226,11 @@ với `next` nội bộ đã kiểm tra. Hạn tối đa 5 phút. Trình duyệt
 (`Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`). Phiên cũ vẫn dùng được đến khi đổi thành công.
 Kết quả đã đăng nhập và nhánh chưa có tài khoản giữ hợp đồng cũ.
 
-**Product.** Các đường dưới `/api/v1/auth/two-factor` yêu cầu đúng một Origin Product kể cả GET.
-Không nhận Authorization. Bảy đường quản lý yêu cầu cookie phiên Product. Hai đường cuối dùng cookie
-chờ, độc lập với mã email đăng nhập. Giới hạn theo mạng tính riêng từng dòng trong 15 phút.
+**Product.** Các đường dưới `/api/v1/auth/two-factor` chỉ nhận Origin Product. Lệnh ghi phải gửi
+đúng một giá trị. GET được bỏ trống vì trình duyệt không gửi `Origin` khi đọc cùng nguồn. Origin
+lạ hoặc lặp trả `403` với mọi method. Không nhận Authorization. Bảy đường quản lý yêu cầu cookie
+phiên Product. Hai đường cuối dùng cookie chờ, độc lập với mã email đăng nhập. Giới hạn theo mạng
+tính riêng từng dòng trong 15 phút.
 
 | Method và hậu tố | Dữ liệu vào | Khi thành công | Lượt |
 | --- | --- | --- | ---: |
@@ -1270,7 +1272,7 @@ và [ví dụ curl](../../../../../docs/api/curl-examples.md).
 ## Khôi phục bước hai (#1470)
 
 Năm thao tác `/api/v1/auth/two-factor/recovery` có [hợp đồng](proto/vink/product/factor/v1/factor.proto)
-và [mẫu hai codec](catalog.toml). Mọi yêu cầu cần Origin Product chính xác, có giới hạn theo
-mạng và trả `Cache-Control: no-store`. Không nhận bearer hay query. Mã dùng cookie Strict,
+và [mẫu hai codec](catalog.toml). Origin theo quy tắc Product ở mục trên. Mọi yêu cầu có giới hạn
+theo mạng và trả `Cache-Control: no-store`. Không nhận bearer hay query. Mã dùng cookie Strict,
 Secure, HttpOnly `__Host-vink_factor_recovery` cùng lượt chờ `__Host-vink_second_factor`.
 Khi hoàn tất trả 204, không có cookie phiên mới. Cần đăng nhập lại.

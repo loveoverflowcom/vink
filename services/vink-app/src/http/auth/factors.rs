@@ -205,11 +205,15 @@ pub(super) fn refusal(e: Error) -> ApiError {
     }
 }
 
+/// A write carries exactly the Product origin. A read may omit it, because browsers send no
+/// `Origin` on a same-origin `GET`; a foreign or repeated one is refused on every method.
 fn origin(state: &AppState, parts: &Parts) -> Result<(), ApiError> {
     let mut origins = parts.headers.get_all(header::ORIGIN).iter();
-    if origins.next().and_then(|v| v.to_str().ok()) != Some(state.public_origin.as_ref())
-        || origins.next().is_some()
-    {
+    let allowed = match origins.next() {
+        Some(v) => v.to_str().ok() == Some(state.public_origin.as_ref()),
+        None => parts.method.is_safe(),
+    };
+    if !allowed || origins.next().is_some() {
         return Err(ApiError::Forbidden);
     }
     if parts.headers.contains_key(header::AUTHORIZATION) {

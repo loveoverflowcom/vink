@@ -117,7 +117,7 @@ impl AccountStore {
                 _ => DeletionRejection::ChallengeClosed,
             }));
         }
-        // A rejection here drops the transaction, so the accepted code is not spent either.
+        // Commits on refusal: the factor attempt counts, and the accepted email code is spent.
         let method = match self.deletion_factor(&mut tx, account, factor).await? {
             Ok(method) => method,
             Err(reason) => {
@@ -125,6 +125,7 @@ impl AccountStore {
                 return Ok(Err(reason));
             }
         };
+        // A rejection here drops the transaction, so neither accepted code is spent.
         let operation = match retire(&mut tx, account, operation_id, method).await? {
             Ok(operation) => operation,
             Err(rejection) => return Ok(Err(rejection)),

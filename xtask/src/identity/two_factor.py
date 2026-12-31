@@ -185,7 +185,10 @@ def app(enabled=False, old=False, reset=False, json_rpc=False):
 def http(jar, path, expect, body=None, method="POST", error=None, compare=None):
     staff = path.startswith(STAFF + "/")
     site = "http://staff.localhost" if staff else origin
-    lines = [f'url = "{origin}{path}"', f'request = "{method}"', f'header = "Origin: {site}"']
+    lines = [f'url = "{origin}{path}"', f'request = "{method}"']
+    # Browsers send no Origin on a same-origin GET. Sending one here would hide a route that needs it.
+    if method != "GET":
+        lines.append(f'header = "Origin: {site}"')
     if PROXY_PEER:
         lines.append(f'header = "X-Forwarded-For: {PROXY_PEER}"')
     if jar:
