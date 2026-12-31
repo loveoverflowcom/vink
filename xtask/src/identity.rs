@@ -250,6 +250,25 @@ pub(crate) fn verify_live_push(
     run.no_secrets_in_logs()
 }
 
+pub(crate) fn verify_live_bot_lifecycle(
+    identity: &Scratch<'_>,
+    notifications: &crate::notifications::Scratch<'_>,
+) -> Result<(), String> {
+    let dir = lifecycle::run_directory(identity.root, "verify-api-bot-lifecycle")?;
+    let sockets = lifecycle::SocketDir::new()?;
+    let run = Run {
+        scratch: identity,
+        dir,
+        socket: sockets.0.join("identity.sock"),
+        serve_api: true,
+        identity: "vink-identity",
+    };
+    run.prepare()?;
+    run.bot_lifecycle_end_to_end(notifications)?;
+    run.no_token_in_logs()?;
+    run.no_secrets_in_logs()
+}
+
 struct Run<'a> {
     scratch: &'a Scratch<'a>,
     dir: PathBuf,

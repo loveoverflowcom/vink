@@ -79,7 +79,7 @@ với App, Identity native, worker và PostgreSQL scratch riêng của lane.
   không build WASM và không chạy Chrome. Miền hợp lệ: `all`, `auth`, `staff`, `publication`,
   `moderation`, `discussion`, `drafts`, `endorsement`, `discovery`, `notifications`, `collections`,
   `social`, `reports`. Kịch bản live: `identity-rpc`, `staff-session`, `password-cutover`,
-  `google-sign-in`, `two-factor`, `notifications-gateway`, `notifications-web-push`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
+  `google-sign-in`, `two-factor`, `notifications-gateway`, `notifications-web-push`, `bot-lifecycle`, `all` (tái dùng harness hai/nhiều binary thật với `vink-app serve-api`
   không SSR). `google-sign-in` build thêm `vink-identity` với `google-fixture` và issuer giả
   [google-fixture-issuer](../../services/vink-identity/examples/google_fixture_issuer.rs), rồi build lại
   bản mặc định. Mọi lớp `contract`/`pg` đi qua `require_runnable` (từ chối 0 test khớp) và in bảng

@@ -168,7 +168,7 @@ struct Counts {
     limit: Option<u32>,
 }
 
-fn check_context(
+pub(super) fn check_context(
     port: u16,
     token: &str,
     principal: &str,
@@ -399,7 +399,7 @@ fn pending_publication(database: &str, work: Uuid) -> Result<String, String> {
         .map_err(|e| format!("pending bot publication: {e}"))
 }
 
-fn bot(
+pub(super) fn bot(
     port: u16,
     token: &str,
     method: &str,

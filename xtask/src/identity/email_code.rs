@@ -24,6 +24,7 @@ use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
 mod automation_edge;
+mod bot_lifecycle;
 mod external_unlink;
 mod google_sign_in;
 mod password_cutover;
