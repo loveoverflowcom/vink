@@ -135,6 +135,77 @@ impl From<Member> for PersonRef {
     }
 }
 
+/// Publication state of a reported work target as projected by the Staff API (#1460 / MOD-15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkTargetState {
+    ReportedRevisionPublic,
+    ReportedRevisionWithdrawn,
+    NewerRevisionPublic,
+    NotPublic,
+    #[serde(other)]
+    Unknown,
+}
+
+impl WorkTargetState {
+    pub fn from_proto(raw: Option<i32>) -> Option<Self> {
+        use proto::reports::WorkTargetState as Pb;
+        raw.map(|v| match Pb::try_from(v).ok() {
+            Some(Pb::ReportedRevisionPublic) => Self::ReportedRevisionPublic,
+            Some(Pb::ReportedRevisionWithdrawn) => Self::ReportedRevisionWithdrawn,
+            Some(Pb::NewerRevisionPublic) => Self::NewerRevisionPublic,
+            Some(Pb::NotPublic) => Self::NotPublic,
+            Some(Pb::Unspecified) | None => Self::Unknown,
+        })
+    }
+}
+
+/// Moderation state of a reported comment target as projected by the Staff API (#1460 / MOD-15).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CommentTargetState {
+    Public,
+    Hidden,
+    RemovedByModeration,
+    RemovedByAuthor,
+    PendingReview,
+    #[serde(other)]
+    Unknown,
+}
+
+impl CommentTargetState {
+    pub fn from_proto(raw: Option<i32>) -> Option<Self> {
+        use proto::reports::CommentTargetState as Pb;
+        raw.map(|v| match Pb::try_from(v).ok() {
+            Some(Pb::Public) => Self::Public,
+            Some(Pb::Hidden) => Self::Hidden,
+            Some(Pb::RemovedByModeration) => Self::RemovedByModeration,
+            Some(Pb::RemovedByAuthor) => Self::RemovedByAuthor,
+            Some(Pb::PendingReview) => Self::PendingReview,
+            Some(Pb::Unknown) | Some(Pb::Unspecified) | None => Self::Unknown,
+        })
+    }
+}
+
+/// Disclosed target summary for Staff content reports only (#1460 / MOD-15).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ReportTarget {
+    #[serde(default)]
+    pub work_title: Option<String>,
+    #[serde(default)]
+    pub work_title_matches_reported_revision: Option<bool>,
+    #[serde(default)]
+    pub work_author: Option<PersonRef>,
+    #[serde(default)]
+    pub comment_author: Option<PersonRef>,
+    #[serde(default)]
+    pub work_state: Option<WorkTargetState>,
+    #[serde(default)]
+    pub comment_state: Option<CommentTargetState>,
+    #[serde(default)]
+    pub work_public_path: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportSummary {
     pub report_id: String,
@@ -147,6 +218,8 @@ pub struct StaffReportSummary {
     pub status: String,
     pub version: i64,
     pub created_at: String,
+    #[serde(default)]
+    pub target: Option<ReportTarget>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
@@ -2021,6 +2094,20 @@ impl proto::Encode for PostCommentReviewRequest {
     }
 }
 
+impl From<proto::reports::ReportTarget> for ReportTarget {
+    fn from(value: proto::reports::ReportTarget) -> Self {
+        Self {
+            work_title: value.work_title,
+            work_title_matches_reported_revision: value.work_title_matches_reported_revision,
+            work_author: value.work_author.map(PersonRef::from),
+            comment_author: value.comment_author.map(PersonRef::from),
+            work_state: WorkTargetState::from_proto(value.work_state),
+            comment_state: CommentTargetState::from_proto(value.comment_state),
+            work_public_path: value.work_public_path,
+        }
+    }
+}
+
 impl From<proto::reports::ReportSummary> for StaffReportSummary {
     fn from(value: proto::reports::ReportSummary) -> Self {
         Self {
@@ -2034,6 +2121,7 @@ impl From<proto::reports::ReportSummary> for StaffReportSummary {
             status: value.status,
             version: value.version,
             created_at: value.created_at,
+            target: value.target.map(ReportTarget::from),
         }
     }
 }
@@ -2654,8 +2742,8 @@ mod tests {
         }
         // A Product projection carries no Staff block and is not a Staff answer.
         assert!(StaffReportDetail::decode(200, &read("reports.product.detail")).is_none());
-        // AC-11: current Admin (which ignores `target`) decodes both new App payloads with
-        // `target` and legacy App payloads lacking `target` cleanly.
+        // AC-11: new Admin decodes `target` on escalated payloads and handles legacy App
+        // payloads lacking `target` cleanly without inventing target details.
         let mut legacy_json: serde_json::Value = decode("reports.staff.escalated.detail.json");
         assert!(
             legacy_json
@@ -2666,7 +2754,30 @@ mod tests {
         );
         let legacy_detail: StaffReportDetail = serde_json::from_value(legacy_json).unwrap();
         let new_detail: StaffReportDetail = decode("reports.staff.escalated.detail.json");
-        assert_eq!(legacy_detail, new_detail);
+        let detail_target = new_detail.report.target.as_ref().unwrap();
+        assert_eq!(
+            detail_target.work_title.as_deref(),
+            Some("[Mẫu] Mưa trên phố cũ")
+        );
+        assert_eq!(
+            detail_target.work_title_matches_reported_revision,
+            Some(true)
+        );
+        assert!(detail_target.work_author.is_some());
+        assert_eq!(
+            detail_target.work_state,
+            Some(WorkTargetState::ReportedRevisionPublic)
+        );
+        assert_eq!(
+            detail_target.work_public_path.as_deref(),
+            Some("/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu")
+        );
+        assert_eq!(legacy_detail.report.target, None);
+        assert_eq!(legacy_detail.staff, new_detail.staff);
+        assert_eq!(legacy_detail.report.report_id, new_detail.report.report_id);
+        let mut legacy_without_target = new_detail.clone();
+        legacy_without_target.report.target = None;
+        assert_eq!(legacy_detail, legacy_without_target);
         let legacy_pb = prost::Message::decode(read("reports.staff.escalated.detail").as_slice())
             .map(|mut detail: proto::reports::ReportDetail| {
                 if let Some(report) = detail.report.as_mut() {
@@ -2677,8 +2788,9 @@ mod tests {
             .unwrap();
         let legacy_pb_bytes = prost::Message::encode_to_vec(&legacy_pb);
         let decoded_legacy_pb = StaffReportDetail::decode(200, &legacy_pb_bytes).unwrap();
-        assert_eq!(decoded_legacy_pb, new_detail);
+        assert_eq!(decoded_legacy_pb, legacy_without_target);
         let new_page: StaffReportQueue = decode("reports.staff.escalated.page.json");
+        assert_eq!(new_page.items[0].target, new_detail.report.target);
         let mut legacy_json: serde_json::Value = decode("reports.staff.escalated.page.json");
         assert!(
             legacy_json["items"][0]
@@ -2687,9 +2799,11 @@ mod tests {
                 .remove("target")
                 .is_some()
         );
+        let mut legacy_page_expected = new_page.clone();
+        legacy_page_expected.items[0].target = None;
         assert_eq!(
             serde_json::from_value::<StaffReportQueue>(legacy_json).unwrap(),
-            new_page
+            legacy_page_expected
         );
         let mut legacy_page: proto::reports::ReportQueue =
             prost::Message::decode(read("reports.staff.escalated.page").as_slice()).unwrap();
@@ -2697,8 +2811,29 @@ mod tests {
         let page_bytes = prost::Message::encode_to_vec(&legacy_page);
         assert_eq!(
             StaffReportQueue::decode(200, &page_bytes).unwrap(),
-            new_page
+            legacy_page_expected
         );
+        // Unknown target states decode as `Unknown`, never fail or masquerade as public.
+        let unknown_target_json = serde_json::json!({
+            "work_state": "future_work_state",
+            "comment_state": "future_comment_state",
+        });
+        let unknown_target: ReportTarget = serde_json::from_value(unknown_target_json).unwrap();
+        assert_eq!(unknown_target.work_state, Some(WorkTargetState::Unknown));
+        assert_eq!(
+            unknown_target.comment_state,
+            Some(CommentTargetState::Unknown)
+        );
+        for raw in [0, 999] {
+            assert_eq!(
+                WorkTargetState::from_proto(Some(raw)),
+                Some(WorkTargetState::Unknown)
+            );
+            assert_eq!(
+                CommentTargetState::from_proto(Some(raw)),
+                Some(CommentTargetState::Unknown)
+            );
+        }
         for (code, failure) in [
             ("report_version_stale", Failure::Conflict),
             ("report_closed", Failure::ReportClosed),

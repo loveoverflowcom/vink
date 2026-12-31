@@ -192,19 +192,323 @@ pub fn disposition_label(disposition: &str) -> String {
     }
 }
 
-/// The object a content report points at, as a sentence (no reporter data).
+/// Whether the loaded-items filter scope sentence should appear under the status chips (#1443).
+pub fn show_filter_scope_note(filter: StatusFilter, has_more: bool, loaded_count: usize) -> bool {
+    filter != StatusFilter::All && has_more && loaded_count > 0
+}
+
+/// Which kind of person is absent so the fallback text names the role without substituting a UUID.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingPersonKind {
+    Reporter,
+    Handler,
+    WorkAuthor,
+    CommentAuthor,
+}
+
+impl MissingPersonKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Reporter => "Không rõ người gửi",
+            Self::Handler => "Không rõ người xử lý",
+            Self::WorkAuthor => "Không rõ tác giả",
+            Self::CommentAuthor => "Không rõ người viết",
+        }
+    }
+
+    const fn fallback_key(self) -> &'static str {
+        match self {
+            Self::Reporter => "missing-reporter",
+            Self::Handler => "missing-handler",
+            Self::WorkAuthor => "missing-work-author",
+            Self::CommentAuthor => "missing-comment-author",
+        }
+    }
+}
+
+/// Ready-to-render identity projection for any person named on feedback/report screens (#1443, #1460).
+/// Never falls back to a UUID or bare `@`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PersonDisplay {
+    pub name: String,
+    pub handle: Option<String>,
+    pub member_href: Option<String>,
+    pub avatar: Option<api::AvatarRef>,
+    pub identity_key: String,
+    pub is_deleted: bool,
+}
+
+pub fn person_display(
+    person: Option<&api::PersonRef>,
+    missing: MissingPersonKind,
+) -> PersonDisplay {
+    let Some(person) = person else {
+        return PersonDisplay {
+            name: missing.label().to_owned(),
+            handle: None,
+            member_href: None,
+            avatar: None,
+            identity_key: missing.fallback_key().to_owned(),
+            is_deleted: false,
+        };
+    };
+    if person.standing == "deleted" {
+        return PersonDisplay {
+            name: "Tài khoản đã xóa".to_owned(),
+            handle: None,
+            member_href: None,
+            avatar: None,
+            identity_key: if person.principal_id.trim().is_empty() {
+                "deleted-account".to_owned()
+            } else {
+                person.principal_id.clone()
+            },
+            is_deleted: true,
+        };
+    }
+    let name = person.display_name.trim();
+    if name.is_empty() {
+        return PersonDisplay {
+            name: missing.label().to_owned(),
+            handle: None,
+            member_href: None,
+            avatar: None,
+            identity_key: missing.fallback_key().to_owned(),
+            is_deleted: false,
+        };
+    }
+    let handle = person
+        .handle
+        .as_deref()
+        .map(str::trim)
+        .filter(|h| !h.is_empty())
+        .map(|h| format!("@{h}"));
+    let pid = person.principal_id.trim();
+    let member_href =
+        (!pid.is_empty()).then(|| format!("/members/{}", api::encode_query_component(pid)));
+    PersonDisplay {
+        name: name.to_owned(),
+        handle,
+        member_href,
+        avatar: person.avatar.clone(),
+        identity_key: if pid.is_empty() {
+            missing.fallback_key().to_owned()
+        } else {
+            pid.to_owned()
+        },
+        is_deleted: false,
+    }
+}
+
+/// Role label for a report event (#1443 AC-08): show “Kiểm duyệt viên” only when
+/// `moderator_grant_id` is recorded, never guess a role when it is absent.
+pub fn report_event_role_label(event: &api::StaffReportEvent) -> Option<&'static str> {
+    event
+        .moderator_grant_id
+        .as_deref()
+        .is_some_and(|grant| !grant.trim().is_empty())
+        .then_some("Kiểm duyệt viên")
+}
+
+/// Validated absolute public URL for a work on Product (`https://vink.forum/w/...`).
+pub fn public_work_href(path: Option<&str>) -> Option<String> {
+    let path = path?;
+    if !path.starts_with("/w/")
+        || path.len() <= 3
+        || path.contains("..")
+        || path.contains(['?', '#', '\\'])
+        || path.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    Some(format!("{}{path}", crate::PRODUCT_ORIGIN))
+}
+
+/// Badge tone and label for a reported work's current publication state (#1460 AC-04, UX-02 = R4).
+pub fn work_state_badge(
+    state: Option<api::WorkTargetState>,
+    suppressed: bool,
+) -> Option<(&'static str, &'static str)> {
+    match state {
+        Some(api::WorkTargetState::ReportedRevisionPublic) | None => None,
+        Some(api::WorkTargetState::ReportedRevisionWithdrawn) => {
+            Some(("warn", "Đã thu hồi bản bị báo cáo"))
+        }
+        Some(api::WorkTargetState::NewerRevisionPublic) => {
+            Some(("info", "Đã có bản công khai mới"))
+        }
+        Some(api::WorkTargetState::NotPublic) => {
+            if suppressed {
+                None
+            } else {
+                Some(("neutral", "Không còn công khai"))
+            }
+        }
+        Some(api::WorkTargetState::Unknown) => Some(("neutral", "Chưa rõ trạng thái")),
+    }
+}
+
+/// Badge tone and label for a reported comment's current moderation state (#1460 AC-05).
+pub fn comment_state_badge(
+    state: Option<api::CommentTargetState>,
+    has_target: bool,
+) -> Option<(&'static str, &'static str)> {
+    match state {
+        Some(api::CommentTargetState::Public) => None,
+        Some(api::CommentTargetState::Hidden) => Some(("warn", "Nhận xét đã bị ẩn")),
+        Some(api::CommentTargetState::RemovedByModeration) => Some(("warn", "Nhận xét đã bị gỡ")),
+        Some(api::CommentTargetState::RemovedByAuthor) => Some(("neutral", "Người viết đã tự gỡ")),
+        Some(api::CommentTargetState::PendingReview) => Some(("info", "Nhận xét đang chờ duyệt")),
+        Some(api::CommentTargetState::Unknown) => Some(("neutral", "Chưa rõ trạng thái nhận xét")),
+        None if has_target => Some(("neutral", "Chưa rõ trạng thái nhận xét")),
+        None => None,
+    }
+}
+
+/// The object a content report points at when the App has not sent `target` yet (#1443 AC-09,
+/// #1460 AC-11). Keeps the short ID so two rows with the same reason stay distinguishable,
+/// without raw version labels.
 pub fn target_label(report: &StaffReportSummary) -> String {
     use crate::identity::short_id;
-    match (&report.comment_id, &report.work_id, report.observed_version) {
-        (Some(comment), _, Some(v)) => {
-            format!("Nhận xét {} · phiên bản đã thấy v{v}", short_id(comment))
+    match (&report.comment_id, &report.work_id) {
+        (Some(comment), _) => format!("Nhận xét {}", short_id(comment)),
+        (None, Some(work)) => format!("Tác phẩm {}", short_id(work)),
+        (None, None) => String::new(),
+    }
+}
+
+/// Unified display projection for a report row and detail header (#1443 AC-09, #1460 AC-01..08).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReportTargetView {
+    pub primary_title: String,
+    pub uses_reading_font: bool,
+    pub current_title_only: bool,
+    pub work_author: Option<PersonDisplay>,
+    pub comment_author: Option<PersonDisplay>,
+    pub state_badge: Option<(&'static str, &'static str)>,
+    pub public_work_url: Option<String>,
+    pub legacy_target_label: Option<String>,
+    pub is_comment: bool,
+    pub is_content: bool,
+}
+
+pub fn target_view(report: &StaffReportSummary) -> ReportTargetView {
+    let is_comment = report.kind == "content_comment";
+    let is_content = matches!(report.kind.as_str(), "content_work" | "content_comment");
+    if !is_content {
+        return ReportTargetView {
+            primary_title: format!(
+                "{} · {}",
+                kind_label(&report.kind),
+                reason_label(&report.reason)
+            ),
+            uses_reading_font: false,
+            current_title_only: false,
+            work_author: None,
+            comment_author: None,
+            state_badge: None,
+            public_work_url: None,
+            legacy_target_label: None,
+            is_comment: false,
+            is_content: false,
+        };
+    }
+
+    let Some(target) = report.target.as_ref() else {
+        let legacy = target_label(report);
+        return ReportTargetView {
+            primary_title: format!(
+                "{} · {}",
+                kind_label(&report.kind),
+                reason_label(&report.reason)
+            ),
+            uses_reading_font: false,
+            current_title_only: false,
+            work_author: None,
+            comment_author: None,
+            state_badge: None,
+            public_work_url: None,
+            legacy_target_label: (!legacy.is_empty()).then_some(legacy),
+            is_comment,
+            is_content: true,
+        };
+    };
+
+    let title = target
+        .work_title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let disclosed = title.is_some()
+        || target.work_author.is_some()
+        || target.comment_author.is_some()
+        || target.work_public_path.is_some()
+        || matches!(
+            target.work_state,
+            Some(
+                api::WorkTargetState::ReportedRevisionPublic
+                    | api::WorkTargetState::NewerRevisionPublic
+            )
+        );
+    let current_title_only =
+        title.is_some() && target.work_title_matches_reported_revision == Some(false);
+    let public_work_url = public_work_href(target.work_public_path.as_deref());
+
+    if is_comment {
+        let (primary_title, uses_reading_font) = match title {
+            Some(t) => (format!("Nhận xét trong “{t}”"), true),
+            None if disclosed => ("Nhận xét trong tác phẩm không có tiêu đề".to_owned(), false),
+            None => (
+                "Nhận xét trong tác phẩm không còn công khai".to_owned(),
+                false,
+            ),
+        };
+        let (comment_author, work_author) = if disclosed {
+            (
+                Some(person_display(
+                    target.comment_author.as_ref(),
+                    MissingPersonKind::CommentAuthor,
+                )),
+                Some(person_display(
+                    target.work_author.as_ref(),
+                    MissingPersonKind::WorkAuthor,
+                )),
+            )
+        } else {
+            (None, None)
+        };
+        ReportTargetView {
+            primary_title,
+            uses_reading_font,
+            current_title_only,
+            work_author,
+            comment_author,
+            state_badge: comment_state_badge(target.comment_state, true),
+            public_work_url,
+            legacy_target_label: None,
+            is_comment: true,
+            is_content: true,
         }
-        (Some(comment), _, None) => format!("Nhận xét {}", short_id(comment)),
-        (None, Some(work), Some(v)) => {
-            format!("Tác phẩm {} · quyết định đã thấy v{v}", short_id(work))
+    } else {
+        let (primary_title, uses_reading_font) = match title {
+            Some(t) => (t.to_owned(), true),
+            None if disclosed => ("Tác phẩm không có tiêu đề".to_owned(), false),
+            None => ("Tác phẩm không còn công khai".to_owned(), false),
+        };
+        let work_author = disclosed
+            .then(|| person_display(target.work_author.as_ref(), MissingPersonKind::WorkAuthor));
+        ReportTargetView {
+            primary_title,
+            uses_reading_font,
+            current_title_only,
+            work_author,
+            comment_author: None,
+            state_badge: work_state_badge(target.work_state, !disclosed),
+            public_work_url,
+            legacy_target_label: None,
+            is_comment: false,
+            is_content: true,
         }
-        (None, Some(work), None) => format!("Tác phẩm {}", short_id(work)),
-        (None, None, _) => "Không gắn đối tượng nội dung".into(),
     }
 }
 
@@ -339,18 +643,23 @@ pub fn role_display_label(raw: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// Actor display name, falling back to a shortened ID or “Hệ thống” when absent.
+/// Actor display name, never substituting a UUID or short ID. Returns “Hệ thống” only when
+/// `actor_id` is absent (system decision without an actor).
 pub fn actor_display_name(actor: Option<&api::PersonRef>, actor_id: Option<&str>) -> String {
-    if let Some(name) = actor
-        .map(|person| person.display_name.trim())
-        .filter(|name| !name.is_empty())
-    {
-        return name.to_owned();
+    if let Some(person) = actor {
+        if person.standing == "deleted" {
+            return "Tài khoản đã xóa".into();
+        }
+        let name = person.display_name.trim();
+        if !name.is_empty() {
+            return name.to_owned();
+        }
     }
-    actor_id
-        .filter(|id| !id.is_empty())
-        .map(crate::identity::short_id)
-        .unwrap_or_else(|| "Hệ thống".into())
+    if actor_id.is_none_or(|id| id.trim().is_empty()) {
+        "Hệ thống".into()
+    } else {
+        MissingPersonKind::Handler.label().to_owned()
+    }
 }
 
 /// Combines viewer ownership (“Bạn”) and role label for the decision/result metadata line.
@@ -570,6 +879,7 @@ mod tests {
             status: status.into(),
             version,
             created_at: "2026-12-01T00:00:00Z".into(),
+            target: None,
         }
     }
 
@@ -935,5 +1245,307 @@ mod tests {
             draft_after_reconcile(Some("  Nháp  "), Some(&Reconciled::NotWritten), true),
             None
         );
+    }
+
+    #[test]
+    fn person_display_never_substitutes_uuid_or_bare_at() {
+        let uuid = "0194b1a2-7c00-7abc-8def-11223344a001";
+        let active = api::PersonRef {
+            principal_id: uuid.into(),
+            display_name: " Nguyễn An ".into(),
+            handle: Some("nguyenan".into()),
+            avatar: None,
+            standing: "active".into(),
+        };
+        let shown = person_display(Some(&active), MissingPersonKind::Reporter);
+        assert_eq!(shown.name, "Nguyễn An");
+        assert_eq!(shown.handle.as_deref(), Some("@nguyenan"));
+        assert_eq!(
+            shown.member_href.as_deref(),
+            Some("/members/0194b1a2-7c00-7abc-8def-11223344a001")
+        );
+        assert!(!shown.is_deleted);
+
+        let no_handle = api::PersonRef {
+            handle: Some("   ".into()),
+            ..active.clone()
+        };
+        let shown_no_handle = person_display(Some(&no_handle), MissingPersonKind::Handler);
+        assert_eq!(shown_no_handle.name, "Nguyễn An");
+        assert_eq!(shown_no_handle.handle, None);
+        assert!(shown_no_handle.member_href.is_some());
+
+        let deleted = api::PersonRef {
+            standing: "deleted".into(),
+            ..active.clone()
+        };
+        let shown_deleted = person_display(Some(&deleted), MissingPersonKind::Handler);
+        assert_eq!(shown_deleted.name, "Tài khoản đã xóa");
+        assert_eq!(shown_deleted.handle, None);
+        assert_eq!(shown_deleted.member_href, None);
+        assert_eq!(shown_deleted.avatar, None);
+        assert!(shown_deleted.is_deleted);
+
+        let blank_name = api::PersonRef {
+            display_name: "   ".into(),
+            ..active
+        };
+        let shown_blank = person_display(Some(&blank_name), MissingPersonKind::WorkAuthor);
+        assert_eq!(shown_blank.name, "Không rõ tác giả");
+        assert_eq!(shown_blank.member_href, None);
+        assert!(!shown_blank.name.contains(uuid));
+
+        for (kind, expected) in [
+            (MissingPersonKind::Reporter, "Không rõ người gửi"),
+            (MissingPersonKind::Handler, "Không rõ người xử lý"),
+            (MissingPersonKind::WorkAuthor, "Không rõ tác giả"),
+            (MissingPersonKind::CommentAuthor, "Không rõ người viết"),
+        ] {
+            let missing = person_display(None, kind);
+            assert_eq!(missing.name, expected);
+            assert_eq!(missing.member_href, None);
+            assert_eq!(missing.handle, None);
+        }
+
+        assert_eq!(actor_display_name(None, Some(uuid)), "Không rõ người xử lý");
+        assert_eq!(actor_display_name(None, None), "Hệ thống");
+        assert_eq!(
+            actor_display_name(Some(&deleted), Some(uuid)),
+            "Tài khoản đã xóa"
+        );
+    }
+
+    #[test]
+    fn report_event_role_comes_only_from_moderator_grant() {
+        let mut with_grant = event(2, "escalated", "mod-1");
+        with_grant.moderator_grant_id = Some("grant-1".into());
+        assert_eq!(
+            report_event_role_label(&with_grant),
+            Some("Kiểm duyệt viên")
+        );
+
+        let without_grant = event(3, "actioned", "adm-1");
+        assert_eq!(report_event_role_label(&without_grant), None);
+
+        let mut blank_grant = event(3, "actioned", "adm-1");
+        blank_grant.moderator_grant_id = Some("   ".into());
+        assert_eq!(report_event_role_label(&blank_grant), None);
+    }
+
+    #[test]
+    fn filter_scope_note_only_shows_when_filtering_with_unloaded_pages() {
+        assert!(show_filter_scope_note(StatusFilter::Open, true, 5));
+        assert!(!show_filter_scope_note(StatusFilter::All, true, 5));
+        assert!(!show_filter_scope_note(StatusFilter::Open, false, 5));
+        assert!(!show_filter_scope_note(StatusFilter::Open, true, 0));
+    }
+
+    #[test]
+    fn legacy_target_label_keeps_short_id_without_version_text() {
+        let mut work = summary_of("content_work", "escalated", 2);
+        work.work_id = Some("0194b1a2-7c00-7abc-8def-11223344a001".into());
+        let work_lbl = target_label(&work);
+        assert_eq!(work_lbl, "Tác phẩm …3344a001");
+        assert!(!work_lbl.contains("quyết định đã thấy"));
+        assert!(!work_lbl.contains("v2"));
+
+        let mut comment = summary_of("content_comment", "escalated", 2);
+        comment.comment_id = Some("0194b1a2-7c00-7abc-8def-11223344b002".into());
+        let comment_lbl = target_label(&comment);
+        assert_eq!(comment_lbl, "Nhận xét …3344b002");
+        assert!(!comment_lbl.contains("phiên bản đã thấy"));
+        assert!(!comment_lbl.contains("v2"));
+
+        let mut feedback = summary_of("account_privacy_tech", "open", 1);
+        feedback.work_id = None;
+        feedback.comment_id = None;
+        assert_eq!(target_label(&feedback), "");
+    }
+
+    #[test]
+    fn public_work_href_only_allows_clean_internal_work_paths() {
+        assert_eq!(
+            public_work_href(Some("/w/33333333-3333-4333-8333-333333333333/mua-thu")),
+            Some("https://vink.forum/w/33333333-3333-4333-8333-333333333333/mua-thu".into())
+        );
+        for invalid in [
+            None,
+            Some(""),
+            Some("/w/"),
+            Some("https://evil.test/w/1"),
+            Some("//evil.test/w/1"),
+            Some("/w/../members/1"),
+            Some("/w/1?x=2"),
+            Some("/w/1#frag"),
+            Some("/w/1\\2"),
+            Some("/w/1 2"),
+            Some("/tac-pham/1"),
+        ] {
+            assert_eq!(public_work_href(invalid), None, "{invalid:?}");
+        }
+    }
+
+    #[test]
+    fn target_view_projects_work_comment_suppressed_and_legacy_reports() {
+        let author = api::PersonRef {
+            principal_id: "u-author".into(),
+            display_name: "Nguyễn An".into(),
+            handle: Some("nguyenan".into()),
+            avatar: None,
+            standing: "active".into(),
+        };
+        let commenter = api::PersonRef {
+            principal_id: "u-commenter".into(),
+            display_name: "Thanh Hà".into(),
+            handle: Some("thanhha".into()),
+            avatar: None,
+            standing: "active".into(),
+        };
+
+        // Public work with current title mismatch
+        let mut work = summary_of("content_work", "escalated", 2);
+        work.target = Some(api::ReportTarget {
+            work_title: Some("Mưa trên phố cũ".into()),
+            work_title_matches_reported_revision: Some(false),
+            work_author: Some(author.clone()),
+            comment_author: None,
+            work_state: Some(api::WorkTargetState::NewerRevisionPublic),
+            comment_state: None,
+            work_public_path: Some("/w/w1/mua-tren-pho-cu".into()),
+        });
+        let wv = target_view(&work);
+        assert_eq!(wv.primary_title, "Mưa trên phố cũ");
+        assert!(wv.uses_reading_font);
+        assert!(wv.current_title_only);
+        assert_eq!(wv.work_author.as_ref().unwrap().name, "Nguyễn An");
+        assert_eq!(wv.state_badge, Some(("info", "Đã có bản công khai mới")));
+        assert_eq!(
+            wv.public_work_url.as_deref(),
+            Some("https://vink.forum/w/w1/mua-tren-pho-cu")
+        );
+        assert_eq!(wv.legacy_target_label, None);
+
+        // Work with withdrawn state vs reported public vs unknown
+        for (state, expected) in [
+            (api::WorkTargetState::ReportedRevisionPublic, None),
+            (
+                api::WorkTargetState::ReportedRevisionWithdrawn,
+                Some(("warn", "Đã thu hồi bản bị báo cáo")),
+            ),
+            (
+                api::WorkTargetState::NewerRevisionPublic,
+                Some(("info", "Đã có bản công khai mới")),
+            ),
+            (
+                api::WorkTargetState::NotPublic,
+                Some(("neutral", "Không còn công khai")),
+            ),
+            (
+                api::WorkTargetState::Unknown,
+                Some(("neutral", "Chưa rõ trạng thái")),
+            ),
+        ] {
+            assert_eq!(work_state_badge(Some(state), false), expected);
+        }
+        assert_eq!(
+            work_state_badge(Some(api::WorkTargetState::NotPublic), true),
+            None
+        );
+
+        // Untitled disclosed work with missing author
+        work.target = Some(api::ReportTarget {
+            work_title: Some("   ".into()),
+            work_title_matches_reported_revision: Some(true),
+            work_author: None,
+            comment_author: None,
+            work_state: Some(api::WorkTargetState::ReportedRevisionPublic),
+            comment_state: None,
+            work_public_path: Some("/w/w1/bai".into()),
+        });
+        let untitled = target_view(&work);
+        assert_eq!(untitled.primary_title, "Tác phẩm không có tiêu đề");
+        assert!(!untitled.uses_reading_font);
+        assert!(!untitled.current_title_only);
+        assert_eq!(
+            untitled.work_author.as_ref().unwrap().name,
+            "Không rõ tác giả"
+        );
+        assert_eq!(untitled.state_badge, None);
+
+        // Suppressed (MOD-15) work
+        work.target = Some(api::ReportTarget {
+            work_title: None,
+            work_title_matches_reported_revision: None,
+            work_author: None,
+            comment_author: None,
+            work_state: Some(api::WorkTargetState::NotPublic),
+            comment_state: None,
+            work_public_path: None,
+        });
+        let suppressed = target_view(&work);
+        assert_eq!(suppressed.primary_title, "Tác phẩm không còn công khai");
+        assert_eq!(suppressed.work_author, None);
+        assert_eq!(suppressed.state_badge, None);
+        assert_eq!(suppressed.public_work_url, None);
+
+        // Comment states
+        for (state, expected) in [
+            (Some(api::CommentTargetState::Public), None),
+            (
+                Some(api::CommentTargetState::Hidden),
+                Some(("warn", "Nhận xét đã bị ẩn")),
+            ),
+            (
+                Some(api::CommentTargetState::RemovedByModeration),
+                Some(("warn", "Nhận xét đã bị gỡ")),
+            ),
+            (
+                Some(api::CommentTargetState::RemovedByAuthor),
+                Some(("neutral", "Người viết đã tự gỡ")),
+            ),
+            (
+                Some(api::CommentTargetState::PendingReview),
+                Some(("info", "Nhận xét đang chờ duyệt")),
+            ),
+            (
+                Some(api::CommentTargetState::Unknown),
+                Some(("neutral", "Chưa rõ trạng thái nhận xét")),
+            ),
+            (None, Some(("neutral", "Chưa rõ trạng thái nhận xét"))),
+        ] {
+            assert_eq!(comment_state_badge(state, true), expected);
+        }
+
+        let mut comment = summary_of("content_comment", "escalated", 2);
+        comment.target = Some(api::ReportTarget {
+            work_title: Some("Một ngày tháng Ba".into()),
+            work_title_matches_reported_revision: None,
+            work_author: Some(author),
+            comment_author: Some(commenter),
+            work_state: None,
+            comment_state: Some(api::CommentTargetState::Hidden),
+            work_public_path: None,
+        });
+        let cv = target_view(&comment);
+        assert_eq!(cv.primary_title, "Nhận xét trong “Một ngày tháng Ba”");
+        assert!(cv.uses_reading_font);
+        assert_eq!(cv.comment_author.as_ref().unwrap().name, "Thanh Hà");
+        assert_eq!(cv.work_author.as_ref().unwrap().name, "Nguyễn An");
+        assert_eq!(cv.state_badge, Some(("warn", "Nhận xét đã bị ẩn")));
+
+        // Legacy App (`target: None`)
+        let legacy_work = summary_of("content_work", "escalated", 2);
+        let lv = target_view(&legacy_work);
+        assert_eq!(lv.primary_title, "Báo cáo tác phẩm · Spam");
+        assert_eq!(lv.legacy_target_label.as_deref(), Some("Tác phẩm w1"));
+        assert!(!lv.uses_reading_font);
+
+        // Account feedback
+        let mut fb = summary_of("account_privacy_tech", "open", 1);
+        fb.work_id = None;
+        let fv = target_view(&fb);
+        assert_eq!(fv.primary_title, "Phản hồi tài khoản · Spam");
+        assert!(!fv.is_content);
+        assert_eq!(fv.legacy_target_label, None);
     }
 }

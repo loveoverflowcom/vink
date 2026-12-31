@@ -253,41 +253,47 @@ Hai luồng Staff khác nhau cùng đổ về một hộp: phản hồi tài kho
 (`GET /staff/moderation/reports`). Màn gửi báo cáo ở Product Web và hàng chờ Product Moderator thuộc phạm vi riêng.
 Bản nháp giữ phương án **B** (danh sách mở trang chi tiết riêng) như PR 1–2.
 
-Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01 của #881, A-16). Cập nhật #1459 theo đề xuất R4 (`#1462`, `DESIGN_PROPOSED`, chưa có chữ ký duyệt giao diện của chủ sản phẩm): bỏ ô nhập phiên bản quyết định nội bộ và dialog cũ, thay bằng khu Kết luận trực tiếp theo năm trạng thái cùng liên kết “Về báo cáo” qua tham số `?from=/feedback/escalated/:id` đã kiểm tra (`CHOICE-01` của #1459). Quy tắc đóng báo cáo “Sửa sai → Từ chối” và “Đóng do nội dung đã thay đổi” thuộc #1461 (chưa triển khai ở đây).
+Ghép thật ở #881 (`apps/vink-admin-web`, `/feedback`): giữ trang chi tiết riêng, nhưng thay hộp gộp có chip loại bằng hai tab theo luồng (CHOICE-01 của #881, A-16). Cập nhật #1459 theo đề xuất R4 (`#1462`, `DESIGN_PROPOSED`, chưa có chữ ký duyệt giao diện của chủ sản phẩm): bỏ ô nhập phiên bản quyết định nội bộ và dialog cũ, thay bằng khu Kết luận trực tiếp theo năm trạng thái cùng liên kết “Về báo cáo” qua tham số `?from=/feedback/escalated/:id` đã kiểm tra (`CHOICE-01` của #1459). Cập nhật #1443 và phần Admin của #1460: dùng tên người (ảnh, tên, `@địa chỉ`, nhãn “Kiểm duyệt viên” chỉ khi có `moderator_grant_id`), hàng phẳng không nền riêng như Thành viên, tiêu đề/tác giả/trạng thái nội dung từ `ReportTarget` (#1469), liên kết tác giả tách khỏi liên kết mở báo cáo, và nút “Xem tác phẩm” khi đang có bản công khai. Email tác giả chờ #1463; `UX-02` (“Đã có bản công khai mới”) và `UX-06` (không hiện người chuyển lên trên hàng) đang giữ theo R4 đến khi chủ sản phẩm chốt #1462. Quy tắc đóng báo cáo “Sửa sai → Từ chối” và “Đóng do nội dung đã thay đổi” thuộc #1461 (chưa triển khai ở đây).
 
 ```text
-LayoutSpec: Vink Admin · Phản hồi (cập nhật #1459 theo R4) — bỏ nhập phiên bản quyết định → dẫn đúng trang kiểm duyệt → quay về đúng báo cáo (DESIGN_PROPOSED; chủ sản phẩm chưa duyệt giao diện R4)
-Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc, mở đúng phản hồi, đọc lý do chuyển lên, xử lý nội dung
-  bên trang Kiểm duyệt & AI rồi quay lại đúng báo cáo để ghi kết luận.
-Intent: gỡ nội dung và đóng báo cáo là hai lệnh riêng; không bắt Admin hiểu số phiên bản nội bộ; chỉ hiện nút kết luận mà trạng thái
-  dữ liệu cho phép; giữ lý do viết dở trong bộ nhớ trang theo tài khoản (không ghi vào storage hay URL).
-Sources: apps/vink-admin-web/src/feedback/{state.rs,detail_page.rs,mod.rs}, apps/vink-admin-web/src/moderation/{mod.rs,work_page.rs,work_case_page.rs,comment_page.rs},
-  apps/vink-admin-web/src/drafts.rs, services/vink-app/src/persistence/reports.rs (`recorded_action`), #1459, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
+LayoutSpec: Vink Admin · Phản hồi (cập nhật #1443, #1459, #1460 Admin theo R4) — hàng phẳng có tiêu đề/tác giả/trạng thái, tên người thay mã ID, khu Kết luận dẫn đúng trang kiểm duyệt (DESIGN_PROPOSED; chủ sản phẩm chưa duyệt giao diện R4)
+Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc, nhận diện ngay nội dung bị báo cáo trên danh sách, mở đúng phản hồi,
+  đọc lý do chuyển lên (tên người xử lý, không mã kỹ thuật), xử lý nội dung bên trang Kiểm duyệt & AI rồi quay lại đúng báo cáo để ghi kết luận.
+Intent: gỡ nội dung và đóng báo cáo là hai lệnh riêng; không bắt Admin đọc UUID hay số phiên bản nội bộ trên mặt chính; chỉ hiện nút kết luận
+  mà trạng thái dữ liệu cho phép; giữ lý do viết dở trong bộ nhớ trang theo tài khoản (không ghi vào storage hay URL).
+Sources: apps/vink-admin-web/src/feedback/{state.rs,inbox_page.rs,detail_page.rs,mod.rs}, apps/vink-admin-web/src/moderation/{mod.rs,work_page.rs,work_case_page.rs,comment_page.rs},
+  apps/vink-admin-web/src/drafts.rs, apps/vink-admin-web/src/api.rs (`ReportTarget`), services/vink-app/src/persistence/reports.rs (`recorded_action`), #1443, #1459, #1460, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
 References: R4 HTML prototype SHA-256 `46fd06715cc18a6a4e333a771d9b3803c6fdc96ba2c111f8342aa43510890a17` (`DESIGN_PROPOSED`, #1462).
 
 Screen #admin — trong vùng cuộn #main
   Column #feedback-page — hộp tiếp nhận
-    Region #feedback-heading — H1 “Phản hồi” + mô tả hai nguồn; nút “Đọc lại hộp” (#fb-reload)
-    Column #fb-queue-section — H2 “Hộp tiếp nhận”
-      Region #fb-kind-filters (role=group, nhãn “Loại”) — FilterChip: Tất cả loại · Phản hồi tài khoản · Báo cáo tác phẩm · Báo cáo nhận xét
+    Region #feedback-heading — H1 “Phản hồi”
+    Column #fb-queue-section — H2 “Hộp tiếp nhận theo luồng”
+      Region #fb-tabs — Tabs: Phản hồi tài khoản · Báo cáo chuyển lên + nút “Đọc lại hộp” (#fb-reload)
       Region #fb-status-filters (role=group, nhãn “Trạng thái”) — FilterChip: Mọi trạng thái · Cần xử lý · Đã xử lý · Đã bỏ qua
-      Region #fb-summary (role=status, aria-live=polite) — số mục đã tải, còn trang hay hết
-      Region #fb-results — ContentRegion: danh sách | đang tải | hộp trống | không khớp bộ lọc (“Xóa bộ lọc”) | lỗi có “Thử lại”
-        List #fb-list → ListItem [data-fb-item=id, data-fb-kind, data-fb-status] → liên kết #fb-item-{id}:
-          loại · lý do người gửi chọn, đối tượng rút gọn + phiên bản, nhãn trạng thái, thời điểm gửi (không có lời người gửi)
+      Notice #fb-filter-scope — chỉ hiện khi đang lọc khác “Mọi trạng thái”, có dữ liệu và còn trang chưa tải
+      Region #fb-summary (visually-hidden, role=status khi có hàng, aria-live=polite) — tóm tắt số mục cho trình đọc màn hình
+      Region #fb-results — ContentRegion: danh sách | đang tải | hộp trống (một tiêu đề căn giữa) | không khớp bộ lọc (“Xóa bộ lọc”) | lỗi có “Thử lại”
+        List #fb-list (hàng phẳng ngăn bằng đường 1 px, không nền riêng) → ListItem [data-fb-item=id, data-fb-kind, data-fb-status] → `.vk-admin-row--feedback`:
+          - Báo cáo nội dung có `target`: liên kết chính `#fb-item-{id}` (kéo phủ cả hàng, Literata khi có tiêu đề) gồm tiêu đề hoặc “Nhận xét trong “{tên bài}”” / “Tác phẩm không có tiêu đề” / “Tác phẩm không còn công khai”; dòng phụ tác giả/người viết là liên kết riêng không lồng trong liên kết chính; dòng meta gồm lý do và giờ; nhãn trạng thái nội dung (UX-02 giữ “Đã có bản công khai mới” theo R4) và nhãn trạng thái báo cáo (không có `hồ sơ v…`, UUID hay người báo cáo; UX-06 theo R4 chưa hiện người chuyển lên).
+          - App cũ thiếu `target`: giữ mã rút gọn đối tượng ở dòng phụ (không có “quyết định đã thấy v…” / “phiên bản đã thấy v…”).
+          - Phản hồi tài khoản: loại · lý do, giờ, nhãn loại/lý do và nhãn trạng thái.
         Region #fb-more — “Tải thêm” | ListEnd
 
   Column #feedback-detail-page — chi tiết một phản hồi
     Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi / báo cáo” (#fb-reload-detail)
-    Region #feedback-detail-heading — H1 “<loại> · <lý do>”
+    Region #fb-status — nhãn loại, nhãn trạng thái, nhãn trạng thái nội dung nếu có (không có “hồ sơ v…”)
+    Note #fb-current-title-note — “Tiêu đề hiện tại” khi `work_title_matches_reported_revision = false`
+    Region #feedback-detail-heading — H1 tiêu đề nội dung (Literata khi có tiêu đề) hoặc “<loại> · <lý do>”
+    Region #fb-target-people (báo cáo nội dung khi được phép lộ) — tác giả bài viết / người viết nhận xét (ảnh, tên, `@địa chỉ`, liên kết hồ sơ; thiếu thì “Không rõ tác giả” / “Không rõ người viết”; đã xóa thì “Tài khoản đã xóa” không liên kết). Email tác giả chờ #1463.
+    Action #fb-view-public-work — nút “Xem tác phẩm” mở `https://vink.forum/w/...` ở tab mới, chỉ hiện khi có `work_public_path`
     InlineNotice #fb-stale-notice — khi đọc lại sau 409 hoặc mất ACK bị lỗi: khóa quyết định, nút “Đọc lại báo cáo” (#fb-stale-reload)
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
-    Region #fb-status — StatusBadge trạng thái + phiên bản CAS
-    Region #fb-reporter — tên người gửi (liên kết hồ sơ), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` và mã hồ sơ rút gọn (`…xxxxxxxx`)
-    DescriptionList #fb-facts — loại, lý do, đối tượng liên kết rút gọn (`#fb-goto-work` / `#fb-goto-comment` mang `?from=` khi là báo cáo chuyển lên), phiên bản đã thấy
+    Region #fb-reporter — ảnh, tên người gửi (liên kết hồ sơ; thiếu → “Không rõ người gửi”; đã xóa → “Tài khoản đã xóa” không liên kết), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` nếu có (không có mã hồ sơ rút gọn)
+    DescriptionList #fb-facts — loại, lý do, liên kết kiểm duyệt `#fb-goto-work` / `#fb-goto-comment` bằng chữ đọc được (chỉ dùng mã rút gọn khi App cũ thiếu `target`; mang `?from=` khi là báo cáo chuyển lên; không có “Phiên bản đã thấy”)
     Disclosure #fb-reference (“Thông tin đối chiếu”, gập sẵn) — mã đầy đủ của hồ sơ, người gửi, tác phẩm, bản gửi, nhận xét, người xử lý và quyền theo từng phiên bản. Mỗi mã có nút sao chép riêng.
     Surface #fb-escalation (chỉ báo cáo nội dung) — H2 “Lý do chuyển lên Admin”: lý do của Moderator, hoặc “Người chuyển lên không ghi lý do”;
-      người chuyển + thời điểm
+      ảnh, tên, `@địa chỉ`, nhãn “Kiểm duyệt viên” chỉ khi có `moderator_grant_id`, và thời điểm (không in `actor=` hay `grant=`)
     Surface #fb-details — H2 “Lời người gửi”: chi tiết người gửi viết, hoặc “Người gửi không viết thêm chi tiết”
     Surface #fb-actions — H2 “Kết luận” (`#fb-actions-heading`, `tabindex="-1"`)
       Region #fb-outcome (tabindex -1) → #fb-notice — thông báo kết quả / lỗi gửi không gắn với trường
@@ -299,8 +305,8 @@ Screen #admin — trong vùng cuộn #main
         3. Có nhiều quyết định phù hợp: nhóm radio `#fb-candidates` (“Chọn quyết định làm căn cứ”, mỗi mục gồm hành động, người, vai trò, giờ thiết bị như thẻ đơn (dự phòng có nhãn UTC); không dùng nhãn “v…”) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
         4. Không tải được lịch sử: `#fb-candidates` lỗi “Chưa tải được quyết định.” + “Thử lại” (`#fb-candidates-retry`, Tonal) + “Bỏ qua báo cáo” (`#fb-open-dismiss`); không nói “chưa có quyết định” và không hiện “Ghi đã xử lý”
         5. Người khác vừa kết luận / mất ACK: tự đọc lại hồ sơ (không tự gửi lần hai); nếu đã ghi đúng kết luận của mình thì xóa nháp. Nếu người khác đã ghi thì hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) trên thẻ `#fb-resolution`, giữ lý do đang viết trong `<details id="fb-unsent-draft" open>` (“Lý do bạn đang viết”) kèm nút “Sao chép” (`#fb-copy-draft`). Nếu đọc lại lỗi thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
-      - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, vai trò/“Bạn”, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal)
-    Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (chuyển lên, đã xử lý, bỏ qua; người thực hiện, lý do, phiên bản) | #fb-history-empty
+      - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, nhãn “Kiểm duyệt viên” khi có `moderator_grant_id` và “Bạn” khi là mình, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal)
+    Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (tên bước không kèm `v…`, thời điểm, người thực hiện kèm ảnh/`@địa chỉ`/nhãn “Kiểm duyệt viên” khi có `moderator_grant_id`, lý do; không in `actor=`/`grant=`/`quyết định liên quan v…`) | #fb-history-empty
 
   Trang kiểm duyệt đích (`/moderation/works/:id`, `/moderation/cases/:id`, `/moderation/comments/:id`)
     - Khi `?from=` là đường dẫn báo cáo chuyển lên hợp lệ trong Vink Admin (`/feedback/escalated/<id>`): liên kết quay lại đổi thành “Về báo cáo” (`show_destination=true`) và giữ `?from=` khi mở ca can thiệp hoặc mở trang tác phẩm từ ca.

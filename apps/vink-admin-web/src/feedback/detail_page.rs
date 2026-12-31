@@ -21,20 +21,19 @@ use vink_ui::{
 
 use super::FeedbackStore;
 use super::state::{
-    DecisionCandidate, InboxTab, Reconciled, actor_display_name, actor_role_prefix,
+    DecisionCandidate, InboxTab, MissingPersonKind, PersonDisplay, Reconciled, actor_role_prefix,
     candidate_option_label, closed_disposition_title, closing_event, conflict_banner_copy,
     decision_candidates, disposition_label, draft_after_reconcile, draft_reason_key, escalation,
     is_open, item_dom_id, kind_label, moderation_target_path, needs_related_decision,
-    no_decision_copy, reason_label, reconcile, reconcile_selected_candidate, reported_by_viewer,
-    role_display_label, row_kind_pill, status_kind, status_label, with_report_return,
+    no_decision_copy, person_display, reason_label, reconcile, reconcile_selected_candidate,
+    report_event_role_label, reported_by_viewer, role_display_label, row_kind_pill, status_kind,
+    status_label, target_view, with_report_return,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
 };
 use crate::drafts::Drafts;
-use crate::identity::{
-    CopyButton, ReferenceBlock, ReferenceRow, avatar_image, email_display, short_id,
-};
+use crate::identity::{CopyButton, ReferenceBlock, ReferenceRow, avatar_image, email_display};
 use crate::members::browser_back;
 use crate::moderation::shared::{ActionNotice, ActionNoticeView};
 use crate::moderation::state::{InFlightGuard, MAX_DECISION_REASON, decision_reason_error};
@@ -126,6 +125,53 @@ pub fn ReportDetailPage() -> impl IntoView {
     }
 }
 
+fn render_person_chip(
+    person: PersonDisplay,
+    role_label: Option<&'static str>,
+    is_viewer: bool,
+    occurred_at: Option<String>,
+) -> AnyView {
+    let image = Signal::stored(avatar_image(person.avatar.as_ref()));
+    let role_prefix = actor_role_prefix(is_viewer, role_label);
+    let has_sub = person.handle.is_some() || role_prefix.is_some() || occurred_at.is_some();
+    let sub = has_sub.then(|| {
+        let mut parts: Vec<String> = Vec::new();
+        if let Some(handle) = person.handle {
+            parts.push(handle);
+        }
+        if let Some(prefix) = role_prefix {
+            parts.push(prefix);
+        }
+        let prefix_text = parts.join(" · ");
+        let has_prefix = !prefix_text.is_empty();
+        view! {
+            <span class="vk-admin-decision-person__sub">
+                {has_prefix.then(|| view! { <span>{prefix_text}</span> })}
+                {(has_prefix && occurred_at.is_some()).then_some(" · ")}
+                {occurred_at.map(|ts| view! { <Timestamp instant=ts mode=TimeMode::Absolute /> })}
+            </span>
+        }
+    });
+    let body = view! {
+        <Avatar
+            name=person.name.clone()
+            identity_key=person.identity_key
+            image=image
+            size=AvatarSize::Small
+            kind=AvatarKind::Account
+            decorative=true
+        />
+        <span class="vk-admin-decision-person__text">
+            <span class="vk-admin-decision-person__name">{person.name}</span>
+            {sub}
+        </span>
+    };
+    match person.member_href {
+        Some(href) => view! { <a class="vk-admin-decision-person" href=href>{body}</a> }.into_any(),
+        None => view! { <div class="vk-admin-decision-person">{body}</div> }.into_any(),
+    }
+}
+
 fn actor_row(
     actor: Option<api::PersonRef>,
     actor_id: String,
@@ -133,33 +179,25 @@ fn actor_row(
     role: Option<String>,
     occurred_at: String,
 ) -> AnyView {
-    let display_name = actor_display_name(actor.as_ref(), Some(&actor_id));
-    let image = Signal::stored(avatar_image(actor.as_ref().and_then(|p| p.avatar.as_ref())));
-    let role_prefix = actor_role_prefix(is_viewer, role_display_label(role.as_deref()));
-    let has_member_link = actor.is_some() && !actor_id.is_empty();
-    let member_href = format!("/members/{actor_id}");
-    let body = view! {
-        <Avatar
-            name=display_name.clone()
-            identity_key=actor_id
-            image=image
-            size=AvatarSize::Small
-            kind=AvatarKind::Account
-            decorative=true
-        />
-        <span class="vk-admin-decision-person__text">
-            <span class="vk-admin-decision-person__name">{display_name}</span>
-            <span class="vk-admin-decision-person__sub">
-                {role_prefix.map(|prefix| view! { <span>{prefix}" · "</span> })}
-                <Timestamp instant=occurred_at mode=TimeMode::Absolute />
-            </span>
-        </span>
-    };
-    if has_member_link {
-        view! { <a class="vk-admin-decision-person" href=member_href>{body}</a> }.into_any()
+    let is_system = actor.is_none() && actor_id.trim().is_empty();
+    let person = if is_system {
+        PersonDisplay {
+            name: "Hệ thống".into(),
+            handle: None,
+            member_href: None,
+            avatar: None,
+            identity_key: "system".into(),
+            is_deleted: false,
+        }
     } else {
-        view! { <div class="vk-admin-decision-person">{body}</div> }.into_any()
-    }
+        person_display(actor.as_ref(), MissingPersonKind::Handler)
+    };
+    render_person_chip(
+        person,
+        role_display_label(role.as_deref()),
+        is_viewer,
+        Some(occurred_at),
+    )
 }
 
 #[component]
@@ -697,6 +735,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             {move || detail.get().map(|d| {
                 let report = d.report.clone();
                 let viewer = session.principal();
+                let viewer_for_escalation = viewer.clone();
+                let viewer_for_history = viewer.clone();
                 let recused = reported_by_viewer(&d, viewer.as_deref());
                 let open = is_open(&report.status);
                 let escalated = escalation(&d).cloned();
@@ -708,11 +748,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let details = d.staff.details.clone();
                 let reporter_id = d.staff.reporter_id.clone();
                 let reporter_ref = d.staff.reporter.clone();
-                let reporter_name = reporter_ref
-                    .as_ref()
-                    .map(|p| p.display_name.clone())
-                    .unwrap_or_else(|| "Thành viên".into());
-                let reporter_handle = reporter_ref.as_ref().and_then(|p| p.handle.clone());
+                let reporter_view = person_display(reporter_ref.as_ref(), MissingPersonKind::Reporter);
+                let reporter_avatar = Signal::stored(avatar_image(reporter_view.avatar.as_ref()));
                 let reporter_standing = reporter_ref
                     .as_ref()
                     .map(|p| p.standing.as_str())
@@ -726,7 +763,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let reporter_email_attr = reporter_email_state.state_attr();
                 let reporter_email_text = reporter_email_state.text().to_owned();
                 let reporter_copy_email = reporter_email_state.verified().map(str::to_owned);
-                let reporter_href = format!("/members/{reporter_id}");
                 let work_id_ref = report.work_id.clone();
                 let revision_id_ref = report.revision_id.clone();
                 let comment_id_ref = report.comment_id.clone();
@@ -753,22 +789,115 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     .flatten();
                 let report_for_retry = report.clone();
                 let report_for_empty = report.clone();
-                let title = format!("{} · {}", kind_label(&report.kind), reason_label(&report.reason));
+                let tv = target_view(&report);
+                let has_target = report.target.is_some();
+                let target_state_badge = tv.state_badge;
+                let current_title_only = tv.current_title_only;
+                let heading_reading = tv.uses_reading_font;
+                let heading_title = tv.primary_title.clone();
+                let target_work_author = tv.work_author.clone();
+                let target_comment_author = tv.comment_author.clone();
+                let target_public_url = tv.public_work_url.clone();
+                let facts_work_label = if has_target {
+                    if tv.is_comment {
+                        report
+                            .target
+                            .as_ref()
+                            .and_then(|t| t.work_title.as_deref())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                            .map(str::to_owned)
+                            .unwrap_or_else(|| "Mở kiểm duyệt tác phẩm".into())
+                    } else {
+                        tv.primary_title.clone()
+                    }
+                } else {
+                    super::state::target_label(&report)
+                };
+                let facts_comment_label = if has_target {
+                    "Mở kiểm duyệt nhận xét".to_owned()
+                } else {
+                    super::state::target_label(&report)
+                };
                 let (pill_kind, pill_label) = row_kind_pill(&report);
+                let reason_text = reason_label(&report.reason);
                 view! {
                     <Stack gap=Space::S6>
                         <header class="vk-admin-page__header">
                             <div class="vk-admin-row__badges" id="fb-status" data-fb-status=report.status.clone()>
                                 <span class="vk-admin-pill" data-kind=pill_kind>{pill_label}</span>
                                 <span class="vk-admin-pill" data-kind=status_kind(&report.status)>{status_label(&report.status)}</span>
-                                <span class="vk-admin-pill" data-kind="neutral">{format!("hồ sơ v{}", report.version)}</span>
+                                {target_state_badge.map(|(tone, label)| view! {
+                                    <span class="vk-admin-pill" data-kind=tone>{label}</span>
+                                })}
                             </div>
-                            <div id="feedback-detail-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                                <Heading level=HeadingLevel::H1 id="admin-page-title">{title}</Heading>
+                            {current_title_only.then(|| view! {
+                                <p id="fb-current-title-note" class="vk-admin-summary">"Tiêu đề hiện tại"</p>
+                            })}
+                            <div
+                                id="feedback-detail-heading"
+                                class="vk-admin-focus-anchor"
+                                class:vk-admin-detail-title--reading=heading_reading
+                                tabindex="-1"
+                            >
+                                <Heading level=HeadingLevel::H1 id="admin-page-title">{heading_title}</Heading>
                             </div>
+                            {(lane == ReportLane::Escalated && (target_work_author.is_some() || target_comment_author.is_some())).then(|| view! {
+                                <div id="fb-target-people" class="vk-admin-target-people">
+                                    {target_comment_author.map(|commenter| view! {
+                                        <div class="vk-admin-target-person">
+                                            <span class="vk-admin-summary">"Người viết nhận xét"</span>
+                                            {render_person_chip(commenter, None, false, None)}
+                                        </div>
+                                    })}
+                                    {target_work_author.map(|author| {
+                                        let label = if tv.is_comment { "Tác giả bài viết" } else { "Tác giả" };
+                                        view! {
+                                            <div class="vk-admin-target-person">
+                                                <span class="vk-admin-summary">{label}</span>
+                                                {render_person_chip(author, None, false, None)}
+                                            </div>
+                                        }
+                                    })}
+                                </div>
+                            })}
+                            {target_public_url.map(|url| view! {
+                                <div class="vk-admin-actions">
+                                    <LinkButton
+                                        attr:id="fb-view-public-work"
+                                        href=url
+                                        variant=ButtonVariant::Tonal
+                                        target=vink_ui::LinkTarget::NewTab
+                                    >"Xem tác phẩm"</LinkButton>
+                                </div>
+                            })}
+                            {(lane == ReportLane::Escalated).then(|| view! {
+                                <p class="vk-admin-person__handle vk-admin-case-meta">
+                                    {format!("{reason_text} · ")}
+                                    <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                                </p>
+                            })}
                             <div id="fb-reporter" class="vk-admin-reporter">
+                                <Avatar
+                                    name=reporter_view.name.clone()
+                                    identity_key=reporter_view.identity_key.clone()
+                                    image=reporter_avatar
+                                    size=AvatarSize::Small
+                                    kind=AvatarKind::Account
+                                    decorative=true
+                                />
                                 <div class="vk-admin-reporter__identity">
-                                    <a class="vk-admin-reporter__name" href=reporter_href>{reporter_name}</a>
+                                    {(lane == ReportLane::Escalated).then(|| view! {
+                                        <span class="vk-admin-summary">"Người gửi báo cáo"</span>
+                                    })}
+                                    {match reporter_view.member_href {
+                                        Some(href) => view! {
+                                            <a class="vk-admin-reporter__name" href=href>{reporter_view.name}</a>
+                                        }.into_any(),
+                                        None => view! {
+                                            <span class="vk-admin-reporter__name vk-admin-reporter__name--plain">{reporter_view.name}</span>
+                                        }.into_any(),
+                                    }}
                                     <span class="vk-admin-copy-row">
                                         <span
                                             id="fb-reporter-email"
@@ -789,14 +918,21 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                             }
                                         })}
                                     </span>
-                                    <p class="vk-admin-person__handle vk-admin-case-meta">
-                                        {reporter_handle.map(|h| view! {
-                                            <span id="fb-reporter-handle">{format!("@{h}")}</span>
-                                            " · "
-                                        })}
-                                        {format!("Hồ sơ {} · ", short_id(&report.report_id))}
-                                        <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
-                                    </p>
+                                    {(reporter_view.handle.is_some() || lane == ReportLane::Feedback).then(|| {
+                                        let handle = reporter_view.handle.clone();
+                                        let show_sep = handle.is_some() && lane == ReportLane::Feedback;
+                                        view! {
+                                            <p class="vk-admin-person__handle vk-admin-case-meta">
+                                                {handle.map(|h| view! {
+                                                    <span id="fb-reporter-handle">{h}</span>
+                                                })}
+                                                {show_sep.then_some(" · ")}
+                                                {(lane == ReportLane::Feedback).then(|| view! {
+                                                    <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
+                                                })}
+                                            </p>
+                                        }
+                                    })}
                                 </div>
                             </div>
                         </header>
@@ -839,17 +975,17 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                 <Stack gap=Space::S2>
                                                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="fb-escalation-title">"Lý do chuyển lên Admin"</Heading>
                                                     {match escalated {
-                                                        Some(event) => view! {
-                                                            <Text role=TypeRole::Body>
-                                                                {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
-                                                            </Text>
-                                                            <p class="vk-admin-summary">
-                                                                <span class="vk-admin-code">{format!("actor={}", short_id(&event.actor_id))}</span>
-                                                                {event.moderator_grant_id.clone().map(|g| view! { " · " <span class="vk-admin-code">{format!("grant={}", short_id(&g))}</span> })}
-                                                                " · "
-                                                                <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
-                                                            </p>
-                                                        }.into_any(),
+                                                        Some(event) => {
+                                                            let is_viewer = viewer_for_escalation.as_deref() == Some(event.actor_id.as_str());
+                                                            let actor_view = person_display(event.actor.as_ref(), MissingPersonKind::Handler);
+                                                            let role = report_event_role_label(&event);
+                                                            view! {
+                                                                <Text role=TypeRole::Body>
+                                                                    {if event.reason.trim().is_empty() { "Người chuyển lên không ghi lý do.".to_string() } else { event.reason.clone() }}
+                                                                </Text>
+                                                                {render_person_chip(actor_view, role, is_viewer, Some(event.created_at.clone()))}
+                                                            }.into_any()
+                                                        }
                                                         None => view! {
                                                             <Text role=TypeRole::Body tone=TextTone::Muted>"Lịch sử không có bước chuyển lên."</Text>
                                                         }.into_any(),
@@ -880,22 +1016,18 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                 <dt>"Lý do người gửi chọn"</dt>
                                                 <dd>{reason_label(&report.reason)}</dd>
                                                 {work_href.map(|href| {
-                                                    let label = report.work_id.as_deref().map(|w| format!("Tác phẩm {}", short_id(w))).unwrap_or_default();
+                                                    let link_class = (!has_target).then_some("vk-admin-code");
                                                     view! {
                                                         <dt>"Tác phẩm"</dt>
-                                                        <dd><a id="fb-goto-work" class="vk-admin-code" href=href>{label}</a></dd>
+                                                        <dd><a id="fb-goto-work" class=link_class href=href>{facts_work_label}</a></dd>
                                                     }
                                                 })}
                                                 {comment_href.map(|href| {
-                                                    let label = report.comment_id.as_deref().map(|c| format!("Nhận xét {}", short_id(c))).unwrap_or_default();
+                                                    let link_class = (!has_target).then_some("vk-admin-code");
                                                     view! {
                                                         <dt>"Nhận xét"</dt>
-                                                        <dd><a id="fb-goto-comment" class="vk-admin-code" href=href>{label}</a></dd>
+                                                        <dd><a id="fb-goto-comment" class=link_class href=href>{facts_comment_label}</a></dd>
                                                     }
-                                                })}
-                                                {report.observed_version.map(|v| view! {
-                                                    <dt>"Phiên bản đã thấy"</dt>
-                                                    <dd>{format!("v{v}")}</dd>
                                                 })}
                                             </dl>
                                             <ReferenceBlock id="fb-reference" list_id="fb-reference-list">
@@ -1289,11 +1421,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                 Some(event) => {
                                                                     let is_actioned = event.disposition == "actioned";
                                                                     let is_viewer = viewer_id.as_deref() == Some(event.actor_id.as_str());
-                                                                    let role = if event.moderator_grant_id.is_some() {
-                                                                        Some("moderator".to_owned())
-                                                                    } else {
-                                                                        Some("admin".to_owned())
-                                                                    };
+                                                                    let role = report_event_role_label(&event).map(|_| "moderator".to_owned());
                                                                     view! {
                                                                         <b class="vk-admin-result-card__title">
                                                                             {is_actioned.then(|| view! { <Icon name=IconName::Check /> })}
@@ -1376,6 +1504,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                 "escalated" => "warn",
                                                                 _ => "neutral",
                                                             };
+                                                            let is_viewer = viewer_for_history.as_deref() == Some(event.actor_id.as_str());
+                                                            let actor_view = person_display(event.actor.as_ref(), MissingPersonKind::Handler);
+                                                            let role = report_event_role_label(&event);
                                                             view! {
                                                                 <li class="vk-admin-timeline__item" data-fb-event=event.version.to_string() data-fb-disposition=event.disposition.clone()>
                                                                     <span class="vk-admin-timeline__track" aria-hidden="true">
@@ -1384,19 +1515,13 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                     </span>
                                                                     <div class="vk-admin-timeline__body">
                                                                         <div class="vk-admin-event__head">
-                                                                            <strong>{format!("v{} · {}", event.version, disposition_label(&event.disposition))}</strong>
+                                                                            <strong>{disposition_label(&event.disposition)}</strong>
                                                                             <span class="vk-admin-event__time">
                                                                                 <Timestamp instant=event.created_at.clone() mode=TimeMode::Absolute />
                                                                             </span>
                                                                         </div>
                                                                         <div class="vk-admin-event__prov">
-                                                                            <span class="vk-admin-code vk-admin-event__meta">{format!("actor={}", short_id(&event.actor_id))}</span>
-                                                                            {event.moderator_grant_id.clone().map(|g| view! {
-                                                                                <span class="vk-admin-code vk-admin-event__meta">{format!("grant={}", short_id(&g))}</span>
-                                                                            })}
-                                                                            {event.related_decision_version.map(|v| view! {
-                                                                                <span class="vk-admin-event__meta">{format!("quyết định liên quan v{v}")}</span>
-                                                                            })}
+                                                                            {render_person_chip(actor_view, role, is_viewer, None)}
                                                                         </div>
                                                                         <p class="vk-admin-event__reason">
                                                                             {if event.reason.trim().is_empty() { "Không ghi lý do.".to_string() } else { event.reason.clone() }}

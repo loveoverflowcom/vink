@@ -488,8 +488,8 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await staff.goto(origin + '/feedback');
   await staff.waitFor(summaryReady('feedback'), 'feedback lane loaded');
   check(
-    await staff.eval("document.querySelector('#fb-results')?.textContent.includes('Hộp phản hồi đang trống')"),
-    '#881 AC-04: an empty feedback lane shows its empty state',
+    await staff.eval("document.querySelector('#fb-results')?.textContent.includes('Hộp phản hồi đang trống') && !document.querySelector('#fb-filter-scope') && getComputedStyle(document.querySelector('#fb-summary')).position === 'absolute'"),
+    '#881 AC-04 / #1443 AC-04: an empty feedback lane shows one centered message without filter-scope note or visible summary',
   );
 
   // ---- Seed: two private feedback items, one from Admin Một, one escalated work report -------
@@ -568,13 +568,28 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   );
   check(!(await staff.eval("document.getElementById('fb-list')?.textContent.includes('Chi tiết riêng')")),
     '#928 AC-02: escalated inbox excludes reporter details');
+  check(
+    await staff.eval(`(() => {
+      const row = document.querySelector('[data-fb-item="${workReport}"]');
+      const primary = document.getElementById('fb-item-${workReport}');
+      const authorLink = row?.querySelector('a.vk-admin-row__author');
+      return Boolean(row && primary && authorLink)
+        && !primary.contains(authorLink)
+        && authorLink.getAttribute('href') === '/members/${principalAuthor}'
+        && authorLink.textContent.includes('Tác giả 881')
+        && row.textContent.includes('Phản hồi #881')
+        && !/hồ sơ v|quyết định đã thấy v|phiên bản đã thấy v/.test(row.textContent)
+        && !row.textContent.includes('${workId}');
+    })()`),
+    '#1443 AC-05 / #1460 AC-01/13: escalated row shows title and separate author link without version labels or IDs',
+  );
   await captureFeedback(staff, '07-inbox', check);
   await staff.click('#fb-status-actioned');
   await staff.waitFor(`!document.getElementById('fb-item-${workReport}') && document.querySelector('#fb-summary')?.textContent.includes('lọc trong trang đã tải')`, 'status filter is scoped to loaded rows');
-  await staff.click('#fb-status-all');
   check(await staff.eval("document.getElementById('fb-filter-scope')?.textContent.includes('chỉ áp dụng cho các mục đã tải')"),
-    '#928 AC-01: status filter explains its loaded-items scope');
-  await staff.waitFor(`Boolean(document.getElementById('fb-item-${workReport}'))`, 'status filter cleared');
+    '#928 AC-01 / #1443 AC-04: status filter explains its loaded-items scope while filtering with unloaded pages');
+  await staff.click('#fb-status-all');
+  await staff.waitFor(`Boolean(document.getElementById('fb-item-${workReport}')) && !document.getElementById('fb-filter-scope')`, 'status filter cleared and scope note hidden');
 
   const openedRow = '#fb-item-' + workReport;
   await staff.eval("document.querySelector(" + JSON.stringify(openedRow) + ").scrollIntoView({block:'center'})");
@@ -588,8 +603,24 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     'escalated report detail shows the Moderator reason',
   );
   check(
-    await staff.eval(`document.querySelector('#fb-escalation')?.textContent.includes('grant=') && document.querySelector('#fb-details-body')?.textContent.includes('lặp lại quảng cáo')`),
-    '#881 AC-02: escalation shows the Moderator grant and the reporter details',
+    await staff.eval(`(() => {
+      const esc = document.querySelector('#fb-escalation');
+      const heading = document.querySelector('#admin-page-title');
+      const targetPeople = document.querySelector('#fb-target-people');
+      const publicLink = document.querySelector('#fb-view-public-work');
+      const ref = document.querySelector('#fb-reference');
+      return Boolean(esc && heading && targetPeople && publicLink && ref)
+        && heading.textContent.includes('Phản hồi #881')
+        && targetPeople.textContent.includes('Tác giả 881')
+        && publicLink.getAttribute('href')?.startsWith('https://vink.forum/w/')
+        && esc.textContent.includes('Người duyệt 881')
+        && esc.textContent.includes('Kiểm duyệt viên')
+        && Boolean(esc.querySelector('a[href="/members/${principalMod}"]'))
+        && !/actor=|grant=/.test(esc.textContent)
+        && !ref.hasAttribute('open')
+        && document.querySelector('#fb-details-body')?.textContent.includes('lặp lại quảng cáo');
+    })()`),
+    '#1443 AC-01/03/08 / #1460 AC-07: detail shows work title, author, public link, and moderator identity without actor=/grant=',
   );
   await captureFeedback(staff, '08-open', check);
   await captureFeedback(staff, '08-conclusion', check, '#fb-actions-title');
