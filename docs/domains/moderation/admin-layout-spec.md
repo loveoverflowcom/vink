@@ -76,10 +76,10 @@ Screen #admin — Vink Admin (constraint bố cục r1; vùng fixture Preview `#
       Region #adm-banner — Banner phiên (hết hạn, đọc lại phiên lỗi)
       Column #members-page
         Region #members-heading — H1 “Thành viên”
-        Region #members-search — SearchBar (q), nút “Tìm”. #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
+        Region #members-search — SearchBar (q) rộng tối đa 35 rem, canh trái; nút xóa rồi nút tìm nằm ở cuối thanh, không có nút “Tìm” bên ngoài. #members-summary (aria-live=polite) chỉ dành cho trình đọc màn hình
           Gợi ý “Tên, email hoặc @địa chỉ…”, bản hẹp “Tên, email, @địa chỉ…” được xuống dòng khi cần
         Region #members-results — ContentRegion: danh sách | đang tải | rỗng/không khớp | lỗi có Thử lại; rỗng và lỗi nằm giữa vùng danh sách
-          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, dòng email đã xác minh (`.vk-admin-row__email`, hoặc một trong ba trạng thái phân biệt `Chưa có email`, `Đã xóa (không còn email)`, `Chưa đọc được email`), nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng; không hiện UUID trên mặt chính
+          List #members-list → ListItem [data-member=principal_id] → liên kết có tên nổi bật, dòng email đã xác minh (`.vk-admin-row__email`, hoặc một trong ba trạng thái phân biệt `Chưa có email`, `Đã xóa (không còn email)`, `Chưa đọc được email`), nhãn Moderator/Ghế Admin/Standing ở cuối hàng. Hàng không có nền riêng, cách nhau bằng đường kẻ 1 px `outline-variant` như `#fb-list`; không hiện UUID trên mặt chính
             Dòng phụ nhỏ và nhạt hơn ghi `@địa chỉ` hoặc “Chưa có địa chỉ”, giống đầu hồ sơ
           Region #members-more — “Tải thêm” (khi có next_cursor) | ListEnd
       Column #profile-page
@@ -209,7 +209,7 @@ Screen #admin — trong vùng cuộn #adm-main
   Overlay #mod-action-dialog — Dialog xác nhận mọi thao tác cần xác nhận/lý do (từ chối, thu hồi công khai,
     tiếp quản, sửa sai, kết luận phản đối, ẩn/khôi phục/gỡ nhận xét, đổi mode/policy Works)
     - Tiêu đề, câu hậu quả, nhãn ô nhập và giới hạn theo bảng hộp thoại của LayoutSpec R3; tối đa một ô TextArea #mod-action-reason
-    - Nút Hủy (Text) + Xác nhận (Danger cho dừng khẩn cấp/thu hồi/từ chối/gỡ/ẩn/giữ nguyên quyết định; Filled cho phần còn lại)
+    - Nút Hủy (Tonal) + Xác nhận (Danger cho dừng khẩn cấp/thu hồi/từ chối/gỡ/ẩn/giữ nguyên quyết định; Filled cho phần còn lại)
   Overlay #reauth-dialog — dùng chung PR 1 (khi bật lại tự động, chọn AI/Hybrid, sửa sai, kết luận phản đối)
 
 Hierarchy: vùng cấu hình & công tắc khẩn cấp MOD-14 luôn tách khỏi hàng chờ để tránh bấm nhầm; trong trang chi tiết,
@@ -305,7 +305,7 @@ Screen #admin — trong vùng cuộn #main
         3. Có nhiều quyết định phù hợp: nhóm radio `#fb-candidates` (“Chọn quyết định làm căn cứ”, mỗi mục gồm hành động, người, vai trò, giờ thiết bị như thẻ đơn (dự phòng có nhãn UTC); không dùng nhãn “v…”) + ô “Lý do kết luận” + “Ghi đã xử lý” (Filled) + “Bỏ qua báo cáo” (Text)
         4. Không tải được lịch sử: `#fb-candidates` lỗi “Chưa tải được quyết định.” + “Thử lại” (`#fb-candidates-retry`, Tonal) + “Bỏ qua báo cáo” (`#fb-open-dismiss`); không nói “chưa có quyết định” và không hiện “Ghi đã xử lý”
         5. Người khác vừa kết luận / mất ACK: tự đọc lại hồ sơ (không tự gửi lần hai); nếu đã ghi đúng kết luận của mình thì xóa nháp. Nếu người khác đã ghi thì hiện `#fb-conflict-unwritten` (“Kết luận của bạn chưa được ghi.”) trên thẻ `#fb-resolution`, giữ lý do đang viết trong `<details id="fb-unsent-draft" open>` (“Lý do bạn đang viết”) kèm nút “Sao chép” (`#fb-copy-draft`). Nếu đọc lại lỗi thì giữ `#fb-stale-notice` và nút “Đọc lại báo cáo”.
-      - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, nhãn “Kiểm duyệt viên” khi có `moderator_grant_id` và “Bạn” khi là mình, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal)
+      - Khi đã đóng: thẻ `#fb-resolution` (kết luận: “Đã xử lý” / “Đã bỏ qua”, người xử lý, nhãn “Kiểm duyệt viên” khi có `moderator_grant_id` và “Bạn” khi là mình, thời điểm, lý do; không hiện dòng “v…”) + nút “Về danh sách” (`#fb-back-list`, Tonal, mũi tên quay lại ở đầu)
     Section #fb-history — H2 “Lịch sử xử lý”: #fb-history-list (tên bước không kèm `v…`, thời điểm, người thực hiện kèm ảnh/`@địa chỉ`/nhãn “Kiểm duyệt viên” khi có `moderator_grant_id`, lý do; không in `actor=`/`grant=`/`quyết định liên quan v…`) | #fb-history-empty
 
   Trang kiểm duyệt đích (`/moderation/works/:id`, `/moderation/cases/:id`, `/moderation/comments/:id`)
@@ -480,6 +480,8 @@ gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp t
 Vùng bấm cao ít nhất 48 px. Phím mũi tên đổi lựa chọn, dấu gạch dưới chỉ lựa chọn hiện tại kể cả khi bật màu tương phản cao.
 Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
+“Hủy” ở mọi hộp thoại, kể cả xác thực lại, dùng `Tonal` với nền pha 12% `primary` vào mặt hộp thoại, vì `secondary-container`
+gần trùng nền hộp thoại sáng. Nút xác nhận vẫn là nút nổi nhất.
 
 **Xác thực lại.** `#reauth-dialog` có tiêu đề và một dòng mô tả ngay dưới, rồi tới khối tài khoản và ô nhập. Không có chỉ báo bước.
 [Bố cục và chuyển bước](../accounts/admin-auth-design.md#hộp-thoại-xác-thực-lại)

@@ -420,7 +420,7 @@ pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
             block_dismiss=pending
             on_dismiss=move |_: DismissReason| close()
             actions=move || view! {
-                <Button id="automation-cancel" variant=ButtonVariant::Text
+                <Button id="automation-cancel" variant=ButtonVariant::Tonal
                     state=Signal::derive(move || if pending.get() {
                         ActionState::disabled("Đang gửi")
                     } else {

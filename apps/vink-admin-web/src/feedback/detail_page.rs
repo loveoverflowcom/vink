@@ -1466,6 +1466,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                             <Button
                                                                 id="fb-back-list"
                                                                 variant=ButtonVariant::Tonal
+                                                                leading=IconName::ArrowBack
                                                                 on_press=move |_| go_back()
                                                             >"Về danh sách"</Button>
                                                         </div>
