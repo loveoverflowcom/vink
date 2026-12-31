@@ -500,3 +500,55 @@ async fn removal_and_audit_are_atomic_and_retry_safe(pool: PgPool) {
     assert_eq!(notice(&live, "operator_removed").len(), 1);
     assert!(notice(&live, "recovery_reminder").is_empty());
 }
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_mail_checks_the_key_material_before_handoff(pool: PgPool) {
+    let (live, token) = fresh(&pool).await;
+    enroll(&live, &token).await;
+    drain(&live).await;
+    start(&live).await;
+    let wrong = Worker::new(
+        pool.clone(),
+        Arc::new(LocalOutbox::open(&live.dir.join("outbox")).unwrap()),
+        DeliveryPolicy::default(),
+        Arc::new(Notify::new()),
+    )
+    .with_factor_keys(keys(&[(1, 72)]));
+    // Simulate a restart with a different key under the same version.
+    let result = wrong.run_once().await;
+    assert!(notice(&live, "recovery_requested").is_empty());
+    assert!(result.is_err());
+    assert_eq!(count(&pool, "SELECT count(*) FROM security_notices WHERE event='recovery_requested' AND finished_at IS NULL").await, 1);
+    sqlx::query(
+        "UPDATE security_notices SET due_at=clock_timestamp() WHERE event='recovery_requested'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    drain(&live).await;
+    let messages = notice(&live, "recovery_requested");
+    assert_eq!(messages.len(), 1);
+    let (_, key) = messages[0].trim_end().rsplit_once('#').unwrap();
+    let stop = json!({"operation":"cancel","cancel_key":key});
+    assert_eq!(ok(&live, PATH, stop).await["outcome"], "cancelled");
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn recovery_mail_never_says_the_wait_is_about_to_end_after_it_ended(pool: PgPool) {
+    let (live, token) = fresh(&pool).await;
+    enroll(&live, &token).await;
+    start(&live).await;
+    drain(&live).await;
+    ready(&pool).await;
+    sqlx::query(
+        "UPDATE security_notices SET due_at=clock_timestamp()-interval '24 hours'
+                 WHERE event='recovery_reminder'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    drain(&live).await;
+    assert!(notice(&live, "recovery_reminder").is_empty());
+    assert_eq!(count(&pool, "SELECT count(*) FROM security_notices WHERE event='recovery_reminder' AND finished_at IS NOT NULL AND NOT delivered").await, 1);
+    assert_eq!((active(&pool).await, factors(&pool).await), (1, 1));
+}

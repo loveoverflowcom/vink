@@ -3,10 +3,9 @@
 //! cancellations from a second connection. Never accept a time supplied by App.
 use super::*;
 use crate::contract::{FactorRecoveryRequest as Input, RecoveryOperation as Action};
+use crate::factor_keys::CANCEL_DOMAIN;
 use crate::outcome::FactorRecovery as ResultOfRecovery;
 use time::Duration;
-
-const CANCEL: &[u8] = b"vink/identity/factor-recovery/cancel/v1\0";
 
 struct Window {
     id: Uuid,
@@ -136,7 +135,7 @@ impl AccountStore {
             else {
                 return Ok(R::Closed);
             };
-            if !key.matches_in_domain(CANCEL, owner.as_bytes(), &hash)
+            if !key.matches_in_domain(CANCEL_DOMAIN, owner.as_bytes(), &hash)
                 || !lock_account(&mut tx, owner).await?
                 || !locked_window(&mut tx, owner)
                     .await?
@@ -304,7 +303,10 @@ impl AccountStore {
         .bind(id)
         .bind(generation)
         .bind(row.try_get::<i64, _>("email_generation")?)
-        .bind(key.hash_in_domain(CANCEL, account.as_bytes()).as_slice())
+        .bind(
+            key.hash_in_domain(CANCEL_DOMAIN, account.as_bytes())
+                .as_slice(),
+        )
         .fetch_one(&mut **tx)
         .await?;
         sqlx::query("INSERT INTO security_notices(id,address,event,recovery_id,due_at,recovery_version,recovery_origin)

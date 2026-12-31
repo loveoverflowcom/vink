@@ -11,6 +11,8 @@ use std::{
 };
 use uuid::Uuid;
 
+pub(crate) const CANCEL_DOMAIN: &[u8] = b"vink/identity/factor-recovery/cancel/v1\0";
+
 #[derive(Default, Clone)]
 pub struct FactorKeys(std::sync::Arc<BTreeMap<i32, [u8; 32]>>);
 impl fmt::Debug for FactorKeys {

@@ -530,7 +530,10 @@ Không bật thiết lập để thử việc khôi phục trên hệ thống th
 - **CHOICE-02 của #1470** chọn A vì hàng đợi đã có chỉ mục theo giờ gửi, cơ chế thuê
   và thử lại. Không cần tác vụ quét thêm. Identity khóa tài khoản, đối chiếu lượt chờ, thế hệ email, mật khẩu, TOTP và giờ PostgreSQL.
   Tạo thư báo cùng thư hẹn sau 144 giờ trong một giao dịch. Khi giao thư, worker khóa dòng
-  thư và kiểm lại hạn thuê. Hủy trước thì chặn thư nhắc. Thư báo ban đầu vẫn được gửi.
+  thư và kiểm lại hạn thuê. Nếu yêu cầu còn mở, worker đối chiếu khóa hủy với giá trị
+  băm của yêu cầu trước khi gửi. Sai khóa thì giữ thư để thử lại sau khi khôi phục
+  đúng bộ khóa. Hủy trước hoặc đã đủ 168 giờ thì không gửi lời nhắc sắp hết thời gian
+  chờ nữa. Thư báo ban đầu vẫn được gửi.
   Cửa sổ gửi lại 23 giờ tính từ lần nhận việc đầu tiên, kể cả thư hẹn sau sáu ngày. Nếu nhà cung cấp đã nhận
   thư, thư có thể đến sau lúc hủy, nhưng khóa hủy hết hiệu lực. Worker khởi động lại dùng
   cùng mã thư. Giữ nguyên khóa theo phiên bản đến khi mọi yêu cầu và thư liên quan đã đóng.

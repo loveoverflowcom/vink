@@ -3,10 +3,11 @@
 //!
 //! **Consistency.** [`enqueue`] runs inside the transaction that inserts the challenge, so a
 //! committed challenge always has a delivery intent and a rolled-back one never mails a code. No
-//! network call happens inside a transaction: the worker claims due rows (`FOR UPDATE SKIP
+//! network call for a code happens inside a transaction. The worker claims due rows (`FOR UPDATE SKIP
 //! LOCKED`, so any number of Identity processes share the queue without sending one claim twice
 //! at the same time), commits the claim with a lease, sends, then records the outcome only if it
-//! still holds the lease token.
+//! still holds the lease token. Recovery notices have a separate handoff: a row lock
+//! orders the bounded send against cancellation of a scheduled reminder.
 //!
 //! **Guarantee: at least once, never exactly once.** A crash after the relay accepted a message
 //! but before the outcome commits, or a send that outlives its lease, leads to one more attempt
@@ -430,23 +431,24 @@ impl Worker {
             crate::mail::SecurityEvent::Requested | crate::mail::SecurityEvent::Reminder
         ) {
             let mut tx = self.pool.begin().await?;
-            let Some((request, version, origin, alive)) =
-                sqlx::query_as::<_, (Uuid, i32, String, bool)>(
-                    "SELECT n.recovery_id,n.recovery_version,n.recovery_origin,
-                    n.event='recovery_requested' OR EXISTS (
-                        SELECT FROM factor_recoveries r WHERE r.id=n.recovery_id
-                          AND r.requested_at+interval '336 hours'>clock_timestamp())
-                 FROM security_notices n
-                 WHERE n.id=$1 AND n.lease=$2 AND n.finished_at IS NULL FOR UPDATE OF n",
-                )
-                .bind(id)
-                .bind(lease)
-                .fetch_optional(&mut *tx)
-                .await?
+            let Some(notice) = sqlx::query(
+                "SELECT n.recovery_id,n.recovery_version,n.recovery_origin,
+                        r.account_id,r.cancel_hash,
+                        n.event='recovery_requested' OR COALESCE(
+                            r.requested_at + interval '168 hours' > clock_timestamp(),false
+                        ) AS timely
+                 FROM security_notices n LEFT JOIN factor_recoveries r ON r.id=n.recovery_id
+                 WHERE n.id=$1 AND n.lease=$2 AND n.finished_at IS NULL
+                   AND n.due_at>clock_timestamp() FOR UPDATE OF n",
+            )
+            .bind(id)
+            .bind(lease)
+            .fetch_optional(&mut *tx)
+            .await?
             else {
                 return Ok(1);
             };
-            if !alive {
+            if !notice.try_get::<bool, _>("timely")? {
                 sqlx::query("UPDATE security_notices SET finished_at=clock_timestamp(),lease=NULL,delivered=false WHERE id=$1")
                     .bind(id).execute(&mut *tx).await?;
                 tx.commit().await?;
@@ -454,9 +456,24 @@ impl Worker {
             }
             let key = self
                 .keys
-                .cancellation(version, request)
+                .cancellation(
+                    notice.try_get("recovery_version")?,
+                    notice.try_get("recovery_id")?,
+                )
                 .ok_or(sqlx::Error::RowNotFound)?;
-            cancellation = Some((origin, key));
+            // Reusing a version with different key bytes would otherwise silently
+            // deliver an unusable cancellation link. Leave the claim recoverable.
+            // An initial notification is still owed if the request already closed.
+            if let Some(owner) = notice.try_get::<Option<Uuid>, _>("account_id")?
+                && !key.matches_in_domain(
+                    crate::factor_keys::CANCEL_DOMAIN,
+                    owner.as_bytes(),
+                    notice.try_get("cancel_hash")?,
+                )
+            {
+                return Err(sqlx::Error::Protocol("recovery notice key mismatch".into()));
+            }
+            cancellation = Some((notice.try_get("recovery_origin")?, key));
             handoff = Some(tx);
         }
         let msg = Message {
