@@ -37,7 +37,7 @@ use session::{AdminSession, Gate};
 use sign_in::TwoStepSignIn;
 
 /// Where someone without a seat goes back to: the public product, never a Staff page.
-const PRODUCT_ORIGIN: &str = "https://vink.forum";
+pub(crate) const PRODUCT_ORIGIN: &str = "https://vink.forum";
 
 /// The list region has no rows yet and waits for its first read.
 fn awaiting_rows(region: Signal<vink_ui::RegionState>) -> bool {
