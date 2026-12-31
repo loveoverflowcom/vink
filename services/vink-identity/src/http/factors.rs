@@ -166,7 +166,7 @@ fn encode(format: wire::WireFormat, result: Answer) -> Result<Response, Contract
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::credential::{SecondMethod, SessionCredential};
     use http_body_util::BodyExt;
@@ -174,7 +174,7 @@ mod tests {
     use uuid::Uuid;
     use wire::WireFormat::{Json, Protobuf};
 
-    fn golden(name: &str, json: Value, pb: &[u8]) {
+    pub(in crate::http) fn golden(name: &str, json: Value, pb: &[u8]) {
         let path =
             std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("contracts/rpc/v1/fixtures");
         let j = path.join(format!("factor.{name}.json"));

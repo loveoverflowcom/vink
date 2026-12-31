@@ -448,3 +448,6 @@ impl AccountStore {
 }
 
 mod management;
+
+mod recovery;
+pub use recovery::{Removal, remove_two_factor};

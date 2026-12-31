@@ -76,6 +76,37 @@ pub mod deletion_request {
         EmailCode(super::super::super::auth::v1::AccountDeletionEmailCodeProof),
     }
 }
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct RecoveryCode {
+    #[prost(string, tag = "1")]
+    pub code: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+#[prost(skip_debug)]
+pub struct CancelRecovery {
+    #[prost(string, optional, tag = "1")]
+    pub cancel_key: ::core::option::Option<::prost::alloc::string::String>,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct Recovery {
+    #[prost(string, tag = "1")]
+    pub outcome: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "2")]
+    pub ready_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(string, optional, tag = "3")]
+    pub expires_at_rfc3339: ::core::option::Option<::prost::alloc::string::String>,
+}
+impl ::core::fmt::Debug for RecoveryCode {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("RecoveryCode(<redacted>)")
+    }
+}
+impl ::core::fmt::Debug for CancelRecovery {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.write_str("CancelRecovery(<redacted>)")
+    }
+}
 impl ::core::fmt::Debug for Proof {
     fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
         f.write_str("Proof(<redacted>)")

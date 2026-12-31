@@ -21,6 +21,16 @@ const MODERATOR: Uuid = uuid::uuid!("44444444-4444-4444-8444-444444444444");
 /// outage. Product resolution is anonymous here.
 struct StaffIdentity;
 
+const ADMIN_ID: &str = "11111111-1111-4111-8111-111111111470";
+
+fn native_subject(label: &str) -> &str {
+    if label == "admin-subject" {
+        ADMIN_ID
+    } else {
+        label
+    }
+}
+
 impl IdentityResolver for StaffIdentity {
     fn resolve<'a>(&'a self, _: &'a Parts, _: Option<SocketAddr>) -> ResolveFuture<'a> {
         Box::pin(std::future::ready(Resolution::Anonymous))
@@ -34,7 +44,7 @@ impl IdentityResolver for StaffIdentity {
                     Some(subject) => (true, subject),
                     None => (false, value),
                 };
-                SubjectKey::new("vink-identity", subject)
+                SubjectKey::new("vink-identity", native_subject(subject))
                     .map_or(StaffCredential::Rejected, |subject| {
                         StaffCredential::Subject(staff_session_facts(subject, stale))
                     })
@@ -62,7 +72,7 @@ async fn bind(pool: &PgPool, principal: Uuid, subject: &str) {
          VALUES ($1, 'vink-identity', $2)",
     )
     .bind(principal)
-    .bind(subject)
+    .bind(native_subject(subject))
     .execute(pool)
     .await
     .unwrap();
@@ -102,9 +112,15 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
     bind(&pool, admin, "admin-subject").await;
     bind(&pool, MODERATOR, "moderator-subject").await;
     let mut conn = pool.acquire().await.unwrap();
-    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
-        .await
-        .unwrap();
+    moderation::grant_admin_seat(
+        &mut conn,
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
+    )
+    .await
+    .unwrap();
     // A global moderation grant is not an admin seat (#747 keeps Moderator Staff access OPEN).
     sqlx::query(
         "INSERT INTO moderation_grants (id, grantee_kind, grantee_id, capability, scope_kind, origin)
@@ -153,9 +169,15 @@ async fn staff_admission_rereads_binding_standing_and_admin_seat_on_every_reques
         .await
         .unwrap();
     assert_eq!(state_of(&app, "admin-subject").await, "ineligible");
-    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
-        .await
-        .unwrap();
+    moderation::grant_admin_seat(
+        &mut conn,
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
+    )
+    .await
+    .unwrap();
     assert_eq!(state_of(&app, "admin-subject").await, "active");
 
     // Suspension and its lift.
@@ -199,9 +221,15 @@ async fn the_staff_admin_extractor_is_the_entrance_check_for_admin_routes(pool: 
     bind(&pool, admin, "admin-subject").await;
     bind(&pool, dev_seed::SAMPLE_AUTHOR, "author-subject").await;
     let mut conn = pool.acquire().await.unwrap();
-    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
-        .await
-        .unwrap();
+    moderation::grant_admin_seat(
+        &mut conn,
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
+    )
+    .await
+    .unwrap();
     let app = Router::new()
         .route(
             "/admin-only",
@@ -592,9 +620,15 @@ async fn sensitive_staff_operations_need_a_recent_sign_in(pool: PgPool) {
     let admin = dev_seed::OTHER_PRINCIPAL;
     bind(&pool, admin, "admin-subject").await;
     let mut conn = pool.acquire().await.unwrap();
-    moderation::add_admin_seat(&mut conn, "test", PrincipalId::from_uuid(admin), None)
-        .await
-        .unwrap();
+    moderation::grant_admin_seat(
+        &mut conn,
+        "test",
+        PrincipalId::from_uuid(admin),
+        None,
+        Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap())),
+    )
+    .await
+    .unwrap();
     let app = router(staff_state(&pool));
     let call = |method: &'static str, path: String, cookie: &'static str, body: Value| {
         let app = app.clone();
@@ -780,3 +814,50 @@ mod analytics;
 
 #[path = "staff_session/members.rs"]
 mod members;
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn recovery_checks_the_current_seat_and_aborts_a_grant_without_identity(pool: PgPool) {
+    seed(&pool).await;
+    let id = dev_seed::OTHER_PRINCIPAL;
+    let principal = PrincipalId::from_uuid(id);
+    let subject = Uuid::parse_str(ADMIN_ID).unwrap();
+    bind(&pool, id, ADMIN_ID).await;
+    let mut conn = pool.acquire().await.unwrap();
+    assert!(
+        moderation::add_admin_seat(&mut conn, "test", principal, None)
+            .await
+            .is_err()
+    );
+    let (tx, held) = moderation::recovery_admission(&pool, subject)
+        .await
+        .unwrap();
+    assert!(!held);
+    tx.commit().await.unwrap();
+    assert!(
+        moderation::grant_admin_seat(
+            &mut conn,
+            "test",
+            principal,
+            None,
+            Some(&FixtureInvalidation(Uuid::parse_str(ADMIN_ID).unwrap()))
+        )
+        .await
+        .unwrap()
+    );
+    let (tx, held) = moderation::recovery_admission(&pool, subject)
+        .await
+        .unwrap();
+    assert!(held);
+    tx.commit().await.unwrap();
+    let mut busy = pool.begin().await.unwrap();
+    sqlx::query("LOCK TABLE moderation_admin_seats IN SHARE ROW EXCLUSIVE MODE")
+        .execute(&mut *busy)
+        .await
+        .unwrap();
+    assert!(
+        moderation::recovery_admission(&pool, subject)
+            .await
+            .is_err()
+    );
+    busy.rollback().await.unwrap();
+}

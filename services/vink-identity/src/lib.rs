@@ -99,14 +99,17 @@ mod levels {
         ("contract", &["credential", "password"]),
         ("identifier", &["email_code", "password"]),
         ("proto", &["contract"]),
-        ("mail", &["email_code"]),
+        ("mail", &["email_code", "credential"]),
         ("external", &["credential", "email_code"]),
         ("google", &["email_code", "external"]),
         (
             "outcome",
             &["contract", "credential", "email_code", "external"],
         ),
-        ("delivery", &["credential", "email_code", "mail"]),
+        (
+            "delivery",
+            &["credential", "email_code", "mail", "factor_keys"],
+        ),
         ("config", &["google", "mail", "factor_keys"]),
         (
             "accounts",

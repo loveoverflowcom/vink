@@ -724,12 +724,15 @@ async fn review_withdrawn_exposes_bot_kind_while_hidden_deleted_and_retired_stay
     let (bot_id, bot_handle) = create_bot_with_handle(&pool, "Bot Thu Hồi").await;
     let (member_id, _) = create_member_with_handle(&pool, "Thành viên Thu Hồi", "tv-thu-hoi").await;
     let (reader_id, _) = create_member_with_handle(&pool, "Độc giả Thu Hồi", "dg-thu-hoi").await;
-    let (admin_id, _) = create_member_with_handle(&pool, "Quản trị Thu Hồi", "qt-thu-hoi").await;
-    moderation::add_admin_seat(
+    let subject = Uuid::now_v7();
+    let (admin_id, _) =
+        create_member_with_handle(&pool, "Quản trị Thu Hồi", &subject.to_string()).await;
+    moderation::grant_admin_seat(
         &mut pool.acquire().await.unwrap(),
         "fixture",
         admin_id,
         None,
+        Some(&FixtureInvalidation(subject)),
     )
     .await
     .unwrap();

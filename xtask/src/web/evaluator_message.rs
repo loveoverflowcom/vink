@@ -63,7 +63,9 @@ pub(super) fn run(
         let mut settings = vec![
             (
                 "VINK_E2E_APP_BIN".into(),
-                app.binary(root, "vink-app").display().to_string(),
+                crate::identity::scratch_operator(sockets, &app.binary(root, "vink-app"))?
+                    .display()
+                    .to_string(),
             ),
             (
                 "VINK_E2E_WORKER_BIN".into(),

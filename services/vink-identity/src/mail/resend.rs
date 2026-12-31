@@ -366,6 +366,7 @@ mod tests {
 
     fn message(purpose: Purpose) -> Message {
         Message {
+            cancellation: None,
             delivery: uuid::Uuid::now_v7(),
             to: EmailAddress::parse("reader@example.test").unwrap(),
             code: Code::parse("654321").unwrap(),

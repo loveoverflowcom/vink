@@ -625,3 +625,23 @@ message FactorVerificationResponse {
   FactorVerified authenticated = 1;
   VerifyCredentialRejected rejected = 2;
 }
+
+// Product first proof is always a pending handle. The trusted App supplies
+// subject_id from inspect for a write, or from a binding for invalidate.
+message FactorRecoveryRequest {
+  string operation = 1;
+  optional string pending = 2;
+  optional string credential = 3;
+  optional string challenge = 4;
+  optional string code = 5;
+  optional string cancel_key = 6;
+  optional string subject_id = 7;
+  optional string origin = 8;
+}
+message FactorRecoveryResponse {
+  string outcome = 1;
+  optional string subject_id = 2;
+  optional string challenge = 3;
+  optional string ready_at_rfc3339 = 4;
+  optional string expires_at_rfc3339 = 5;
+}

@@ -365,7 +365,13 @@ async fn add_seat(
         admin.recent_until(),
         PrincipalId::from_uuid(b.principal_id),
         reason(&b.reason)?,
-        store::SeatChange::Add,
+        store::SeatChange::Add(
+            state
+                .staff
+                .as_ref()
+                .ok_or(ApiError::StaffIneligible)?
+                .client(),
+        ),
     )
     .await?;
     Ok(StatusCode::CREATED)

@@ -14,7 +14,20 @@ const LOGIN: &str = r#"{"email":"fixture@vi-du.vn","password":"fixture"}"#;
 const PROOF: &str = r#"{"method":"recovery_code","code":"abcde-fghij"}"#;
 const HANDLE: &str =
     "vink_c1.00000000000000000000000000000001.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-const CASES: [&str; 10] = [
+const CASES: [&str; 23] = [
+    "recovery.absent",
+    "recovery.active",
+    "recovery.cancel",
+    "recovery.cancelled",
+    "recovery.challenge",
+    "recovery.complete",
+    "recovery.completed",
+    "recovery.inspect",
+    "recovery.invalidate",
+    "recovery.issued",
+    "recovery.request",
+    "recovery.status",
+    "recovery.subject",
     "request",
     "response",
     "status",
@@ -64,8 +77,12 @@ impl Socket {
         tokio::spawn(async move { axum::serve(listener, fake).await });
         let client = IdentityClient::with_timeout(socket.clone(), uid, Duration::from_millis(400))
             .with_codec(codec);
+        let state = state(&socket, uid);
+        // This contract suite has no database. Fail admission deterministically
+        // without a TCP retry loop or a dependency on what listens on port 1.
+        state.vink.store().pool().close().await;
         let app = with_peer(
-            state(&socket, uid)
+            state
                 .with_sign_in(Some(client.clone()))
                 .with_google_enabled(true)
                 .with_two_factor_setup(enabled)
@@ -90,6 +107,59 @@ async fn reply(
     let binary = fake_is_pb(&headers);
     let path = uri.path();
     script.calls.lock().unwrap().push(path.into());
+    if path == "/identity/v1/second-factor/recovery" {
+        let op = if binary {
+            pb::FactorRecoveryRequest::decode(bytes).unwrap().operation
+        } else {
+            serde_json::from_slice::<Value>(&bytes).unwrap()["operation"]
+                .as_str()
+                .unwrap()
+                .to_owned()
+        };
+        script.calls.lock().unwrap().push(op);
+        match name {
+            "invalid" => return fake_err(binary, StatusCode::UNPROCESSABLE_ENTITY, "invalid_code"),
+            "closed" => return fake_err(binary, StatusCode::CONFLICT, "challenge_closed"),
+            "limit" => return fake_err(binary, StatusCode::TOO_MANY_REQUESTS, "rate_limited"),
+            "timeout" => {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                return StatusCode::NO_CONTENT.into_response();
+            }
+            "unknown" => {
+                return fake_reply(
+                    binary,
+                    StatusCode::OK,
+                    json!({"outcome":"future"}),
+                    pb::FactorRecoveryResponse {
+                        outcome: "future".into(),
+                        ..Default::default()
+                    },
+                );
+            }
+            _ => {}
+        }
+        let base = match name {
+            "expired" => "active",
+            "stale_code" => "issued",
+            _ => name,
+        };
+        let file = format!("recovery.{base}");
+        let mut p = pb::FactorRecoveryResponse::decode(fixture(&file, "pb").as_slice()).unwrap();
+        let mut j: Value = serde_json::from_slice(&fixture(&file, "json")).unwrap();
+        if base == "active" {
+            let end = OffsetDateTime::now_utc()
+                + time::Duration::minutes(if name == "expired" { -1 } else { 60 });
+            p.expires_at_rfc3339 = Some(super::super::proto::rfc3339(end));
+            p.ready_at_rfc3339 = Some(super::super::proto::rfc3339(end - time::Duration::days(7)));
+            j["expires_at"] = json!(p.expires_at_rfc3339);
+            j["ready_at"] = json!(p.ready_at_rfc3339);
+        }
+        if base == "issued" {
+            p.expires_at_rfc3339 = Some(at(if name == "stale_code" { -1 } else { 3 }));
+            j["expires_at"] = json!(p.expires_at_rfc3339);
+        }
+        return fake_reply(binary, StatusCode::OK, j, p);
+    }
     if path.ends_with("/sessions/revoke") {
         let credential = if binary {
             pb::RevokeSessionRequest::decode(bytes)
@@ -606,5 +676,112 @@ async fn management_is_private_origin_bound_and_flag_only_gates_setup() {
         server.select("old");
         let (s, _, _) = call(&server.app, "GET", ROOT, &[ORIGIN, cookie], None).await;
         assert_eq!(s, 404);
+    }
+}
+
+#[tokio::test]
+async fn recovery_routes_refuse_untrusted_or_unavailable_proofs() {
+    use crate::identity::client::factor_recovery::{Answer, Proofs};
+    let cookies = format!(
+        "{PENDING}={HANDLE}; __Host-vink_factor_recovery={HANDLE}; __Host-vink_session=vink_s1_private"
+    );
+    let cookie = ("cookie", cookies.as_str());
+    for codec in [RpcCodec::Json, RpcCodec::Protobuf] {
+        let server = Socket::new(codec, true).await;
+        let client = IdentityClient::with_timeout(
+            server._owner.socket.clone(),
+            server._owner.uid,
+            Duration::from_millis(400),
+        )
+        .with_codec(codec);
+        for (op, name) in [
+            ("challenge", "issued"),
+            ("inspect", "subject"),
+            ("request", "active"),
+            ("status", "active"),
+            ("status", "absent"),
+            ("complete", "completed"),
+            ("cancel", "cancelled"),
+            ("invalidate", "cancelled"),
+        ] {
+            server.select(name);
+            let result = client
+                .factor_recovery(
+                    op,
+                    Proofs {
+                        pending: Some(HANDLE),
+                        ..Default::default()
+                    },
+                )
+                .await;
+            assert!(matches!(
+                (op, result),
+                ("challenge", Ok(Answer::Challenge(_)))
+                    | ("inspect", Ok(Answer::Subject(_)))
+                    | ("request" | "status", Ok(Answer::Active(..)))
+                    | ("status", Ok(Answer::Absent))
+                    | ("complete", Ok(Answer::Completed))
+                    | ("cancel" | "invalidate", Ok(Answer::Cancelled))
+            ));
+            for failure in ["expired", "stale_code", "unknown", "timeout"] {
+                server.select(failure);
+                assert!(client.factor_recovery(op, Proofs::default()).await.is_err());
+            }
+        }
+        for (suffix, method, body) in [
+            ("/challenges", "POST", None),
+            ("/requests", "POST", Some(r#"{"code":"123456"}"#)),
+            ("", "GET", None),
+            ("/complete", "POST", Some(r#"{"code":"123456"}"#)),
+            ("/cancel", "POST", Some("{}")),
+        ] {
+            let path = format!("{ROOT}/recovery{suffix}");
+            let before = server.script.calls.lock().unwrap().len();
+            for h in [
+                vec![STAFF, cookie],
+                vec![cookie],
+                vec![ORIGIN, cookie, ("authorization", "Bearer invalid")],
+                vec![ORIGIN],
+            ] {
+                let (s, h, _) = call(&server.app, method, &path, &h, body).await;
+                assert!(s.is_client_error(), "{path} {s}");
+                assert_eq!(h[header::CACHE_CONTROL], "no-store");
+            }
+            assert_eq!(server.script.calls.lock().unwrap().len(), before);
+            for (name, status) in [
+                ("invalid", 422),
+                ("closed", 409),
+                ("limit", 429),
+                ("unknown", 503),
+                ("expired", 503),
+                ("timeout", 503),
+            ] {
+                server.select(name);
+                let (s, h, b) = call(&server.app, method, &path, &[ORIGIN, cookie], body).await;
+                assert_eq!(s, status, "{name} {path}");
+                assert_eq!(h[header::CACHE_CONTROL], "no-store");
+                assert!(set_cookies(&h).is_empty() && !b.contains(HANDLE));
+            }
+            if suffix == "/cancel" || suffix.is_empty() {
+                server.select(if suffix.is_empty() {
+                    "active"
+                } else {
+                    "cancelled"
+                });
+                let (s, h, _) = call(&server.app, method, &path, &[ORIGIN, cookie], body).await;
+                assert!(s.is_success());
+                assert!(set_cookies(&h).is_empty());
+            } else {
+                // An unavailable App database after successful inspection must
+                // never reach the mutation RPC. Live tests cover admission.
+                server.select("subject");
+                let (s, _, _) = call(&server.app, method, &path, &[ORIGIN, cookie], body).await;
+                assert_eq!(s, 503);
+                assert_eq!(
+                    server.script.calls.lock().unwrap().last().unwrap(),
+                    "inspect"
+                );
+            }
+        }
     }
 }

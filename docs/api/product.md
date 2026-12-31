@@ -211,6 +211,14 @@ Tắt sau hai bằng chứng · Origin, cookie Product.
 - Bộ lọc test: `management_is_private_origin_bound_and_flag_only_gates_setup`
 - Fixture: [auth.factor.management.json](../../services/vink-app/contracts/http/v1/fixtures/auth.factor.management.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.already_used.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_used.json)
 
+## `GET /api/v1/auth/two-factor/recovery`
+
+Xem mốc chờ bằng phiên hoặc lượt chờ Product · Origin, giới hạn theo mạng.
+
+- `product.auth.two_factor.recovery.status` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
+- Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`
+- Fixture: [auth.recovery.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.active.json), [auth.recovery.absent.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.absent.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+
 ## `POST /api/v1/auth/two-factor/recovery-codes/regenerate`
 
 Thay bộ mã sau hai bằng chứng · Origin, cookie Product.
@@ -218,6 +226,38 @@ Thay bộ mã sau hai bằng chứng · Origin, cookie Product.
 - `product.auth.two_factor.regenerate` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors.rs)
 - Bộ lọc test: `management_is_private_origin_bound_and_flag_only_gates_setup`
 - Fixture: [auth.factor.management.json](../../services/vink-app/contracts/http/v1/fixtures/auth.factor.management.json), [auth.factor.codes.json](../../services/vink-app/contracts/http/v1/fixtures/auth.factor.codes.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json), [error.already_used.json](../../services/vink-app/contracts/http/v1/fixtures/error.already_used.json)
+
+## `POST /api/v1/auth/two-factor/recovery/cancel`
+
+Hủy bằng phiên Product hoặc khóa từ phần fragment · 204 · Origin, giới hạn theo mạng.
+
+- `product.auth.two_factor.recovery.cancel` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
+- Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`
+- Fixture: [auth.recovery.cancel.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.cancel.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+
+## `POST /api/v1/auth/two-factor/recovery/challenges`
+
+Gửi mã về email đã xác minh, cần lượt chờ Product và kiểm ghế · Origin, giới hạn theo mạng.
+
+- `product.auth.two_factor.recovery.challenge` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
+- Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`
+- Fixture: [auth.challenge.response.json](../../services/vink-app/contracts/http/v1/fixtures/auth.challenge.response.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+
+## `POST /api/v1/auth/two-factor/recovery/complete`
+
+Xác minh lại trong tuần thứ hai, kiểm ghế, thu hồi mọi phiên · 204 · Origin, giới hạn theo mạng.
+
+- `product.auth.two_factor.recovery.complete` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
+- Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`
+- Fixture: [auth.recovery.proof.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.proof.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
+
+## `POST /api/v1/auth/two-factor/recovery/requests`
+
+Bắt đầu 7 ngày chờ, cần mã email gắn lượt chờ và kiểm ghế · Origin, giới hạn theo mạng.
+
+- `product.auth.two_factor.recovery.request` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
+- Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`
+- Fixture: [auth.recovery.proof.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.proof.json), [auth.recovery.active.json](../../services/vink-app/contracts/http/v1/fixtures/auth.recovery.active.json), [error.unauthenticated.json](../../services/vink-app/contracts/http/v1/fixtures/error.unauthenticated.json), [error.forbidden.json](../../services/vink-app/contracts/http/v1/fixtures/error.forbidden.json), [error.authority_not_configured.json](../../services/vink-app/contracts/http/v1/fixtures/error.authority_not_configured.json), [error.rate_limited.json](../../services/vink-app/contracts/http/v1/fixtures/error.rate_limited.json), [error.dependency_unavailable.json](../../services/vink-app/contracts/http/v1/fixtures/error.dependency_unavailable.json), [error.code_rejected.json](../../services/vink-app/contracts/http/v1/fixtures/error.code_rejected.json), [error.challenge_closed.json](../../services/vink-app/contracts/http/v1/fixtures/error.challenge_closed.json)
 
 ## `DELETE /api/v1/auth/two-factor/setup`
 

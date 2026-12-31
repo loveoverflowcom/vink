@@ -9,7 +9,7 @@ khi mất cả hai). **Identity đã có [RPC riêng](../../../services/vink-ide
 | --- | --- |
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-có-hiệu-lực) đều `PRODUCT_CONFIRMED` ngày 30/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
-| Triển khai | Identity và API Product, Staff đã hỗ trợ TOTP và mã dự phòng. App mặc định tắt thiết lập, khôi phục khi mất cả hai còn ở #1470. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
+| Triển khai | Identity và API Product, Staff đã hỗ trợ TOTP và mã dự phòng. App mặc định tắt thiết lập. Đã có API khôi phục và lệnh vận hành, chưa có giao diện. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
 | Bằng chứng | [Kiểm thử Identity trên PostgreSQL](../../../services/vink-identity/tests/postgres/second_factor.rs) và [hướng dẫn vận hành](authentication-operations.md). Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
 
 <!-- vdr: active VDR-AUTH-TOTP@r1 -->
@@ -127,6 +127,12 @@ cầu bị đóng.
 
 App đọc ghế Admin hiện hành khi mở yêu cầu và khi hoàn tất. Identity không gọi App và không biết ai là Admin. Đánh đổi đã biết: ai
 giữ được hộp thư đủ 7 ngày mà chủ tài khoản không để ý vẫn gỡ được TOTP.
+
+[Quy trình vận hành](authentication-operations.md#khôi-phục-xác-thực-hai-bước) và
+[ca kiểm PostgreSQL](../../../services/vink-identity/tests/postgres/factor_recovery.rs) dùng giờ của cơ sở dữ liệu.
+Mốc gửi thư nhắc là 144 giờ. Cửa sổ hoàn tất bắt đầu từ giờ thứ 168 và đóng đúng giờ thứ 336.
+Phải bắt đầu cả bước một lẫn lượt nhận mã email mới trong cửa sổ này. Liên kết trong thư chỉ dẫn
+đến trang xác nhận dự kiến. Muốn hủy cần gửi POST sau khi xác nhận.
 
 ## 8. Dữ liệu và thiết kế đề xuất
 

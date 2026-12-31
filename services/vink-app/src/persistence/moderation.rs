@@ -358,16 +358,90 @@ fn classify_role_insert(error: sqlx::Error) -> StoreError {
     classify(error)
 }
 
-/// Operator CLI: add an admin seat. Returns whether the seat was new; only a change is audited.
+/// A grant must synchronously invalidate the subject's outstanding request
+/// and mailbox proofs. Persistence owns the lock, the API adapter owns RPC.
+pub type InvalidateFuture<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), StoreError>> + Send + 'a>>;
+pub trait RecoveryInvalidator: Sync {
+    fn invalidate(&self, subject: Uuid) -> InvalidateFuture<'_>;
+}
+
+async fn invalidate_recovery(
+    conn: &mut PgConnection,
+    target: PrincipalId,
+    client: Option<&dyn RecoveryInvalidator>,
+) -> Result<(), StoreError> {
+    let subjects: Vec<String> = query_scalar(
+        "SELECT subject_id FROM principal_bindings
+        WHERE principal_id=$1 AND authority='vink-identity' FOR SHARE",
+    )
+    .bind(target.as_uuid())
+    .fetch_all(conn)
+    .await
+    .map_err(classify)?;
+    for raw in subjects {
+        let subject = Uuid::try_parse(&raw)
+            .map_err(|_| StoreError::Unavailable("invalid native subject".into()))?;
+        client
+            .ok_or_else(|| StoreError::Unavailable("identity required for seat grant".into()))?
+            .invalidate(subject)
+            .await?;
+    }
+    Ok(())
+}
+
+/// A missing seat has no row to lock. SHARE is compatible with other recoveries,
+/// and conflicts with the existing directory writers and ordinary seat inserts.
+/// READ COMMITTED gives a new snapshot *after* any earlier grant commits.
+pub async fn recovery_admission(
+    pool: &PgPool,
+    subject: Uuid,
+) -> Result<(Transaction<'static, Postgres>, bool), StoreError> {
+    let mut tx = pool
+        .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+        .await
+        .map_err(classify)?;
+    query("SET LOCAL lock_timeout='1s'")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    query("LOCK TABLE moderation_admin_seats IN SHARE MODE")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    let held:bool=query_scalar("SELECT EXISTS(SELECT FROM principal_bindings b JOIN moderation_admin_seats s USING(principal_id)
+        WHERE b.authority='vink-identity' AND b.subject_id=$1)")
+        .bind(subject.to_string()).fetch_one(&mut *tx).await.map_err(classify)?;
+    Ok((tx, held))
+}
+
+/// Local principals without a native account need no invalidation.
 pub async fn add_admin_seat(
     conn: &mut PgConnection,
     operator: &str,
     principal: PrincipalId,
     reason: Option<&str>,
 ) -> Result<bool, StoreError> {
+    grant_admin_seat(conn, operator, principal, reason, None).await
+}
+
+/// Operator CLI. Abort the grant if the bound account cannot be fenced.
+pub async fn grant_admin_seat(
+    conn: &mut PgConnection,
+    operator: &str,
+    principal: PrincipalId,
+    reason: Option<&str>,
+    client: Option<&dyn RecoveryInvalidator>,
+) -> Result<bool, StoreError> {
     let mut tx = conn.begin().await.map_err(classify)?;
     staff::lock_seats(&mut tx).await?;
     let changed = add_admin_seat_in(&mut tx, operator, None, principal, reason).await?;
+    if changed && let Err(error) = invalidate_recovery(&mut tx, principal, client).await {
+        // The caller owns this connection. SQLx's deferred rollback on drop
+        // would retain the directory lock until its next command.
+        tx.rollback().await.map_err(classify)?;
+        return Err(error);
+    }
     tx.commit().await.map_err(classify)?;
     Ok(changed)
 }

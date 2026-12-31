@@ -872,3 +872,28 @@ impl fmt::Debug for VerifyRegistrationResponse {
         f.write_str("VerifyRegistrationResponse(<redacted>)")
     }
 }
+
+#[derive(Debug, Deserialize, Copy, Clone, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RecoveryOperation {
+    Inspect,
+    Challenge,
+    Request,
+    Status,
+    Complete,
+    Cancel,
+    Invalidate,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct FactorRecoveryRequest {
+    pub operation: RecoveryOperation,
+    pub pending: Option<Bounded<256>>,
+    pub credential: Option<Credential>,
+    pub challenge: Option<Bounded<256>>,
+    pub code: Option<Bounded<16>>,
+    pub cancel_key: Option<Bounded<256>>,
+    pub subject_id: Option<Uuid>,
+    pub origin: Option<Bounded<512>>,
+}

@@ -4,7 +4,7 @@
 
 <!-- vdr: active VDR-ACCOUNT-DELETION@r2 -->
 
-**Identity (#1467), chưa mở ở App.** Tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#2-việc-nào-cần-gì) cần thêm mã ứng dụng hoặc một mã dự phòng khi xóa, kể cả khi bị đình chỉ. RPC xác nhận nhận thêm `factor`, kể cả khi không có phiên. Giao dịch xóa dọn khóa, thiết lập, lượt chờ và mọi mã dự phòng. Thư báo dùng mã dự phòng vẫn được gửi.
+**Identity và API Product (#1467, #1468), chưa có giao diện TOTP.** Tài khoản đã bật [xác thực hai bước](two-factor-authentication.md#2-việc-nào-cần-gì) cần thêm mã ứng dụng hoặc một mã dự phòng khi xóa, kể cả khi bị đình chỉ. RPC xác nhận nhận thêm `factor`, kể cả khi không có phiên. Giao dịch xóa dọn khóa, thiết lập, lượt chờ và mọi mã dự phòng. Thư báo dùng mã dự phòng vẫn được gửi. Giao dịch này cũng hủy yêu cầu khôi phục TOTP, chặn thư nhắc và xếp thư báo hủy tới địa chỉ đã xác minh trước khi xóa.
 
 ## Xác minh và đồng bộ hai DB
 

@@ -1,4 +1,4 @@
-"""Headless #1468 scenario. Only the xtask scratch harness provides input.
+"""Headless #1468 and #1470 scenario. Only the xtask scratch harness provides input.
 
 The client uses curl through stdin (never credentials in argv), does not follow
 redirects and keeps separate in-memory Product and Staff cookie jars.
@@ -35,7 +35,7 @@ REPLACEMENT = secrets.token_urlsafe(20)
 MARKERS = {PASSWORD, REPLACEMENT}
 ENV = {"PATH": os.environ["PATH"]}
 LOGS = []
-COMPAT_PROXY = False
+PROXY_PEER = None
 
 
 def require(ok, reason):
@@ -81,10 +81,14 @@ def sql(statement, database=None, fail=False):
               data=statement.encode(), fail=fail).decode().strip()
 
 
-def operator(*args):
-    result = sp.run([BIN / "vink-app", *args], env=dict(ENV, DATABASE_URL=cfg["app"], VINK_PUBLIC_ORIGIN=origin),
+def operator(*args, legacy=False):
+    # Exercise the same real CLI and stripped environment as evaluator-message.
+    binary = OLD / "vink-app" if legacy else cfg["operator"]
+    result = sp.run([binary, *args],
+                    env=dict(ENV, DATABASE_URL=cfg["app"], VINK_PUBLIC_ORIGIN=origin),
                     capture_output=True, timeout=20)
     require(result.returncode == 0, "operator " + " ".join(args[:2]))
+    return result.stdout
 
 
 def ready(child, probe):
@@ -119,7 +123,7 @@ def process(binary, env, *args, issuer=False):
 
 
 @contextlib.contextmanager
-def identity(google=None, old=False, reset=False, database=None, keys=True):
+def identity(google=None, old=False, reset=False, database=None, keys=True, previous=False):
     sock = Path(cfg["socket"])
     env = dict(VINK_IDENTITY_SOCKET=str(sock), VINK_IDENTITY_CALLER_UID=str(os.getuid()),
                VINK_IDENTITY_DATABASE_URL=database or cfg["identity"],
@@ -127,6 +131,8 @@ def identity(google=None, old=False, reset=False, database=None, keys=True):
     if keys and not old:
         env["VINK_IDENTITY_TOTP_KEYS_FILE"] = str(ring)
     binary = (OLD if old else BIN) / "vink-identity"
+    if previous:
+        binary = Path("target/base/target/debug/vink-identity")
     if google:
         env.update(google)
         binary = BIN / "vink-identity-google-fixture"
@@ -156,8 +162,9 @@ def app(enabled=False, old=False, reset=False, json_rpc=False):
                VINK_IDENTITY_SOCKET=cfg["socket"], VINK_IDENTITY_SERVER_UID=str(os.getuid()),
                VINK_AUTH_SIGN_IN="enabled", VINK_AUTH_GOOGLE="enabled",
                VINK_STAFF_ORIGIN="http://staff.localhost", VINK_STAFF_SIGN_IN="enabled")
-    # Use a separate scratch peer for mixed-version traffic, as in staff-session.
-    if COMPAT_PROXY:
+    # Each independent drill has one stable test network. Sharing a network
+    # across drills exhausts password.login (15 per window) before the race.
+    if PROXY_PEER:
         env["VINK_TRUSTED_PROXIES"] = "127.0.0.1"
     if json_rpc:
         env["VINK_IDENTITY_RPC_CODEC"] = "json"
@@ -179,8 +186,8 @@ def http(jar, path, expect, body=None, method="POST", error=None, compare=None):
     staff = path.startswith(STAFF + "/")
     site = "http://staff.localhost" if staff else origin
     lines = [f'url = "{origin}{path}"', f'request = "{method}"', f'header = "Origin: {site}"']
-    if COMPAT_PROXY:
-        lines.append('header = "X-Forwarded-For: 198.51.100.146"')
+    if PROXY_PEER:
+        lines.append(f'header = "X-Forwarded-For: {PROXY_PEER}"')
     if jar:
         lines.append('header = "Cookie: ' + "; ".join(k+"="+v for k, v in jar.items()) + '"')
     if body is not None:
@@ -207,7 +214,7 @@ def http(jar, path, expect, body=None, method="POST", error=None, compare=None):
         if name.lower() != "set-cookie":
             continue
         key, val = value.split(";")[0].split("=", 1)
-        if key == PENDING and val:
+        if key in (PENDING, REC_MAIL) and val:
             require(all(attr in value for attr in ["HttpOnly", "Secure", "SameSite=Strict", "Path=/"])
                     and "Domain=" not in value and val not in raw.decode(), "pending cookie")
         if key in (SESSION, STAFF_SESSION) and val:
@@ -317,7 +324,7 @@ def staff_checks(principal, codes):
 
 def ordinary(jar, principal, email):
     http(jar, AUTH + "/login", 200, dict(email=email, password=PASSWORD))
-    operator("admin", "add", principal, "Thử tương thích")
+    operator("admin", "add", principal, "Thử tương thích", legacy=True)
     staff = {}
     challenge = http(staff, STAFF + "/auth/login", 202, dict(email=email, password=PASSWORD))
     require("methods" not in challenge, "old email response changed")
@@ -328,9 +335,12 @@ def ordinary(jar, principal, email):
     operator("admin", "remove", principal, "Đã thử")
 
 
+REC_DOWN = Path("services/vink-identity/migrations-rollback/20261231010000_factor_recovery.down.sql")
+
+
 def down(fail):
     script = Path("services/vink-identity/migrations-rollback/20261231000000_second_factor.down.sql")
-    sql(script.read_text(), cfg["migrator"], fail)
+    sql("BEGIN;\n" + REC_DOWN.read_text() + "\n" + script.read_text() + "\nCOMMIT;", cfg["migrator"], fail)
 
 
 def restore(dump, spent):
@@ -377,8 +387,264 @@ def compatibility(control, principal, email):
     print("PASS mixed versions, active rollback refusal, missing key fails closed")
 
 
+
+REC = FACTOR + "/recovery"
+REC_MAIL = "__Host-vink_factor_recovery"
+MEMBER = "member.1470@vi-du.vn"
+
+
+def first(email=MEMBER):
+    jar = {}
+    pending(jar, http(jar, AUTH + "/login", 202, dict(email=email, password=PASSWORD)))
+    return jar
+
+
+def recovery_code(jar):
+    http(jar, REC + "/challenges", 202)
+    return {"code": mail(jar[REC_MAIL])}
+
+
+def wrong_code(jar, code, samples):
+    wrong = "000001" if code["code"] == "000000" else "000000"
+    http(jar, REC + "/requests", 422, {"code": wrong}, compare=samples)
+
+
+def open_recovery(samples=None):
+    jar = first()
+    code = recovery_code(jar)
+    if samples is not None:
+        wrong_code(jar, code, samples)
+        require(sql("SELECT count(*) FROM factor_recoveries") == "0", "wrong code opened request")
+    window = http(jar, REC + "/requests", 200, code)
+    require(window["outcome"] == "active" and SESSION not in jar, "request issued a session")
+    require(window == http(jar, REC, 200, method="GET"), "status changed request")
+    return jar
+
+
+def awaited(statement, database, expected="1"):
+    for _ in range(100):
+        if sql(statement, database) == expected:
+            return
+        time.sleep(.025)
+    raise RuntimeError("expected scratch transition missing")
+
+
+def day_seven():
+    sql("UPDATE factor_recoveries SET requested_at=clock_timestamp()-interval '168 hours';"
+        "UPDATE email_challenges SET created_at=created_at-interval '7 days' WHERE purpose='factor_recovery'")
+
+
+def grant_race(principal, jar, code):
+    # Keep inspect free. Block the final RPC only, on the email proof it
+    # consumes. Observe both locks before releasing the proof.
+    from concurrent.futures import ThreadPoolExecutor
+    db = url.urlsplit(cfg["admin"])
+    env = dict(ENV, PGHOST=db.hostname, PGPORT=str(db.port or 5432),
+               PGUSER=url.unquote(db.username), PGPASSWORD=url.unquote(db.password or ""),
+               PGDATABASE=db.path[1:])
+    relation = " FROM pg_locks WHERE relation='moderation_admin_seats'::regclass "
+    with ThreadPoolExecutor(max_workers=2) as jobs, sp.Popen(
+            ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1"], env=env, stdin=sp.PIPE,
+            stdout=sp.PIPE, stderr=sp.PIPE, text=True) as blocker:
+        blocker.stdin.write("BEGIN; SET LOCAL idle_in_transaction_session_timeout='10s'; "
+                            "SELECT 1 FROM email_challenges WHERE purpose='factor_recovery' "
+                            "AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE;\n")
+        blocker.stdin.flush()
+        require(blocker.stdout.readline().strip() == "1", "locked proof missing")
+        finish = jobs.submit(http, jar, REC + "/complete", 204, code)
+        try:
+            awaited("SELECT count(*)" + relation + "AND granted AND mode='ShareLock'", cfg["admin_app"])
+            start = time.monotonic()
+            seat = jobs.submit(operator, "admin", "add", principal, "Kiểm tra cạnh tranh")
+            awaited("SELECT count(*)" + relation + "AND NOT granted AND mode='ShareRowExclusiveLock'", cfg["admin_app"])
+            time.sleep(.2)
+            wait_ms = int(sql("SELECT (EXTRACT(EPOCH FROM clock_timestamp()-waitstart)*1000)::bigint" +
+                              relation + "AND NOT granted AND mode='ShareRowExclusiveLock'", cfg["admin_app"]))
+            require(wait_ms >= 190 and not seat.done() and not finish.done(), "grant crossed admission")
+        finally:
+            blocker.communicate("COMMIT;\n", timeout=5)
+        finish.result()
+        seat.result()
+        print(f"PASS App SHARE fence and blocked grant across two DBs, waited {wait_ms} ms before release, {(time.monotonic()-start)*1000:.0f} ms total including 200 ms hold")
+    require(SESSION not in jar and sql("SELECT count(*) FROM factor_recoveries") == "0", "race leaked a session")
+    operator("admin", "remove", principal, "Kết thúc kiểm tra")
+
+
+def admin_drill(principal, subject, email, owner, code):
+    # In-memory comparison only. Never log the roster, binding or incident details.
+    def check_seat():
+        listed = operator("admin", "list").decode().splitlines()
+        require([line.split("\t", 1)[0] for line in listed if "\t" in line] == [principal], "expected sole admin")
+        binding = sql("PREPARE binding(uuid) AS SELECT b.subject_id FROM principal_bindings b "
+                      "JOIN moderation_admin_seats s USING (principal_id) "
+                      "WHERE b.authority='vink-identity' AND b.principal_id=$1; "
+                      f"EXECUTE binding('{uuid.UUID(principal)}');", cfg["admin_app"])
+        require(binding == subject, "subject mismatch")
+
+    check_seat()
+    staff = {}
+    http(staff, STAFF + "/auth/login", 202, dict(email=email, password=PASSWORD))
+    http(staff, STAFF + "/auth/sign-in/complete", 200, dict(code=code))
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "active", "Staff session missing")
+    require(http(owner, AUTH + "/session", 200, method="GET")["state"] == "active", "Product session missing")
+    if cfg["recovery_drill"]:
+        control, _ = register("control.1470@vi-du.vn", "control_1470")
+        _, codes = enroll(control)
+
+    def command(target, reason="INC-1470", good=True):
+        args = ["account", "remove-two-factor", target]
+        if reason is not None:
+            args += ["--reason", reason]
+        result = sp.run([BIN / "vink-identity", *args], env=dict(ENV, VINK_IDENTITY_DATABASE_URL=cfg["identity"]),
+                        capture_output=True, timeout=15)
+        text = (result.stdout + result.stderr).decode()
+        require((result.returncode == 0) == good and not any(s in text for s in
+                (target, email, "INC-1470", "vink_c1.", "vink_s1_")), "operator response or privacy")
+        return text
+
+    for target in [str(uuid.uuid4()), "invalid-id", principal]:
+        command(target, good=False)
+    for reason in [None, "   ", "INC-1470\n", "x" * 101]:
+        command(subject, reason=reason, good=False)
+    require(sql("SELECT count(*) FROM factor_removal_audit") == "0" and
+            sql(f"SELECT count(*) FROM account_totp WHERE account_id='{subject}'") == "1" and
+            sql(f"SELECT count(*) FROM sessions WHERE account_id='{subject}' AND revoked_at IS NULL") == "2",
+            "bad operator input mutated account")
+    result = command(subject)
+    audit = sql(f"SELECT id FROM factor_removal_audit WHERE account_id='{subject}' AND reason='INC-1470' "
+                f"AND operator_uid={os.geteuid()} AND sessions_revoked=2")
+    require(audit and f"audit {audit}; 2 session(s) revoked" in result and "nothing changed" in command(subject),
+            "audit or retry")
+    for table in ("account_totp", "account_recovery_codes", "second_factor_challenges", "sessions"):
+        more = " AND revoked_at IS NULL" if table == "sessions" else ""
+        require(sql(f"SELECT count(*) FROM {table} WHERE account_id='{subject}'{more}") == "0", "operator incomplete")
+    awaited("SELECT count(*) FROM security_notices WHERE event='operator_removed' AND delivered", cfg["admin"])
+    require(sql("SELECT count(*) FROM factor_removal_audit") == "1" and
+            sql("SELECT count(*) FROM security_notices WHERE event='operator_removed'") == "1", "duplicate audit or mail")
+    require(sum("X-Vink-Purpose: operator_removed" in f.read_text() and f.read_text().startswith("To: " + email + "\n")
+                for f in outbox.glob("*.txt")) == 1, "operator notification missing")
+    require(http(owner, AUTH + "/session", 200, method="GET")["state"] == "anonymous", "Product session survived")
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "anonymous", "Staff session survived")
+    check_seat()
+    if cfg["recovery_drill"]:
+        require(http(control, FACTOR, 200, method="GET")["remaining"] == 10, "control account changed")
+        http(control, FACTOR + "/disable", 204, dict(password=PASSWORD, factor=backup(codes[0])))
+        print("PASS separate enrolled control retained session, factor and ten codes")
+    http({}, AUTH + "/login", 200, dict(email=email, password=PASSWORD))
+    staff = {}
+    challenge = http(staff, STAFF + "/auth/login", 202, dict(email=email, password=PASSWORD))
+    require("methods" not in challenge, "Staff email challenge missing")
+    http(staff, STAFF + "/auth/sign-in/complete", 200, dict(code=mail(staff["__Host-vink_staff_sign_in"])))
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "active", "Staff re-entry")
+    operator("admin", "remove", principal, "Kết thúc diễn tập")
+    print("PASS sole Admin roster, subject, 7 refusals, Product + Staff revocation, UID audit, idempotent retry, one notice, re-entry")
+
+
+def previous_release(jar, code):
+    # Exact immediate predecessor built from the PR base, including its TOTP key ring.
+    with identity(previous=True), app():
+        first()
+        http(jar, REC + "/complete", 503, code)
+        require(sql("SELECT count(*) FROM factor_recoveries") == "1", "old binary modified recovery")
+    name = "vink_verify_api_restore_" + uuid.uuid4().hex[:12]
+    dump = pg(cfg["admin"], "pg_dump")
+    sql(f"CREATE DATABASE {name} TEMPLATE template0")
+    db = cfg["admin"].rsplit("/", 1)[0] + "/" + name
+    try:
+        pg(db, "psql", "-Xq", "-v", "ON_ERROR_STOP=1", data=dump)
+        require(sql("SELECT count(*) FROM factor_recoveries", db) == "1", "dump did not restore request")
+        before = "SELECT count(*) FROM account_totp"
+        factors = sql(before, db)
+        require(int(factors) > 0, "snapshot not enrolled")
+        sql(REC_DOWN.read_text(), db)
+        require(sql("SELECT to_regclass('factor_recoveries') IS NULL", db) == "t"
+                and sql(before, db) == factors, "rollback changed enrollment")
+        result = sp.run([BIN / "vink-identity", "migrate"], capture_output=True, timeout=60,
+                        env=dict(ENV, VINK_IDENTITY_MIGRATE_DATABASE_URL=cfg["migrator"].rsplit("/", 1)[0] + "/" + name))
+        require(result.returncode == 0 and sql("SELECT count(*) FROM factor_recoveries", db) == "0"
+                and sql(before, db) == factors, "upgrade revived request")
+        with identity(database=cfg["identity"].rsplit("/", 1)[0] + "/" + name), app():
+            first()
+    finally:
+        sql(f"DROP DATABASE {name}")
+    print("PASS previous Identity enforces pending, no recovery, snapshot restore, rollback and re-upgrade")
+
+
+def recovery_check():
+    global PROXY_PEER
+    PROXY_PEER = "203.0.113.147"
+    with identity(), app(enabled=True):
+        owner, member = register(MEMBER, "recovery_1470")
+        missing, wrong = [], []
+        http({}, REC + "/requests", 409, {"code": "000000"}, compare=missing)
+        _, admin_codes = enroll(owner)
+        http({}, REC + "/requests", 409, {"code": "000000"}, compare=missing)
+        subject = sql(f"SELECT account_id FROM account_emails WHERE address='{MEMBER}'")
+        jar = open_recovery(wrong)
+        http({}, REC + "/requests", 409, {"code": "000000"}, compare=missing)
+        require(missing[0] == missing[1] == missing[2], "pending proof disclosed enrollment or request")
+        awaited("SELECT count(*) FROM security_notices WHERE event='recovery_requested' AND delivered", cfg["admin"])
+        text = next(f.read_text() for f in outbox.glob("*.txt") if "X-Vink-Purpose: recovery_requested" in f.read_text())
+        link = next(line for line in text.splitlines() if line.startswith(origin + "/"))
+        require("?" not in link and link.count("#") == 1, "cancel link is not fragment-only")
+        key = remember(link.split("#")[1])
+        http({}, REC + "/cancel", 405, method="GET")
+        require(http(jar, REC, 200, method="GET")["outcome"] == "active", "GET cancelled recovery")
+        http({}, REC + "/cancel", 204, {"cancel_key": key})
+        require(http(owner, REC, 200, method="GET")["outcome"] == "absent", "cancel did not close request")
+        open_recovery()
+        dispatch_started = time.monotonic()
+        sql("UPDATE factor_recoveries SET requested_at=clock_timestamp()-interval '144 hours';"
+            "UPDATE security_notices SET created_at=created_at-interval '144 hours',due_at=clock_timestamp() "
+            "WHERE event='recovery_reminder' AND finished_at IS NULL")
+        awaited("SELECT count(*) FROM security_notices WHERE event='recovery_reminder' AND delivered "
+                "AND first_attempt_at+interval '23 hours'>clock_timestamp()", cfg["admin"])
+        print(f"PASS scheduled dispatch observed in {(time.monotonic()-dispatch_started)*1000:.0f} ms including scratch SQL and polling")
+        day_seven()
+        jar = first()
+        code = recovery_code(jar)
+        wrong_code(jar, code, wrong)
+        require(wrong[0] == wrong[1], "wrong email code disclosed active request")
+        print("PASS same no-proof and wrong-code responses, day-six reminder after delayed first claim")
+        operator("admin", "add", member, "Cấp ghế trước khi hoàn tất")
+        require(sql("SELECT count(*) FROM factor_recoveries") == "0", "grant left recovery active")
+        http(jar, REC + "/complete", 409, code)
+        http(first(), REC + "/challenges", 409)
+        admin_drill(member, subject, MEMBER, owner, admin_codes[0])
+        print("PASS request, scanner GET, fragment cancel, re-request, grant first, denial for Admin")
+    with identity(), app(enabled=True, json_rpc=True):
+        owner = {}
+        http(owner, AUTH + "/login", 200, dict(email=MEMBER, password=PASSWORD))
+        enroll(owner)
+        operator("principal", "suspend", member, "Thử khôi phục")
+        open_recovery()
+        day_seven()
+        jar = first()
+        code = recovery_code(jar)
+    if cfg["recovery_drill"]:
+        previous_release(jar.copy(), code)
+    with identity(), app(enabled=True):
+        before = time.monotonic()
+        http(jar, REC + "/complete", 204, code)
+        print(f"PASS unblocked recovery completion HTTP + RPC + commits in {(time.monotonic()-before)*1000:.0f} ms")
+        require(not jar, "completion returned credentials")
+        http({}, AUTH + "/login", 403, dict(email=MEMBER, password=PASSWORD))
+        operator("principal", "reinstate", member)
+        http(owner, AUTH + "/login", 200, dict(email=MEMBER, password=PASSWORD))
+        print("PASS suspended member, no rights restored, fresh login after explicit reinstatement")
+        enroll(owner)
+        open_recovery()
+        day_seven()
+        jar = first()
+        grant_race(member, jar, recovery_code(jar))
+        http({}, AUTH + "/login", 200, dict(email=MEMBER, password=PASSWORD))
+        print("PASS member request, fresh proof, complete, password-only login")
+        awaited("SELECT count(*) FROM security_notices WHERE finished_at IS NULL", cfg["admin"], "0")
+    PROXY_PEER = None
+
+
 def run(issuer):
-    global COMPAT_PROXY
+    global PROXY_PEER
     client_secret = ring.parent / "google"
     client_secret.write_text(remember(issuer["client_secret"]))
     endpoint = f"http://127.0.0.1:{issuer['port']}"
@@ -432,9 +698,9 @@ def run(issuer):
             control, control_id = register(control_email, "mau_1468")
     if cfg["drill"]:
         restore(dump, codes[0])
-        COMPAT_PROXY = True
+        PROXY_PEER = "198.51.100.146"
         compatibility(control, control_id, control_email)
-        COMPAT_PROXY = False
+        PROXY_PEER = None
     with ring.open("a") as keys:
         keys.write("2:" + remember(base64.b64encode(os.urandom(32)).decode()) + "\n")
     with identity(), app(enabled=True):
@@ -502,6 +768,7 @@ def run(issuer):
             if sql("SELECT count(*) FROM security_notices WHERE finished_at IS NULL") == "0":
                 break
             time.sleep(.1)
+    recovery_check()
     if cfg["drill"]:
         down(False)
         require(sql("SELECT to_regclass('account_totp') IS NULL") == "t", "down migration")
@@ -517,7 +784,7 @@ def run(issuer):
 if __name__ == "__main__":
     os.umask(0o077)
     cfg = json.load(sys.stdin)
-    for field in ("app", "identity", "admin", "migrator"):
+    for field in ("app", "identity", "admin", "admin_app", "migrator"):
         parsed = url.urlsplit(cfg[field])
         require(parsed.hostname in ("127.0.0.1", "localhost", "::1")
                 and parsed.path in ("/vink_verify_api_app", "/vink_verify_api_identity"), "scratch only")

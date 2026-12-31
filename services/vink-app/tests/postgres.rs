@@ -884,6 +884,17 @@ fn staff_test_credential(authority: &str, credential: &str) -> StaffCredential {
     }
 }
 
+/// A scripted Identity with no pending request. Real invalidation on a
+/// separate database is exercised by the two-factor live scenario.
+struct FixtureInvalidation(Uuid);
+
+impl vink_app::persistence::moderation::RecoveryInvalidator for FixtureInvalidation {
+    fn invalidate(&self, subject: Uuid) -> vink_app::persistence::moderation::InvalidateFuture<'_> {
+        assert_eq!(subject, self.0);
+        Box::pin(std::future::ready(Ok(())))
+    }
+}
+
 /// Identity's facts for a scripted Staff session: signed in now, or ten minutes ago (`stale`),
 /// with the eight-hour Staff lifetime (#747 Q14).
 fn staff_session_facts(

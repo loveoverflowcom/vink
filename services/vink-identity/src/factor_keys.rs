@@ -11,6 +11,8 @@ use std::{
 };
 use uuid::Uuid;
 
+pub(crate) const CANCEL_DOMAIN: &[u8] = b"vink/identity/factor-recovery/cancel/v1\0";
+
 #[derive(Default, Clone)]
 pub struct FactorKeys(std::sync::Arc<BTreeMap<i32, [u8; 32]>>);
 impl fmt::Debug for FactorKeys {
@@ -52,6 +54,25 @@ impl FactorKeys {
             }
         }
         (!keys.is_empty()).then_some(Self(keys.into()))
+    }
+    // Stable across retries of the same notice. Neither the bearer nor a
+    // reversible copy goes into the database, including the outbox.
+    pub(crate) fn cancellation(
+        &self,
+        version: i32,
+        id: Uuid,
+    ) -> Option<crate::credential::ChallengeHandle> {
+        use ring::hkdf::{HKDF_SHA256, Salt};
+        let key = Salt::new(HKDF_SHA256, b"vink/identity/recovery-cancel/v1")
+            .extract(self.0.get(&version)?);
+        let mut secret = [0; 32];
+        key.expand(&[id.as_bytes()], HKDF_SHA256)
+            .ok()?
+            .fill(&mut secret)
+            .ok()?;
+        Some(crate::credential::ChallengeHandle::for_cancellation(
+            id, secret,
+        ))
     }
     fn key(&self, version: i32) -> Option<LessSafeKey> {
         Some(LessSafeKey::new(

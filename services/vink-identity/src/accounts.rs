@@ -42,6 +42,7 @@ mod automation;
 mod factors;
 use crate::factor_keys::FactorKeys;
 use crate::outcome::PasswordStart;
+pub use factors::{Removal, remove_two_factor};
 mod deletion;
 mod external;
 mod recovery;
@@ -95,6 +96,7 @@ async fn lock_live_staff_session(
 
 enum ChallengeScope {
     Management(Uuid, Uuid),
+    FactorRecovery(Uuid, Uuid, Option<Uuid>),
     SignIn,
     DeleteAccount(Option<Uuid>),
     ChangeEmail(Uuid),
@@ -1548,11 +1550,16 @@ impl AccountStore {
             } => Some((*password_version, *email_generation)),
             _ => None,
         };
+        let binding = match &scope {
+            ChallengeScope::FactorRecovery(_, pending, request) => Some((*pending, *request)),
+            _ => None,
+        };
         let management = match &scope {
             ChallengeScope::Management(_, session) => Some(*session),
             _ => None,
         };
         let (purpose, account) = match scope {
+            ChallengeScope::FactorRecovery(account, ..) => (Purpose::FactorRecovery, Some(account)),
             ChallengeScope::Management(account, _) => (Purpose::Management, Some(account)),
             ChallengeScope::StaffSignIn { account, .. } => (Purpose::StaffSignIn, Some(account)),
             ChallengeScope::ResetPassword(binding) => {
@@ -1666,6 +1673,13 @@ impl AccountStore {
             .bind(password_version)
             .bind(email_generation)
             .fetch_one(&mut **tx).await?
+        } else if let Some((pending, request)) = binding {
+            sqlx::query_scalar(
+                "INSERT INTO email_challenges(id,purpose,address,account_id,code_hash,expires_at,recovery_pending,recovery_request)
+                 VALUES ($1,'factor_recovery',$2,$3,$4,clock_timestamp()+make_interval(secs=>$5),$6,$7) RETURNING expires_at",
+            ).bind(handle.id).bind(address.as_str()).bind(account).bind(verifier.as_slice())
+                .bind(self.policy.challenge_ttl.as_seconds_f64()).bind(pending).bind(request)
+                .fetch_one(&mut **tx).await?
         } else if let Some(management) = management {
             sqlx::query_scalar(
                 "INSERT INTO email_challenges (id, purpose, address, account_id, code_hash, expires_at,factor_session_id)
@@ -2042,6 +2056,7 @@ pub struct Pruned {
 /// account, a verified address, an external link, an open session or a challenge that could still
 /// be answered. Idempotent; safe to run from several processes at once.
 pub async fn prune(pool: &PgPool, retention: Retention) -> Result<Pruned, StoreError> {
+    sqlx::query("DELETE FROM factor_recoveries WHERE requested_at + interval '336 hours'<=clock_timestamp()").execute(pool).await?;
     sqlx::query("DELETE FROM second_factor_challenges WHERE expires_at<=clock_timestamp()")
         .execute(pool)
         .await?;

@@ -706,11 +706,15 @@ async fn admin(config: &Config, command: AdminCommand) -> Result<(), Failure> {
         .map_err(|e| Failure::Runtime(e.to_string()))?;
     match command {
         AdminCommand::Add(principal, reason) => {
-            persistence::moderation::add_admin_seat(
+            let client = identity::sign_in_client(config);
+            persistence::moderation::grant_admin_seat(
                 &mut conn,
                 &operator,
                 principal,
                 reason.as_deref(),
+                client
+                    .as_ref()
+                    .map(|c| c as &dyn persistence::moderation::RecoveryInvalidator),
             )
             .await
             .map_err(|e| match e {

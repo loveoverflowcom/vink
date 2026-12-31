@@ -26,6 +26,7 @@ pub use crate::config::RpcCodec;
 use crate::domain::principal::AUTOMATION_AUTHORITY;
 
 mod deletion;
+pub(crate) mod factor_recovery;
 pub(crate) mod factors;
 mod google;
 mod recovery;

@@ -582,6 +582,23 @@ Nếu gián đoạn, hủy tài khoản và DB scratch theo vòng đời của s
 
 ---
 
+## 9. Khôi phục xác thực hai bước trên scratch
+
+Dùng `curl` qua stdin theo [kịch bản hai binary](../../xtask/src/identity/two_factor.py)
+để giữ bí mật khỏi argv. Đặt `VINK_TEST_DATABASE_URL` trỏ tới cluster thử riêng rồi chạy
+`python3.13 ./tools/local-budget run --low-disk -- cargo xtask verify api live --scenario two-factor`.
+
+Sau đăng nhập bước một, dùng cùng lọ cookie và Origin Product với gốc
+`/api/v1/auth/two-factor/recovery`. Chỉ kịch bản tự động được dời mốc trong DB scratch.
+
+| Thao tác | Body JSON | Kết quả |
+| --- | --- | --- |
+| POST `/challenges` | Trống | 202, nhận cookie mã email |
+| POST `/requests` | `{"code":"123456"}` | 200, trả mốc sẵn sàng và hết hạn |
+| GET gốc | Trống | 200, `active` hoặc `absent`, dùng phiên hoặc lượt chờ |
+| POST `/cancel` | `{}` khi có phiên, hoặc `{"cancel_key":"<fragment>"}` | 204, không hủy bằng GET |
+| POST `/complete` | `{"code":"123456"}` sau bước một mới và mã mới | 204, đăng nhập lại |
+
 ## Đối chiếu nhanh với kiểm chứng tự động
 
 - Xem kế hoạch kiểm API không chạm DB/WASM/Chrome: `cargo xtask verify api --plan` (hoặc `--plan --json`)

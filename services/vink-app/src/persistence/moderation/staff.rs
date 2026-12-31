@@ -139,8 +139,8 @@ pub async fn seats(
         .collect())
 }
 
-pub enum SeatChange {
-    Add,
+pub enum SeatChange<'a> {
+    Add(&'a dyn RecoveryInvalidator),
     Remove {
         confirmed: bool,
         proof: Option<Uuid>,
@@ -154,14 +154,14 @@ pub async fn change_seat(
     until: OffsetDateTime,
     target: PrincipalId,
     reason: GrantNote,
-    change: SeatChange,
+    change: SeatChange<'_>,
 ) -> Result<(), ModerationActionError> {
     let mut tx = pool.begin().await.map_err(classify)?;
     lock_seats(&mut tx).await?;
     let operator = format!("staff:{actor}");
     let reason = Some(reason.as_str());
     match change {
-        SeatChange::Add => {
+        SeatChange::Add(client) => {
             locked_admin(&mut tx, actor).await?;
             if !add_admin_seat_in(&mut tx, &operator, Some(actor), target, reason)
                 .await
@@ -169,6 +169,7 @@ pub async fn change_seat(
             {
                 return Err(ModerationActionError::Conflict("already_seated"));
             }
+            invalidate_recovery(&mut tx, target, Some(client)).await?;
         }
         SeatChange::Remove {
             confirmed,

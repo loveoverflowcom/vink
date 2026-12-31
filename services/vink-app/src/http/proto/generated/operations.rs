@@ -380,6 +380,76 @@ pub const PRODUCT_AUTH_TWO_FACTOR_DISABLE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_AUTH_TWO_FACTOR_RECOVERY_CANCEL: OperationMeta = OperationMeta {
+    operation_id: "product.auth.two_factor.recovery.cancel",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/two-factor/recovery/cancel",
+    proto_schema: "vink/product/factor/v1/factor.proto",
+    proto_request: Some("vink.product.factor.v1.CancelRecovery"),
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_TWO_FACTOR_RECOVERY_CHALLENGE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.two_factor.recovery.challenge",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/two-factor/recovery/challenges",
+    proto_schema: "vink/product/factor/v1/factor.proto",
+    proto_request: Some("vink.product.common.v1.Empty"),
+    proto_response: "vink.product.auth.v1.ChallengeSent",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_TWO_FACTOR_RECOVERY_COMPLETE: OperationMeta = OperationMeta {
+    operation_id: "product.auth.two_factor.recovery.complete",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/two-factor/recovery/complete",
+    proto_schema: "vink/product/factor/v1/factor.proto",
+    proto_request: Some("vink.product.factor.v1.RecoveryCode"),
+    proto_response: "vink.product.common.v1.Empty",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_TWO_FACTOR_RECOVERY_REQUEST: OperationMeta = OperationMeta {
+    operation_id: "product.auth.two_factor.recovery.request",
+    domain: "auth",
+    surface: "product",
+    method: "POST",
+    path_template: "/api/v1/auth/two-factor/recovery/requests",
+    proto_schema: "vink/product/factor/v1/factor.proto",
+    proto_request: Some("vink.product.factor.v1.RecoveryCode"),
+    proto_response: "vink.product.factor.v1.Recovery",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: Some(32768),
+    cacheable: false,
+};
+
+pub const PRODUCT_AUTH_TWO_FACTOR_RECOVERY_STATUS: OperationMeta = OperationMeta {
+    operation_id: "product.auth.two_factor.recovery.status",
+    domain: "auth",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/auth/two-factor/recovery",
+    proto_schema: "vink/product/factor/v1/factor.proto",
+    proto_request: None,
+    proto_response: "vink.product.factor.v1.Recovery",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: false,
+};
+
 pub const PRODUCT_AUTH_TWO_FACTOR_REGENERATE: OperationMeta = OperationMeta {
     operation_id: "product.auth.two_factor.regenerate",
     domain: "auth",

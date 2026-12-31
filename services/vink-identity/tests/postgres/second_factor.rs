@@ -11,7 +11,11 @@ const LOGIN: &str = "/identity/v1/password/sign-in";
 const DELETE: &str = "/identity/v1/account-deletion/confirm";
 const PASSWORD: &str = "fixture-test-factor-2026";
 const USER: &str = "factor_test";
-const DOWN: &str = include_str!("../../migrations-rollback/20261231000000_second_factor.down.sql");
+const DOWN: &str = concat!(
+    include_str!("../../migrations-rollback/20261231010000_factor_recovery.down.sql"),
+    "\n",
+    include_str!("../../migrations-rollback/20261231000000_second_factor.down.sql")
+);
 
 fn keys(versions: &[(i32, u8)]) -> FactorKeys {
     let path = std::env::temp_dir().join(format!("vink-keys-{}", Uuid::now_v7()));
@@ -675,6 +679,7 @@ async fn mailbox_login_change_and_disabled_anonymous_deletion(pool: PgPool) {
 async fn password_reset_does_not_bypass_factor_and_deletion_fences_waiter(pool: PgPool) {
     let (live, token) = fresh(&pool).await;
     let (key, codes) = enroll(&live, &token).await;
+    let initial = factor_recovery::start(&live).await;
     let p = pending(&live).await;
     let (challenge, code) = mail(
         &live,
@@ -706,8 +711,15 @@ async fn password_reset_does_not_bypass_factor_and_deletion_fences_waiter(pool: 
     lock.commit().await.unwrap();
     assert_eq!(reset.await.unwrap(), 204);
     assert_eq!(waiting.await.unwrap(), 409);
-    assert_eq!(notices(&pool).await, 1);
+    assert_eq!(notices(&pool).await, 3);
     let p = ok(&live, LOGIN, json!({"username":USER,"password":new})).await;
+    let after = ok(
+        &live,
+        factor_recovery::PATH,
+        json!({"operation":"status","pending":p["challenge"]}),
+    )
+    .await;
+    assert_eq!(after, initial);
     assert_eq!(p["outcome"], "second_factor_required");
     let req = json!({"method":"password","username":USER,"password":new,"operation_id":Uuid::now_v7(),"factor":totp(&key)});
     // Fence the legacy deletion receipt INSERT after verification, then queue a real RPC.
@@ -725,7 +737,7 @@ async fn password_reset_does_not_bypass_factor_and_deletion_fences_waiter(pool: 
     lock.commit().await.unwrap();
     assert_eq!(deletion.await.unwrap(), 200);
     assert_eq!(waiting.await.unwrap(), 409);
-    assert_eq!(notices(&pool).await, 1);
+    assert_eq!(notices(&pool).await, 4);
     assert_eq!(sessions(&pool).await, 0);
 }
 
@@ -739,7 +751,10 @@ async fn migration_preserves_credentials_and_guard_stops_downgrade(pool: PgPool)
         FROM accounts a JOIN account_emails e ON e.account_id=a.id JOIN account_passwords p ON p.account_id=a.id JOIN sessions s ON s.account_id=a.id) row").fetch_one(&pool).await.unwrap()
     };
     let before = inventory().await;
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261231000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261231000000, 20261231010000]
+    );
     assert_eq!(inventory().await, before);
     assert_eq!(ok(&live, LOGIN, login()).await["outcome"], "authenticated");
     let id: Uuid = sqlx::query_scalar("SELECT id FROM accounts")
@@ -788,7 +803,10 @@ async fn migration_preserves_credentials_and_guard_stops_downgrade(pool: PgPool)
     while live.worker.run_once().await.unwrap() > 0 {}
     sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
     assert_eq!(count(&pool, "SELECT count(*) FROM sessions").await, 2);
-    assert_eq!(migrate(&pool).await.unwrap().applied, [20261231000000]);
+    assert_eq!(
+        migrate(&pool).await.unwrap().applied,
+        [20261231000000, 20261231010000]
+    );
     assert_eq!(ok(&live, LOGIN, login()).await["outcome"], "authenticated");
 }
 
@@ -1001,3 +1019,6 @@ async fn disabled_during_wait_does_not_spend_code(pool: PgPool) {
         10
     );
 }
+
+#[path = "factor_recovery.rs"]
+mod factor_recovery;
