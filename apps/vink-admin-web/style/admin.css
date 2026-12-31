@@ -2407,8 +2407,8 @@ body {
 }
 
 .vk-admin-row__primary:focus-visible {
-  outline: 2px solid var(--vk-primary);
-  outline-offset: 2px;
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
   border-radius: var(--vk-radius-sm);
 }
 
@@ -2434,7 +2434,7 @@ body {
   position: relative;
   z-index: 1;
   color: var(--vk-primary);
-  font-weight: 500;
+  font-weight: var(--vk-type-label-weight);
   text-decoration: none;
   overflow-wrap: anywhere;
 }
@@ -2444,8 +2444,8 @@ body {
 }
 
 .vk-admin-row__author:focus-visible {
-  outline: 2px solid var(--vk-focus-ring);
-  outline-offset: 2px;
+  outline: var(--vk-size-focus-ring) solid var(--vk-focus-ring);
+  outline-offset: var(--vk-size-focus-offset);
   border-radius: var(--vk-radius-sm);
 }
 
@@ -2469,7 +2469,7 @@ body {
 
 .vk-admin-page .vk-admin-detail-title--reading h1.vk-ui-heading {
   font-family: var(--vk-font-reading);
-  line-height: 1.3;
+  line-height: var(--vk-type-page-title-line-height);
   overflow-wrap: anywhere;
 }
 

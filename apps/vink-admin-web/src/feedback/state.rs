@@ -314,8 +314,11 @@ pub fn report_event_role_label(event: &api::StaffReportEvent) -> Option<&'static
 fn public_work_href(work_id: Option<&str>, path: Option<&str>) -> Option<String> {
     // Staff returns Page::Work.href: the same work UUID, with an optional ASCII slug.
     let path = path?;
-    let mut segments = path.strip_prefix("/w/")?.split('/');
-    let id = segments.next()?;
+    let mut segments = path.split('/');
+    let (Some(""), Some("w"), Some(id)) = (segments.next(), segments.next(), segments.next())
+    else {
+        return None;
+    };
     if Some(id) != work_id
         || id.len() != 36
         || !id.bytes().enumerate().all(|(i, byte)| {
