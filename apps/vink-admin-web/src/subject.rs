@@ -60,8 +60,12 @@ impl InFlightGuard {
         self.open.is_some()
     }
 
+    fn owns(&self, ticket: &WriteTicket) -> bool {
+        self.open.as_ref() == Some(ticket)
+    }
+
     pub fn finish(&mut self, ticket: &WriteTicket) -> bool {
-        if self.open.as_ref() == Some(ticket) {
+        if self.owns(ticket) {
             self.open = None;
             true
         } else {
@@ -153,12 +157,15 @@ impl SubjectPage {
     /// changed, or the page closed. A ticket stays current until then, so one read may commit in
     /// several steps.
     pub fn read_current(self, ticket: &SubjectTicket) -> bool {
-        let (session, subject) = &ticket.scope;
+        self.same_visit(ticket) && self.session.scope().as_ref() == Some(&ticket.scope.0)
+    }
+
+    /// A self-revocation checks the session itself. Its answer may change the session generation.
+    pub fn same_visit(self, ticket: &SubjectTicket) -> bool {
         self.reads
             .try_with_value(|reads| reads.accepts(ticket))
             .unwrap_or(false)
-            && self.session.scope().as_ref() == Some(session)
-            && self.shows(subject)
+            && self.shows(&ticket.scope.1)
     }
 
     pub fn busy(self) -> Signal<bool> {
@@ -211,14 +218,18 @@ impl SubjectPage {
         landed
     }
 
-    /// Whether a follow-up read of a write that landed here may still commit.
-    pub fn still_on(self, write: &SubjectWrite) -> bool {
-        self.session.scope().as_deref() == Some(write.session.as_str())
+    /// Check a replay after an await, without releasing the write until the command settles.
+    pub fn write_current(self, write: &SubjectWrite) -> bool {
+        self.writes
+            .try_with_untracked(|guard| guard.owns(&write.ticket))
+            == Some(true)
+            && self.session.scope().as_ref() == Some(&write.session)
             && self.shows(write.subject())
     }
 
     /// The page opens a subject: a write sent from the previous visit is no longer its own.
     pub fn open_subject(self) {
+        self.reads.update_value(SubjectReads::invalidate);
         self.writes.update(InFlightGuard::clear);
     }
 }
@@ -255,6 +266,19 @@ mod tests {
         assert!(!reads.accepts(&a3), "a finished read cannot commit twice");
         reads.dispose();
         assert!(begin_subject_read(&mut reads, "admin/2", "a").is_none());
+    }
+
+    #[test]
+    fn a_post_write_history_read_cannot_replace_a_newer_read_or_a_return_visit() {
+        let mut reads = SubjectReads::new(Default::default());
+        let load = begin_subject_read(&mut reads, "staff", "a").unwrap();
+        let history = begin_subject_read(&mut reads, "staff", "a").unwrap();
+        assert!(!reads.accepts(&load));
+        assert!(reads.accepts(&history));
+        begin_subject_read(&mut reads, "staff", "b").unwrap();
+        let back = begin_subject_read(&mut reads, "staff", "a").unwrap();
+        assert!(!reads.accepts(&history));
+        assert!(reads.accepts(&back));
     }
 
     #[test]
@@ -299,6 +323,8 @@ mod tests {
         guard.clear();
         guard.clear();
         let new = write(&mut guard, "admin/1", "a");
+        assert!(!guard.owns(&old.ticket), "must not replay the old command");
+        assert!(guard.owns(&new.ticket));
         let open = guard.finish(&old.ticket);
         assert_eq!(
             landed(&old, open, Some("admin/1"), Some("a")),

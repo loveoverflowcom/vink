@@ -213,6 +213,21 @@ mod tests {
     }
 
     #[test]
+    fn a_late_dialog_answer_leaves_other_actions_and_new_edits_alone() {
+        let mut book = Book::default();
+        let unpublish = dialog_key("work/a", &Ask::Unpublish);
+        let correct = dialog_key("work/a", &Ask::CorrectToRejected);
+        book.put("staff", &unpublish, "Đã gửi");
+        book.put("staff", &correct, "Lý do khác");
+        book.put("staff", &unpublish, "Viết tiếp");
+        book.forget_sent(&unpublish, "Đã gửi");
+        assert_eq!(book.get("staff", &unpublish), Some("Viết tiếp"));
+        book.forget_sent(&unpublish, "Viết tiếp");
+        assert_eq!(book.get("staff", &unpublish), None);
+        assert_eq!(book.get("staff", &correct), Some("Lý do khác"));
+    }
+
+    #[test]
     fn blank_text_is_no_draft_and_a_new_owner_starts_empty() {
         let mut book = Book::default();
         book.put("a", "k", "chữ");

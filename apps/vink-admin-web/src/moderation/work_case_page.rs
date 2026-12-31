@@ -23,7 +23,7 @@ use super::state::{
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CaseVerdict, Failure};
 use crate::ask::Ask;
-use crate::drafts::Drafts;
+use crate::drafts::{Drafts, dialog_key};
 use crate::feedback::FeedbackStore;
 use crate::feedback::state::with_report_return;
 use crate::session::Gate;
@@ -240,7 +240,6 @@ pub fn WorkCasePage() -> impl IntoView {
         match result {
             Ok(msg) => {
                 stale.set(false);
-                drafts.forget_dialogs(&place(&cid));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
                     message: msg,
@@ -511,12 +510,12 @@ pub fn WorkCasePage() -> impl IntoView {
         let cid = case.id.clone();
         let ver = case.version;
         leptos::task::spawn_local(async move {
-            let mapped = api::takeover_work_case(&cid, ver, reason)
+            let mapped = api::takeover_work_case(&cid, ver, reason.clone())
                 .await
                 .map(|_| "Đã tiếp quản bài này.".to_owned());
             let landed = page.land(&write, &mapped);
             if mapped.is_ok() && landed != Landed::Dropped {
-                drafts.forget_dialogs(&place(&cid));
+                drafts.forget_sent(&dialog_key(&place(&cid), &Ask::TakeOver(None)), &reason);
             }
             if landed != Landed::Here {
                 return;

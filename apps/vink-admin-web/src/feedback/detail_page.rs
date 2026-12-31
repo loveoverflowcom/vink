@@ -601,9 +601,15 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         leptos::task::spawn_local(async move {
             let reply = api::resolve_staff_report(lane, &id, &command).await;
-            if in_flight.is_disposed()
-                || session.scope().as_ref() != Some(&scope)
-                || report_id.with_untracked(|current| current != &id)
+            if session.scope().as_ref() != Some(&scope) {
+                return;
+            }
+            // The inbox and the saved draft outlive this visit to the report.
+            if let Ok(resolution) = &reply {
+                store.patch(lane, &id, &resolution.status, resolution.version);
+                drafts.forget_sent(&draft_reason_key(lane, &id), &command.reason);
+            }
+            if report_id.try_with_untracked(|current| current == &id) != Some(true)
                 || in_flight.try_update(|guard| guard.finish(&ticket)) != Some(true)
             {
                 return;
@@ -616,7 +622,6 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     uncertain_ack.set(false);
                     conflict_unwritten.set(false);
                     focus_resolution_next.set_value(true);
-                    store.patch(lane, &id, &resolution.status, resolution.version);
                     detail.update(|d| {
                         if let Some(d) = d {
                             d.report.status = resolution.status.clone();

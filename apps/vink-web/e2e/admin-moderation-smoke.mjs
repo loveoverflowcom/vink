@@ -46,7 +46,7 @@ export async function staffSignInFull(page, staffAccount, ctx, label = 'staff') 
   await page.waitFor("document.querySelector('#admin-session')?.dataset.state === 'active'", `${label} session active`);
 }
 
-async function adminReauthDialog(page, staffAccount, ctx) {
+export async function adminReauthDialog(page, staffAccount, ctx) {
   await page.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open) && " + q('#reauth-password'), 'reauth dialog password step');
   await page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
   await fill(page, '#reauth-password', staffAccount.password);
@@ -137,11 +137,18 @@ export async function submitPublicWork(authorPage, base, title, body) {
  * one document, sends a write for `subject`, goes back to `other` through the history menu and
  * only then lets the answer arrive.
  */
-async function answerAfterLeaving(page, { kind, tab, subject, other, ready, send, path, checkOther }) {
+async function answerAfterLeaving(page, { kind, tab, subject, other, ready, send, path, checkOther, workId }) {
+  const route = (id) => `/moderation/${kind === 'case' ? 'cases' : tab}/${id}`;
   const open = async (id) => {
-    await page.waitFor(`Boolean(document.getElementById('mod-item-${kind}-${id}'))`, `${kind} ${id} listed`);
-    await page.click(`#mod-item-${kind}-${id}`);
-    await page.waitFor(`location.pathname === '/moderation/${tab}/${id}' && ${ready}`, `${kind} ${id} opens`);
+    if (kind === 'work') {
+      await page.waitFor(q('#mod-lookup-id'), 'direct work lookup');
+      await setInput(page, '#mod-lookup-id', id);
+      await page.click('#mod-lookup-submit');
+    } else {
+      await page.waitFor(q(`#mod-item-${kind}-${id}`), `${kind} ${id} listed`);
+      await page.click(`#mod-item-${kind}-${id}`);
+    }
+    await page.waitFor(`location.pathname === '${route(id)}' && ${ready}`, `${kind} ${id} opens`);
   };
   await openQueueTab(page, process.env.VINK_STAFF_ORIGIN, tab, `hub ready for a late ${kind} answer`);
   await page.eval('window.lateAnswerDocument = true');
@@ -154,20 +161,71 @@ async function answerAfterLeaving(page, { kind, tab, subject, other, ready, send
     await send(wire);
     await wire.heldAnswer();
     await page.eval('history.go(-2)');
-    await page.waitFor(`location.pathname === '/moderation/${tab}/${other}' && ${ready}`, `back on ${kind} ${other}`);
-    const reads = wire.requests.filter((r) => r.method === 'GET' && r.path.includes(subject)).length;
+    await page.waitFor(`location.pathname === '${route(other)}' && ${ready}`, `back on ${kind} ${other}`);
+    const reads = () => wire.requests.filter(r => r.method === 'GET'
+      && (r.path.includes(subject) || (workId && r.path.includes(workId)))).length;
+    const before = reads();
     await wire.releaseAnswer();
     // A later round trip, then time for whatever the answer would start.
     await call(page, '/api/v1/staff/auth/session');
     await page.eval('new Promise(r => setTimeout(r, 500))');
     assert.equal(await page.eval('window.lateAnswerDocument'), true, 'the page was never reloaded');
-    assert.equal(wire.requests.filter((r) => r.method === 'GET' && r.path.includes(subject)).length, reads,
+    assert.equal(reads(), before,
       `${kind} ${subject} is not read again under ${other}`);
     assert.ok(await page.eval(checkOther), `${kind} ${other} keeps its own content and actions`);
     assert.equal(wire.count('POST', path), 1);
+    assert.ok(wire.responses.some(r => r.path === path && r.status >= 200 && r.status < 300),
+      `${kind} write was accepted`);
+    if (kind === 'work') return;
     await page.eval(`[...document.querySelectorAll('a[href="/moderation"]')].find(a => a.closest('nav') && a.checkVisibility()).click()`);
     await page.waitFor(`location.pathname === '/moderation' && Boolean(document.getElementById('mod-item-${kind}-${other}')) &&
       !document.getElementById('mod-item-${kind}-${subject}')`, `the answered ${kind} leaves the loaded queue`);
+  } finally {
+    await wire.close();
+  }
+}
+
+// With only one Admin, revisit the same password step by jumping between two last-seat
+// URLs in the history menu. This keeps the route mounted but opens a new flow.
+async function lateSeatRefusal(staff, origin, admin, other, check) {
+  const credentials = async () => {
+    await staff.waitFor(q('#last-seat-step1-next'), 'sole seat acknowledgement');
+    await setInput(staff, '#last-seat-reason', 'Kiểm tra lượt xác thực ghế cuối.');
+    await staff.click('#last-seat-confirm');
+    await staff.click('#last-seat-step1-next');
+    await staff.waitFor(q('#last-seat-password'), 'sole seat credentials');
+  };
+  await staff.goto(`${origin}/members/${other}/last-seat`);
+  await staff.waitFor(q('#last-seat-stale-back'), 'other member cannot revoke this seat');
+  await staff.eval(`[...document.querySelectorAll('a[href="/members"]')].find(a => a.closest('nav') && a.checkVisibility()).click()`);
+  await staff.waitFor(q('#member-link-' + admin), 'current Admin listed');
+  await staff.click('#member-link-' + admin);
+  await staff.waitFor(q('#action-last-seat'), 'only Admin can start revocation');
+  await staff.click('#action-last-seat');
+  await credentials();
+  const path = `/api/v1/staff/admin-seats/${admin}/reauth`;
+  const wire = new Wire(staff);
+  try {
+    wire.holdResponse = { method: 'POST', suffix: path };
+    await wire.enable(['*' + path]);
+    await staff.eval('window.lateSeatDocument = true');
+    await setInput(staff, '#last-seat-password', 'wrong-first-attempt');
+    await staff.click('#last-seat-password-submit');
+    await wire.heldAnswer();
+    await staff.eval('history.go(-3)');
+    await staff.waitFor(q('#last-seat-stale-back'), 'first flow closed');
+    await staff.eval('history.go(3)');
+    await credentials();
+    await setInput(staff, '#last-seat-password', 'new-attempt');
+    await wire.releaseAnswer();
+    await call(staff, '/api/v1/staff/auth/session');
+    await staff.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    assert.equal(await staff.eval('window.lateSeatDocument'), true, 'history stayed in this document');
+    assert.ok(wire.responses.some(r => r.path === path && r.status === 401), 'real invalid credentials');
+    assert.equal(wire.count('POST', path), 1);
+    check(await staff.eval(`document.querySelector('#last-seat-password')?.value === 'new-attempt'
+      && !document.querySelector('#last-seat-password-error, #last-seat-code')`),
+      'late refusal cannot erase the password or show an error in the next last-seat flow');
   } finally {
     await wire.close();
   }
@@ -209,13 +267,16 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   assert.equal(new Set([principalAuthor, principalAdmin1, principalAdmin2, principalMod]).size, 4, 'four isolated principals');
 
   execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin1, 'verify web #880 admin 1'], { env: process.env, stdio: 'pipe' });
-  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin2, 'verify web #880 admin 2'], { env: process.env, stdio: 'pipe' });
   execFileSync(process.env.VINK_E2E_APP_BIN, ['moderator', 'appoint', principalMod, 'never', 'verify web #880 non-admin moderator'], { env: process.env, stdio: 'pipe' });
 
   await staff.viewport(1440, 900);
   await staff.goto(origin + '/moderation');
   await staffSignInFull(staff, admin1Account, ctx, 'staff1');
 
+  await lateSeatRefusal(staff, origin, principalAdmin1, principalAuthor, check);
+  execFileSync(process.env.VINK_E2E_APP_BIN, ['admin', 'add', principalAdmin2, 'verify web #880 admin 2'], { env: process.env, stdio: 'pipe' });
+  await staff.goto(origin + '/moderation');
+  await staff.waitFor(q('#automation-mode'), 'moderation after last-seat check');
   await staff2.viewport(1440, 900);
   await staff2.goto(origin + '/moderation');
   await staffSignInFull(staff2, admin2Account, ctx, 'staff2');
@@ -240,6 +301,30 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   assert.equal(workQueuePage.status, 200);
   const caseA = workQueuePage.body.items.find((c) => c.work_id === workA && c.revision_id === revA);
   assert.ok(caseA, 'submitted workA has an open work case in Staff queue');
+
+  // Conclude an extra case, then reuse its public work for the late unpublish below.
+  const late = await submitPublicWork(author, base, `[Mẫu] Trả lời muộn ${stamp}`, 'Bài kiểm tra kết quả muộn.');
+  const queued = await call(staff, '/api/v1/staff/moderation/works/queue/page?limit=50');
+  const lateCase = queued.body.items.find(c => c.work_id === late.workId);
+  assert.ok(lateCase, 'second work is queued');
+  const conclude = `/api/v1/staff/moderation/works/cases/${lateCase.id}/conclude`;
+  await answerAfterLeaving(staff, {
+    kind: 'case', tab: 'works', subject: lateCase.id, other: caseA.id, path: conclude, workId: late.workId,
+    ready: q('#work-case-claim'),
+    send: async (wire) => {
+      await staff.click('#work-case-claim');
+      await staff.waitFor(q('#work-case-conclude'), 'second case claimed');
+      wire.holdResponse = { method: 'POST', suffix: conclude };
+      await wire.enable(['*' + conclude]);
+      await staff.click('label:has(#work-case-decision-approve)');
+      await staff.click('#work-case-conclude');
+    },
+    checkOther: `document.querySelector('#work-snapshot-body')?.textContent.includes('Khổ thơ kiểm duyệt hai')
+      && document.querySelector('#work-case-version')?.textContent.trim() === 'v1'
+      && document.querySelector('#work-case-claim')?.getAttribute('aria-disabled') === null
+      && !document.querySelector('#work-action-notice')?.textContent.includes('Đã duyệt bài.')`,
+  });
+  check(true, 'a late case conclusion leaves the next case and its claim action intact');
 
   const staffWire = new Wire(staff);
   await staff.viewport(1440, 900);
@@ -404,6 +489,25 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const pubA = await (await fetch(`${base}/api/v1/works/${workA}/publication`)).json().catch(() => null);
   check(pubA && pubA.revision_id === revA, '#880 AC-02: approved workA is now live publicly at exact revision');
 
+  const unpublish = `/api/v1/staff/moderation/works/${late.workId}/unpublish`;
+  await answerAfterLeaving(staff, {
+    kind: 'work', tab: 'works', subject: late.workId, other: workA, path: unpublish,
+    ready: q('#work-unpublish-btn'),
+    send: async (wire) => {
+      wire.holdResponse = { method: 'POST', suffix: unpublish };
+      await wire.enable(['*' + unpublish]);
+      await staff.click('#work-unpublish-btn');
+      await staff.waitFor(q('#mod-action-reason'), 'unpublish reason');
+      await setInput(staff, '#mod-action-reason', 'Thu hồi bài kiểm tra kết quả muộn.');
+      await staff.click('#mod-action-confirm');
+    },
+    checkOther: `document.querySelector('#work-facts')?.textContent.includes('${workA}')
+      && document.getElementById('work-correct-reject-${revA}')?.getAttribute('aria-disabled') === null
+      && document.querySelector('#work-unpublish-btn')?.getAttribute('aria-disabled') === null
+      && !document.querySelector('#work-action-notice')?.textContent.includes('Đã thu hồi bản công khai.')`,
+  });
+  check(true, 'a late unpublish leaves the next work, correction and unpublish actions intact');
+
   await botQueue(staff, staff2, origin, revA, principalAuthor, check);
   await botCases(staff, staff2, origin, revA, check);
 
@@ -435,7 +539,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     return { workId, revisionId, appeal: filed.body.appeal };
   };
   const { workId: workB, revisionId: revB, appeal: appealB } = await appealedWork(titleB, bodyB);
-  const { appeal: lateAppeal } = await appealedWork(
+  const { appeal: lateAppeal, workId: lateAppealWork } = await appealedWork(
     `[Mẫu] Kiểm duyệt — Phản đối trả lời muộn ${stamp}`, 'Khổ thơ của phản đối được kết luận muộn.');
 
   // The conclusion sent again after the step-up answers once the Admin is already on appealB.
@@ -443,6 +547,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   const lateConclude = `/api/v1/staff/moderation/appeals/${lateAppeal.id}/conclude`;
   await answerAfterLeaving(staff, {
     kind: 'appeal', tab: 'appeals', subject: lateAppeal.id, other: appealB.id, path: lateConclude,
+    workId: lateAppealWork,
     ready: "Boolean(document.querySelector('#appeal-reverse'))",
     send: async (wire) => {
       await setInput(staff, '#appeal-message', 'Giữ nguyên quyết định của bài trả lời muộn.');

@@ -322,20 +322,18 @@ impl ProfileDesk {
     /// member and the seats first and sends nothing when the authority changed meanwhile.
     fn send(self, write: PendingWrite, replay: bool) {
         let store = self.store;
-        let Some(scope) = store.session.scope() else {
-            return;
-        };
         let Some(ticket) = self.page.begin_write(&write.target_id) else {
             return;
         };
         self.notice(write.action).set(None);
-        let left =
-            move || self.profile.is_disposed() || store.session.scope().as_ref() != Some(&scope);
         leptos::task::spawn_local(async move {
             if replay {
                 let member = api::find_member_by_id(&write.target_id).await;
+                if !self.page.write_current(&ticket) {
+                    return;
+                }
                 let seats = api::list_admin_seats().await;
-                if left() {
+                if !self.page.write_current(&ticket) {
                     return;
                 }
                 match (member, seats) {
@@ -375,9 +373,6 @@ impl ProfileDesk {
                 }
             }
             let reply = send_write(&write).await;
-            if left() {
-                return;
-            }
             self.settle(&ticket, write, reply, !replay).await;
         });
     }
@@ -401,12 +396,16 @@ impl ProfileDesk {
         reply: Result<(), Failure>,
         first: bool,
     ) {
-        if !self.finish(ticket) {
+        let landed = self.page.land(ticket, &reply);
+        if reply.is_ok() && landed != Landed::Dropped {
+            let key = dialog_key(&Self::place(&write.target_id), &write.ask);
+            self.drafts.forget_sent(&key, &write.reason);
+        }
+        if landed != Landed::Here {
             return;
         }
         match reply {
             Ok(()) => {
-                self.drafts.forget_dialogs(&Self::place(&write.target_id));
                 self.dialog.set(None);
                 self.applied(write).await;
             }
@@ -450,25 +449,29 @@ impl ProfileDesk {
     /// The App committed the write: show the member and the seats as they are now.
     async fn applied(self, write: PendingWrite) {
         let session = self.store.session;
+        let Some(read) = self.page.begin_read(&write.target_id) else {
+            return;
+        };
         let own_seat = write.action == Action::RemoveSeat
             && session.principal().as_deref() == Some(write.target_id.as_str());
         if own_seat {
-            match session.confirm_session_after_seat_change(false).await {
-                Ok(Answer::Active { .. }) => self.reload(),
-                Ok(Answer::Ineligible | Answer::Anonymous) => {}
-                Err(err) if !self.profile.is_disposed() => {
-                    self.warn(write.action, Tone::Warning, err.message(), true);
+            let reply = session.confirm_session_after_seat_change(false).await;
+            if self.page.same_visit(&read) && session.principal().as_ref() == Some(&write.target_id)
+            {
+                match reply {
+                    Ok(Answer::Active { .. }) => self.reload(),
+                    Ok(Answer::Ineligible | Answer::Anonymous) => {}
+                    Err(err) => self.warn(write.action, Tone::Warning, err.message(), true),
                 }
-                Err(_) => {}
             }
             return;
         }
-        let Some(scope) = session.scope() else {
-            return;
-        };
         let member = api::find_member_by_id(&write.target_id).await;
+        if !self.page.read_current(&read) {
+            return;
+        }
         let seats = api::list_admin_seats().await;
-        if self.profile.is_disposed() || session.scope().as_ref() != Some(&scope) {
+        if !self.page.read_current(&read) {
             return;
         }
         if let Some(err) = [member.as_ref().err(), seats.as_ref().err()]

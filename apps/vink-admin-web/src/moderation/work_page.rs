@@ -17,7 +17,7 @@ use super::state::{group_work_history, outcome_label};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CorrectionVerdict, Failure};
 use crate::ask::Ask;
-use crate::drafts::Drafts;
+use crate::drafts::{Drafts, dialog_key};
 use crate::feedback::FeedbackStore;
 use crate::feedback::state::with_report_return;
 use crate::reauth::Reauth;
@@ -141,10 +141,15 @@ pub fn WorkPage() -> impl IntoView {
     };
 
     // Closes the write. Its page shows the outcome; a page left meanwhile only loses what was sent.
-    let settle_write = move |write: SubjectWrite, outcome: Result<String, Failure>| {
+    let settle_write = move |write: SubjectWrite,
+                             outcome: Result<String, Failure>,
+                             sent: Option<(Ask, String)>| {
         let landed = page.land(&write, &outcome);
-        if outcome.is_ok() && landed != Landed::Dropped {
-            drafts.forget_dialogs(&place(write.subject()));
+        if outcome.is_ok()
+            && landed != Landed::Dropped
+            && let Some((ask, reason)) = sent
+        {
+            drafts.forget_sent(&dialog_key(&place(write.subject()), &ask), &reason);
         }
         if landed != Landed::Here {
             return;
@@ -204,10 +209,14 @@ pub fn WorkPage() -> impl IntoView {
                         &wid,
                         expected_revision_id,
                         expected_decision_version,
-                        reason,
+                        reason.clone(),
                     )
                     .await;
-                    settle_write(write, reply.map(|_| "Đã thu hồi bản công khai.".to_owned()));
+                    settle_write(
+                        write,
+                        reply.map(|_| "Đã thu hồi bản công khai.".to_owned()),
+                        Some((Ask::Unpublish, reason)),
+                    );
                 });
             }
             WorkDialogOp::Correct {
@@ -237,7 +246,7 @@ pub fn WorkPage() -> impl IntoView {
                     )
                     .await;
                     if reply.as_ref().err() != Some(&Failure::Reauthenticate) {
-                        settle_write(write, reply.map(corrected));
+                        settle_write(write, reply.map(corrected), Some((ask, pending.reason)));
                         return;
                     }
                     if page.finish(&write) != Landed::Here {
@@ -249,13 +258,14 @@ pub fn WorkPage() -> impl IntoView {
                         act,
                         Callback::new(move |_| {
                             let cmd = pending.clone();
+                            let ask = ask.clone();
                             let Some(check) = page.begin_write(&cmd.work_id) else {
                                 return;
                             };
                             leptos::task::spawn_local(async move {
                                 let latest = match api::get_work_history(&cmd.work_id).await {
                                     Ok(latest) => latest,
-                                    Err(err) => return settle_write(check, Err(err)),
+                                    Err(err) => return settle_write(check, Err(err), None),
                                 };
                                 // Nothing was sent yet: a page left meanwhile sends nothing.
                                 if page.finish(&check) != Landed::Here {
@@ -286,10 +296,10 @@ pub fn WorkPage() -> impl IntoView {
                                     &cmd.revision_id,
                                     cmd.expected_decision_version,
                                     cmd.verdict,
-                                    cmd.reason,
+                                    cmd.reason.clone(),
                                 )
                                 .await;
-                                settle_write(write, replay.map(corrected));
+                                settle_write(write, replay.map(corrected), Some((ask, cmd.reason)));
                             });
                         }),
                     );
@@ -307,7 +317,7 @@ pub fn WorkPage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             let opened = match api::open_work_case(&wid, &rev_id).await {
                 Ok(opened) => opened,
-                Err(err) => return settle_write(write, Err(err)),
+                Err(err) => return settle_write(write, Err(err), None),
             };
             if page.finish(&write) != Landed::Here {
                 return;

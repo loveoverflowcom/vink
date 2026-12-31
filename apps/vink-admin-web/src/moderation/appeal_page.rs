@@ -195,7 +195,7 @@ pub fn AppealPage() -> impl IntoView {
             let landed = page.land(&write, &result);
             if result.is_ok() && landed != Landed::Dropped {
                 store.evict_appeal(&sent.appeal_id);
-                drafts.forget(&message_key(write.subject()));
+                drafts.forget_sent(&message_key(write.subject()), &sent.reason);
             }
             if landed != Landed::Here {
                 return;
@@ -204,7 +204,9 @@ pub fn AppealPage() -> impl IntoView {
             match result {
                 Ok(concluded) => {
                     stale.set(false);
-                    message.set(String::new());
+                    if message.with_untracked(|text| text.trim() == sent.reason) {
+                        message.set(String::new());
+                    }
                     if let Some(mut cur) = detail.get_untracked() {
                         cur.appeal = concluded.clone();
                         detail.set(Some(cur));
@@ -219,9 +221,12 @@ pub fn AppealPage() -> impl IntoView {
                         },
                         reconcile: false,
                     }));
+                    let Some(ticket) = page.begin_read(write.subject()) else {
+                        return;
+                    };
                     leptos::task::spawn_local(async move {
                         if let Ok(h) = api::get_work_history(&sent.work_id).await
-                            && page.still_on(&write)
+                            && page.read_current(&ticket)
                         {
                             history.set(Some(h));
                         }
@@ -259,7 +264,7 @@ pub fn AppealPage() -> impl IntoView {
         let Some(verdict) = pending_verdict.get_value() else {
             return;
         };
-        let Some(write) = page.begin_write(&appeal_id.get_untracked()) else {
+        let Some(write) = page.begin_write(&cur.appeal.id) else {
             return;
         };
 

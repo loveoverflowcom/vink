@@ -17,7 +17,7 @@ use super::state::{CommentLifecycle, derive_comment_lifecycle};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CommentDecisionAction, Failure};
 use crate::ask::Ask;
-use crate::drafts::Drafts;
+use crate::drafts::{Drafts, dialog_key};
 use crate::feedback::FeedbackStore;
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
@@ -122,16 +122,18 @@ pub fn CommentPage() -> impl IntoView {
     // and what was sent.
     let finish_write = move |write: SubjectWrite,
                              result: Result<String, Failure>,
-                             close_dialog: bool| {
+                             sent: Option<(Ask, String)>| {
         let landed = page.land(&write, &result);
         if result.is_ok() && landed != Landed::Dropped {
             store.evict_comment(write.subject());
-            drafts.forget_dialogs(&place(write.subject()));
+            if let Some((ask, reason)) = &sent {
+                drafts.forget_sent(&dialog_key(&place(write.subject()), ask), reason);
+            }
         }
         if landed != Landed::Here {
             return;
         }
-        if close_dialog {
+        if sent.is_some() {
             dialog_spec.set(None);
         }
         match result {
@@ -180,19 +182,20 @@ pub fn CommentPage() -> impl IntoView {
                 api::decide_comment(&cid, expected_version, CommentDecisionAction::Approve, None)
                     .await;
             let mapped = reply.map(|_| "Đã duyệt nhận xét.".to_owned());
-            finish_write(write, mapped, false);
+            finish_write(write, mapped, None);
         });
     };
 
     let on_dialog_submit = Callback::new(move |reason: String| {
         let cid = comment_id.get_untracked();
-        let Some(op) = dialog_op.get_value() else {
+        let (Some(op), Some(ask)) = (dialog_op.get_value(), dialog_spec.get_untracked()) else {
             return;
         };
         let Some(write) = page.begin_write(&cid) else {
             return;
         };
         leptos::task::spawn_local(async move {
+            let sent = (ask, reason.clone());
             let reply = match op {
                 CommentDialogOp::Reject { expected_version } => api::decide_comment(
                     &cid,
@@ -221,7 +224,7 @@ pub fn CommentPage() -> impl IntoView {
                         .map(|_| "Đã khôi phục nhận xét.".to_owned())
                 }
             };
-            finish_write(write, reply, true);
+            finish_write(write, reply, Some(sent));
         });
     });
 
