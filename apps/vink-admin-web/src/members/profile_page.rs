@@ -566,7 +566,7 @@ pub fn ProfilePage() -> impl IntoView {
                 Some(member) => view! { <Profile desk member open_last_seat /> }.into_any(),
                 None if desk.missing.get() => view! {
                     <PageState icon=IconName::Search title="Không tìm thấy thành viên này" title_id="profile-heading">
-                        <LinkButton variant=ButtonVariant::Tonal href="/members">
+                        <LinkButton variant=ButtonVariant::Tonal leading=IconName::ArrowBack href="/members">
                             "Về Thành viên"
                         </LinkButton>
                     </PageState>
@@ -916,7 +916,7 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
             actions=move || view! {
                 <Button
                     id="member-action-cancel"
-                    variant=ButtonVariant::Text
+                    variant=ButtonVariant::Tonal
                     state=Signal::derive(move || if busy.get() {
                         ActionState::disabled("Đang gửi")
                     } else {

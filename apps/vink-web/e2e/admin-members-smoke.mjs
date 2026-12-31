@@ -628,6 +628,10 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await staff.key('Tab');
     check(await staff.eval("document.activeElement?.matches('.vk-admin-page-state a')"),
       '#1442: Tab from the missing heading reaches the return link');
+    if (scene === 'missing') {
+      check(await staff.eval("document.activeElement.firstElementChild?.matches('svg.vk-ui-icon')"),
+        'the return link of a missing member leads with an icon');
+    }
   }
 
   // ---- AC-01: search, cursor pagination, exact principal_id & Back preservation ------------------
@@ -670,6 +674,21 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   check(navCount === 4, '#926 AC-01: shell renders all 4 Admin destinations in rail');
   const hasSearchPill = await staff.eval("Boolean(document.querySelector('#members-search .vk-ui-search__shell'))");
   check(hasSearchPill, '#926 AC-02: member search renders filled pill bar');
+  const list = await staff.eval(`(() => {
+    const shell = document.querySelector('#members-search .vk-ui-search__shell');
+    const submits = document.querySelectorAll('#members-search [type=submit]');
+    const lines = [...document.querySelectorAll('#members-list > li')].slice(0, 3)
+      .map(row => getComputedStyle(row).borderTopWidth);
+    return {
+      width: shell.getBoundingClientRect().width,
+      submits: submits.length,
+      ends: shell.lastElementChild === submits[0],
+      lines: lines.join(' '),
+    };
+  })()`);
+  check(list.width === 560 && list.submits === 1 && list.ends,
+    `the search bar stops at 35rem and ends with its only submit button (${JSON.stringify(list)})`);
+  check(list.lines === '0px 1px 1px', `a line parts the member rows (${list.lines})`);
 
   const withoutAddress = await staff.eval(`[...document.querySelectorAll('#members-list .vk-admin-row__handle')]
     .find(el => el.textContent.trim() === 'Chưa có địa chỉ')?.closest('a')?.id`);
@@ -733,7 +752,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
     await offline.enable(['*' + memberSearch + '*']);
     offline.failBefore = { method: 'GET', suffix: memberSearch };
     await setInput(staff, '#members-q', 'khongcothanhvien1442');
-    await staff.click('#members-search-submit');
+    await staff.click('#members-search [type=submit]');
     await staff.waitFor("document.querySelector('#members-results .vk-ui-panel button')?.innerText.trim() === 'Thử lại'",
       'interrupted search offers retry');
     await captureMembersR2(staff, 'error', '#members-results .vk-ui-panel');
@@ -776,7 +795,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   }
 
   await setInput(staff, '#members-q', 'anh-thu');
-  await staff.click('#members-search-submit');
+  await staff.click('#members-search [type=submit]');
   await staff.waitFor(`Boolean(document.querySelector('#member-link-${ANH_THU_1}')) && Boolean(document.querySelector('#member-link-${ANH_THU_2}'))`,
     'search shows both similar handles anh-thu and anh-thu-2');
   await staff.click(`#member-link-${ANH_THU_1}`);
@@ -807,7 +826,7 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
   await staff.click('#profile-back-btn');
   await staff.waitFor("location.pathname === '/members'", 'returns to /members');
   await setInput(staff, '#members-q', 'Tác giả [Mẫu]');
-  await staff.click('#members-search-submit');
+  await staff.click('#members-search [type=submit]');
   await staff.waitFor(`Boolean(document.querySelector('#member-link-${principalA}'))`, 'finds principalA by display name');
   await staff.click(`#member-link-${principalA}`);
   await staff.waitFor(`location.pathname === '/members/${principalA}' && Boolean(document.querySelector('#action-appoint'))`,
@@ -841,6 +860,13 @@ export async function adminMembers(staff, { ctx, account, principalAdmin, princi
         getComputedStyle(selected.closest('label')).outlineStyle !== 'none';
     })()`), '#1442: four full-height native radios, ArrowRight moves both focus and selection');
     await captureMembersR2(staff, 'term', '#member-action-term');
+    const cancelFill = await staff.eval(`(() => {
+      const cancel = document.querySelector('#member-action-cancel');
+      const tint = getComputedStyle(cancel).backgroundColor;
+      return { tonal: cancel.classList.contains('vk-ui-button--tonal'), tint };
+    })()`);
+    check(cancelFill.tonal && /[/,] ?0\.12\)$/.test(cancelFill.tint),
+      `Hủy carries its own light fill on the dialog (${JSON.stringify(cancelFill)})`);
     try {
       await staff.send('Emulation.setEmulatedMedia', { features: [{ name: 'forced-colors', value: 'active' }] });
       await staff.viewport(390, 900);

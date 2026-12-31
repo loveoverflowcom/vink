@@ -2,8 +2,8 @@
 
 use leptos::prelude::*;
 use vink_ui::{
-    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonKind, ButtonVariant, ContentRegion,
-    EmptyKind, Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ContentRegion, EmptyKind,
+    Heading, HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind,
     RecoveryAction, RecoveryIntent, SearchBar, SkeletonShape, TextInput,
 };
 
@@ -135,7 +135,6 @@ pub fn MembersPage() -> impl IntoView {
 
             <form
                 id="members-search"
-                class="vk-admin-search"
                 role="search"
                 aria-label="Tìm thành viên"
                 on:submit=move |ev| {
@@ -144,26 +143,18 @@ pub fn MembersPage() -> impl IntoView {
                     store.search(&q);
                 }
             >
-                <div class="vk-admin-search__field">
-                    <SearchBar
-                        id="members-q"
-                        label="Tìm thành viên"
-                        value=input_val
-                        on_input=on_input
-                        on_submit=on_submit
-                        clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
-                        clear_id="members-q-clear"
-                        placeholder="Tên, email hoặc @địa chỉ…"
-                        compact_placeholder="Tên, email, @địa chỉ…"
-                    />
-                </div>
-                <div class="vk-admin-search__actions">
-                    <Button
-                        id="members-search-submit"
-                        kind=ButtonKind::Submit
-                        variant=ButtonVariant::Tonal
-                    >"Tìm"</Button>
-                </div>
+                <SearchBar
+                    id="members-q"
+                    label="Tìm thành viên"
+                    value=input_val
+                    on_input=on_input
+                    on_submit=on_submit
+                    clear_available=Signal::derive(move || store.list.with(|l| !l.q().is_empty() || !l.input.is_empty()))
+                    clear_id="members-q-clear"
+                    placeholder="Tên, email hoặc @địa chỉ…"
+                    compact_placeholder="Tên, email, @địa chỉ…"
+                    submit_at_end=true
+                />
             </form>
 
             // The rows, the end of the list and the empty panel already say this on screen.
