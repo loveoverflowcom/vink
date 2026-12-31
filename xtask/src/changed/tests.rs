@@ -117,6 +117,29 @@ fn image_preparer_selects_its_contract_and_the_editor_scenarios() {
 }
 
 #[test]
+fn second_factor_sources_report_the_live_scenario_no_lane_runs() {
+    let files = String::from_utf8(git::git(&crate::root(), &["ls-files", "-z"]).unwrap()).unwrap();
+    for source in rules::TWO_FACTOR_SOURCES {
+        let path = files
+            .split('\0')
+            .find(|f| f.starts_with(source))
+            .unwrap_or_else(|| panic!("{source} matches no tracked file"));
+        let (selection, commands) = select(&[path]);
+        assert!(selection.fallback.is_empty(), "{path}");
+        assert!(
+            selection.manual.contains_key(rules::TWO_FACTOR_LIVE),
+            "{path}"
+        );
+        assert!(
+            !commands.iter().any(|c| c.starts_with("verify api live")),
+            "{path}: {commands:?}"
+        );
+    }
+    let (selection, _) = select(&["services/vink-app/src/http/auth/google.rs"]);
+    assert!(!selection.manual.contains_key(rules::TWO_FACTOR_LIVE));
+}
+
+#[test]
 fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
     for (path, expected) in [
         (

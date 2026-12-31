@@ -2,7 +2,7 @@
 
 Thành viên có thể bật bước hai bằng ứng dụng xác thực. Từ đó, mọi cách đăng nhập đều cần thêm một mã. Trang này giữ quy
 tắc của [ACC-07](README.md#acc-07) (TOTP), [ACC-08](README.md#acc-08) (mã dự phòng) và [ACC-09](README.md#acc-09) (khôi phục
-khi mất cả hai). **Identity đã có [RPC riêng](../../../services/vink-identity/contracts/rpc/v1/README.md), chưa mở cho người dùng.** Đăng nhập đang chạy vẫn theo [Auth Web](web-authentication.md),
+khi mất cả hai). **Identity có [RPC riêng](../../../services/vink-identity/contracts/rpc/v1/README.md), App có [API Product và Staff](../../../services/vink-app/contracts/http/v1/README.md), chưa mở cho người dùng.** Đăng nhập đang chạy vẫn theo [Auth Web](web-authentication.md),
 [Google](google-sign-in.md) và [phiên Staff](staff-session.md).
 
 | Chiều | Trạng thái |
@@ -10,7 +10,7 @@ khi mất cả hai). **Identity đã có [RPC riêng](../../../services/vink-ide
 | Sản phẩm | `PRODUCT_DIRECTION_CONFIRMED` cho T1–T20 và R1–R15, chủ sản phẩm chọn từng câu ngày 30/12/2026 ([#1452](https://github.com/loveoverflowcom/vink/issues/1452), [#1453](https://github.com/loveoverflowcom/vink/issues/1453)). Bảy bản quyết định ở [mục 9](#9-quyết-định-có-hiệu-lực) đều `PRODUCT_CONFIRMED` ngày 30/12/2026 |
 | Kiến trúc | `DESIGN_PROPOSED`. [D-05@r1](authentication-authority.md) vẫn `PROVISIONAL` |
 | Triển khai | Identity và API Product, Staff đã hỗ trợ TOTP và mã dự phòng. App mặc định tắt thiết lập. Đã có API khôi phục và lệnh vận hành, chưa có giao diện. Hàng “Xác thực hai bước” ở Quản lý tài khoản đang ghi “Sắp ra mắt” |
-| Bằng chứng | [Kiểm thử Identity trên PostgreSQL](../../../services/vink-identity/tests/postgres/second_factor.rs) và [hướng dẫn vận hành](authentication-operations.md). Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
+| Bằng chứng | Identity trên PostgreSQL: [bước hai](../../../services/vink-identity/tests/postgres/second_factor.rs), [khôi phục](../../../services/vink-identity/tests/postgres/factor_recovery.rs). [HTTP của App với Identity giả](../../../services/vink-app/src/http/identity_tests/two_factor.rs). [Hai binary thật](../../../xtask/src/identity/two_factor.py), chỉ chạy tay ([cách chạy](../../engineering/scoped-workflows.md#diễn-tập-phiên-bản-hai-bước)). [Hướng dẫn vận hành](authentication-operations.md). Mock của #1452 và #1453 chưa duyệt, màn khôi phục chưa có mock |
 
 <!-- vdr: active VDR-AUTH-TOTP@r1 -->
 <!-- vdr: active VDR-AUTH-RECOVERY-CODES@r1 -->
