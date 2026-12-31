@@ -993,6 +993,146 @@ async fn passwordless_management_requires_bound_email_and_cancels_on_logout(pool
     );
 }
 
+async fn unspent_email_codes(pool: &PgPool) -> i64 {
+    count(
+        pool,
+        "SELECT count(*) FROM email_challenges WHERE consumed_at IS NULL",
+    )
+    .await
+}
+fn wrong_totp(key: &str) -> Value {
+    json!({"method":"totp","code":digits(key,counter()+100)})
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn refused_factor_keeps_the_email_code_for_management_and_deletion(pool: PgPool) {
+    let live = Live::with_keys(pool.clone(), None, keys(&[(1, 71)])).await;
+    let (_, first) = live
+        .sign_in("Subject-Keeps-Code", gmail("mailbox@gmail.com"))
+        .await;
+    let token = first["session"]["credential"].as_str().unwrap();
+    let issue = json!({"operation":"email_challenge","credential":token});
+    let (handle, code) = mail(&live, FACTOR, issue.clone()).await;
+    let setup = ok(
+        &live,
+        FACTOR,
+        json!({"operation":"begin","credential":token,"challenge":handle,"code":code}),
+    )
+    .await;
+    // Without a factor to check, the code is spent at once.
+    assert_eq!(unspent_email_codes(&pool).await, 0);
+    let key = setup["key"].as_str().unwrap();
+    let answer = confirm(&live, token, key).await;
+    let codes: Vec<String> = serde_json::from_value(answer["recovery_codes"].clone()).unwrap();
+
+    let (handle, code) = mail(&live, FACTOR, issue).await;
+    let regenerate = |code: &str, factor: Value| json!({"operation":"regenerate","credential":token,"challenge":handle,"code":code,"factor":factor});
+    // A wrong email code is refused before the factor is looked at.
+    let other = if code == "000000" { "111111" } else { "000000" };
+    let req = regenerate(other, recovery(&codes[0]));
+    assert_eq!(live.json(FACTOR, req).await.0, 422);
+    for _ in 0..10 {
+        let req = regenerate(&code, wrong_totp(key));
+        assert_eq!(live.json(FACTOR, req).await.0, 422);
+    }
+    // The account ceiling still holds, whatever the email code proves.
+    let req = regenerate(&code, recovery(&codes[0]));
+    assert_eq!(live.json(FACTOR, req).await.0, 429);
+    assert_eq!(unspent_email_codes(&pool).await, 1);
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT failed_attempts::bigint FROM email_challenges WHERE consumed_at IS NULL"
+        )
+        .await,
+        1
+    );
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM account_recovery_codes WHERE used_at IS NOT NULL"
+        )
+        .await,
+        0
+    );
+    sqlx::query(
+        "UPDATE second_factor_attempts SET attempted_at=attempted_at-interval '16 minutes'",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Two actions race on one email code: one of them gets it.
+    let (a, b) = tokio::join!(
+        live.json(FACTOR, regenerate(&code, recovery(&codes[0]))),
+        live.json(FACTOR, regenerate(&code, recovery(&codes[1])))
+    );
+    let mut statuses = [a.0, b.0];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 409]);
+    assert_eq!(unspent_email_codes(&pool).await, 0);
+    let won = if a.0 == 200 { a.1 } else { b.1 };
+    let codes: Vec<String> = serde_json::from_value(won["recovery_codes"].clone()).unwrap();
+    let req = regenerate(&code, recovery(&codes[0]));
+    assert_eq!(live.json(FACTOR, req).await.0, 409);
+
+    let (handle, code) = mail(
+        &live,
+        "/identity/v1/account-deletion/challenges",
+        json!({"email":"mailbox@gmail.com"}),
+    )
+    .await;
+    for (factor, status) in [
+        (Value::Null, 422),
+        (wrong_totp(key), 422),
+        (recovery(&codes[0]), 200),
+    ] {
+        let req = json!({"method":"email_code","challenge":handle,"code":code,"operation_id":Uuid::now_v7(),"factor":factor});
+        assert_eq!(live.json(DELETE, req).await.0, status);
+    }
+    assert_eq!(count(&pool, "SELECT count(*) FROM account_totp").await, 0);
+}
+
+#[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
+async fn refused_factor_keeps_the_email_code_for_an_address_change(pool: PgPool) {
+    let (live, token) = fresh(&pool).await;
+    let (key, _) = enroll(&live, &token).await;
+    let path = "/identity/v1/email-change/complete";
+    let issue = |email: &str| json!({"email":email,"credential":token});
+    let start = "/identity/v1/email-change/challenges";
+
+    // Another account takes the address after the challenge began. Both proofs were right, so the
+    // email code is spent, while the rolled back update gives the application code back.
+    let (handle, code) = mail(&live, start, issue("taken@gmail.com")).await;
+    live.sign_in("Subject-Takes-Address", gmail("taken@gmail.com"))
+        .await;
+    let step = count(&pool, "SELECT last_step FROM account_totp").await;
+    for reason in ["address_unavailable", "challenge_closed"] {
+        let req = json!({"credential":token,"challenge":handle,"code":code,"factor":totp(&key)});
+        assert_eq!(ok(&live, path, req).await, rejected(reason));
+    }
+    assert_eq!(
+        count(&pool, "SELECT last_step FROM account_totp").await,
+        step
+    );
+
+    let (handle, code) = mail(&live, start, issue("second@vi-du.vn")).await;
+    for (factor, answer) in [
+        (wrong_totp(&key), rejected("invalid_code")),
+        (totp(&key), json!({"outcome":"changed"})),
+    ] {
+        let req = json!({"credential":token,"challenge":handle,"code":code,"factor":factor});
+        assert_eq!(ok(&live, path, req).await, answer);
+    }
+    assert_eq!(
+        count(
+            &pool,
+            "SELECT count(*) FROM email_challenges WHERE purpose='change_email' AND consumed_at IS NULL"
+        )
+        .await,
+        0
+    );
+}
+
 #[sqlx::test(migrator = "vink_identity::persistence::MIGRATOR")]
 async fn disabled_during_wait_does_not_spend_code(pool: PgPool) {
     let (live, token) = fresh(&pool).await;

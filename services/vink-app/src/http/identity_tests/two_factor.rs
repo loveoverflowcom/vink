@@ -590,6 +590,30 @@ async fn outcomes_fail_closed_and_only_terminal_decisions_clear_the_cookie() {
 }
 
 #[tokio::test]
+async fn refused_factor_keeps_the_email_verification_cookie() {
+    let cookies =
+        format!("__Host-vink_session=vink_s1_private; __Host-vink_factor_verification={HANDLE}");
+    let headers = [ORIGIN, ("cookie", cookies.as_str())];
+    let path = format!("{ROOT}/disable");
+    let body = r#"{"email_code":"123456","factor":{"method":"totp","code":"654321"}}"#;
+    for codec in [RpcCodec::Json, RpcCodec::Protobuf] {
+        let server = Socket::new(codec, true).await;
+        for (case, status) in [("invalid", 422), ("used", 409), ("limit", 429)] {
+            server.select(case);
+            let (s, h, _) = call(&server.app, "POST", &path, &headers, Some(body)).await;
+            assert_eq!(s, status, "{case}");
+            assert!(set_cookies(&h).is_empty(), "{case}");
+        }
+        server.select("response");
+        let (s, h, _) = call(&server.app, "POST", &path, &headers, Some(body)).await;
+        assert_eq!(s, 204);
+        assert!(set_cookies(&h).iter().any(|v| {
+            v.starts_with("__Host-vink_factor_verification=") && v.contains("Max-Age=0")
+        }));
+    }
+}
+
+#[tokio::test]
 async fn management_is_private_origin_bound_and_flag_only_gates_setup() {
     let cookie = ("cookie", "__Host-vink_session=vink_s1_private");
     let first = r#"{"password":"fixture"}"#;

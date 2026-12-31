@@ -1260,6 +1260,10 @@ hoặc mã dự phòng trong `code` tới `/auth/sign-in/complete` hoặc lệnh
 Mỗi lượt chỉ đi một đường xác minh. Giới hạn 5 phút cho thao tác nhạy cảm tính từ xác thực
 thành công áp dụng như nhau. Quá hạn trả `403 reauthentication_required`.
 
+**Dùng lại mã email.** Mã email đúng mà bước hai bị từ chối thì mã email vẫn dùng được tới khi hết hạn,
+khi quản lý bước hai và khi xóa tài khoản. Giữ cookie và gửi lại cùng mã email với mã bước hai khác.
+Mã email chỉ bị tiêu khi cả hai cùng đúng.
+
 **Lỗi.** Sai mã trả `422 code_rejected`, mã ứng dụng đã dùng trả `409 already_used`,
 hết lượt chờ trả `409 challenge_closed`, vượt giới hạn trả `429 rate_limited`,
 Identity không khả dụng hoặc không xác minh được kết quả trả `503 dependency_unavailable`.

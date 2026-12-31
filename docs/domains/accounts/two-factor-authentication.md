@@ -52,6 +52,9 @@ tin cậy, ứng dụng di động. TOTP không chặn được trang giả mạ
 - **Admin chưa bật:** bước hai vẫn là mã email. Admin đã bật thì Vink không gửi mã email nữa.
 - **Cửa sổ 5 phút của Vink Admin** tính như nhau cho mã email, mã ứng dụng và mã dự phòng (T19, R9). Đánh đổi đã biết: người
   có cả mật khẩu và một mã dự phòng của Admin đổi được quyền ngay. Thư báo chỉ giúp phát hiện.
+- **Mã email làm bước một ở quản lý, xóa tài khoản và đổi email** chỉ bị tiêu khi cả mã email lẫn bước hai cùng đúng.
+  Nhập sai bước hai thì dùng lại được mã email đó tới khi hết hạn (chủ sản phẩm chọn ngày 31/12/2026). Giới hạn 10 lần
+  sai trong 15 phút (T7) vẫn áp dụng. Khi đăng nhập, mã email đúng mở lượt chờ bước hai nên bị tiêu ngay.
 - **Đổi email** chưa có trên Product. Quy tắc áp dụng cho RPC đang có ở Identity và cho giao diện sau này.
 - **Xóa khi bị đình chỉ** nhận mã dự phòng, vì người bị đình chỉ không giữ phiên Product để vào trang quản lý.
 
