@@ -6,6 +6,7 @@
 pub mod appeal_page;
 pub mod comment_page;
 pub mod hub_page;
+mod queue_row;
 pub mod shared;
 mod snapshot;
 pub mod state;

@@ -183,30 +183,6 @@ pub const fn policy_help(policy: WorkReviewPolicy) -> &'static str {
     }
 }
 
-pub fn mode_label(mode: &str) -> String {
-    match mode {
-        "enabled" => "Đang bật".into(),
-        "paused" => "Đang dừng khẩn cấp (MOD-14)".into(),
-        other => format!("Không rõ ({other})"),
-    }
-}
-
-/// The App's readiness for the evaluator. Mock #536 is never labelled as real AI, and the opt-in
-/// OpenAI evaluator is never labelled as qualified (#182, MOD-06).
-pub fn readiness_label(readiness: Option<EvaluatorReadiness>) -> &'static str {
-    match readiness {
-        Some(EvaluatorReadiness::NotConfigured) => {
-            "Chưa cấu hình — AI thật chưa đủ điều kiện (#182, MOD-06)"
-        }
-        Some(EvaluatorReadiness::Mock536) => "Mock bootstrap #536 — không phải AI thật",
-        Some(EvaluatorReadiness::OpenAiUnqualified) => {
-            "OpenAI omni-moderation — AI thật, chưa qua bộ đánh giá tiếng Việt (MOD-06)"
-        }
-        Some(EvaluatorReadiness::Qualified182) => "Đã đủ điều kiện (#182)",
-        None => "Máy chủ chưa báo",
-    }
-}
-
 pub const fn readiness_key(readiness: Option<EvaluatorReadiness>) -> &'static str {
     match readiness {
         Some(EvaluatorReadiness::NotConfigured) => "not_configured",
@@ -217,30 +193,29 @@ pub const fn readiness_key(readiness: Option<EvaluatorReadiness>) -> &'static st
     }
 }
 
-pub fn routing_label(routing: Option<&str>) -> String {
-    match routing {
-        Some("human_queue") => "Hàng chờ người duyệt".into(),
-        Some("scripted_mock") => "Evaluator mock (#536)".into(),
-        Some("openai_moderation") => "OpenAI omni-moderation".into(),
-        Some(other) => format!("Không rõ ({other})"),
-        None => "Máy chủ chưa báo".into(),
+/// What the policy's own explanation does not say about new works right now. Mock #536 is never
+/// described as real AI, the opt-in OpenAI evaluator never as qualified (#182, MOD-06), and a
+/// value the App did not send stays unknown.
+pub fn review_note(automation: &Automation) -> Option<&'static str> {
+    if automation.mode != "enabled" {
+        return (automation.mode != "paused")
+            .then_some("Chưa rõ tự động duyệt đang chạy hay dừng.");
     }
-}
-
-/// Why new Works go to people even though the policy names the evaluator, if they do.
-pub fn routing_reason(automation: &Automation) -> Option<&'static str> {
-    if automation.work_routing.as_deref() != Some("human_queue") {
+    if automation.work_review_policy == Some(WorkReviewPolicy::Human) {
         return None;
     }
-    if automation.mode == "paused" {
-        return Some("Tự động duyệt đang dừng khẩn cấp: lượt gửi mới chờ người duyệt.");
+    if automation.work_routing.as_deref() == Some("human_queue") {
+        return Some("AI chưa sẵn sàng, bài mới chờ người duyệt.");
     }
-    match automation.work_review_policy {
-        Some(WorkReviewPolicy::Human) => Some("Chế độ Thủ công: lượt gửi mới chờ người duyệt."),
-        Some(_) => Some(
-            "Evaluator chưa sẵn sàng nên lượt gửi mới vào hàng chờ người; lỗi hay hết thời gian của evaluator không bao giờ tự duyệt.",
-        ),
-        None => None,
+    match automation.evaluator_readiness {
+        Some(EvaluatorReadiness::Mock536) => Some("Đang dùng AI giả lập, không phải AI thật."),
+        Some(EvaluatorReadiness::OpenAiUnqualified) => {
+            Some("AI thật, chưa qua bộ đánh giá tiếng Việt.")
+        }
+        Some(EvaluatorReadiness::Qualified182) => None,
+        Some(EvaluatorReadiness::NotConfigured) | None => {
+            Some("Chưa rõ AI có đang xét bài mới hay không.")
+        }
     }
 }
 
@@ -738,26 +713,32 @@ mod tests {
     }
 
     #[test]
-    fn routing_reason_names_why_works_go_to_people() {
-        let mut state = automation("paused", 2, WorkReviewPolicy::Hybrid);
-        assert!(routing_reason(&state).unwrap().contains("dừng khẩn cấp"));
-        state.mode = "enabled".into();
-        assert!(
-            routing_reason(&state)
-                .unwrap()
-                .contains("Evaluator chưa sẵn sàng")
-        );
+    fn review_note_says_who_reviews_new_works_and_never_overstates_the_evaluator() {
+        let mut state = automation("enabled", 2, WorkReviewPolicy::Hybrid);
+        state.work_routing = Some("human_queue".into());
+        assert!(review_note(&state).unwrap().contains("chờ người duyệt"));
         state.work_review_policy = Some(WorkReviewPolicy::Human);
-        assert!(routing_reason(&state).unwrap().contains("Thủ công"));
+        assert_eq!(review_note(&state), None);
+
+        state.work_review_policy = Some(WorkReviewPolicy::Hybrid);
         state.work_routing = Some("scripted_mock".into());
-        assert_eq!(routing_reason(&state), None);
-        assert!(readiness_label(Some(EvaluatorReadiness::Mock536)).contains("không phải AI thật"));
-        let openai = readiness_label(Some(EvaluatorReadiness::OpenAiUnqualified));
-        assert!(openai.contains("AI thật") && openai.contains("chưa qua bộ đánh giá"));
-        assert_eq!(
-            routing_label(Some("openai_moderation")),
-            "OpenAI omni-moderation"
+        state.evaluator_readiness = Some(EvaluatorReadiness::Mock536);
+        assert!(review_note(&state).unwrap().contains("không phải AI thật"));
+        state.work_routing = Some("openai_moderation".into());
+        state.evaluator_readiness = Some(EvaluatorReadiness::OpenAiUnqualified);
+        assert!(
+            review_note(&state)
+                .unwrap()
+                .contains("chưa qua bộ đánh giá")
         );
+        state.evaluator_readiness = None;
+        assert!(review_note(&state).unwrap().starts_with("Chưa rõ"));
+
+        // The paused card has its own sentence; a mode this build does not know stays unknown.
+        state.mode = "paused".into();
+        assert_eq!(review_note(&state), None);
+        state.mode = "draining".into();
+        assert!(review_note(&state).unwrap().starts_with("Chưa rõ"));
     }
 
     fn day(raw: &str) -> Date {

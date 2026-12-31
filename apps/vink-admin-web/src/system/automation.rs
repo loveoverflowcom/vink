@@ -1,19 +1,18 @@
 //! `AutomationPanel` on `/moderation` (#882 AC-01/AC-02): the Works review policy
-//! (AI · Thủ công · Kết hợp, USER-05), the evaluator readiness the App reports and the MOD-14
-//! emergency switch, shown apart. Tổng quan reuses the paused banner and its dialog (#1353). The
-//! App decides every change; a desk sends one intent at a time and reads the record again after
-//! each one.
+//! (AI · Thủ công · Kết hợp, USER-05) with what it means now, and the MOD-14 emergency switch.
+//! Tổng quan reuses the paused banner and its dialog (#1353), Hệ thống the policy dialog. The App
+//! decides every change; a desk sends one intent at a time and reads the record again after each
+//! one.
 
 use leptos::prelude::*;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, Icon, IconName, InlineNotice, RadioGroup, RadioVariant, Radius, Space, Stack,
-    Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Icon,
+    IconName, IconSize, InlineNotice, RecoveryAction, RecoveryIntent, Space, Stack, Tone,
 };
 
 use super::state::{
-    AutomationCommand, AutomationIntent, POLICIES, mode_label, parse_policy, policy_help,
-    policy_key, policy_label, readiness_key, readiness_label, routing_label, routing_reason,
+    AutomationCommand, AutomationIntent, parse_policy, policy_help, policy_key, policy_label,
+    readiness_key, review_note,
 };
 use crate::api::{self, Automation, Failure};
 use crate::ask::{AUTOMATION_REASON as REASON, Ask};
@@ -57,8 +56,6 @@ pub struct AutomationDesk {
     notice: RwSignal<Option<(Tone, String)>>,
     confirm: RwSignal<Option<AutomationIntent>>,
     pending: RwSignal<bool>,
-    /// None follows the App's policy; Some is the Admin's unapplied choice.
-    policy_choice: RwSignal<Option<api::WorkReviewPolicy>>,
     tickets: Tickets,
 }
 
@@ -75,7 +72,6 @@ impl AutomationDesk {
             notice: RwSignal::new(None),
             confirm: RwSignal::new(None),
             pending: RwSignal::new(false),
-            policy_choice: RwSignal::new(None),
             tickets: Tickets(StoredValue::new(0)),
         };
         desk.read(None);
@@ -103,8 +99,17 @@ impl AutomationDesk {
         })
     }
 
-    /// “Đổi chế độ duyệt” from a page without its own switch: the dialog starts at the mode the
-    /// App reports and waits for another one.
+    /// “Đọc lại” of the page that shows this record.
+    pub fn reload(self) {
+        self.notice.set(None);
+        self.read(None);
+    }
+
+    pub fn reading(self) -> Signal<bool> {
+        self.reading.into()
+    }
+
+    /// “Đổi chế độ”: the dialog starts at the mode the App reports and waits for another one.
     pub fn ask_policy(self) {
         if let Some(current) = self.state.with_untracked(|s| s.clone()) {
             let policy = current
@@ -201,7 +206,6 @@ impl AutomationDesk {
             notice,
             confirm,
             pending,
-            policy_choice,
             tickets,
             ..
         } = self;
@@ -210,7 +214,6 @@ impl AutomationDesk {
             Ok(next) => {
                 confirm.set(None);
                 drafts.forget_dialogs(PLACE);
-                policy_choice.set(None);
                 notice.set(Some((Tone::Success, intent.success_message())));
                 // A read still in flight began before this write and must not overwrite it.
                 tickets.next();
@@ -219,7 +222,6 @@ impl AutomationDesk {
             }
             Err(failure) if failure.write_outcome_uncertain() || failure.is_state_conflict() => {
                 confirm.set(None);
-                policy_choice.set(None);
                 state.set(None);
                 let message = if failure.write_outcome_uncertain() {
                     "Chưa rõ thao tác đã được lưu hay chưa. Hệ thống đang đọc lại trạng thái."
@@ -249,7 +251,6 @@ impl AutomationDesk {
             load_error,
             notice,
             pending,
-            policy_choice,
             tickets,
             ..
         } = self;
@@ -277,7 +278,6 @@ impl AutomationDesk {
                     if tickets.current(ticket) {
                         state.set(Some(latest));
                     }
-                    policy_choice.set(None);
                     notice.set(Some((Tone::Warning, Failure::Conflict.message())));
                 }
                 Err(failure) => {
@@ -475,191 +475,108 @@ pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
     }
 }
 
+/// How new works are reviewed and the two ways to change it. Changing the policy is the everyday
+/// action; the emergency stop stays in reach without outweighing it, and its dialog carries the
+/// warning. While stopped the card only offers the way back; Hệ thống still changes the policy.
 #[component]
-pub fn AutomationPanel() -> impl IntoView {
-    let desk = AutomationDesk::open();
+pub fn AutomationPanel(desk: AutomationDesk) -> impl IntoView {
     let AutomationDesk {
-        state,
-        load_error,
-        reading,
-        notice,
-        policy_choice,
-        ..
+        state, load_error, ..
     } = desk;
-    let busy = desk.busy();
     let action_state = desk.action_state();
-    let enabled = move || state.with(|s| s.as_ref().is_some_and(|s| s.mode == "enabled"));
-    let server_policy = move || state.with(|s| s.as_ref().and_then(|s| s.work_review_policy));
-    let shown_policy = Signal::derive(move || {
-        policy_choice
-            .get()
-            .or_else(server_policy)
-            .map(|p| policy_key(p).to_owned())
-    });
-    let policy_changed = Signal::derive(move || {
-        policy_choice
-            .get()
-            .is_some_and(|choice| Some(choice) != server_policy())
-    });
-    let policy_options = StoredValue::new(
-        POLICIES
-            .into_iter()
-            .map(|policy| ChoiceOption::new(policy_key(policy), policy_label(policy)))
-            .collect::<Vec<_>>(),
-    );
-
-    // R2 04/05 keep the mode card compact; the policy switch opens on request.
-    let policy_open = RwSignal::new(false);
+    let known = Memo::new(move |_| state.with(Option::is_some));
+    let mode = Memo::new(move |_| state.with(|s| s.as_ref().map(|s| s.mode.clone())));
+    let paused = Memo::new(move |_| mode.with(|mode| mode.as_deref() == Some("paused")));
+    let enabled = Memo::new(move |_| mode.with(|mode| mode.as_deref() == Some("enabled")));
+    let policy = Memo::new(move |_| state.with(|s| s.as_ref().and_then(|s| s.work_review_policy)));
+    let policy_name = move || policy.get().map_or("Máy chủ chưa báo", policy_label);
+    let note = Memo::new(move |_| state.with(|s| s.as_ref().and_then(review_note)));
 
     view! {
-        <div id="mod-automation" class="vk-admin-auto-strip">
-            <PausedBanner desk />
-
-            <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Cấu hình tự động duyệt">
-                <Stack gap=Space::S4>
-                    <div class="vk-admin-auto-strip__head">
-                        <div class="vk-admin-auto-strip__summary">
-                            <Text role=TypeRole::Caption tone=TextTone::Muted>"Chế độ duyệt tác phẩm"</Text>
-                            {move || match state.get() {
-                                None if load_error.with(Option::is_none) => view! {
-                                    <p role="status" class="vk-ui-visually-hidden">"Đang đọc trạng thái tự động duyệt…"</p>
-                                }.into_any(),
-                                None => ().into_any(),
-                                Some(automation) => {
-                                    let policy = automation.work_review_policy;
-                                    view! {
-                                        <dl
-                                            id="automation-status"
-                                            class="vk-admin-auto-strip__meta"
-                                            data-reading=move || if reading.get() { "true" } else { "false" }
-                                        >
-                                            <dt>"Chế độ duyệt Works"</dt>
-                                            <dd id="automation-policy" data-policy=policy.map_or("unknown", policy_key)>
-                                                <strong>{policy.map_or_else(|| "Máy chủ chưa báo".to_owned(), |p| policy_label(p).to_owned())}</strong>
-                                            </dd>
-                                            <dt>"Evaluator"</dt>
-                                            <dd
-                                                id="automation-readiness"
-                                                class="vk-admin-summary"
-                                                data-readiness=readiness_key(automation.evaluator_readiness)
-                                            >
-                                                {format!("· {}", readiness_label(automation.evaluator_readiness))}
-                                            </dd>
-                                            <dt>"Lượt gửi Works mới đi tới"</dt>
-                                            <dd
-                                                id="automation-routing"
-                                                class="vk-admin-pill"
-                                                data-routing=automation.work_routing.clone().unwrap_or_default()
-                                            >
-                                                {routing_label(automation.work_routing.as_deref())}
-                                            </dd>
-                                            <dt>"Công tắc MOD-14"</dt>
-                                            <dd
-                                                id="automation-mode"
-                                                class="vk-admin-pill"
-                                                data-kind=if automation.mode == "paused" { "warn" } else { "neutral" }
-                                                data-mode=automation.mode.clone()
-                                                data-version=automation.version
-                                            >
-                                                {format!("{} · v{}", mode_label(&automation.mode), automation.version)}
-                                            </dd>
-                                        </dl>
-                                    }.into_any()
-                                }
-                            }}
-                        </div>
-
-                        <div class="vk-admin-auto-strip__actions">
-                            <Show when=enabled>
-                                <span class="vk-admin-summary">"Chưa bật dừng khẩn"</span>
-                                <div id="mod-emergency-controls" class="vk-admin-actions">
+        <section id="mod-automation" class="vk-admin-mode" aria-label="Chế độ duyệt tác phẩm">
+            <Show when=move || known.get() fallback=move || view! {
+                <Show when=move || load_error.with(Option::is_none)>
+                    <div class="vk-admin-mode__card">
+                        <p class="vk-admin-mode__caption" role="status">"Đang đọc chế độ duyệt…"</p>
+                    </div>
+                </Show>
+            }>
+                <div
+                    id="automation-status"
+                    data-reading=move || if desk.reading.get() { "true" } else { "false" }
+                >
+                    <div
+                        id="automation-mode"
+                        class="vk-admin-mode__card"
+                        data-mode=move || mode.get()
+                        data-version=move || state.with(|s| s.as_ref().map(|s| s.version))
+                        data-routing=move || state.with(|s| s.as_ref().and_then(|s| s.work_routing.clone()))
+                        data-readiness=move || state.with(|s| s.as_ref().map(|s| readiness_key(s.evaluator_readiness)))
+                        data-policy=move || policy.get().map_or("unknown", policy_key)
+                    >
+                        <Show when=move || paused.get() fallback=move || view! {
+                            <div class="vk-admin-mode__text">
+                                <p class="vk-admin-mode__caption">"Chế độ duyệt tác phẩm"</p>
+                                <p class="vk-admin-mode__title">{policy_name}</p>
+                                {move || policy.get().map(|policy| view! { <p>{policy_help(policy)}</p> })}
+                                {move || note.get().map(|note| view! {
+                                    <p id="automation-note" class="vk-admin-mode__note">
+                                        <Icon name=IconName::InfoOutline size=IconSize::Small />
+                                        <span>{note}</span>
+                                    </p>
+                                })}
+                            </div>
+                            <div class="vk-admin-mode__actions">
+                                <Button
+                                    id="automation-policy-change"
+                                    variant=ButtonVariant::Tonal
+                                    leading=IconName::EditOutline
+                                    state=action_state
+                                    has_popup="dialog"
+                                    on_press=move |_| desk.ask_policy()
+                                >"Đổi chế độ"</Button>
+                                <Show when=move || enabled.get()>
                                     <Button
                                         id="automation-pause"
-                                        variant=ButtonVariant::Danger
-                                        leading=IconName::Error
+                                        variant=ButtonVariant::DangerText
+                                        leading=IconName::Block
                                         state=action_state
                                         has_popup="dialog"
                                         on_press=move |_| desk.ask(AutomationIntent::Pause)
                                     >"Dừng khẩn"</Button>
-                                </div>
-                            </Show>
-                            <Button
-                                id="automation-read"
-                                variant=ButtonVariant::Text
-                                leading=IconName::Refresh
-                                state=Signal::derive(move || if reading.get() {
-                                    ActionState::pending("Đang đọc")
-                                } else {
-                                    ActionState::Enabled
-                                })
-                                on_press=move |_| {
-                                    notice.set(None);
-                                    desk.read(None);
-                                }
-                            >"Đọc lại"</Button>
-                            <Show when=move || state.with(Option::is_some)>
+                                </Show>
+                            </div>
+                        }>
+                            <Icon name=IconName::Warning />
+                            <div class="vk-admin-mode__text" role="alert">
+                                <p class="vk-admin-mode__title">"Đang dừng tự động duyệt"</p>
+                                <p>
+                                    "Mọi bài mới chờ người duyệt."
+                                    {move || policy.get().map(|policy| format!(" Khi chạy lại, chế độ là {}.", policy_label(policy)))}
+                                </p>
+                            </div>
+                            <div class="vk-admin-mode__actions">
                                 <Button
-                                    id="automation-policy-toggle"
-                                    variant=ButtonVariant::Text
-                                    expanded=Signal::derive(move || policy_open.get())
-                                    on_press=move |_| policy_open.update(|open| *open = !*open)
-                                >"Đổi chế độ"</Button>
-                            </Show>
-                        </div>
+                                    id="automation-resume"
+                                    state=action_state
+                                    has_popup="dialog"
+                                    on_press=move |_| desk.ask(AutomationIntent::Resume)
+                                >"Chạy lại"</Button>
+                            </div>
+                        </Show>
                     </div>
-
-                    {move || load_error.get().map(|message| view! {
-                        <InlineNotice tone=Tone::Error message />
-                    })}
-
-                    <AutomationNotice desk />
-
-                    {move || state.get().and_then(|automation| routing_reason(&automation)).map(|message| view! {
-                        <p id="automation-routing-reason" class="vk-admin-summary">{message}</p>
-                    })}
-
-                    <Show when=move || policy_open.get() && state.with(Option::is_some)>
-                        <div id="mod-policy-controls" class="vk-admin-auto-strip__policy">
-                            <RadioGroup
-                                id="automation-policy-choice"
-                                legend="Đổi chế độ duyệt Works"
-                                options=policy_options.get_value()
-                                value=shown_policy
-                                variant=RadioVariant::Segmented
-                                disabled=busy
-                                help="Thủ công dùng phiên hiện tại; AI hoặc Kết hợp cần xác thực trong 5 phút. Nhận xét luôn duyệt thủ công/hậu kiểm."
-                                on_change=Callback::new(move |raw: String| {
-                                    policy_choice.set(parse_policy(&raw));
-                                })
-                            />
-                            {move || policy_choice.get().map(|policy| view! {
-                                <Text role=TypeRole::Caption tone=TextTone::Muted>{policy_help(policy)}</Text>
-                            })}
-                            <Show when=move || policy_changed.get()>
-                                <div class="vk-admin-actions">
-                                    <Button
-                                        id="automation-policy-apply"
-                                        variant=ButtonVariant::Tonal
-                                        state=action_state
-                                        has_popup="dialog"
-                                        on_press=move |_| {
-                                            if let Some(policy) = policy_choice.get_untracked() {
-                                                desk.ask(AutomationIntent::Policy(policy));
-                                            }
-                                        }
-                                    >"Áp dụng chế độ"</Button>
-                                    <Button
-                                        id="automation-policy-reset"
-                                        variant=ButtonVariant::Text
-                                        on_press=move |_| policy_choice.set(None)
-                                    >"Bỏ chọn"</Button>
-                                </div>
-                            </Show>
-                        </div>
-                    </Show>
-                </Stack>
-            </Surface>
-        </div>
+                </div>
+            </Show>
+            {move || load_error.get().map(|message| view! {
+                <InlineNotice
+                    tone=Tone::Error
+                    message
+                    action=RecoveryAction { intent: RecoveryIntent::Retry, label: "Thử lại".into() }
+                    on_recover=move |_: RecoveryIntent| desk.reload()
+                />
+            })}
+            <AutomationNotice desk />
+        </section>
         <AutomationDialog desk />
     }
 }

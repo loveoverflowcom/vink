@@ -45,14 +45,15 @@ impl QueueTab {
 
     pub const fn noun_plural(self) -> &'static str {
         match self {
-            Self::Works => "ca tác phẩm",
+            Self::Works => "tác phẩm",
             Self::Comments => "nhận xét",
             Self::Appeals => "phản đối",
         }
     }
 
-    /// What the queue holds. Nobody is invited to write here, so never the pen.
-    pub const fn empty_icon(self) -> IconName {
+    /// What the queue holds, on its tab and when it is empty. Nobody is invited to write here, so
+    /// never the pen.
+    pub const fn icon(self) -> IconName {
         match self {
             Self::Works => IconName::DescriptionOutline,
             Self::Comments => IconName::ChatBubbleOutline,
@@ -261,24 +262,17 @@ impl<T> QueueTabState<T> {
         RegionState::new(content, phase)
     }
 
-    pub fn summary(&self, tab: QueueTab, visible_count: usize, filter: &str) -> String {
+    /// The one line above the rows: how many are shown, with “+” while more pages remain.
+    /// Empty when the region below already says there is nothing or that the read failed.
+    pub fn summary(&self, tab: QueueTab, visible_count: usize) -> String {
         let noun = tab.noun_plural();
-        let trimmed = filter.trim();
-        match (self.reading(), self.loaded, self.items.len()) {
-            (true, false, _) => format!("Đang tải {noun}…"),
-            (true, true, n) => format!("Đang tải thêm · đã tải {n} {noun}"),
-            (false, true, 0) => format!("Không có {noun} nào trong hàng chờ."),
-            (false, true, n) if !trimmed.is_empty() => format!(
-                "Đang hiện {visible_count}/{n} {noun} đã tải khớp “{trimmed}” (lọc trong trang đã tải)."
-            ),
-            (false, true, n) if self.has_more() => {
-                format!("Đã tải {n} {noun} · còn trang tiếp theo")
-            }
-            (false, true, n) => format!("Đã tải {n} {noun} · hết danh sách"),
-            (false, false, _) if self.failed.is_some() => {
-                format!("Chưa tải được {noun}")
-            }
-            _ => format!("Đang tải {noun}…"),
+        if visible_count > 0 {
+            let more = if self.has_more() { "+" } else { "" };
+            format!("{visible_count}{more} {noun}")
+        } else if self.loaded || self.failed.is_some() {
+            String::new()
+        } else {
+            format!("Đang tải {noun}…")
         }
     }
 }
@@ -974,6 +968,7 @@ mod tests {
     #[test]
     fn queue_tab_state_drops_stale_reads_dedupes_and_handles_authority_change() {
         let mut q = QueueTabState::<api::CaseSummary>::default();
+        assert_eq!(q.summary(QueueTab::Works, 0), "Đang tải tác phẩm…");
         let stale_ticket = q.begin_refresh();
         let fresh_ticket = q.begin_refresh();
 
@@ -1007,6 +1002,9 @@ mod tests {
         );
         assert!(!q.reading());
         assert_eq!(q.items.len(), 1);
+        // More pages remain, so the count is a floor; a filter without a match adds no line.
+        assert_eq!(q.summary(QueueTab::Works, 1), "1+ tác phẩm");
+        assert_eq!(q.summary(QueueTab::Works, 0), "");
 
         // Page 2 with matching authority_key deduplicates overlapping item.
         let p2_ticket = q.begin_more().expect("page 2");
@@ -1044,6 +1042,7 @@ mod tests {
             ),
             ReadOutcome::Applied
         );
+        assert_eq!(q.summary(QueueTab::Works, 1), "1 tác phẩm");
         assert!(q.authority_changed);
         assert_eq!(
             q.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),

@@ -213,11 +213,13 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await checkNoOverflow(staff, '/moderation', check);
   await captureR2(staff, 'hang-cho', [[1440, 920], [390, 1400]]);
 
-  const hasScopeAndLookup = await staff.eval(`Boolean(document.querySelector('#mod-filter-scope')) && Boolean(document.querySelector('#mod-lookup-form')) &&
-    document.querySelector('#mod-filter-scope').textContent.includes('đã tải')`);
-  check(hasScopeAndLookup, '#880 AC-01: honest in-page filter scope and direct UUID lookup present');
+  const search = await collectElementAccessibility(staff, '#mod-q');
+  check(search.ax.name.includes('đã tải') && await staff.eval("Boolean(document.querySelector('#mod-lookup-form'))"),
+    '#880 AC-01: the search names its scope of loaded items and direct UUID lookup is present');
+  const reload = await collectElementAccessibility(staff, '#mod-reload');
+  check(reload.ax.role === 'button' && reload.ax.name === 'Đọc lại', 'the icon-only refresh button keeps its name');
 
-  await staff.click('#mod-reload-tab');
+  await staff.click('#mod-reload');
   await staff.waitFor(`Boolean(document.getElementById('mod-item-case-${caseA.id}'))`, 'caseA rendered in Works tab');
 
   // Test in-page filter on loaded items, then clear.
@@ -614,7 +616,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await openQueueTab(staff2, origin, 'comments', 'staff2 hub ready for comments tab');
   await staff2.waitFor(
     "document.querySelector('#mod-tab-comments')?.getAttribute('aria-selected') === 'true' && " +
-      "/^(Không có|Đã tải)/.test(document.querySelector('#mod-summary')?.textContent.trim() ?? '')",
+      "document.querySelector('#mod-results .vk-ui-panel, #mod-list') && !document.querySelector('#mod-summary')?.dataset.waiting",
     'staff2 comments tab finished loading',
   );
   check(
@@ -721,6 +723,14 @@ async function caseLayout(page, state, target, check) {
       await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
       const fits = await page.eval(`(() => {
         const root = document.documentElement;
+        // Quiet facts have no fill of their own: compare with what is painted behind them.
+        const behind = el => {
+          for (let at = el; at; at = at.parentElement) {
+            const color = getComputedStyle(at).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
+          }
+          return 'rgb(255, 255, 255)';
+        };
         const owner = document.querySelector('#work-snapshot').getBoundingClientRect();
         const side = document.querySelector('#work-decision').getBoundingClientRect();
         const wide = [...document.querySelectorAll('.vk-admin-bot-case *')].filter(el => {
@@ -969,9 +979,9 @@ async function queueLayout(page, state, target, check) {
           });
           return 0.2126 * r + 0.7152 * g + 0.0722 * b;
         };
-        const legible = [...document.querySelectorAll('#mod-work-filters button, #mod-list .vk-admin-pill, #mod-list .vk-admin-bot-label')].every(el => {
+        const legible = [...document.querySelectorAll('#mod-work-filters button, #mod-list .vk-admin-pill, #mod-list .vk-admin-bot-label, #mod-list .vk-admin-work-card__origin, #mod-summary')].every(el => {
           const style = getComputedStyle(el);
-          const a = luminance(style.backgroundColor), b = luminance(style.color);
+          const a = luminance(behind(el)), b = luminance(style.color);
           return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05) >= 4.5;
         });
         return legible && root.scrollWidth <= innerWidth && !wide.length &&
@@ -1098,7 +1108,7 @@ async function botQueue(staff, staff2, origin, source, memberAuthor, check) {
       assert.equal(claim.status, 200);
     }
     await waitLoaded('unfiltered queue before refresh');
-    await staff.click('#mod-reload-tab');
+    await staff.click('#mod-reload');
     await staff.waitFor(q(`#mod-item-case-${memberAutoFirst}`), 'seeded queue page 1 loaded');
 
     const cardFacts = (id) => staff.eval(`(() => {
@@ -1141,7 +1151,9 @@ async function botQueue(staff, staff2, origin, source, memberAuthor, check) {
       '#1292 AC-01: Chrome reads the pen name immediately before Bot in the queue link');
     check(true, '#1292 AC-01/06: queue cards show Bot chip, effective level, hide level on escalated, and keep member origin');
 
-    await queueLayout(staff, 'mixed', '#mod-work-filters', check);
+    check(await staff.eval("document.querySelector('#mod-summary').textContent.trim() === '25+ tác phẩm'"),
+      'the queue says how many works it shows and that more remain');
+    await queueLayout(staff, 'mixed', '#mod-queue-section', check);
     await queueLayout(staff, 'card', '.vk-admin-work-card__level[data-kind=warn]', check);
 
     // Filter Bot across 2 pages (25 + 5 = 30).
@@ -1184,6 +1196,8 @@ async function botQueue(staff, staff2, origin, source, memberAuthor, check) {
     await staff.click('#mod-more-btn');
     await staff.waitFor("!document.querySelector('#mod-more-btn') && document.querySelectorAll('#mod-list > li').length === 32", 'moderator filter page 2 loads all 32 rows');
     assert.deepEqual(await listIds(), expectedMod);
+    check(await staff.eval("document.querySelector('#mod-summary').textContent.trim() === '32 tác phẩm'"),
+      'the last page drops the plus sign');
     check(true, '#1292 AC-01: admin and moderator filters partition the queue across multiple pages');
 
     // Dispatch several changes in one turn while the previous pages are in flight.

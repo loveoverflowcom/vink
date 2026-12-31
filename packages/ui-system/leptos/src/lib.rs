@@ -167,7 +167,7 @@ mod levels {
         ),
         ("field", &["action", "icons", "media"]),
         ("menu", &["action", "icons", "media", "overlay", "roving"]),
-        ("tabs", &["action", "roving"]),
+        ("tabs", &["action", "icons", "media", "roving"]),
         ("confirm", &["action", "feedback", "icons", "state"]),
         (
             "support",

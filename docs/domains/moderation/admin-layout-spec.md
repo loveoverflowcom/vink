@@ -551,8 +551,12 @@ Dấu † là chỗ ảnh không vẽ: đã duyệt theo chữ ở đây, chưa 
 LayoutSpec: Vink Admin R3 — bài và tài khoản bot; chủ sản phẩm duyệt 28/12/2026
 Region #main — cuộn chính, trong shell bốn nhóm
   Page #moderation-page, tab “Tác phẩm” (D4)
-    Row #mod-work-filters — “Cần Admin duyệt” | “Moderator duyệt được” · “Bài của bot”; nằm giữa tab và danh sách
-    List #mod-list — mỗi thẻ là một liên kết
+    Row — H1 … IconButton #mod-reload “Đọc lại”, đọc lại cả chế độ duyệt lẫn tab đang mở
+    Card #mod-automation — chế độ duyệt, “Đổi chế độ”, “Dừng khẩn”; khi đang dừng chỉ có “Chạy lại”
+    #mod-tabs có icon; trang hẹp thì ba tab bằng nhau trên một hàng, icon trên nhãn
+    Row #mod-queue-tools — SearchBar #mod-q, rồi #mod-work-filters: “Cần Admin duyệt” | “Moderator duyệt được” · “Bài của bot”; thiếu chỗ thì chip xuống dưới ô tìm
+    Text #mod-summary — “25+ tác phẩm”
+    List #mod-list — hàng phẳng trên nền trang, mỗi hàng là một liên kết
       Row — thời điểm gửi … trạng thái giữ ca (góc phải; chưa ai giữ thì trống)
       Tên bài · trích đoạn
       Row — ảnh, bút danh, #bot-label … mức duyệt (bài bot) hoặc lý do cần người duyệt (bài thành viên)
@@ -576,9 +580,26 @@ Region #main — cuộn chính, trong shell bốn nhóm
 
 ### D4 · Hàng chờ có bài bot
 
+Ngày 31/12/2026, chủ sản phẩm yêu cầu vẽ lại hàng chờ sau khi xem ảnh chụp: thêm icon và phân cấp cho phần đầu, bỏ dòng giải thích ô lọc,
+chỉ ghi “số tác phẩm”, và chuyển từng mục sang kiểu phẳng như Product. Cùng ngày, chủ sản phẩm xem mock và chọn “Khung mới + A”.
+Phần dưới đây thắng bộ ảnh 03 và phần cấu hình trong LayoutSpec r1 ở các chỗ đó.
+
+- **Khung chế độ duyệt:** tên chế độ, câu giải thích và, khi cần, một dòng `#automation-note` nói ai đang thật sự xét bài mới (AI giả lập, AI chưa sẵn sàng, chưa rõ).
+  Không hiện mã phiên bản, tên evaluator hay số issue. “Đổi chế độ” (`Tonal`) mở cùng hộp thoại với trang Hệ thống. “Dừng khẩn” (`DangerText`) luôn hiện khi đang chạy; nền đỏ đặc chỉ ở nút xác nhận trong hộp thoại.
+  Khi đang dừng, cả khung dùng `error-container` và chỉ có “Chạy lại”; vẫn đổi chế độ được ở trang Hệ thống. Lỗi đọc có “Thử lại” tại chỗ.
+
+- **Phân cấp phần đầu:** tab đang chọn dùng `primary-container`; ô tìm cao 56 px chiếm phần rộng còn lại; chip nghỉ dùng `surface-container-high`,
+  chip đang chọn dùng `primary-container` và dấu ✓ thay icon. Ba tab và ba chip đều có icon. Khi cuộn tới, vùng này cách mép trên `--vk-space-6`.
+- **Số lượng:** `#mod-summary` ghi số hàng đang hiện, thêm “+” khi còn trang chưa tải (“25+ tác phẩm”, “32 tác phẩm”). Danh sách rỗng hoặc lỗi thì ẩn dòng này.
+  Dòng này là nhãn của danh sách: `type.label` màu `on-surface`, cách hàng đầu 16 px.
+  Phạm vi của ô tìm nằm trong tên đọc “Lọc nhanh trong các mục đã tải” và trong thông báo không khớp.
+- **Hàng phẳng** theo [hàng bài của Product](../discovery/work-list-design.md): không nền thẻ, nét 1 px `outline-variant` giữa các hàng, nhan đề `type.card-title`,
+  trích đoạn tối đa hai dòng, bút danh `type.label`. Ba tab dùng chung `QueueRow`. Hàng Nhận xét và Phản đối không ghi phiên bản hay mã bản gửi; trang chi tiết vẫn có.
+- **Nền của trạng thái:** chỉ “Cần Admin duyệt”, “Đã chuyển Admin”, “Tự né” (cảnh báo) và “Bạn đang duyệt” (`primary-container`) có nền. Các trạng thái khác là chữ phụ.
+
 - **Nhãn Bot** theo hình thức [D1](../accounts/bot-label-design.md#d1--viên-nhãn), là chữ tĩnh trong liên kết của thẻ. Icon là `smart_toy` của Material, khác nét robot trong ảnh 03. Tên đọc của thẻ gồm bút danh rồi “Bot”.
   Chỉ hiện khi `author_kind = "bot"`; thiếu trường hoặc giá trị lạ thì không hiện. Bút danh trùng một thành viên vẫn phân biệt bằng nhãn này.
-- **Mức duyệt** đọc từ `review_level`, chỉ hiện ở bài bot: `admin` là “Cần Admin duyệt”, nền cảnh báo và khiên; `moderator` là “Moderator duyệt được”, nền trung tính †.
+- **Mức duyệt** đọc từ `review_level`, chỉ hiện ở bài bot: `admin` là “Cần Admin duyệt”, nền cảnh báo và khiên; `moderator` là “Moderator duyệt được”, chữ phụ không nền.
   Giá trị khác hoặc vắng thì không ghi mức, không suy ra mức thấp hơn †.
 - **Trạng thái giữ ca** dùng chữ của R3: “Bạn đang duyệt”, “Người khác đang duyệt”, “Đã chuyển Admin”, “Bạn không xử lý được”. Trạng thái này và mức có thể cùng hiện,
   trừ “Đã chuyển Admin” (`state = escalated`): lúc đó ẩn mức, vì chỉ Admin nhận được ca. Admin tiếp quản hoặc ca trở lại hàng chờ thì mức hiện lại.
