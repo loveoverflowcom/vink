@@ -452,7 +452,7 @@ pub fn TwoStepSignIn(
     let cancel = move || {
         shell.map(|shell| {
             view! {
-                <Button id="reauth-cancel" variant=ButtonVariant::Text state=secondary
+                <Button id="reauth-cancel" variant=ButtonVariant::Tonal state=secondary
                     on_press=move |_| shell.on_cancel.run(())>"Hủy"</Button>
             }
         })

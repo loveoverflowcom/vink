@@ -631,8 +631,17 @@ body {
   flex: 0 0 auto;
 }
 
-/* Let the short hint size the member search field when enlarged text needs two lines. */
+/* A name or an email never needs the width of the list below. The ends stay round at one line and
+   stop growing when enlarged text wraps the hint, so they never cut into its first and last line. */
+#members-search {
+  --vk-ui-search-radius: 32px;
+  max-inline-size: 35rem;
+}
+
+/* The submit button ends the bar, so the text starts clear of the round edge. The short hint sizes
+   the field when enlarged text needs two lines. */
 #members-search .vk-ui-search__query {
+  padding-inline-start: min(var(--vk-space-4), 16px);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
@@ -1015,14 +1024,22 @@ body {
   box-sizing: border-box;
 }
 
-/* R2 01/12: avatar, identity and roles, chevron; only the middle wraps. The rows stand on the page
-   without a card each: avatars line up with the page title, and hover or focus shows the target. */
-#members-list { gap: 0; margin-inline: calc(-1 * var(--vk-space-2)); }
+/* Flat rows without a card each, parted by a line: avatars line up with the page title, and hover
+   or focus shows the target. */
+:is(#members-list, #fb-list) {
+  gap: 0;
+  margin-inline: calc(-1 * var(--vk-space-2));
+}
 
+:is(#members-list, #fb-list) .vk-admin-list__item + .vk-admin-list__item {
+  border-block-start: 1px solid var(--vk-outline-variant);
+}
+
+/* R2 01/12: avatar, identity and roles, chevron; only the middle wraps. */
 .vk-admin-row--member {
   flex-wrap: nowrap;
   justify-content: flex-start;
-  padding: var(--vk-space-2);
+  padding: var(--vk-space-3) var(--vk-space-2);
   background: none;
 }
 
@@ -1747,6 +1764,8 @@ body {
 .vk-admin .vk-ui-dialog,
 .vk-ui-dialog:has(.vk-admin-char-count, .vk-admin-sign-in) { --vk-field-container: var(--vk-surface-container-low); }
 .vk-ui-dialog:has(.vk-admin-char-count) .vk-ui-field__required { display: none; }
+/* The shared tonal fill all but matches a light dialog (1.02:1), so tint the surface itself. */
+.vk-admin .vk-ui-dialog { --vk-action-tonal-container: color-mix(in srgb, var(--vk-primary) 12%, transparent); }
 /* Only the emergency stop carries the warning tile. */
 #automation-confirm:has(#automation-confirm-body:not([data-intent="paused"])) .vk-ui-dialog__icon { display: none; }
 
@@ -2368,17 +2387,8 @@ body {
   display: none;
 }
 
-/* Flat feedback/report rows matching #members-list and R4 (#1443, #1460): no card fill per row,
-   1px divider, stretched primary link with non-nested author links sitting above it. */
-#fb-list {
-  gap: 0;
-  margin-inline: calc(-1 * var(--vk-space-2));
-}
-
-#fb-list .vk-admin-list__item + .vk-admin-list__item {
-  border-block-start: 1px solid var(--vk-outline-variant);
-}
-
+/* Feedback/report rows share the flat list of #members-list (#1443, #1460): stretched primary link
+   with non-nested author links sitting above it. */
 #fb-list .vk-admin-row {
   position: relative;
   padding-inline-end: calc(var(--vk-space-6) + var(--vk-space-4));

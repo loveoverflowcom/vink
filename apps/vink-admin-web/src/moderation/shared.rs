@@ -82,7 +82,7 @@ pub fn AskDialog(
             actions=move || view! {
                 <Button
                     id="mod-action-cancel"
-                    variant=ButtonVariant::Text
+                    variant=ButtonVariant::Tonal
                     state=Signal::derive(move || if busy.get() {
                         ActionState::disabled("Đang gửi")
                     } else {
