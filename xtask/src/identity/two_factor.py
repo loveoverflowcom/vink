@@ -33,7 +33,9 @@ EMAIL = "hai.buoc@vi-du.vn"
 PASSWORD = secrets.token_urlsafe(20)
 REPLACEMENT = secrets.token_urlsafe(20)
 MARKERS = {PASSWORD, REPLACEMENT}
-ENV = {"PATH": os.environ["PATH"]}
+# On a domain-joined Mac, libpq tries Kerberos for about two seconds per connection. That outlasts
+# the App's 4.5 s Identity call in grant_race. The scratch cluster only takes a password.
+ENV = {"PATH": os.environ["PATH"], "PGGSSENCMODE": "disable"}
 LOGS = []
 PROXY_PEER = None
 
@@ -461,8 +463,10 @@ def grant_race(principal, jar, code):
             seat = jobs.submit(operator, "admin", "add", principal, "Kiểm tra cạnh tranh")
             awaited("SELECT count(*)" + relation + "AND NOT granted AND mode='ShareRowExclusiveLock'", cfg["admin_app"])
             time.sleep(.2)
-            wait_ms = int(sql("SELECT (EXTRACT(EPOCH FROM clock_timestamp()-waitstart)*1000)::bigint" +
-                              relation + "AND NOT granted AND mode='ShareRowExclusiveLock'", cfg["admin_app"]))
+            waited = sql("SELECT (EXTRACT(EPOCH FROM clock_timestamp()-waitstart)*1000)::bigint" +
+                         relation + "AND NOT granted AND mode='ShareRowExclusiveLock'", cfg["admin_app"])
+            require(waited, "App released its lock before the grant was measured")
+            wait_ms = int(waited)
             require(wait_ms >= 190 and not seat.done() and not finish.done(), "grant crossed admission")
         finally:
             blocker.communicate("COMMIT;\n", timeout=5)
