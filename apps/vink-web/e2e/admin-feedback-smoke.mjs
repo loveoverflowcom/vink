@@ -153,10 +153,19 @@ async function paginateAcrossTabs(page, check) {
 
     await page.click('#fb-status-actioned');
     await page.waitFor("document.querySelector('#fb-filter-scope') && !document.querySelector('#fb-list') && document.querySelector('#fb-more-btn')", 'no loaded matches still allows pagination');
+    const noMatches = `(() => {
+      const panel = document.querySelector('#fb-results .vk-ui-panel');
+      return panel?.innerText.includes('Không có mục nào khớp trạng thái “Đã xử lý”')
+        && panel.querySelector('button')?.innerText.includes('Xóa bộ lọc')
+        && !panel.innerText.includes('Hãy tải thêm trang');
+    })()`;
+    check(await page.eval(noMatches + " && document.querySelector('#fb-filter-scope').innerText.includes('chỉ áp dụng cho các mục đã tải')"),
+      '#1443 AC-04: no matches with another page keeps Clear and explains the scope once');
     await captureFeedback(page, '07-filtered', check, '#fb-filter-scope');
     await page.click('#fb-more-btn');
     await page.waitFor("!document.querySelector('#fb-filter-scope, #fb-more-btn') && document.querySelector('#fb-summary').textContent.includes('0/26')", 'scope disappears on the last page while filtering');
-    await page.click('#fb-status-all');
+    check(await page.eval(noMatches), '#1443 AC-04: last page keeps Clear without suggesting more pages');
+    await page.click('#fb-results .vk-ui-panel button');
     await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 26", 'escalated appends its own second page');
     assert.deepEqual((await listIds(page)).slice(0, 25), firstEscalated, 'escalated retains its first page');
     await page.click('#fb-tab-feedback');
@@ -474,7 +483,13 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
     wire.drop = { method: 'POST', suffix: resolvePath };
     await staff.key('Enter');
     await staff.waitFor("document.querySelector('#fb-resolution time') && document.activeElement.id === 'fb-resolution'", 'lost ACK read back and focused');
-    const history = (await call(staff2, escalatedPath + '/' + id)).body.staff.history;
+    // Admin Two filed the report in Product and must be recused from reading it in Staff.
+    const reportPath = escalatedPath + '/' + id;
+    const recused = await call(staff2, reportPath);
+    check(recused.status === 404 && !recused.body?.staff, '#1460: reporter has no Staff access to their own escalated report');
+    const saved = await call(staff, reportPath);
+    assert.equal(saved.status, 200, 'independent GET after the lost acknowledgement');
+    const history = saved.body.staff.history;
     assert.deepEqual(versions(), [first.moderation_version]);
     check(wire.dropped === 1 && wire.count('POST', resolvePath) === 1 && history.length === 2
       && history.at(-1).related_decision_version === first.moderation_version
