@@ -495,7 +495,7 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
     const item = document.querySelector('${row}');
     const links = item.querySelectorAll('a');
     return item.innerText.includes('Nhận xét trong “') && item.innerText.includes('Nhận xét đã bị ẩn')
-      && !item.innerText.includes('Nhận xét mẫu cho hai quyết định.') && !item.innerText.includes('Người báo 881')
+      && !item.innerText.includes('Nhận xét mẫu cho hai quyết định.') && !item.innerText.includes('Quản trị Hai 881')
       && links.length === 3 && !item.querySelector('a a')
       && links[1].pathname === '/members/${commenterId}' && links[2].pathname === '/members/${authorId}';
   })()`), '#1460 AC-02/05: two distinct authors and no comment body or reporter');
@@ -512,7 +512,6 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
     && document.querySelectorAll('#fb-target-people a')[1].pathname === '/members/${authorId}'
     && !document.querySelector('#main').innerText.includes('Nhận xét mẫu cho hai quyết định.')`),
   '#1460 AC-07/13: comment detail keeps both profile links without the hidden text');
-
 }
 
 async function botWork(staff, source) {
@@ -1098,9 +1097,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt để kiểm thử ca can thiệp.',
   });
   assert.equal(approvedMember.status, 200);
-  const commenter = await openPage(await context());
-  const commenterId = await enter(commenter, ctx, 'nguoi-viet-1460-' + stamp + '@vi-du.vn', 'Người viết 1460 [Mẫu]');
-  await commentRoundTrip(staff, staff2, origin, commenter, mod, reporter, member.workId, commenterId, principalAuthor, check);
+  // Reuse the five registered accounts. The earlier reporter writes this comment,
+  // Admin Two reports it from Product, and Admin One resolves the report.
+  await commentRoundTrip(staff, staff2, origin, reporter, mod, admin2Product, member.workId, principalReporter, principalAuthor, check);
   await caseRoundTrip(staff, origin, mod, reporter, member, false, check);
   const bot = await botWork(staff, revisionId);
   await caseRoundTrip(staff, origin, mod, admin2Product, bot, true, check);
