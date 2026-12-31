@@ -166,16 +166,6 @@ pub enum AllowedStaffDisposition {
     ContentChanged,
 }
 
-impl AllowedStaffDisposition {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Dismissed => "dismissed",
-            Self::Actioned => "actioned",
-            Self::ContentChanged => "content_changed",
-        }
-    }
-}
-
 /// VDR-REPORT-RESOLUTION@r2: a work report may close as `content_changed` only when no human
 /// withdrawal decision qualifies for `actioned` and the reported revision is no longer public.
 pub fn work_content_changed_eligible(
@@ -206,13 +196,7 @@ pub fn allowed_staff_dispositions(
     if !is_open || self_reported {
         return Vec::new();
     }
-    if is_feedback {
-        return vec![
-            AllowedStaffDisposition::Actioned,
-            AllowedStaffDisposition::Dismissed,
-        ];
-    }
-    if has_eligible_action {
+    if is_feedback || has_eligible_action {
         vec![
             AllowedStaffDisposition::Actioned,
             AllowedStaffDisposition::Dismissed,

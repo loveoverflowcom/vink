@@ -654,8 +654,7 @@ pub fn decision_candidates_from_options(
 }
 
 /// Fallback candidate derivation from moderation history when connected to an older App that does
-/// not send `resolution_options` yet. Follows VDR-REPORT-RESOLUTION@r2: human withdrawal decisions
-/// (case unpublish or admin correction withdrawing the reported revision) or comment hide/remove.
+/// not send `resolution_options` yet. That App requires a case and rejects corrections.
 pub fn decision_candidates(
     report: &StaffReportSummary,
     history: &api::ModerationHistory,
@@ -687,12 +686,9 @@ pub fn decision_candidates(
             .events
             .iter()
             .filter(|event| {
-                let human = matches!(
-                    event.provenance_kind.as_deref(),
-                    Some("admin" | "moderator")
-                ) || matches!(event.actor_role.as_deref(), Some("admin" | "moderator"));
                 event.publicly_withdrawn
-                    && human
+                    && event.case_id.is_some()
+                    && !matches!(event.provenance_kind.as_deref(), Some(kind) if !matches!(kind, "admin" | "moderator"))
                     && event.revision_id.is_some()
                     && event.revision_id == report.revision_id
             })
@@ -700,11 +696,7 @@ pub fn decision_candidates(
                 let version = event.decision_version?;
                 (version > observed).then(|| DecisionCandidate {
                     version,
-                    action_label: eligible_decision_action_label(if event.action == "correction" {
-                        "correction"
-                    } else {
-                        "unpublish"
-                    }),
+                    action_label: eligible_decision_action_label("unpublish"),
                     actor: event.actor.clone(),
                     actor_id: event.actor_id.clone(),
                     actor_role: event.actor_role.clone().or_else(|| {
@@ -1134,7 +1126,7 @@ mod tests {
         non_withdrawing_correction.publicly_withdrawn = false;
         non_withdrawing_correction.decision_version = Some(7);
         let mut evaluator_row = withdrawn.clone();
-        evaluator_row.case_id = None;
+        evaluator_row.case_id = Some("case".into());
         evaluator_row.provenance_kind = Some("ai_rejected".into());
         evaluator_row.actor_role = None;
         evaluator_row.decision_version = Some(8);
@@ -1151,18 +1143,20 @@ mod tests {
             ],
         };
         let list = decision_candidates(&report, &history);
-        assert_eq!(list.len(), 2);
-        assert_eq!(list[0].version, 6);
-        assert_eq!(list[0].action_label, "Đã rút bản bị báo cáo (sửa sai)");
-        assert_eq!(list[1].version, 4);
-        assert_eq!(list[1].action_label, "Đã thu hồi bản bị báo cáo");
-        assert!(!list[1].action_label.starts_with('v'));
         assert_eq!(
-            actor_display_name(list[1].actor.as_ref(), list[1].actor_id.as_deref()),
+            list.len(),
+            1,
+            "old App only accepts withdrawals tied to cases"
+        );
+        assert_eq!(list[0].version, 4);
+        assert_eq!(list[0].action_label, "Đã thu hồi bản bị báo cáo");
+        assert!(!list[0].action_label.starts_with('v'));
+        assert_eq!(
+            actor_display_name(list[0].actor.as_ref(), list[0].actor_id.as_deref()),
             "Trần Bình"
         );
         assert_eq!(
-            role_display_label(list[1].actor_role.as_deref()),
+            role_display_label(list[0].actor_role.as_deref()),
             Some("Kiểm duyệt viên")
         );
         assert_eq!(no_decision_copy(&report), "Chưa có quyết định gỡ.");

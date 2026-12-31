@@ -460,45 +460,13 @@ async fn review_directory(
     Ok(directory)
 }
 
-async fn recorded_action(
-    conn: &mut PgConnection,
-    row: &ReportRow,
-    version: i64,
-) -> Result<bool, Error> {
-    if row
-        .observed_version
-        .is_none_or(|observed| version <= observed)
-    {
-        return Ok(false);
-    }
-    let matches = if let Some(comment) = row.comment_id {
-        query_scalar(
-            "SELECT EXISTS (SELECT FROM comment_moderation_decisions
-                WHERE comment_id = $1 AND version = $2 AND action IN ('hide', 'remove'))",
-        )
-        .bind(comment)
-        .bind(version)
-        .fetch_one(conn)
-        .await
-    } else {
-        query_scalar(
-            "SELECT EXISTS (SELECT FROM work_revision_decision_history
-                WHERE work_id = $1 AND revision_id = $2 AND decision_version = $3
-                  AND publicly_withdrawn
-                  AND provenance_kind IN ('admin', 'moderator'))",
-        )
-        .bind(row.work_id)
-        .bind(row.revision_id)
-        .bind(version)
-        .fetch_one(conn)
-        .await
-    };
-    Ok(matches.map_err(classify)?)
-}
-
+/// Both Staff detail and the write path use these exact predicates. Writes only
+/// need the requested version (actioned), or the first match (content_changed).
 async fn eligible_action_decisions(
     conn: &mut PgConnection,
     row: &ReportRow,
+    requested: Option<i64>,
+    limit: Option<i64>,
 ) -> Result<Vec<EligibleDecision>, Error> {
     let Some(observed) = row.observed_version else {
         return Ok(Vec::new());
@@ -515,10 +483,13 @@ async fn eligible_action_decisions(
                  WHERE d.comment_id = $1
                    AND d.version > $2
                    AND d.action IN ('hide', 'remove')
-                 ORDER BY d.version DESC",
+                   AND ($3::bigint IS NULL OR d.version = $3)
+                 ORDER BY d.version DESC LIMIT $4",
             )
             .bind(comment)
             .bind(observed)
+            .bind(requested)
+            .bind(limit)
             .fetch_all(conn)
             .await
             .map_err(classify)?
@@ -535,11 +506,14 @@ async fn eligible_action_decisions(
                    AND h.decision_version > $3
                    AND h.publicly_withdrawn
                    AND h.provenance_kind IN ('admin', 'moderator')
-                 ORDER BY h.decision_version DESC",
+                   AND ($4::bigint IS NULL OR h.decision_version = $4)
+                 ORDER BY h.decision_version DESC LIMIT $5",
             )
             .bind(row.work_id)
             .bind(row.revision_id)
             .bind(observed)
+            .bind(requested)
+            .bind(limit)
             .fetch_all(conn)
             .await
             .map_err(classify)?
@@ -561,52 +535,11 @@ async fn eligible_action_decisions(
         .collect())
 }
 
-async fn has_eligible_action(conn: &mut PgConnection, row: &ReportRow) -> Result<bool, Error> {
-    let Some(observed) = row.observed_version else {
-        return Ok(false);
-    };
-    let exists = if let Some(comment) = row.comment_id {
-        query_scalar(
-            "SELECT EXISTS (SELECT FROM comment_moderation_decisions
-                WHERE comment_id = $1 AND version > $2 AND action IN ('hide', 'remove'))",
-        )
-        .bind(comment)
-        .bind(observed)
-        .fetch_one(conn)
-        .await
-    } else if row.kind == "content_work" {
-        query_scalar(
-            "SELECT EXISTS (SELECT FROM work_revision_decision_history
-                WHERE work_id = $1 AND revision_id = $2 AND decision_version > $3
-                  AND publicly_withdrawn
-                  AND provenance_kind IN ('admin', 'moderator'))",
-        )
-        .bind(row.work_id)
-        .bind(row.revision_id)
-        .bind(observed)
-        .fetch_one(conn)
-        .await
-    } else {
-        return Ok(false);
-    };
-    Ok(exists.map_err(classify)?)
-}
-
 async fn is_content_changed_eligible(
     conn: &mut PgConnection,
     row: &ReportRow,
-    known_has_action: Option<bool>,
+    has_action: bool,
 ) -> Result<bool, Error> {
-    if row.kind == "account_privacy_tech" {
-        return Ok(false);
-    }
-    let has_action = match known_has_action {
-        Some(value) => value,
-        None => has_eligible_action(conn, row).await?,
-    };
-    if has_action {
-        return Ok(false);
-    }
     match row.kind.as_str() {
         "content_work" => {
             let current_public: Option<Uuid> = query_scalar(
@@ -624,7 +557,7 @@ async fn is_content_changed_eligible(
             Ok(work_content_changed_eligible(
                 row.revision_id,
                 current_public,
-                false,
+                has_action,
             ))
         }
         "content_comment" => {
@@ -636,7 +569,7 @@ async fn is_content_changed_eligible(
                     .map_err(classify)?;
             Ok(comment_content_changed_eligible(
                 removal.flatten().as_deref(),
-                false,
+                has_action,
             ))
         }
         _ => Ok(false),
@@ -649,20 +582,28 @@ async fn lock_resolve_context(
     tx: &mut Transaction<'_, Postgres>,
     reviewer: ReportReviewer,
     report_id: Uuid,
-    disposition: Disposition,
+    lock_target: bool,
 ) -> Result<ModerationDirectory, Error> {
-    if matches!(
-        disposition,
-        Disposition::ContentChanged | Disposition::Actioned(_)
-    ) {
-        let target: Option<(String, Option<Uuid>, Option<Uuid>)> =
-            query_as("SELECT kind, work_id, comment_id FROM user_reports WHERE id = $1")
-                .bind(report_id)
-                .fetch_optional(&mut **tx)
-                .await
-                .map_err(classify)?;
+    if lock_target {
+        // Use the lane and recusal predicates before acquiring any target locks.
+        // Target IDs are immutable. Re-read the version/status after taking the fences.
+        let target: Option<(Option<Uuid>, Option<Uuid>)> = query_as(AssertSqlSafe(format!(
+            "SELECT work_id, comment_id FROM ({SELECT_REPORTS}) visible"
+        )))
+        .bind(reviewer.lane())
+        .bind(reviewer.actor().principal().as_uuid())
+        .bind(None::<Uuid>)
+        .bind(report_id)
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(classify)?;
         match target {
-            Some((kind, Some(work_id), _)) if kind == "content_work" => {
+            None => {
+                // Preserve the authority refusal even for an unknown report.
+                review_directory(tx, reviewer).await?;
+                return Err(Error::NotFound);
+            }
+            Some((Some(work_id), None)) => {
                 // Global work prefix: publications -> work_publications -> works -> authority -> standing.
                 let _: Option<Uuid> = query_scalar(
                     "SELECT revision_id FROM publications WHERE work_id = $1 FOR SHARE",
@@ -686,7 +627,7 @@ async fn lock_resolve_context(
                         .map_err(classify)?;
                 return review_directory(tx, reviewer).await;
             }
-            Some((kind, _, Some(comment_id))) if kind == "content_comment" => {
+            Some((_, Some(comment_id))) => {
                 // Global comment prefix: authority -> comments -> standing.
                 let directory = lock_actor_authority(tx, reviewer.actor()).await?;
                 let _: Option<Uuid> =
@@ -840,7 +781,16 @@ impl ReportStore for PgStore {
         id: Uuid,
     ) -> Result<ReportDetail, Error> {
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let directory = review_directory(&mut tx, reviewer).await?;
+        // At READ COMMITTED each query gets a fresh snapshot. Fence the target
+        // before reading the report, so withdrawal and decision cannot straddle
+        // the Staff projection. Keep the existing live authority/standing checks.
+        let directory = lock_resolve_context(
+            &mut tx,
+            reviewer,
+            id,
+            matches!(reviewer, ReportReviewer::Escalated(_)),
+        )
+        .await?;
         let mut row = select_reports(&mut tx, reviewer, None, Some(id), 1, false)
             .await?
             .pop()
@@ -897,10 +847,9 @@ impl ReportStore for PgStore {
             let is_feedback = matches!(reviewer, ReportReviewer::Feedback(_));
             let (mut eligible_decisions, content_changed) =
                 if is_open && !self_reported && !is_feedback {
-                    let decisions = eligible_action_decisions(&mut tx, &row).await?;
+                    let decisions = eligible_action_decisions(&mut tx, &row, None, None).await?;
                     let changed =
-                        is_content_changed_eligible(&mut tx, &row, Some(!decisions.is_empty()))
-                            .await?;
+                        is_content_changed_eligible(&mut tx, &row, !decisions.is_empty()).await?;
                     (decisions, changed)
                 } else {
                     (Vec::new(), false)
@@ -958,7 +907,16 @@ impl ReportStore for PgStore {
         resolution: Resolution,
     ) -> Result<i64, Error> {
         let mut tx = self.pool().begin().await.map_err(classify)?;
-        let directory = lock_resolve_context(&mut tx, reviewer, id, resolution.disposition).await?;
+        let directory = lock_resolve_context(
+            &mut tx,
+            reviewer,
+            id,
+            matches!(
+                resolution.disposition,
+                Disposition::ContentChanged | Disposition::Actioned(Some(_))
+            ),
+        )
+        .await?;
         let row = select_reports(&mut tx, reviewer, None, Some(id), 1, true)
             .await?
             .pop()
@@ -978,14 +936,19 @@ impl ReportStore for PgStore {
             .validate(reviewer)
             .map_err(Error::ValidationFailed)?;
         if let Some(version) = related
-            && !recorded_action(&mut tx, &row, version).await?
+            && eligible_action_decisions(&mut tx, &row, Some(version), Some(1))
+                .await?
+                .is_empty()
         {
             return Err(Error::Conflict("report_decision_mismatch"));
         }
-        if matches!(resolution.disposition, Disposition::ContentChanged)
-            && !is_content_changed_eligible(&mut tx, &row, None).await?
-        {
-            return Err(Error::Conflict("report_content_changed_ineligible"));
+        if matches!(resolution.disposition, Disposition::ContentChanged) {
+            let has_action = !eligible_action_decisions(&mut tx, &row, None, Some(1))
+                .await?
+                .is_empty();
+            if !is_content_changed_eligible(&mut tx, &row, has_action).await? {
+                return Err(Error::Conflict("report_content_changed_ineligible"));
+            }
         }
 
         let now = check_lane(&mut tx, &directory, reviewer).await?;

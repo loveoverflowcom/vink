@@ -561,6 +561,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         if !is_open(&current.report.status)
             || report_id.with_untracked(|id| id != &current.report.report_id)
             || reported_by_viewer(&current, session.principal().as_deref())
+            || current
+                .staff
+                .resolution_options
+                .as_ref()
+                .is_some_and(|options| !options.allowed_dispositions.contains(&disposition))
         {
             return;
         }

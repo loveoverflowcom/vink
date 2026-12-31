@@ -2780,7 +2780,7 @@ mod tests {
     }
 
     #[test]
-    fn report_lanes_decode_and_encode_provider_protobuf_fixtures() {
+    fn reports_lanes_decode_and_encode_provider_protobuf_fixtures() {
         use proto::{Decode, Encode};
         let read = |name: &str| std::fs::read(format!("{FIXTURES}/{name}.pb")).unwrap();
         for (lane, path) in [
@@ -2814,6 +2814,16 @@ mod tests {
                     .unwrap();
             assert_eq!(settled.version, command.expected_version + 1);
         }
+        let mut legacy: proto::reports::ReportDetail =
+            prost::Message::decode(read("reports.staff.escalated.detail").as_slice()).unwrap();
+        legacy.staff.as_mut().unwrap().resolution_options = None;
+        assert!(
+            StaffReportDetail::decode(200, &prost::Message::encode_to_vec(&legacy))
+                .unwrap()
+                .staff
+                .resolution_options
+                .is_none()
+        );
         // A Product projection carries no Staff block and is not a Staff answer.
         assert!(StaffReportDetail::decode(200, &read("reports.product.detail")).is_none());
         // AC-11: new Admin decodes `target` on escalated payloads and handles legacy App

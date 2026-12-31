@@ -1047,6 +1047,38 @@ mod tests {
         assert!(decoded_suppressed.work_public_path.is_none());
     }
 
+    #[tokio::test]
+    async fn reports_content_changed_refusal_uses_each_surface_encoder() {
+        use crate::http::wire::{negotiate, negotiate_staff};
+        use axum::{body::Body, http::StatusCode};
+        use http_body_util::BodyExt;
+        use tower::ServiceExt;
+        let refusal = || async { ApiError::CaseConflict("report_content_changed_ineligible") };
+        let product = Router::new()
+            .route("/", post(refusal))
+            .layer(middleware::from_fn(negotiate));
+        let staff = Router::new()
+            .route("/", post(refusal))
+            .layer(middleware::from_fn(negotiate_staff));
+        for (router, prefix) in [(product, ""), (staff, "staff.")] {
+            let request = Request::post("/")
+                .header(header::ACCEPT, "application/protobuf")
+                .body(Body::empty())
+                .unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::CONFLICT);
+            assert_eq!(
+                response.headers()[header::CONTENT_TYPE],
+                "application/protobuf"
+            );
+            let bytes = response.into_body().collect().await.unwrap().to_bytes();
+            crate::http::proto_fixtures::assert_bytes(
+                &format!("{prefix}error.report_content_changed_ineligible.pb"),
+                &bytes,
+            );
+        }
+    }
+
     #[test]
     fn reports_resolution_and_refusal_fixtures_match_provider() {
         for (prefix, id, state, version) in [

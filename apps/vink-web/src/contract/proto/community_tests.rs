@@ -286,6 +286,28 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
         "reports.resolve.request.pb",
     );
     let _: ReportResolution = assert_pair("reports.resolve.response");
+    let changed = ResolveReport {
+        expected_version: 1,
+        disposition: crate::contract::reports::Disposition::ContentChanged,
+        reason: "Bài đã chuyển riêng tư".into(),
+        related_decision_version: None,
+    }
+    .to_proto();
+    assert_eq!(
+        changed.disposition(),
+        reports_pb::ReportDisposition::ContentChanged
+    );
+    assert_eq!(changed.related_decision_version, None);
+    let saved = ReportResolution::try_from(reports_pb::ReportResolution {
+        report_id: "report".into(),
+        status: "content_changed".into(),
+        version: 2,
+    })
+    .unwrap();
+    assert_eq!(
+        saved.status,
+        crate::contract::reports::ReportStatus::ContentChanged
+    );
 
     for (file, status, expected) in [
         ("error.not_moderator.pb", 403, ApiError::Forbidden),
