@@ -504,12 +504,14 @@ pub fn BackLink(
     }
 }
 
-/// A toggle chip: `aria-pressed`, a check mark when selected, never colour alone. A disabled
-/// reason is shown under it and linked when the caller gives an `id`.
+/// A toggle chip: `aria-pressed`, a check mark when selected, never colour alone. An optional
+/// `icon` holds the leading slot until the check mark replaces it. A disabled reason is shown
+/// under it and linked when the caller gives an `id`.
 #[component]
 pub fn FilterChip(
     #[prop(into)] label: String,
     #[prop(into)] selected: Signal<bool>,
+    #[prop(optional)] icon: Option<IconName>,
     #[prop(optional, into)] state: Signal<ActionState>,
     #[prop(optional, into)] id: Option<String>,
     #[prop(into)] on_toggle: Callback<bool>,
@@ -535,7 +537,10 @@ pub fn FilterChip(
                 }
             >
                 <span class="vk-ui-chip__check">
-                    {move || selected.get().then(|| view! { <Icon name=IconName::Check size=IconSize::Small /> })}
+                    {move || {
+                        let shown = if selected.get() { Some(IconName::Check) } else { icon };
+                        shown.map(|name| view! { <Icon name size=IconSize::Small /> })
+                    }}
                 </span>
                 <span>{label}</span>
             </button>
@@ -788,6 +793,27 @@ mod tests {
         assert!(
             html.contains("aria-pressed=\"true\"") && html.contains("<svg"),
             "{html}"
+        );
+        let chip = |selected: bool, icon: Option<IconName>| {
+            render(move || {
+                match icon {
+                Some(icon) => view! {
+                    <FilterChip label="Bot" icon selected=Signal::stored(selected) on_toggle=|_| {} />
+                }
+                .into_any(),
+                None => view! {
+                    <FilterChip label="Bot" selected=Signal::stored(selected) on_toggle=|_| {} />
+                }
+                .into_any(),
+            }
+            })
+        };
+        assert!(!chip(false, None).contains("<svg"));
+        assert!(chip(false, Some(IconName::SmartToy)).contains("data-icon=\"smart-toy\""));
+        let on = chip(true, Some(IconName::SmartToy));
+        assert!(
+            on.contains("data-icon=\"check\"") && !on.contains("smart-toy"),
+            "{on}"
         );
     }
     #[test]

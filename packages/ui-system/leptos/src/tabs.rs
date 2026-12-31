@@ -5,6 +5,8 @@
 use leptos::prelude::*;
 
 use crate::action::ButtonVariant;
+use crate::icons::IconName;
+use crate::media::{Icon, IconSize};
 use crate::roving::Step;
 
 /// One tab. `key` is the caller's own type, so a misspelt tab does not compile. Several tabs may
@@ -15,6 +17,8 @@ pub struct TabItem<K> {
     pub id: String,
     pub panel: String,
     pub label: Signal<String>,
+    /// Decorative: the label alone names the tab.
+    pub icon: Option<IconName>,
     /// Shown after the label. A changing count updates text only, so focus stays on the tab.
     pub count: Signal<Option<String>>,
 }
@@ -31,8 +35,14 @@ impl<K> TabItem<K> {
             id: id.into(),
             panel: panel.into(),
             label: label.into(),
+            icon: None,
             count: Signal::default(),
         }
+    }
+
+    pub fn icon(mut self, icon: IconName) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn count(mut self, count: impl Into<Signal<Option<String>>>) -> Self {
@@ -86,7 +96,7 @@ where
     view! {
         <div id=id class=format!("vk-ui-tabs {class}") role="tablist" aria-label=label on:keydown=keys>
             <For each=move || items.get() key=|item| item.id.clone() children=move |item| {
-                let TabItem { key, id, panel, label, count } = item;
+                let TabItem { key, id, panel, label, icon, count } = item;
                 let pressed = key.clone();
                 let on = Memo::new(move |_| selected.with(|selected| *selected == key));
                 view! {
@@ -101,6 +111,7 @@ where
                             tabindex=move || if on.get() { "0" } else { "-1" }
                             on:click=move |_| on_select.run(pressed.clone())
                         >
+                            {icon.map(|name| view! { <span class="vk-ui-action__leading"><Icon name size=IconSize::Small /></span> })}
                             <span class="vk-ui-button__label">
                                 {move || label.get()}
                                 {move || count.get().map(|count| view! { " " <span class="vk-ui-tab__count">{count}</span> })}
@@ -145,7 +156,8 @@ mod tests {
     fn items() -> Vec<TabItem<Queue>> {
         let label = |text: &str| Signal::stored(text.to_owned());
         vec![
-            TabItem::new(Queue::Works, "tab-works", "panel", label("Tác phẩm")),
+            TabItem::new(Queue::Works, "tab-works", "panel", label("Tác phẩm"))
+                .icon(IconName::DescriptionOutline),
             TabItem::new(Queue::Comments, "tab-comments", "panel", label("Nhận xét"))
                 .count(Signal::stored(Some("12".to_owned()))),
             TabItem::new(Queue::Appeals, "tab-appeals", "other", label("Phản đối")),
@@ -194,6 +206,9 @@ mod tests {
         assert_eq!(html.matches("aria-controls=\"panel\"").count(), 2, "{html}");
         assert_eq!(html.matches("aria-controls=\"other\"").count(), 1, "{html}");
         assert!(html.contains("vk-ui-tab__count\">12<"), "{html}");
+        // Only the tab that asked for an icon has one, and it stays out of the name.
+        assert_eq!(html.matches("<svg").count(), 1, "{html}");
+        assert!(html.contains("aria-hidden=\"true\""), "{html}");
         // The space keeps the accessible name “Nhận xét 12”, not “Nhận xét12”.
         assert!(html.contains(" <span class=\"vk-ui-tab__count"), "{html}");
         assert!(

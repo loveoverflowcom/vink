@@ -75,7 +75,7 @@ Button #action
 IconButton #action             — Icon + label bắt buộc (accessible name), pressed tùy chọn
 Link #link                     — <a href> thật; Web Standalone có thể có leading; NewTab báo "(mở tab mới)"
 LinkButton #link               — (Web) <a href> thật mang dáng Button: Icon trước? → Label → Icon sau?
-FilterChip #chip               — toggle (aria-pressed / selected), dấu ✓ khi chọn
+FilterChip #chip               — toggle (aria-pressed / selected), dấu ✓ khi chọn; (Web) icon tùy chọn khi chưa chọn
 
 Field #field
   Label #label                 — Web: <label for> phía trên; CMP: slot `label` của Material (nổi lên,
@@ -172,7 +172,8 @@ cho panel trong cùng một trang, không dùng cho điều hướng route. `K` 
 không biên dịch. Cả hàng có một điểm Tab; mũi tên trái/phải đi vòng, Home/End về hai đầu, và chuyển
 focus cũng là chọn. Phím kèm Alt, Ctrl hoặc Meta để lại cho trình duyệt. `TabItem` nối tab với panel
 qua `aria-controls`; nơi gọi đặt `role="tabpanel"` và `aria-labelledby`. Nhãn và số đếm là signal nên
-số đổi mà không mất focus; số chưa biết thì không hiện, khác với 0. `class` giữ dáng riêng của màn
+số đổi mà không mất focus; số chưa biết thì không hiện, khác với 0. `TabItem::icon` thêm icon trang trí
+trước nhãn. `class` giữ dáng riêng của màn
 (gạch chân, viên, phân đoạn). CMP chưa có counterpart (`unsupported`).
 
 Web `LinkButton { href, variant, target, leading?, leading_size, trailing? }` (#1369) dùng khi hành động
@@ -312,7 +313,7 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 | `Link` | `href`, `variant: LinkVariant` (Inline/Standalone); Web: `target: LinkTarget` (SameTab/NewTab); CMP: `external`, `onNavigate` | Web: trình duyệt điều hướng, giữ modifier-click; CMP: `onNavigate(href)` | Router. URL ngoài allow-list hiện như chữ ở cả hai |
 | `LinkButton` (Web) | `href`, `variant: ButtonVariant`, `target: LinkTarget`, `leading?`, `leading_size` (Small mặc định), `trailing?` | Trình duyệt điều hướng | Disabled, pending, router |
 | `Tabs` (Web) | `label`, `items: Vec<TabItem<K>>`, `selected: K`, `id?`, `class?` | `on_select(K)` | Panel, dữ liệu sau tab, URL |
-| `FilterChip` | `label`, `selected`, `state`; Web: `id?` | `on_toggle(bool)` ×1 | Danh sách lọc, query |
+| `FilterChip` | `label`, `selected`, `state`; Web: `icon?`, `id?` | `on_toggle(bool)` ×1 | Danh sách lọc, query |
 | `ToggleAction` | `id` (bắt buộc), `surface: ActionSurface`, `copy: ToggleCopy` (label, selected_name, count_unit, ghi chú, “Kiểm tra lại”), `value: ToggleValue`, `phase: TogglePhase`, `count: CountFact`, `blocked: Option<String>`, `icon: IconName?` (nét viền ở mọi giá trị; dấu ✓ chỉ hiện khi đã xác nhận là bật); Web: `blocked_description: Option<String>` opt-in tham chiếu một mô tả do pattern cung cấp, chỉ khi blocked/Idle (không đổi gate hoặc count) | `on_set(desired: bool)` ×1 khi được phép; `on_recover(Reconcile)` | Request, order/ticket, session, đếm lại. CMP: `blocked` dùng `enabled = false`, tên + số trong `contentDescription` |
 | `TextField` / `TextArea` | `label`, `value`, `help?`, `error?`, `required`, `mode: FieldMode` (Editable/ReadOnly/Disabled), `kind: TextKind` cho TextField (CMP hỗ trợ Text/Email/Url/Tel), `rows` cho TextArea. CMP nhận `inputModifier`, `imeAction` và `onImeAction`. Web nhận `id`, `autocomplete?`, `actions: ViewFn?` (tối đa hai nút icon trong ô `Underline`; chỗ được giữ cả khi trống) | Web: `on_input(TextInput { value, composing })`, phát thêm khi `compositionend`; CMP: `onValueChange(TextFieldValue)` | Trim/normalize/parse, validate, save |
 | `SearchBar` (Web) | `label`, `value`, `help?`, `mode`, `placeholder?` (mặc định là nhãn), `compact_placeholder?`, `name?`, `clear_href?`, `clear_available`, `clear_id?`, `leading?`, `submit_at_end` | `on_input`; `on_submit(String)`; `on_clear` | Form, URL, truy vấn. Tên nút xóa: “Xóa tìm kiếm” khi có `clear_href`, “Xóa chữ tìm” khi không |

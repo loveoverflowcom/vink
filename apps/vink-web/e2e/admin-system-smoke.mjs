@@ -24,10 +24,10 @@ const panel = (page) => page.eval(`(() => {
   const d = (id, key) => document.getElementById(id)?.dataset[key] ?? null;
   return {
     mode: d('automation-mode', 'mode'), version: Number(d('automation-mode', 'version')),
-    policy: d('automation-policy', 'policy'), readiness: d('automation-readiness', 'readiness'),
-    routing: d('automation-routing', 'routing'),
-    reason: document.getElementById('automation-routing-reason')?.textContent ?? null,
-    readinessText: document.getElementById('automation-readiness')?.textContent ?? '',
+    policy: d('automation-mode', 'policy'), readiness: d('automation-mode', 'readiness'),
+    routing: d('automation-mode', 'routing'),
+    text: document.getElementById('automation-mode')?.textContent ?? '',
+    note: document.getElementById('automation-note')?.textContent.trim() ?? '',
     notice: document.getElementById('mod-automation-notice')?.textContent ?? '',
   };
 })()`);
@@ -70,7 +70,7 @@ async function checkNoOverflow(page, label, check) {
 const INTENT_COPY = {
   '#automation-pause': { title: 'Dừng tự động duyệt?', consequence: 'Mọi bài sẽ chờ người duyệt.' },
   '#automation-resume': { title: 'Chạy lại tự động duyệt?', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
-  '#automation-policy-apply': { title: 'Đổi chế độ duyệt tác phẩm', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
+  '#automation-policy-change': { title: 'Đổi chế độ duyệt tác phẩm', consequence: 'Chỉ áp dụng cho bài gửi từ giờ.' },
 };
 
 /** One picture on a phone and on a wide page, for states that the layout loops never reach. */
@@ -84,9 +84,14 @@ async function captureState(page, state) {
   await page.viewport(1440, 900);
 }
 
-async function confirmIntent(page, button, what, stepUp, check) {
+async function confirmIntent(page, button, what, stepUp, check, policy = null) {
   await page.click(button);
   await dialogSays(page, 'automation-confirm', { ...INTENT_COPY[button], label: 'Lý do nội bộ', max: 240 }, check);
+  if (policy) {
+    // The dialog opens at the current policy, which it cannot submit unchanged.
+    await page.click(`label[for=automation-policy-option-${policy}]`);
+    await page.waitFor(`document.querySelector('#automation-policy-option-${policy}')?.checked`, `policy ${policy} chosen`);
+  }
   const body = await page.eval("({ ...document.querySelector('#automation-confirm-body')?.dataset })");
   assert.equal(body.stepUp, stepUp ? 'true' : 'false', `${what}: step-up expectation`);
   await frame(page);
@@ -94,16 +99,6 @@ async function confirmIntent(page, button, what, stepUp, check) {
   if (what === 'pause') await captureState(page, 'dung-khan');
   await setInput(page, '#automation-reason', `${REASON} ${what}`);
   await page.click('#automation-confirm-action');
-}
-
-async function choosePolicy(page, policy) {
-  // R2 04: the policy switch is a disclosure inside the compact mode card.
-  if (await page.eval("document.getElementById('automation-policy-toggle')?.getAttribute('aria-expanded') !== 'true'")) {
-    await page.click('#automation-policy-toggle');
-  }
-  await page.waitFor(q(`#automation-policy-choice-${policy}`), `policy ${policy} choice shown`);
-  await page.click(`label:has(#automation-policy-choice-${policy})`);
-  await page.waitFor(q('#automation-policy-apply'), `apply ${policy}`);
 }
 
 async function reauthenticate(page, account, ctx, check, { task, act }) {
@@ -749,13 +744,12 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check(ui.mode === state.mode && ui.version === state.version && ui.policy === state.work_review_policy &&
       ui.readiness === state.evaluator_readiness && ui.routing === state.work_routing,
       '#882 AC-01: the panel shows the App’s mode, Works policy, readiness and routing separately');
-    check(state.evaluator_readiness !== 'mock_#536' || ui.readinessText.includes('không phải AI thật'),
+    check(state.evaluator_readiness !== 'mock_#536' || state.work_routing === 'human_queue' || ui.note.includes('không phải AI thật'),
       '#882 AC-01: Mock #536 is never labelled as real AI');
-    check(state.evaluator_readiness !== 'not_configured' || ui.readinessText.includes('MOD-06'),
-      '#882 AC-01: an unconfigured evaluator names the MOD-06 gate');
-    check((state.work_routing === 'human_queue') === Boolean(ui.reason) &&
-      (state.work_routing !== 'human_queue' || ui.reason.includes('Evaluator chưa sẵn sàng')),
+    check((state.work_routing === 'human_queue') === ui.note.includes('AI chưa sẵn sàng, bài mới chờ người duyệt'),
       '#882 AC-01: an unready evaluator sends new Works to people and says why');
+    check(ui.text.includes('Kết hợp') && !/mock|evaluator|#\d|\bv\d/i.test(ui.text),
+      'the mode card names the policy in plain words, without build or version codes');
     check(binaryAnswer(first, AUTOMATION, 200), '#882 AC-01: automation reads negotiate Protobuf with no-store');
   } finally { await first.close(); }
   await checkNoOverflow(staff, '/moderation automation', check);
@@ -765,39 +759,39 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   const writes = new Wire(staff);
   try {
     await writes.enable(['*' + AUTOMATION + '*']);
-    await confirmIntent(staff, '#automation-pause', 'pause', false, check);
-    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'paused by an old session');
-    let api = (await call(staff2, AUTOMATION)).body;
-    check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")) &&
-      writes.count('POST', MODE) === 1 && writes.count('GET', AUTOMATION) === 1 &&
-      api.mode === 'paused' && api.work_routing === 'human_queue' && api.version === state.version + 1,
-      '#882 AC-02: an old Staff session pauses at once, then the panel reads the record back');
-    check((await panel(staff)).reason?.includes('dừng khẩn cấp'), '#882 AC-02: the stop is shown apart from the Works policy');
-
-    await choosePolicy(staff, 'human');
-    await confirmIntent(staff, '#automation-policy-apply', 'human', false, check);
-    await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'human'", 'human policy applied');
-    check(writes.count('POST', MODE) === 2 && writes.count('GET', AUTOMATION) === 2 &&
+    await confirmIntent(staff, '#automation-policy-change', 'human', false, check, 'human');
+    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.policy === 'human'", 'human policy applied');
+    check(writes.count('POST', MODE) === 1 && writes.count('GET', AUTOMATION) === 1 &&
       (await call(staff2, AUTOMATION)).body.work_review_policy === 'human',
       '#882 AC-02: Thủ công uses the current session and is read back');
 
-    await choosePolicy(staff, 'hybrid');
-    await confirmIntent(staff, '#automation-policy-apply', 'cancelled hybrid', true, check);
+    await confirmIntent(staff, '#automation-policy-change', 'cancelled hybrid', true, check, 'hybrid');
     await staff.waitFor("Boolean(document.querySelector('#reauth-dialog')?.open)", 'step-up for Kết hợp');
     await exhaustCode(staff, account1, ctx, check, 'Đổi chế độ duyệt tác phẩm: Kết hợp');
     await staff.key('Escape');
     await staff.waitFor("!document.querySelector('#reauth-dialog')?.open", 'step-up closes on Escape');
-    api = (await call(staff2, AUTOMATION)).body;
-    check(writes.count('POST', MODE) === 3 && api.work_review_policy === 'human',
+    let api = (await call(staff2, AUTOMATION)).body;
+    check(writes.count('POST', MODE) === 2 && api.work_review_policy === 'human',
       '#882 AC-02: a cancelled step-up leaves the Works policy unchanged');
 
-    const prior = api.version;
-    await choosePolicy(staff, 'hybrid');
-    await confirmIntent(staff, '#automation-policy-apply', 'hybrid', true, check);
-    await reauthenticate(staff, account1, ctx, check, { task: 'Đổi chế độ duyệt tác phẩm: Kết hợp', act: 'Đổi chế độ' });
-    await staff.waitFor(settled + " && document.getElementById('automation-policy')?.dataset.policy === 'hybrid'", 'hybrid after step-up');
+    await confirmIntent(staff, '#automation-pause', 'pause', false, check);
+    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'paused'", 'paused by an old session');
+    const stopped = (await call(staff2, AUTOMATION)).body;
+    check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")) &&
+      writes.count('POST', MODE) === 3 && writes.count('GET', AUTOMATION) === 2 &&
+      stopped.mode === 'paused' && stopped.work_routing === 'human_queue' && stopped.version === api.version + 1,
+      '#882 AC-02: an old Staff session pauses at once, then the panel reads the record back');
+    check(await staff.eval(`(() => {
+      const card = document.querySelector('#automation-mode');
+      return card.textContent.includes('Đang dừng tự động duyệt') && card.textContent.includes('Mọi bài mới chờ người duyệt') &&
+        card.textContent.includes('Thủ công') && [...card.querySelectorAll('button')].map(b => b.id).join() === 'automation-resume';
+    })()`), '#882 AC-02: the stopped card says so once, keeps the policy apart and offers only the way back');
+
+    await confirmIntent(staff, '#automation-resume', 'resume', true, check);
+    await reauthenticate(staff, account1, ctx, check, { task: 'Chạy lại tự động duyệt', act: 'Chạy lại' });
+    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resumed after step-up');
     api = (await call(staff2, AUTOMATION)).body;
-    check(writes.count('POST', MODE) === 5 && writes.count('GET', AUTOMATION) === 4 && api.version === prior + 1,
+    check(writes.count('POST', MODE) === 5 && writes.count('GET', AUTOMATION) === 4 && api.version === stopped.version + 1,
       '#882 AC-02: after step-up the confirmed change is sent once, after a version check, then read back');
     check(binaryAnswer(writes, MODE, 403) && binaryAnswer(writes, MODE, 200),
       '#882 AC-02: the browser reads the typed refusal and the binary success');
@@ -805,10 +799,10 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     check((await call(staff, '/api/v1/staff/auth/session')).body.staff.principal_id === admin1 &&
       (await call(product1, '/api/v1/auth/session')).body.principal_id === admin1,
       '#1476 AC-02: the confirmed Staff change and Product session belong to the registered member');
-    await confirmIntent(staff, '#automation-resume', 'resume', true, check);
-    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.mode === 'enabled'", 'resumed inside the new window');
+    await confirmIntent(staff, '#automation-policy-change', 'hybrid', true, check, 'hybrid');
+    await staff.waitFor(settled + " && document.getElementById('automation-mode')?.dataset.policy === 'hybrid'", 'hybrid inside the new window');
     check(!(await staff.eval("Boolean(document.querySelector('#reauth-dialog')?.open)")),
-      '#882 AC-02: a fresh sign-in resumes without another step-up');
+      '#882 AC-02: a fresh sign-in changes the policy without another step-up');
 
     // ---- AC-04: a failed read-back keeps the written state and says so ----------------------
     writes.failBefore = { method: 'GET', suffix: AUTOMATION };
@@ -816,7 +810,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.waitFor("document.getElementById('mod-automation-notice')?.textContent.includes('chưa đọc lại được')", 'read-back failure notice');
     check((await panel(staff)).mode === 'paused' && (await call(staff2, AUTOMATION)).body.mode === 'paused',
       '#882 AC-04: a failed read-back shows the saved stop and asks for a fresh read');
-    await staff.click('#automation-read');
+    await staff.click('#mod-reload');
     await staff.waitFor(settled + " && document.getElementById('mod-automation-notice')?.textContent.trim() === ''", 'fresh read after failure');
     check((await panel(staff)).version === (await call(staff2, AUTOMATION)).body.version, '#882 AC-04: Đọc lại reconciles with the App');
   } finally { await writes.close(); }
@@ -1056,7 +1050,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
   try {
     late.holdResponse = { method: 'GET', suffix: AUTOMATION };
     await late.enable(['*' + AUTOMATION + '*']);
-    await staff.click('#automation-read');
+    await staff.click('#mod-reload');
     await late.heldAnswer();
     cli('admin', 'remove', admin1, `${REASON} seat loss`);
     await tab.goto(origin + '/system');
