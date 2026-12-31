@@ -54,6 +54,7 @@ impl AccountStore {
                 .bind(account).fetch_one(&mut *tx).await?;
         let id = session.session_id;
         if protected {
+            let mut email = None;
             if (req.operation == Op::Begin) != generation.is_none() {
                 return Ok(Answer::Closed);
             }
@@ -90,7 +91,7 @@ impl AccountStore {
                 else {
                     return Ok(Answer::Closed);
                 };
-                if let Some(reason) = self.attempt(&mut tx, &handle, &code, &row).await? {
+                if let Some(reason) = self.check(&mut tx, &handle, &code, &row).await? {
                     tx.commit().await?;
                     return Ok(if reason == ChallengeRejection::InvalidCode {
                         Answer::Invalid
@@ -98,15 +99,22 @@ impl AccountStore {
                         Answer::Closed
                     });
                 }
+                email = Some(handle);
             }
             if generation.is_some() {
                 let Some(input) = &req.factor else {
                     return Ok(Answer::Invalid);
                 };
+                // Commits the refused factor's attempt. The accepted email code stays unspent.
                 if let Err(error) = self.consume_factor(&mut tx, account, input).await? {
                     tx.commit().await?;
                     return Ok(error);
                 }
+            }
+            if let Some(handle) = &email
+                && !spend(&mut tx, handle).await?
+            {
+                return Ok(Answer::Closed);
             }
         }
         let answer = match req.operation {

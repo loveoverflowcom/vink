@@ -1411,7 +1411,7 @@ impl AccountStore {
             ));
         };
         let address: String = row.try_get("address")?;
-        if let Some(rejection) = self.attempt(&mut tx, handle, code, &row).await? {
+        if let Some(rejection) = self.check(&mut tx, handle, code, &row).await? {
             tx.commit().await?;
             return Ok(EmailChangeOutcome::Rejected(rejection));
         }
@@ -1444,6 +1444,11 @@ impl AccountStore {
                 .execute(&mut *tx)
                 .await?;
         }
+        if !spend(&mut tx, handle).await? {
+            return Ok(EmailChangeOutcome::Rejected(
+                ChallengeRejection::ChallengeClosed,
+            ));
+        }
         external::close_proofs_for_account(&mut tx, session.account_id).await?;
         external::close_signup_proofs_for_address(&mut tx, &address).await?;
         let updated = sqlx::query(
@@ -1456,11 +1461,12 @@ impl AccountStore {
         match updated {
             Ok(_) => {}
             Err(error) if is_unique_violation(&error) => {
-                // Keep the attempt (the code is spent), drop only the failed update and the
-                // proofs it would have closed.
+                // Drop the failed update and the proofs it would have closed. Both proofs were
+                // right, so the code is spent again.
                 sqlx::query("ROLLBACK TO SAVEPOINT address_change")
                     .execute(&mut *tx)
                     .await?;
+                spend(&mut tx, handle).await?;
                 tx.commit().await?;
                 return Ok(EmailChangeOutcome::Rejected(
                     ChallengeRejection::AddressUnavailable,
@@ -1488,6 +1494,22 @@ impl AccountStore {
         code: &Code,
         row: &sqlx::postgres::PgRow,
     ) -> Result<Option<ChallengeRejection>, StoreError> {
+        if let Some(rejection) = self.check(tx, handle, code, row).await? {
+            return Ok(Some(rejection));
+        }
+        Ok((!spend(tx, handle).await?).then_some(ChallengeRejection::ChallengeClosed))
+    }
+
+    /// [`Self::attempt`] without spending an accepted code. A caller that also needs a second
+    /// factor calls [`spend`] once that factor is accepted, so a refused factor leaves the code
+    /// usable until it expires. The caller holds the row lock for both.
+    async fn check(
+        &self,
+        tx: &mut Transaction<'_, Postgres>,
+        handle: &ChallengeHandle,
+        code: &Code,
+        row: &sqlx::postgres::PgRow,
+    ) -> Result<Option<ChallengeRejection>, StoreError> {
         let stored: Vec<u8> = row.try_get("code_hash")?;
         let state = ChallengeState {
             consumed: row.try_get("consumed")?,
@@ -1509,18 +1531,7 @@ impl AccountStore {
                     ChallengeRejection::InvalidCode
                 }))
             }
-            Attempt::Accept => {
-                // The row is locked, so this always matches; the condition is a second fence in
-                // case a caller ever reads the row without `FOR UPDATE`.
-                let consumed = sqlx::query(
-                    "UPDATE email_challenges SET consumed_at = now()
-                      WHERE id = $1 AND consumed_at IS NULL",
-                )
-                .bind(handle.id)
-                .execute(&mut **tx)
-                .await?;
-                Ok((consumed.rows_affected() != 1).then_some(ChallengeRejection::ChallengeClosed))
-            }
+            Attempt::Accept => Ok(None),
         }
     }
 
@@ -1837,6 +1848,22 @@ async fn lock_proven_account(
         }
     };
     Ok((named && version == proof.version).then_some(disabled))
+}
+
+/// Spends an accepted code. The row is locked, so this always matches; the condition is a second
+/// fence in case a caller ever reads the row without `FOR UPDATE`.
+async fn spend(
+    tx: &mut Transaction<'_, Postgres>,
+    handle: &ChallengeHandle,
+) -> Result<bool, StoreError> {
+    let consumed = sqlx::query(
+        "UPDATE email_challenges SET consumed_at = now()
+          WHERE id = $1 AND consumed_at IS NULL",
+    )
+    .bind(handle.id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(consumed.rows_affected() == 1)
 }
 
 /// A proven password starts the failure counter of its account again.

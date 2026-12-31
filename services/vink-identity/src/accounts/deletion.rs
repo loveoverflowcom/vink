@@ -110,14 +110,14 @@ impl AccountStore {
         let Some(row) = row else {
             return Ok(Err(DeletionRejection::ChallengeClosed));
         };
-        if let Some(rejection) = self.attempt(&mut tx, handle, code, &row).await? {
+        if let Some(rejection) = self.check(&mut tx, handle, code, &row).await? {
             tx.commit().await?;
             return Ok(Err(match rejection {
                 ChallengeRejection::InvalidCode => DeletionRejection::InvalidCode,
                 _ => DeletionRejection::ChallengeClosed,
             }));
         }
-        // Commits on refusal: the factor attempt counts, and the accepted email code is spent.
+        // Commits the refused factor's attempt. The accepted code stays unspent.
         let method = match self.deletion_factor(&mut tx, account, factor).await? {
             Ok(method) => method,
             Err(reason) => {
@@ -125,6 +125,9 @@ impl AccountStore {
                 return Ok(Err(reason));
             }
         };
+        if !super::spend(&mut tx, handle).await? {
+            return Ok(Err(DeletionRejection::ChallengeClosed));
+        }
         // A rejection here drops the transaction, so neither accepted code is spent.
         let operation = match retire(&mut tx, account, operation_id, method).await? {
             Ok(operation) => operation,

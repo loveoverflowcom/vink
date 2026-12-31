@@ -61,6 +61,8 @@ Bằng chứng bước một để quản lý là `password` hoặc, nếu chưa
 
 Kết quả `already_used` không cấp phiên. Mã sai dùng lỗi `invalid_code`. Đóng lượt khi sai 5 lần
 (`challenge_closed`), chặn sau 10 lần sai trong 15 phút trên tài khoản (`rate_limited`). Lỗi phụ thuộc trả 503.
+Khi quản lý, xóa tài khoản hoặc đổi email bằng mã email, `factor` bị từ chối không tiêu mã email. Gửi lại cùng
+`challenge` và `code` với `factor` khác tới khi mã email hết hạn. Mã email chỉ bị tiêu khi cả hai cùng đúng.
 `remaining` cho phép App nhắc khi còn 1–3 mã và khi hết. Không ghi lại body. Sau khi mất phản hồi chứa bộ mã,
 phải xác minh và tạo lại. Không có thao tác đọc khóa đang hoạt động hay đọc lại mã.
 
