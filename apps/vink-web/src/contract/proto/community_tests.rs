@@ -313,6 +313,11 @@ fn moderation_and_reports_fixtures_match_json_and_reject_corrupt_payloads() {
             409,
             ApiError::Unexpected { status: 409 },
         ),
+        (
+            "error.report_content_changed_ineligible.pb",
+            409,
+            ApiError::Unexpected { status: 409 },
+        ),
     ] {
         let err = decode_response::<ReportResolution, reports_pb::ReportResolution>(
             WireCodec::Protobuf,

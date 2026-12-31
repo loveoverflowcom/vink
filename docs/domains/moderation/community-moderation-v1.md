@@ -167,8 +167,10 @@ ghi các giới hạn và trạng thái.
 
 Theo [`VDR-REPORT-RESOLUTION@r2`](../../decisions/signoffs/moderation/VDR-REPORT-RESOLUTION.r2.toml)
 (`PRODUCT_CONFIRMED` ngày 30/12/2026), quyết định sửa sai rút đúng bản bị báo cáo được tính là “Đã xử
-lý”, và có thêm kết luận “Đóng do nội dung đã thay đổi” cho cả Moderator và Admin, mỗi vai trò trong
-luồng của mình. Runtime chưa có các điểm này. Việc triển khai ở [#1461](https://github.com/loveoverflowcom/vink/issues/1461).
+lý”, và có thêm kết luận “Đóng do nội dung đã thay đổi” (`content_changed`) cho cả Moderator và Admin,
+mỗi vai trò trong luồng của mình ([#1461](https://github.com/loveoverflowcom/vink/issues/1461)). App kiểm
+lại điều kiện dưới khóa trong giao dịch ghi và trả sẵn `resolution_options` trong chi tiết Staff để Admin
+chỉ hiển thị kết luận và quyết định hợp lệ theo cùng quy tắc.
 
 ## Lịch sử và dữ liệu được xem
 

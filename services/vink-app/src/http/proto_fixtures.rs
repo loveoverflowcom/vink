@@ -2627,8 +2627,27 @@ mod community {
                 "error.report_decision_mismatch.pb",
                 ApiError::CaseConflict("report_decision_mismatch"),
             ),
+            (
+                "error.report_content_changed_ineligible.pb",
+                ApiError::CaseConflict("report_content_changed_ineligible"),
+            ),
         ] {
             assert_error(name, error);
         }
+        assert_bytes(
+            "staff.error.report_content_changed_ineligible.pb",
+            &crate::http::proto::vink::staff::common::v1::ErrorEnvelope {
+                error: Some(crate::http::proto::vink::staff::common::v1::ErrorDetail {
+                    code: "report_content_changed_ineligible".into(),
+                    message: "report_content_changed_ineligible".into(),
+                    field: None,
+                    current_version: None,
+                    retry_after_seconds: None,
+                    issues: Vec::new(),
+                    detail: None,
+                }),
+            }
+            .encode_to_vec(),
+        );
     }
 }

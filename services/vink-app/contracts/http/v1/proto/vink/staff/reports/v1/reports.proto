@@ -66,6 +66,25 @@ message ReportEvent {
   optional vink.staff.moderation.v1.StaffPersonRef actor = 8;
 }
 
+// One human moderation decision that the App currently accepts for `actioned` on this report.
+message EligibleDecision {
+  int64 decision_version = 1;
+  // "unpublish", "correction", "hide" or "remove".
+  string action = 2;
+  optional string actor_id = 3;
+  optional vink.staff.moderation.v1.StaffPersonRef actor = 4;
+  // "admin" or "moderator" when recorded by the source row.
+  optional string actor_role = 5;
+  // RFC 3339 UTC.
+  string occurred_at = 6;
+}
+
+// Authoritative resolution choices computed by the App in the same read snapshot (CHOICE-01a).
+message ReportResolutionOptions {
+  repeated ReportDisposition allowed_dispositions = 1;
+  repeated EligibleDecision eligible_decisions = 2;
+}
+
 message StaffReportData {
   string reporter_id = 1;
   optional string details = 2;
@@ -74,6 +93,7 @@ message StaffReportData {
   // Verified email of the reporter, resolved on demand from Identity (Staff Admin only).
   optional string reporter_email = 5;
   optional vink.staff.moderation.v1.MemberEmailStatus reporter_email_status = 6;
+  optional ReportResolutionOptions resolution_options = 7;
 }
 
 message ReportDetail {
@@ -85,6 +105,7 @@ enum ReportDisposition {
   REPORT_DISPOSITION_UNSPECIFIED = 0;
   REPORT_DISPOSITION_DISMISSED = 1;
   REPORT_DISPOSITION_ACTIONED = 2;
+  REPORT_DISPOSITION_CONTENT_CHANGED = 3;
 }
 
 message ResolveReportRequest {

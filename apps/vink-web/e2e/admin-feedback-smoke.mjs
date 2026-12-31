@@ -853,24 +853,18 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const decisionVersion = history.find(e => e.publicly_withdrawn && e.revision_id === revisionId).decision_version;
   assert.ok(decisionVersion > postReview.body.expected_decision_version);
 
-  workWire.failBefore = { method: 'GET', suffix: historyPath };
+  // CHOICE-01a (#1461): Staff report detail now carries authoritative `resolution_options`
+  // in the same read snapshot, so returning from moderation immediately shows the withdrawal
+  // decision without a separate history request.
   await tabTo(staff, '#work-back');
   await staff.key('Enter');
-  await staff.waitFor(`location.pathname === '/feedback/escalated/${workReport}' && document.activeElement.id === 'fb-actions-heading'
-    && document.querySelector('#fb-candidates')?.dataset.state === 'failed'`, 'history unavailable on return');
-  assert.equal(await staff.eval('performance.timeOrigin'), beforeModeration);
-  check(await staff.eval(`document.querySelector('#fb-candidates').innerText.includes('Chưa tải được quyết định.')
-    && !document.querySelector('#fb-actions').innerText.includes('Chưa có quyết định')
-    && !document.querySelector('#fb-action-actioned') && !!document.querySelector('#fb-open-dismiss')
-    && document.querySelector('#fb-candidates-retry').textContent.includes('Thử lại')`),
-  '#1459 AC-04: failed read offers retry and dismissal, never empty or actioned');
-  await reportLayout(staff, 'unavailable', '#fb-candidates', check);
-  await tabTo(staff, '#fb-candidates-retry');
-  await staff.key('Enter');
   await staff.waitFor(
-    `location.pathname === '/feedback/escalated/${workReport}' && document.querySelector('#fb-candidates')?.dataset.count === '1' && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')`,
+    `location.pathname === '/feedback/escalated/${workReport}' && document.activeElement.id === 'fb-actions-heading'
+     && document.querySelector('#fb-candidates')?.dataset.count === '1'
+     && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')`,
     'Về báo cáo returns to the report and immediately shows the withdrawal decision',
   );
+  assert.equal(await staff.eval('performance.timeOrigin'), beforeModeration);
   check(await staff.eval("document.getElementById('fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'"),
     '#1459 AC-07: returning from moderation preserves the unsent reason in memory');
   await checkDraft(staff, 'Đã gỡ bản công khai vi phạm.', check);
@@ -878,7 +872,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     const card = document.querySelector('#fb-candidates');
     return card.innerText.includes('Quản trị Một 881 [Mẫu]') && card.innerText.includes('Quản trị viên')
       && !!card.querySelector('time[datetime]') && !document.querySelector('#fb-resolve-related');
-  })()`), '#1459 AC-02/04: retry loads the name, role and time without a manual version');
+  })()`), '#1459 AC-02/04: single detail read loads the name, role and time without a manual version');
   check(await staff.eval("!document.querySelector('#fb-view-public-work') && document.querySelector('#fb-status').innerText.includes('Đã thu hồi bản bị báo cáo')"),
     '#1460 AC-04/07: no public link after withdrawal');
   await reportLayout(staff, 'single', '#fb-candidates', check);

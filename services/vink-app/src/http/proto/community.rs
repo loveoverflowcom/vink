@@ -993,6 +993,7 @@ impl FromProto for ResolveRequest {
             Ok(reports_pb::ReportDisposition::Dismissed) => ReportOutcome::Dismissed,
             Ok(reports_pb::ReportDisposition::Actioned) => ReportOutcome::Actioned,
             Ok(reports_pb::ReportDisposition::Escalated) => ReportOutcome::Escalated,
+            Ok(reports_pb::ReportDisposition::ContentChanged) => ReportOutcome::ContentChanged,
             _ => return Err(invalid("disposition", "invalid or missing disposition")),
         };
         Ok(Self {

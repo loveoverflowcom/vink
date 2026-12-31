@@ -812,6 +812,7 @@ mod governance {
             "dismissed" => Ok(ReportStatus::Dismissed),
             "actioned" => Ok(ReportStatus::Actioned),
             "escalated" => Ok(ReportStatus::Escalated),
+            "content_changed" => Ok(ReportStatus::ContentChanged),
             _ => Err("unknown report status"),
         }
     }
@@ -894,6 +895,7 @@ mod governance {
                 Disposition::Dismissed => reports_pb::ReportDisposition::Dismissed,
                 Disposition::Actioned => reports_pb::ReportDisposition::Actioned,
                 Disposition::Escalated => reports_pb::ReportDisposition::Escalated,
+                Disposition::ContentChanged => reports_pb::ReportDisposition::ContentChanged,
             };
             reports_pb::ResolveReportRequest {
                 expected_version: Some(self.expected_version),

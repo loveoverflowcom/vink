@@ -2095,3 +2095,760 @@ async fn reports_staff_queue_query_count_is_constant_for_1_and_25_rows(pool: PgP
         "query count grew with page size: limit=1 ran {count_1}, limit=25 ran {count_25}"
     );
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_correction_withdrawal_counts_for_actioned_and_rejects_other_decisions(
+    pool: PgPool,
+) {
+    use vink_app::application::moderation::WorkCorrection;
+    use vink_app::domain::moderation::{AdminVerdict, DecisionReason, DecisionVersion};
+    use vink_app::persistence::moderation::history;
+
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let owner_a = member(&pool).await;
+    let owner_b = member(&pool).await;
+    let moderator = member(&pool).await;
+    let admin = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    seat(&pool, admin).await;
+
+    // AC-02: Admin proactive correction rejecting & withdrawing the reported public revision counts as `actioned`.
+    let (work_a, rev_a1) =
+        publish_titled_work(&vink, &pool, owner_a, "Bài sửa sai A", "corr-a1").await;
+    let ver_a1: i64 = sqlx::query_scalar(
+        "SELECT decision_version FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work_a.as_uuid())
+    .bind(rev_a1.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rep_a = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        work_a.as_uuid(),
+        Some(rev_a1.as_uuid()),
+        None,
+        ver_a1,
+        "policy_violation",
+    )
+    .await;
+
+    // Before withdrawal, Staff resolution_options only permits `dismissed`.
+    let (_, detail_before) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{rep_a}"), admin, None).await;
+    assert_eq!(
+        detail_before["staff"]["resolution_options"]["allowed_dispositions"],
+        json!(["dismissed"])
+    );
+    assert_eq!(
+        detail_before["staff"]["resolution_options"]["eligible_decisions"],
+        json!([])
+    );
+
+    let (corr_ver, _) = history::correct_work(
+        &pool,
+        PrincipalId::from_uuid(admin),
+        WorkCorrection {
+            work: work_a,
+            revision: rev_a1,
+            expected: DecisionVersion::new(ver_a1).unwrap(),
+            verdict: AdminVerdict::Reject,
+            reason: DecisionReason::parse("Sửa sai rút bản công khai bị báo cáo").unwrap(),
+        },
+        time::OffsetDateTime::now_utc() + time::Duration::minutes(5),
+    )
+    .await
+    .unwrap();
+
+    // Staff detail advertises `actioned` with the correction decision (CHOICE-01a).
+    let (_, detail_after) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{rep_a}"), admin, None).await;
+    assert_eq!(
+        detail_after["staff"]["resolution_options"]["allowed_dispositions"],
+        json!(["actioned", "dismissed"])
+    );
+    let candidates = detail_after["staff"]["resolution_options"]["eligible_decisions"]
+        .as_array()
+        .unwrap();
+    assert_eq!(candidates.len(), 1);
+    assert_eq!(candidates[0]["decision_version"], corr_ver.get());
+    assert_eq!(candidates[0]["action"], "correction");
+    assert_eq!(candidates[0]["actor_role"], "admin");
+
+    // AC-03: decision older than or equal to observed_version is rejected without mutating report.
+    let old_res = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{rep_a}/resolve"),
+        admin,
+        Some(outcome(2, "actioned", Some(ver_a1))),
+    )
+    .await;
+    assert_eq!(old_res.0, StatusCode::CONFLICT);
+    assert_eq!(old_res.1["error"]["code"], "report_decision_mismatch");
+
+    // AC-02: closing with the withdrawing correction decision succeeds.
+    let resolved = post_action(
+        &app,
+        &format!("{ESCALATED}/{rep_a}/resolve"),
+        admin,
+        outcome(2, "actioned", Some(corr_ver.get())),
+    )
+    .await;
+    assert_eq!(resolved["status"], "actioned");
+    assert_eq!(resolved["version"], 3);
+
+    // AC-03: correction on a non-public historical revision or withdrawal of a different revision
+    // does NOT qualify for `actioned` on the old reported revision.
+    let (work_b, rev_b1) =
+        publish_titled_work(&vink, &pool, owner_b, "Bài B bản một", "corr-b1").await;
+    let ver_b1: i64 = sqlx::query_scalar(
+        "SELECT decision_version FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work_b.as_uuid())
+    .bind(rev_b1.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let rep_b = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        work_b.as_uuid(),
+        Some(rev_b1.as_uuid()),
+        None,
+        ver_b1,
+        "spam",
+    )
+    .await;
+    let rev_b2 = publish_next_revision(
+        &vink,
+        &pool,
+        owner_b,
+        work_b,
+        2,
+        2,
+        "Bài B bản hai",
+        "corr-b2",
+    )
+    .await;
+    // Historical correction on rev_b1 (not currently public -> publicly_withdrawn = false).
+    let (hist_ver, _) = history::correct_work(
+        &pool,
+        PrincipalId::from_uuid(admin),
+        WorkCorrection {
+            work: work_b,
+            revision: rev_b1,
+            expected: DecisionVersion::new(ver_b1).unwrap(),
+            verdict: AdminVerdict::Reject,
+            reason: DecisionReason::parse("Sửa quyết định bản lịch sử").unwrap(),
+        },
+        time::OffsetDateTime::now_utc() + time::Duration::minutes(5),
+    )
+    .await
+    .unwrap();
+    let hist_res = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{rep_b}/resolve"),
+        admin,
+        Some(outcome(2, "actioned", Some(hist_ver.get()))),
+    )
+    .await;
+    assert_eq!(hist_res.0, StatusCode::CONFLICT);
+    assert_eq!(hist_res.1["error"]["code"], "report_decision_mismatch");
+
+    // Withdrawal on rev_b2 (a different revision) does not qualify for report on rev_b1.
+    let ver_b2: i64 = sqlx::query_scalar(
+        "SELECT decision_version FROM work_revision_moderation WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work_b.as_uuid())
+    .bind(rev_b2.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let (b2_withdraw_ver, _) = history::correct_work(
+        &pool,
+        PrincipalId::from_uuid(admin),
+        WorkCorrection {
+            work: work_b,
+            revision: rev_b2,
+            expected: DecisionVersion::new(ver_b2).unwrap(),
+            verdict: AdminVerdict::Reject,
+            reason: DecisionReason::parse("Rút bản hai").unwrap(),
+        },
+        time::OffsetDateTime::now_utc() + time::Duration::minutes(5),
+    )
+    .await
+    .unwrap();
+    let other_rev_res = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{rep_b}/resolve"),
+        admin,
+        Some(outcome(2, "actioned", Some(b2_withdraw_ver.get()))),
+    )
+    .await;
+    assert_eq!(other_rev_res.0, StatusCode::CONFLICT);
+    assert_eq!(other_rev_res.1["error"]["code"], "report_decision_mismatch");
+
+    // Confirm report B remained untouched at version 2, status escalated.
+    let (st, ver): (String, i64) =
+        sqlx::query_as("SELECT status, version FROM user_reports WHERE id = $1")
+            .bind(rep_b)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((st.as_str(), ver), ("escalated", 2));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_content_changed_admits_author_changes_and_refuses_still_actionable_targets(
+    pool: PgPool,
+) {
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let owner_new = member(&pool).await;
+    let owner_priv = member(&pool).await;
+    let owner_del = member(&pool).await;
+    let owner_pub = member(&pool).await;
+    let commenter = member(&pool).await;
+    let moderator = member(&pool).await;
+    let outsider = member(&pool).await;
+    let admin = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    seat(&pool, admin).await;
+
+    const SECRET_BODY: &str = "CANARY_BODY_1461_MUST_NEVER_APPEAR";
+
+    // 1. Author publishes newer revision -> Staff Admin closes with `content_changed` (AC-04).
+    let (w_new, r_new1) =
+        publish_titled_work(&vink, &pool, owner_new, "Bài đổi bản", "cc-new1").await;
+    let rep_new = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        w_new.as_uuid(),
+        Some(r_new1.as_uuid()),
+        None,
+        2,
+        "spam",
+    )
+    .await;
+    // AC-05: while reported revision is still public, `content_changed` is refused.
+    let still_pub = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{rep_new}/resolve"),
+        admin,
+        Some(outcome(2, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(still_pub.0, StatusCode::CONFLICT);
+    assert_eq!(
+        still_pub.1["error"]["code"],
+        "report_content_changed_ineligible"
+    );
+
+    publish_next_revision(
+        &vink,
+        &pool,
+        owner_new,
+        w_new,
+        2,
+        2,
+        "Bài đổi bản v2",
+        "cc-new2",
+    )
+    .await;
+    let (_, detail_new) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{rep_new}"), admin, None).await;
+    assert_eq!(
+        detail_new["staff"]["resolution_options"]["allowed_dispositions"],
+        json!(["content_changed", "dismissed"])
+    );
+    // AC-04: supplying related_decision_version with content_changed is rejected (422).
+    let bad_related = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{rep_new}/resolve"),
+        admin,
+        Some(outcome(2, "content_changed", Some(3))),
+    )
+    .await;
+    assert_eq!(bad_related.0, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let done_new = post_action(
+        &app,
+        &format!("{ESCALATED}/{rep_new}/resolve"),
+        admin,
+        outcome(2, "content_changed", None),
+    )
+    .await;
+    assert_eq!(done_new["status"], "content_changed");
+    assert_eq!(done_new["version"], 3);
+
+    // AC-08: Nhật ký filters by `report_content_changed`.
+    let (_, audit) = report_call(
+        &app,
+        "GET",
+        "/api/v1/staff/system/audit?action_kind=report_content_changed",
+        admin,
+        None,
+    )
+    .await;
+    let audit_items = audit["items"].as_array().unwrap();
+    assert_eq!(audit_items.len(), 1);
+    assert_eq!(audit_items[0]["action_kind"], "report_content_changed");
+    assert_eq!(audit_items[0]["result"], "content_changed");
+
+    // 2. Author sets work private -> Product Moderator closes open report with `content_changed` (AC-04, AC-12).
+    let (w_priv, _) =
+        publish_titled_work(&vink, &pool, owner_priv, "Bài chuyển riêng tư", "cc-priv").await;
+    let rep_priv = report(
+        &app,
+        REPORTER,
+        content("cc-priv-rep", "content_work", w_priv.as_uuid()),
+    )
+    .await;
+    vink.set_private(
+        Some(PrincipalId::from_uuid(owner_priv)),
+        w_priv,
+        "cc-set-priv",
+        2,
+    )
+    .await
+    .unwrap();
+    // Outsider without Moderator appointment is refused (AC-12).
+    let refused_outsider = report_call(
+        &app,
+        "POST",
+        &format!("{PRODUCT}/{rep_priv}/resolve"),
+        outsider,
+        Some(outcome(1, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(refused_outsider.0, StatusCode::FORBIDDEN);
+    // Reporter must recuse (AC-12).
+    let refused_recused = report_call(
+        &app,
+        "POST",
+        &format!("{PRODUCT}/{rep_priv}/resolve"),
+        REPORTER,
+        Some(outcome(1, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(refused_recused.0, StatusCode::FORBIDDEN);
+    // Product Moderator closes with `content_changed` (AC-12).
+    let done_priv = post_action(
+        &app,
+        &format!("{PRODUCT}/{rep_priv}/resolve"),
+        moderator,
+        outcome(1, "content_changed", None),
+    )
+    .await;
+    assert_eq!(done_priv["status"], "content_changed");
+    assert_eq!(done_priv["version"], 2);
+
+    // 3. Author deletes work -> Staff Admin closes escalated report with `content_changed` (AC-04, AC-11).
+    let (w_del, r_del) = publish_titled_work(&vink, &pool, owner_del, "Bài đã xóa", "cc-del").await;
+    let rep_del = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        w_del.as_uuid(),
+        Some(r_del.as_uuid()),
+        None,
+        2,
+        "other",
+    )
+    .await;
+    vink.delete_work(
+        Some(PrincipalId::from_uuid(owner_del)),
+        w_del,
+        "cc-del-work",
+        2,
+    )
+    .await
+    .unwrap();
+    // Product Moderator cannot close an already escalated report (AC-12).
+    let mod_on_escalated = report_call(
+        &app,
+        "POST",
+        &format!("{PRODUCT}/{rep_del}/resolve"),
+        moderator,
+        Some(outcome(2, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(mod_on_escalated.0, StatusCode::NOT_FOUND);
+    let done_del = post_action(
+        &app,
+        &format!("{ESCALATED}/{rep_del}/resolve"),
+        admin,
+        outcome(2, "content_changed", None),
+    )
+    .await;
+    assert_eq!(done_del["status"], "content_changed");
+
+    // 4. Comments: author self-remove admits `content_changed` (AC-04, AC-11);
+    // pending review or moderation hide refuses `content_changed` (AC-05).
+    let (w_cm, _) = publish_titled_work(&vink, &pool, owner_pub, "Bài có nhận xét", "cc-cm").await;
+    let c_auth =
+        approved_comment_with_body(&app, &pool, w_cm, commenter, moderator, SECRET_BODY).await;
+    let c_pend =
+        approved_comment_with_body(&app, &pool, w_cm, commenter, moderator, SECRET_BODY).await;
+    let c_hide =
+        approved_comment_with_body(&app, &pool, w_cm, commenter, moderator, SECRET_BODY).await;
+    let r_c_auth = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_comment",
+        w_cm.as_uuid(),
+        None,
+        Some(c_auth.as_uuid()),
+        2,
+        "harassment",
+    )
+    .await;
+    let r_c_pend = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_comment",
+        w_cm.as_uuid(),
+        None,
+        Some(c_pend.as_uuid()),
+        2,
+        "harassment",
+    )
+    .await;
+    let r_c_hide = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_comment",
+        w_cm.as_uuid(),
+        None,
+        Some(c_hide.as_uuid()),
+        2,
+        "harassment",
+    )
+    .await;
+
+    vink.remove_own_comment(Some(PrincipalId::from_uuid(commenter)), w_cm, c_auth)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE comments SET review = 'pending', moderation_version = 3 WHERE id = $1")
+        .bind(c_pend.as_uuid())
+        .execute(&pool)
+        .await
+        .unwrap();
+    post_action(
+        &app,
+        &format!("/api/v1/moderation/comments/{c_hide}/hide"),
+        moderator,
+        json!({"expected_version": 2, "reason": "Ẩn nhận xét vi phạm"}),
+    )
+    .await;
+
+    // Pending review refuses `content_changed` (AC-05).
+    let pend_res = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{r_c_pend}/resolve"),
+        admin,
+        Some(outcome(2, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(pend_res.0, StatusCode::CONFLICT);
+    assert_eq!(
+        pend_res.1["error"]["code"],
+        "report_content_changed_ineligible"
+    );
+
+    // Already hidden by moderation refuses `content_changed` (AC-05: must use `actioned`).
+    let hide_res = report_call(
+        &app,
+        "POST",
+        &format!("{ESCALATED}/{r_c_hide}/resolve"),
+        admin,
+        Some(outcome(2, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(hide_res.0, StatusCode::CONFLICT);
+    assert_eq!(
+        hide_res.1["error"]["code"],
+        "report_content_changed_ineligible"
+    );
+
+    // Author-removed comment succeeds and leaks no comment body (AC-04, AC-11).
+    let (_, c_detail) =
+        report_call(&app, "GET", &format!("{ESCALATED}/{r_c_auth}"), admin, None).await;
+    assert!(!c_detail.to_string().contains(SECRET_BODY));
+    assert_eq!(
+        c_detail["staff"]["resolution_options"]["allowed_dispositions"],
+        json!(["content_changed", "dismissed"])
+    );
+    let c_done = post_action(
+        &app,
+        &format!("{ESCALATED}/{r_c_auth}/resolve"),
+        admin,
+        outcome(2, "content_changed", None),
+    )
+    .await;
+    assert_eq!(c_done["status"], "content_changed");
+
+    // 5. AC-07: Feedback lane refuses `content_changed`.
+    let fb_id = report(&app, REPORTER, feedback("cc-fb-1461", "privacy")).await;
+    let fb_res = report_call(
+        &app,
+        "POST",
+        &format!("{FEEDBACK}/{fb_id}/resolve"),
+        admin,
+        Some(outcome(1, "content_changed", None)),
+    )
+    .await;
+    assert_eq!(fb_res.0, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_content_changed_race_with_author_visibility_in_both_commit_orders(pool: PgPool) {
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let owner = member(&pool).await;
+    let moderator = member(&pool).await;
+    let admin = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    seat(&pool, admin).await;
+
+    // Order A: Author starts setting work private (holds publications/work_publications FOR UPDATE),
+    // Admin sends `content_changed` and waits on the target fence, Author commits private -> Admin commits `content_changed`.
+    let (work_a, rev_a) = publish_titled_work(&vink, &pool, owner, "Race A", "race-a").await;
+    let rep_a = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        work_a.as_uuid(),
+        Some(rev_a.as_uuid()),
+        None,
+        2,
+        "spam",
+    )
+    .await;
+
+    let mut author_tx = pool.begin().await.unwrap();
+    let author_pid = backend_pid(&mut author_tx).await;
+    sqlx::query("SELECT 1 FROM publications WHERE work_id = $1 FOR UPDATE")
+        .bind(work_a.as_uuid())
+        .execute(&mut *author_tx)
+        .await
+        .unwrap();
+    sqlx::query("SELECT 1 FROM work_publications WHERE work_id = $1 FOR UPDATE")
+        .bind(work_a.as_uuid())
+        .execute(&mut *author_tx)
+        .await
+        .unwrap();
+    let inflight_a = {
+        let app = app.clone();
+        let path = format!("{ESCALATED}/{rep_a}/resolve");
+        tokio::spawn(async move {
+            report_call(
+                &app,
+                "POST",
+                &path,
+                admin,
+                Some(outcome(2, "content_changed", None)),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, author_pid).await;
+    sqlx::query("DELETE FROM publications WHERE work_id = $1")
+        .bind(work_a.as_uuid())
+        .execute(&mut *author_tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE work_publications SET audience = 'private', pointer_revision_id = NULL WHERE work_id = $1",
+    )
+    .bind(work_a.as_uuid())
+    .execute(&mut *author_tx)
+    .await
+    .unwrap();
+    author_tx.commit().await.unwrap();
+    let (status_a, body_a) = inflight_a.await.unwrap();
+    assert_eq!(status_a, StatusCode::OK);
+    assert_eq!(body_a["status"], "content_changed");
+
+    // Order B: Work is initially private; Author holds work_publications FOR UPDATE and republishes
+    // the reported revision while Admin's `content_changed` waits -> Admin wakes up after Author's
+    // commit, sees the reported revision is public again, and refuses with `report_content_changed_ineligible`.
+    let (work_b, rev_b) = publish_titled_work(&vink, &pool, owner, "Race B", "race-b").await;
+    let rep_b = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        work_b.as_uuid(),
+        Some(rev_b.as_uuid()),
+        None,
+        2,
+        "spam",
+    )
+    .await;
+    let meta_b: Uuid =
+        sqlx::query_scalar("SELECT metadata_snapshot_id FROM publications WHERE work_id = $1")
+            .bind(work_b.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    vink.set_private(
+        Some(PrincipalId::from_uuid(owner)),
+        work_b,
+        "race-b-priv",
+        2,
+    )
+    .await
+    .unwrap();
+
+    let mut repub_tx = pool.begin().await.unwrap();
+    let repub_pid = backend_pid(&mut repub_tx).await;
+    sqlx::query("SELECT 1 FROM work_publications WHERE work_id = $1 FOR UPDATE")
+        .bind(work_b.as_uuid())
+        .execute(&mut *repub_tx)
+        .await
+        .unwrap();
+    let inflight_b = {
+        let app = app.clone();
+        let path = format!("{ESCALATED}/{rep_b}/resolve");
+        tokio::spawn(async move {
+            report_call(
+                &app,
+                "POST",
+                &path,
+                admin,
+                Some(outcome(2, "content_changed", None)),
+            )
+            .await
+        })
+    };
+    wait_blocked_by(&pool, repub_pid).await;
+    sqlx::query(
+        "INSERT INTO publications (work_id, revision_id, metadata_snapshot_id, published_at)
+         VALUES ($1, $2, $3, now())",
+    )
+    .bind(work_b.as_uuid())
+    .bind(rev_b.as_uuid())
+    .bind(meta_b)
+    .execute(&mut *repub_tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "UPDATE work_publications SET audience = 'public', pointer_revision_id = $2 WHERE work_id = $1",
+    )
+    .bind(work_b.as_uuid())
+    .bind(rev_b.as_uuid())
+    .execute(&mut *repub_tx)
+    .await
+    .unwrap();
+    repub_tx.commit().await.unwrap();
+
+    let (status_b, body_b) = inflight_b.await.unwrap();
+    assert_eq!(status_b, StatusCode::CONFLICT);
+    assert_eq!(body_b["error"]["code"], "report_content_changed_ineligible");
+    let (st_b, ver_b): (String, i64) =
+        sqlx::query_as("SELECT status, version FROM user_reports WHERE id = $1")
+            .bind(rep_b)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((st_b.as_str(), ver_b), ("escalated", 2));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_content_changed_migration_rollback_refuses_once_used(pool: PgPool) {
+    const UP: &str = include_str!("../../migrations/20270117000000_report_content_changed.sql");
+    const DOWN: &str =
+        include_str!("../../migrations-rollback/20270117000000_report_content_changed.down.sql");
+
+    let app = app(&pool).await;
+    let vink = Vink::new(PgStore::new(pool.clone()));
+    let owner = member(&pool).await;
+    let moderator = member(&pool).await;
+    let admin = member(&pool).await;
+    let grant = appoint(&pool, moderator).await;
+    seat(&pool, admin).await;
+
+    // Existing open report survives rollback + re-upgrade when no `content_changed` row exists (AC-10).
+    let (work, rev) = publish_titled_work(&vink, &pool, owner, "Bài nâng cấp", "mig-1461").await;
+    let existing = insert_escalated_report(
+        &pool,
+        REPORTER,
+        moderator,
+        grant,
+        "content_work",
+        work.as_uuid(),
+        Some(rev.as_uuid()),
+        None,
+        2,
+        "spam",
+    )
+    .await;
+
+    sqlx::raw_sql(DOWN).execute(&pool).await.unwrap();
+    sqlx::raw_sql(UP).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO _sqlx_migrations (version, description, installed_on, success, checksum, execution_time)
+         VALUES (20270117000000, 'report content changed', now(), true, '\\x00', 0)
+         ON CONFLICT (version) DO NOTHING",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let (st, ver): (String, i64) =
+        sqlx::query_as("SELECT status, version FROM user_reports WHERE id = $1")
+            .bind(existing)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((st.as_str(), ver), ("escalated", 2));
+
+    // Once a report closes with `content_changed`, rollback MUST fail loudly (AC-10).
+    vink.set_private(Some(PrincipalId::from_uuid(owner)), work, "mig-priv", 2)
+        .await
+        .unwrap();
+    let done = post_action(
+        &app,
+        &format!("{ESCALATED}/{existing}/resolve"),
+        admin,
+        outcome(2, "content_changed", None),
+    )
+    .await;
+    assert_eq!(done["status"], "content_changed");
+
+    let err = sqlx::raw_sql(DOWN).execute(&pool).await.unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("rollback would drop recorded content_changed report resolutions"),
+        "unexpected rollback error: {err}"
+    );
+}

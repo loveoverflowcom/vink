@@ -52,6 +52,7 @@ enum ReportDisposition {
   REPORT_DISPOSITION_DISMISSED = 1;
   REPORT_DISPOSITION_ACTIONED = 2;
   REPORT_DISPOSITION_ESCALATED = 3;
+  REPORT_DISPOSITION_CONTENT_CHANGED = 4;
 }
 
 // Request of `POST /api/v1/moderation/reports/{report_id}/resolve`.

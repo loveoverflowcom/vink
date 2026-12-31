@@ -235,6 +235,27 @@ pub struct StaffReportDetail {
     pub staff: StaffReportData,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct EligibleDecision {
+    pub decision_version: i64,
+    pub action: String,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+    #[serde(default)]
+    pub actor: Option<PersonRef>,
+    #[serde(default)]
+    pub actor_role: Option<String>,
+    pub occurred_at: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ReportResolutionOptions {
+    #[serde(default)]
+    pub allowed_dispositions: Vec<StaffReportDisposition>,
+    #[serde(default)]
+    pub eligible_decisions: Vec<EligibleDecision>,
+}
+
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportData {
     pub reporter_id: String,
@@ -246,6 +267,8 @@ pub struct StaffReportData {
     pub reporter_email_status: Option<MemberEmailStatus>,
     pub details: Option<String>,
     pub history: Vec<StaffReportEvent>,
+    #[serde(default)]
+    pub resolution_options: Option<ReportResolutionOptions>,
 }
 
 impl std::fmt::Debug for StaffReportData {
@@ -274,6 +297,7 @@ pub struct StaffReportEvent {
 pub enum StaffReportDisposition {
     Dismissed,
     Actioned,
+    ContentChanged,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize, Serialize)]
@@ -501,6 +525,9 @@ pub enum Failure {
     /// `409 report_decision_mismatch`: the related decision is not a recorded action on the
     /// reported object after the version the reporter saw. The reviewer may pick another one.
     ReportDecisionMismatch,
+    /// `409 report_content_changed_ineligible`: content is still public, comment is pending
+    /// review, or an eligible moderation withdrawal/hide/remove decision already exists.
+    ReportContentChangedIneligible,
     /// `409` on a versioned write: someone changed it first.
     Conflict,
     /// `422 code_rejected`: wrong code; the same challenge accepts another attempt.
@@ -552,6 +579,9 @@ impl Failure {
             (409, Some("appeal_closed")) => Self::AppealClosed,
             (409, Some("report_closed")) => Self::ReportClosed,
             (409, Some("report_decision_mismatch")) => Self::ReportDecisionMismatch,
+            (409, Some("report_content_changed_ineligible")) => {
+                Self::ReportContentChangedIneligible
+            }
             (409, _) => Self::Conflict,
             (422, Some("code_rejected" | "invalid_code")) => Self::CodeRejected,
             (422, _) => Self::Invalid,
@@ -591,6 +621,7 @@ impl Failure {
                 | Self::AppealOpen
                 | Self::ReportClosed
                 | Self::ReportDecisionMismatch
+                | Self::ReportContentChangedIneligible
                 | Self::Conflict
         )
     }
@@ -685,6 +716,10 @@ impl Failure {
             }
             Self::ReportDecisionMismatch => {
                 "Phiên bản quyết định không khớp một quyết định gỡ/ẩn đã ghi trên đối tượng sau thời điểm báo cáo. Hãy đối chiếu lại lịch sử rồi chọn đúng quyết định."
+                    .into()
+            }
+            Self::ReportContentChangedIneligible => {
+                "Không thể đóng theo “Nội dung đã thay đổi”: bản bị báo cáo vẫn công khai, nhận xét đang chờ duyệt lại, hoặc đã có quyết định kiểm duyệt đủ điều kiện “Đã xử lý”. Hãy đọc lại báo cáo."
                     .into()
             }
             Self::Conflict => {
@@ -2163,6 +2198,40 @@ impl proto::Decode for StaffReportDetail {
                         created_at: event.created_at,
                     })
                     .collect(),
+                resolution_options: staff
+                    .resolution_options
+                    .map(|opts| ReportResolutionOptions {
+                        allowed_dispositions: opts
+                            .allowed_dispositions
+                            .into_iter()
+                            .filter_map(|raw| {
+                                match proto::reports::ReportDisposition::try_from(raw) {
+                                    Ok(proto::reports::ReportDisposition::Dismissed) => {
+                                        Some(StaffReportDisposition::Dismissed)
+                                    }
+                                    Ok(proto::reports::ReportDisposition::Actioned) => {
+                                        Some(StaffReportDisposition::Actioned)
+                                    }
+                                    Ok(proto::reports::ReportDisposition::ContentChanged) => {
+                                        Some(StaffReportDisposition::ContentChanged)
+                                    }
+                                    _ => None,
+                                }
+                            })
+                            .collect(),
+                        eligible_decisions: opts
+                            .eligible_decisions
+                            .into_iter()
+                            .map(|decision| EligibleDecision {
+                                decision_version: decision.decision_version,
+                                action: decision.action,
+                                actor_id: decision.actor_id,
+                                actor: decision.actor.map(PersonRef::from),
+                                actor_role: decision.actor_role,
+                                occurred_at: decision.occurred_at,
+                            })
+                            .collect(),
+                    }),
             },
         })
     }
@@ -2185,6 +2254,7 @@ impl proto::Encode for ResolveStaffReport {
         let disposition = match self.disposition {
             StaffReportDisposition::Dismissed => ReportDisposition::Dismissed,
             StaffReportDisposition::Actioned => ReportDisposition::Actioned,
+            StaffReportDisposition::ContentChanged => ReportDisposition::ContentChanged,
         };
         proto::reports::ResolveReportRequest {
             expected_version: Some(self.expected_version),
@@ -2732,6 +2802,10 @@ mod tests {
                 detail, json,
                 "{prefix}: protobuf and JSON projections differ"
             );
+            assert!(
+                detail.staff.resolution_options.is_some(),
+                "{prefix}: missing resolution_options"
+            );
             let wire = read(&format!("{prefix}.resolve.request"));
             let command: ResolveStaffReport = decode(&format!("{prefix}.resolve.request.json"));
             assert_eq!(command.encode(), wire, "{prefix}");
@@ -2838,12 +2912,17 @@ mod tests {
             ("report_version_stale", Failure::Conflict),
             ("report_closed", Failure::ReportClosed),
             ("report_decision_mismatch", Failure::ReportDecisionMismatch),
+            (
+                "report_content_changed_ineligible",
+                Failure::ReportContentChangedIneligible,
+            ),
         ] {
             let classified = Failure::from_response(409, Some(code), None);
             assert_eq!(classified, failure);
             assert!(classified.is_state_conflict());
         }
         assert!(!Failure::ReportDecisionMismatch.is_stale_lock());
+        assert!(!Failure::ReportContentChangedIneligible.is_stale_lock());
         assert!(Failure::ReportClosed.is_stale_lock());
     }
 

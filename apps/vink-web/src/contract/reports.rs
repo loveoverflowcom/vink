@@ -51,6 +51,7 @@ pub enum ReportStatus {
     Dismissed,
     Actioned,
     Escalated,
+    ContentChanged,
 }
 
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -59,6 +60,7 @@ pub enum Disposition {
     Dismissed,
     Actioned,
     Escalated,
+    ContentChanged,
 }
 
 #[derive(Debug, PartialEq, Eq, Deserialize, Serialize)]

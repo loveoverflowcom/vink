@@ -267,6 +267,10 @@ pub const ACTIONS: &[(&str, &str)] = &[
     ("report_escalated", "Chuyển báo cáo lên Admin"),
     ("report_dismissed", "Bỏ qua báo cáo"),
     ("report_actioned", "Đã xử lý báo cáo"),
+    (
+        "report_content_changed",
+        "Đóng báo cáo do nội dung đã thay đổi",
+    ),
     ("moderator_appointed", "Bổ nhiệm Moderator"),
     ("moderator_renewed", "Gia hạn Moderator"),
     ("moderator_revoked", "Thu hồi Moderator"),
@@ -318,6 +322,7 @@ pub fn result_label(raw: &str) -> String {
             "reversed" => "Đảo ngược".into(),
             "dismissed" => "Bỏ qua".into(),
             "actioned" => "Đã xử lý".into(),
+            "content_changed" => "Nội dung đã thay đổi".into(),
             "escalated" => "Chuyển lên".into(),
             "needs_admin" => "Chuyển Admin".into(),
             "open" => "Đang mở".into(),
@@ -979,7 +984,12 @@ mod tests {
         for (key, _) in ACTIONS.iter().chain(TARGETS) {
             assert!(source.contains(&format!("\"{key}\"")), "{key}");
         }
-        assert_eq!(ACTIONS.len(), 30);
+        assert_eq!(ACTIONS.len(), 31);
         assert_eq!(TARGETS.len(), 8);
+        assert_eq!(
+            action_label("report_content_changed"),
+            "Đóng báo cáo do nội dung đã thay đổi"
+        );
+        assert_eq!(result_label("content_changed"), "Nội dung đã thay đổi");
     }
 }

@@ -22,14 +22,17 @@ use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, requir
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
     moderation::{ModerationActionError, StaffPerson},
-    reports::{ReportDetail, ReportEvent, ReportSummary, ReportTarget},
+    reports::{
+        EligibleDecision, ReportDetail, ReportEvent, ReportResolutionOptions, ReportSummary,
+        ReportTarget,
+    },
 };
 use crate::domain::{
     ids::{CommentId, WorkId},
     moderation::DecisionReason,
     reports::{
-        CommentTargetState, Disposition, ReportReviewer, ReportSubject, Resolution, Submission,
-        WorkTargetState,
+        AllowedStaffDisposition, CommentTargetState, Disposition, ReportReviewer, ReportSubject,
+        Resolution, Submission, WorkTargetState,
     },
 };
 
@@ -402,6 +405,84 @@ impl From<ReportEvent> for EventDto {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum AllowedDispositionDto {
+    Dismissed,
+    Actioned,
+    ContentChanged,
+}
+
+impl From<AllowedStaffDisposition> for AllowedDispositionDto {
+    fn from(disposition: AllowedStaffDisposition) -> Self {
+        match disposition {
+            AllowedStaffDisposition::Dismissed => Self::Dismissed,
+            AllowedStaffDisposition::Actioned => Self::Actioned,
+            AllowedStaffDisposition::ContentChanged => Self::ContentChanged,
+        }
+    }
+}
+
+impl From<AllowedDispositionDto> for staff_pb::ReportDisposition {
+    fn from(disposition: AllowedDispositionDto) -> Self {
+        match disposition {
+            AllowedDispositionDto::Dismissed => Self::Dismissed,
+            AllowedDispositionDto::Actioned => Self::Actioned,
+            AllowedDispositionDto::ContentChanged => Self::ContentChanged,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct EligibleDecisionDto {
+    decision_version: i64,
+    action: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor_id: Option<Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor: Option<StaffPerson>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    actor_role: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    occurred_at: OffsetDateTime,
+}
+
+impl From<EligibleDecision> for EligibleDecisionDto {
+    fn from(decision: EligibleDecision) -> Self {
+        Self {
+            decision_version: decision.decision_version,
+            action: decision.action,
+            actor_id: decision.actor_id,
+            actor: decision.actor,
+            actor_role: decision.actor_role,
+            occurred_at: decision.occurred_at,
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct ResolutionOptionsDto {
+    allowed_dispositions: Vec<AllowedDispositionDto>,
+    eligible_decisions: Vec<EligibleDecisionDto>,
+}
+
+impl From<ReportResolutionOptions> for ResolutionOptionsDto {
+    fn from(options: ReportResolutionOptions) -> Self {
+        Self {
+            allowed_dispositions: options
+                .allowed_dispositions
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+            eligible_decisions: options
+                .eligible_decisions
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        }
+    }
+}
+
 #[derive(Serialize)]
 pub(super) struct StaffDetailDto {
     reporter_id: Uuid,
@@ -413,6 +494,7 @@ pub(super) struct StaffDetailDto {
     reporter_email_status: Option<MemberEmailStatus>,
     details: Option<String>,
     history: Vec<EventDto>,
+    resolution_options: ResolutionOptionsDto,
 }
 
 #[derive(Serialize)]
@@ -434,6 +516,7 @@ impl From<ReportDetail> for DetailDto {
                 reporter_email_status: None,
                 details: staff.details,
                 history: staff.history.into_iter().map(EventDto::from).collect(),
+                resolution_options: staff.resolution_options.into(),
             }),
         }
     }
@@ -466,6 +549,7 @@ pub(super) enum Outcome {
     Dismissed,
     Actioned,
     Escalated,
+    ContentChanged,
 }
 
 #[derive(Deserialize)]
@@ -483,6 +567,7 @@ impl ResolveRequest {
             (Outcome::Dismissed, None) => Disposition::Dismissed,
             (Outcome::Actioned, version) => Disposition::Actioned(version),
             (Outcome::Escalated, None) => Disposition::Escalated,
+            (Outcome::ContentChanged, None) => Disposition::ContentChanged,
             _ => return Err(invalid("related_decision_version")),
         };
         Ok(Resolution {
@@ -542,6 +627,7 @@ impl FromProto for StaffWire<ResolveRequest> {
         let disposition = match staff_pb::ReportDisposition::try_from(value.disposition) {
             Ok(staff_pb::ReportDisposition::Dismissed) => Outcome::Dismissed,
             Ok(staff_pb::ReportDisposition::Actioned) => Outcome::Actioned,
+            Ok(staff_pb::ReportDisposition::ContentChanged) => Outcome::ContentChanged,
             _ => return Err(invalid("disposition")),
         };
         Ok(Self(ResolveRequest {
@@ -614,6 +700,27 @@ impl ToProto for StaffWire<DetailDto> {
                             actor: event.actor.as_ref().map(Into::into),
                         })
                         .collect(),
+                    resolution_options: Some(staff_pb::ReportResolutionOptions {
+                        allowed_dispositions: staff
+                            .resolution_options
+                            .allowed_dispositions
+                            .iter()
+                            .map(|d| staff_pb::ReportDisposition::from(*d) as i32)
+                            .collect(),
+                        eligible_decisions: staff
+                            .resolution_options
+                            .eligible_decisions
+                            .iter()
+                            .map(|decision| staff_pb::EligibleDecision {
+                                decision_version: decision.decision_version,
+                                action: decision.action.clone(),
+                                actor_id: decision.actor_id.map(|id| id.to_string()),
+                                actor: decision.actor.as_ref().map(Into::into),
+                                actor_role: decision.actor_role.clone(),
+                                occurred_at: rfc3339(decision.occurred_at),
+                            })
+                            .collect(),
+                    }),
                 }),
         }
     }
@@ -773,6 +880,13 @@ mod tests {
                 reporter_email_status: Some(MemberEmailStatus::Verified),
                 details: Some("Xin kiểm tra quyền riêng tư".into()),
                 history: vec![],
+                resolution_options: ResolutionOptionsDto {
+                    allowed_dispositions: vec![
+                        AllowedDispositionDto::Actioned,
+                        AllowedDispositionDto::Dismissed,
+                    ],
+                    eligible_decisions: vec![],
+                },
             }),
         };
         let mut escalated = work();
@@ -817,6 +931,10 @@ mod tests {
                     related_decision_version: None,
                     created_at: datetime!(2026-12-04 12:01 UTC),
                 }],
+                resolution_options: ResolutionOptionsDto {
+                    allowed_dispositions: vec![AllowedDispositionDto::Dismissed],
+                    eligible_decisions: vec![],
+                },
             }),
         };
         for (lane, detail) in [("feedback", staff_feedback), ("escalated", staff_escalated)] {
@@ -973,11 +1091,39 @@ mod tests {
                 "report_decision_mismatch",
                 ApiError::CaseConflict("report_decision_mismatch"),
             ),
+            (
+                "report_content_changed_ineligible",
+                ApiError::CaseConflict("report_content_changed_ineligible"),
+            ),
         ] {
             assert_eq!(
                 json!(error.envelope()),
                 fixture(&format!("error.{name}.json"))
             );
         }
+        // Reject related_decision_version when closing as content_changed (AC-04).
+        let rejected = ResolveRequest {
+            expected_version: 2,
+            disposition: Outcome::ContentChanged,
+            reason: "Tác giả đã chuyển bài sang riêng tư".into(),
+            related_decision_version: Some(3),
+        }
+        .resolution();
+        assert!(matches!(
+            rejected,
+            Err(ApiError::Validation {
+                field: "related_decision_version",
+                ..
+            })
+        ));
+        let ok = ResolveRequest {
+            expected_version: 2,
+            disposition: Outcome::ContentChanged,
+            reason: "Tác giả đã chuyển bài sang riêng tư".into(),
+            related_decision_version: None,
+        }
+        .resolution()
+        .unwrap();
+        assert_eq!(ok.disposition, Disposition::ContentChanged);
     }
 }

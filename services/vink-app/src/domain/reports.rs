@@ -125,11 +125,12 @@ impl ReportReviewer {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Disposition {
     Dismissed,
     Actioned(Option<i64>),
     Escalated,
+    ContentChanged,
 }
 
 impl Disposition {
@@ -138,6 +139,7 @@ impl Disposition {
             Self::Dismissed => "dismissed",
             Self::Actioned(_) => "actioned",
             Self::Escalated => "escalated",
+            Self::ContentChanged => "content_changed",
         }
     }
 
@@ -145,6 +147,7 @@ impl Disposition {
         match (self, reviewer) {
             (Self::Escalated, ReportReviewer::Product(_))
             | (Self::Actioned(None), ReportReviewer::Feedback(_))
+            | (Self::ContentChanged, ReportReviewer::Product(_) | ReportReviewer::Escalated(_))
             | (Self::Dismissed, _) => Ok(None),
             (
                 Self::Actioned(Some(version)),
@@ -152,6 +155,75 @@ impl Disposition {
             ) if version > 0 => Ok(Some(version)),
             _ => Err("disposition"),
         }
+    }
+}
+
+/// Authoritative Staff resolution choice advertised in `GET /staff/.../reports/{id}` (CHOICE-01a).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AllowedStaffDisposition {
+    Dismissed,
+    Actioned,
+    ContentChanged,
+}
+
+impl AllowedStaffDisposition {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Dismissed => "dismissed",
+            Self::Actioned => "actioned",
+            Self::ContentChanged => "content_changed",
+        }
+    }
+}
+
+/// VDR-REPORT-RESOLUTION@r2: a work report may close as `content_changed` only when no human
+/// withdrawal decision qualifies for `actioned` and the reported revision is no longer public.
+pub fn work_content_changed_eligible(
+    reported_revision: Option<Uuid>,
+    current_public_revision: Option<Uuid>,
+    has_eligible_action: bool,
+) -> bool {
+    !has_eligible_action
+        && reported_revision.is_some()
+        && current_public_revision != reported_revision
+}
+
+/// VDR-REPORT-RESOLUTION@r2: a comment report may close as `content_changed` only when no
+/// hide/remove decision qualifies for `actioned` and the writer removed the comment themselves.
+/// Pending-review, public, hidden and moderation-removed comments fail closed.
+pub fn comment_content_changed_eligible(removal: Option<&str>, has_eligible_action: bool) -> bool {
+    !has_eligible_action && removal == Some("author")
+}
+
+/// Computes the exact dispositions that Staff `resolve_report` will admit for the current snapshot.
+pub fn allowed_staff_dispositions(
+    is_open: bool,
+    self_reported: bool,
+    is_feedback: bool,
+    has_eligible_action: bool,
+    content_changed_eligible: bool,
+) -> Vec<AllowedStaffDisposition> {
+    if !is_open || self_reported {
+        return Vec::new();
+    }
+    if is_feedback {
+        return vec![
+            AllowedStaffDisposition::Actioned,
+            AllowedStaffDisposition::Dismissed,
+        ];
+    }
+    if has_eligible_action {
+        vec![
+            AllowedStaffDisposition::Actioned,
+            AllowedStaffDisposition::Dismissed,
+        ]
+    } else if content_changed_eligible {
+        vec![
+            AllowedStaffDisposition::ContentChanged,
+            AllowedStaffDisposition::Dismissed,
+        ]
+    } else {
+        vec![AllowedStaffDisposition::Dismissed]
     }
 }
 
@@ -343,5 +415,107 @@ mod tests {
         assert_eq!(disclosed_title(None), None);
         assert_eq!(disclosed_title(Some("".into())), None);
         assert_eq!(disclosed_title(Some("   \t ".into())), None);
+    }
+
+    #[test]
+    fn disposition_validate_enforces_lane_rules_including_content_changed() {
+        let actor = PrincipalId::from_uuid(Uuid::from_u128(9));
+        let product = ReportReviewer::Product(actor);
+        let escalated = ReportReviewer::Escalated(actor);
+        let feedback = ReportReviewer::Feedback(actor);
+
+        // AC-04, AC-12: content_changed admitted for Product and Escalated content lanes.
+        assert_eq!(Disposition::ContentChanged.validate(product), Ok(None));
+        assert_eq!(Disposition::ContentChanged.validate(escalated), Ok(None));
+        // AC-07: Feedback lane refuses content_changed and escalated.
+        assert_eq!(
+            Disposition::ContentChanged.validate(feedback),
+            Err("disposition")
+        );
+        assert_eq!(
+            Disposition::Escalated.validate(feedback),
+            Err("disposition")
+        );
+        assert_eq!(
+            Disposition::Escalated.validate(escalated),
+            Err("disposition")
+        );
+        assert_eq!(Disposition::Escalated.validate(product), Ok(None));
+        assert_eq!(Disposition::Actioned(None).validate(feedback), Ok(None));
+        assert_eq!(
+            Disposition::Actioned(Some(2)).validate(feedback),
+            Err("disposition")
+        );
+        assert_eq!(
+            Disposition::Actioned(None).validate(escalated),
+            Err("disposition")
+        );
+        assert_eq!(
+            Disposition::Actioned(Some(0)).validate(product),
+            Err("disposition")
+        );
+        assert_eq!(
+            Disposition::Actioned(Some(3)).validate(product),
+            Ok(Some(3))
+        );
+        assert_eq!(
+            Disposition::Actioned(Some(3)).validate(escalated),
+            Ok(Some(3))
+        );
+        for reviewer in [product, escalated, feedback] {
+            assert_eq!(Disposition::Dismissed.validate(reviewer), Ok(None));
+        }
+    }
+
+    #[test]
+    fn content_changed_eligibility_and_staff_options_never_overlap_actioned() {
+        let rev_a = Some(Uuid::from_u128(1));
+        let rev_b = Some(Uuid::from_u128(2));
+
+        assert!(!work_content_changed_eligible(rev_a, rev_a, false));
+        assert!(work_content_changed_eligible(rev_a, rev_b, false));
+        assert!(work_content_changed_eligible(rev_a, None, false));
+        assert!(!work_content_changed_eligible(rev_a, None, true));
+        assert!(!work_content_changed_eligible(None, None, false));
+
+        assert!(comment_content_changed_eligible(Some("author"), false));
+        assert!(!comment_content_changed_eligible(Some("author"), true));
+        assert!(!comment_content_changed_eligible(None, false));
+        assert!(!comment_content_changed_eligible(Some("moderation"), false));
+        assert!(!comment_content_changed_eligible(Some("other"), false));
+
+        assert_eq!(
+            allowed_staff_dispositions(false, false, false, true, false),
+            Vec::<AllowedStaffDisposition>::new()
+        );
+        assert_eq!(
+            allowed_staff_dispositions(true, true, true, false, false),
+            Vec::<AllowedStaffDisposition>::new()
+        );
+        assert_eq!(
+            allowed_staff_dispositions(true, false, true, false, true),
+            vec![
+                AllowedStaffDisposition::Actioned,
+                AllowedStaffDisposition::Dismissed,
+            ]
+        );
+        assert_eq!(
+            allowed_staff_dispositions(true, false, false, true, true),
+            vec![
+                AllowedStaffDisposition::Actioned,
+                AllowedStaffDisposition::Dismissed,
+            ]
+        );
+        assert_eq!(
+            allowed_staff_dispositions(true, false, false, false, true),
+            vec![
+                AllowedStaffDisposition::ContentChanged,
+                AllowedStaffDisposition::Dismissed,
+            ]
+        );
+        assert_eq!(
+            allowed_staff_dispositions(true, false, false, false, false),
+            vec![AllowedStaffDisposition::Dismissed]
+        );
     }
 }
