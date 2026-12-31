@@ -10,7 +10,7 @@ use vink_ui::{
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
+    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner, StaleNote,
     WorkHistorySection,
 };
 use super::state::{InFlightGuard, group_work_history, outcome_label};
@@ -375,7 +375,7 @@ pub fn WorkPage() -> impl IntoView {
         if busy.get() {
             ActionState::pending("Đang lưu")
         } else if stale.get() {
-            ActionState::disabled("Cần đọc lại dữ liệu sau xung đột 409")
+            ActionState::Disabled { reason: None }
         } else {
             ActionState::Enabled
         }
@@ -394,7 +394,7 @@ pub fn WorkPage() -> impl IntoView {
                 <ModerationBackLink id="work-back" return_report on_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="work-reload"
-                    variant=ButtonVariant::Outlined
+                    variant=ButtonVariant::Tonal
                     leading=IconName::Refresh
                     state=Signal::derive(move || {
                         if loading.get() {
@@ -456,26 +456,25 @@ pub fn WorkPage() -> impl IntoView {
                         <StaleBanner
                             id="work-stale-notice"
                             visible=stale
+                            notice=action_notice
                             on_reload=Callback::new(move |_| load_work(work_id.get_untracked(), true))
                         />
 
                         <ActionNoticeView
                             id="work-action-notice"
                             notice=action_notice
+                            quiet=stale
                             on_reconcile=Callback::new(move |_| load_work(work_id.get_untracked(), false))
                         />
 
                         <div class="vk-admin-detail-grid">
                             <div class="vk-admin-detail-area--evidence">
-                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Sửa sai chủ động theo phiên bản">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Sửa sai chủ động theo phiên bản">
                                     <section id="work-revisions-actions" aria-labelledby="work-rev-actions-title">
                                         <Stack gap=Space::S3>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-rev-actions-title">
                                                 "Sửa sai chủ động & mở ca theo phiên bản"
                                             </Heading>
-                                            <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                "Sửa sai chủ động yêu cầu xác thực lại trong 5 phút gần nhất và lý do bắt buộc. Nếu phiên bản đang có phản đối mở, hãy kết luận trực tiếp ở trang Phản đối."
-                                            </Text>
                                             <ul class="vk-admin-event-list">
                                                 {groups.into_iter().map(|group| {
                                                     let rev_id = group.revision_id.clone();
@@ -500,7 +499,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                 }.into_any()
                                                             } else if recused {
                                                                 view! {
-                                                                    <p class="vk-admin-summary">"Tự né MOD-12."</p>
+                                                                    <p class="vk-admin-summary">"Bạn không thể quyết định trên tác phẩm của chính mình."</p>
                                                                 }.into_any()
                                                             } else {
                                                                 view! {
@@ -511,6 +510,8 @@ pub fn WorkPage() -> impl IntoView {
                                                                                 variant=ButtonVariant::Tonal
                                                                                 has_popup="dialog"
                                                                                 state=btn_state
+                                                                                described_by="work-revisions-stale-note"
+                                                                                describe_when=stale
                                                                                 on_press=move |_| {
                                                                                     if locked.get_untracked() {
                                                                                         return;
@@ -525,9 +526,11 @@ pub fn WorkPage() -> impl IntoView {
                                                                             >"Sửa sai → Duyệt"</Button>
                                                                             <Button
                                                                                 id=format!("work-correct-reject-{rev_id_reject}")
-                                                                                variant=ButtonVariant::Danger
+                                                                                variant=ButtonVariant::DangerTonal
                                                                                 has_popup="dialog"
                                                                                 state=btn_state
+                                                                                described_by="work-revisions-stale-note"
+                                                                                describe_when=stale
                                                                                 on_press=move |_| {
                                                                                     if locked.get_untracked() {
                                                                                         return;
@@ -543,8 +546,10 @@ pub fn WorkPage() -> impl IntoView {
                                                                         })}
                                                                         <Button
                                                                             id=format!("work-open-case-{rev_id_case}")
-                                                                            variant=ButtonVariant::Outlined
+                                                                            variant=ButtonVariant::Text
                                                                             state=btn_state
+                                                                            described_by="work-revisions-stale-note"
+                                                                            describe_when=stale
                                                                             on_press=move |_| open_case_for_revision(rev_id_case.clone())
                                                                         >"Mở ca can thiệp"</Button>
                                                                     </div>
@@ -554,13 +559,14 @@ pub fn WorkPage() -> impl IntoView {
                                                     }
                                                 }).collect_view()}
                                             </ul>
+                                            <StaleNote id="work-revisions-stale-note" visible=stale />
                                         </Stack>
                                     </section>
                                 </Surface>
                             </div>
 
-                            <div class="vk-admin-detail-area--actions">
-                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hậu kiểm bản công khai">
+                            <div class="vk-admin-detail-area--actions vk-admin-detail-area--pinned">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Hậu kiểm bản công khai">
                                     <section id="work-post-review" aria-labelledby="work-pr-title">
                                         <Stack gap=Space::S3>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-pr-title">
@@ -572,21 +578,33 @@ pub fn WorkPage() -> impl IntoView {
                                                     let dv = pr.expected_decision_version;
                                                     view! {
                                                         <Stack gap=Space::S3>
-                                                            <dl class="vk-admin-facts">
-                                                                <dt>"Revision đang công khai"</dt>
-                                                                <dd class="vk-admin-code" id="work-public-revision">{crate::identity::short_id(&rev)}</dd>
-                                                                <dt>"Phiên bản quyết định kỳ vọng"</dt>
-                                                                <dd>{format!("v{dv}")}</dd>
+                                                            <dl class="vk-admin-facts vk-admin-facts--rows">
+                                                                <div>
+                                                                    <dt>"Bản công khai"</dt>
+                                                                    <dd>
+                                                                        <crate::identity::CopyableId
+                                                                            id="work-public-revision"
+                                                                            value=rev.clone()
+                                                                            what="mã bản công khai"
+                                                                        />
+                                                                    </dd>
+                                                                </div>
+                                                                <div>
+                                                                    <dt>"Phiên bản quyết định"</dt>
+                                                                    <dd>{format!("v{dv}")}</dd>
+                                                                </div>
                                                             </dl>
-                                                            <Text role=TypeRole::Body tone=TextTone::Muted>
-                                                                "Thu hồi bản công khai chỉ rút hiển thị khỏi công chúng; tác phẩm và bản nháp của tác giả vẫn được giữ nguyên."
-                                                            </Text>
-                                                            <div class="vk-admin-actions">
+                                                            <div class="vk-admin-decision__actions vk-admin-divider">
+                                                                <Text role=TypeRole::Caption tone=TextTone::Muted>
+                                                                    "Chỉ rút khỏi công chúng. Tác phẩm và bản nháp của tác giả vẫn được giữ nguyên."
+                                                                </Text>
                                                                 <Button
                                                                     id="work-unpublish-btn"
-                                                                    variant=ButtonVariant::Danger
+                                                                    variant=ButtonVariant::DangerTonal
                                                                     has_popup="dialog"
                                                                     state=btn_state
+                                                                    described_by="work-post-review-stale-note"
+                                                                    describe_when=stale
                                                                     on_press=move |_| {
                                                                         if locked.get_untracked() {
                                                                             return;
@@ -598,6 +616,7 @@ pub fn WorkPage() -> impl IntoView {
                                                                         dialog_spec.set(Some(Ask::Unpublish));
                                                                     }
                                                                 >"Thu hồi bản công khai"</Button>
+                                                                <StaleNote id="work-post-review-stale-note" visible=stale />
                                                             </div>
                                                         </Stack>
                                                     }.into_any()
@@ -605,13 +624,13 @@ pub fn WorkPage() -> impl IntoView {
                                                 Some(Err(Failure::Recused)) => view! {
                                                     <InlineNotice
                                                         tone=Tone::Warning
-                                                        message="Bạn là tác giả của tác phẩm này (MOD-12 tự né). Không thể hậu kiểm hoặc sửa sai trên tác phẩm của chính mình."
+                                                        message="Bạn không thể hậu kiểm hoặc sửa sai trên tác phẩm của chính mình."
                                                     />
                                                 }.into_any(),
                                                 _ => view! {
                                                     <InlineNotice
                                                         tone=Tone::Info
-                                                        message="Không có bản đang công khai đủ điều kiện thu hồi (hoặc đang có ca mở / tác phẩm không ở trạng thái công khai)."
+                                                        message="Không có bản công khai nào thu hồi được. Có thể tác phẩm không công khai hoặc đang có ca mở."
                                                     />
                                                 }.into_any(),
                                             }}

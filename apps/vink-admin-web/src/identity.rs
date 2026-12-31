@@ -81,6 +81,38 @@ pub fn email_display<'a>(
     }
 }
 
+const fn copy_status(ok: bool) -> &'static str {
+    if ok {
+        "Đã sao chép"
+    } else {
+        "Không thể tự động sao chép"
+    }
+}
+
+/// Writes `value` to the clipboard and reports whether the browser accepted it.
+fn copy_action(value: String, done: impl Fn(bool) + Copy + Send + Sync + 'static) -> Callback<()> {
+    Callback::new(move |()| {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let promise = web_sys::window()
+                .map(|window| window.navigator().clipboard())
+                .filter(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
+                .map(|clipboard| clipboard.write_text(&value));
+            leptos::task::spawn_local(async move {
+                done(match promise {
+                    Some(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.is_ok(),
+                    None => false,
+                });
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = &value;
+            done(true);
+        }
+    })
+}
+
 /// One-click copy button with polite status feedback that never steals focus.
 #[component]
 pub fn CopyButton(
@@ -90,33 +122,8 @@ pub fn CopyButton(
     #[prop(into)] accessible_label: String,
 ) -> impl IntoView {
     let status = RwSignal::new(None::<&'static str>);
-    let on_press = Callback::new(move |_: ()| {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let text = value.clone();
-            let promise = web_sys::window()
-                .map(|window| window.navigator().clipboard())
-                .filter(|clipboard| !clipboard.is_undefined() && !clipboard.is_null())
-                .map(|clipboard| clipboard.write_text(&text));
-            leptos::task::spawn_local(async move {
-                let ok = match promise {
-                    Some(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.is_ok(),
-                    None => false,
-                };
-                if !status.is_disposed() {
-                    let _ = status.try_set(Some(if ok {
-                        "Đã sao chép"
-                    } else {
-                        "Không thể tự động sao chép"
-                    }));
-                }
-            });
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = &value;
-            let _ = status.try_set(Some("Đã sao chép"));
-        }
+    let on_press = copy_action(value, move |ok| {
+        let _ = status.try_set(Some(copy_status(ok)));
     });
     view! {
         <span class="vk-admin-copy">
@@ -144,6 +151,43 @@ pub fn CopyButton(
             <span class="vk-admin-copy-status" role="status" aria-live="polite">
                 {move || status.get().unwrap_or_default()}
             </span>
+        </span>
+    }
+}
+
+/// A shortened identifier on one line with an icon-only copy button. The icon answers a successful
+/// copy; only a failure needs words on screen.
+#[component]
+pub fn CopyableId(
+    id: &'static str,
+    /// The full identifier: it is copied, and shown through [`short_id`].
+    value: String,
+    /// What is copied, e.g. “mã bản công khai”.
+    what: &'static str,
+) -> impl IntoView {
+    let short = short_id(&value);
+    let status = RwSignal::new(None::<bool>);
+    let copy = copy_action(value, move |ok| {
+        let _ = status.try_set(Some(ok));
+    });
+    view! {
+        <span class="vk-admin-code" id=id>{short}</span>
+        <span class="vk-admin-copy-icon">
+            <vink_ui::IconButton
+                id=Signal::stored(format!("{id}-copy"))
+                icon=Signal::derive(move || {
+                    if status.get() == Some(true) { IconName::Check } else { IconName::ContentCopy }
+                })
+                label=Signal::stored(format!("Sao chép {what}"))
+                on_press=copy
+            />
+        </span>
+        <span
+            class="vk-admin-copy-status"
+            class:vk-ui-visually-hidden=move || status.get() != Some(false)
+            role="status"
+        >
+            {move || status.get().map(copy_status)}
         </span>
     }
 }

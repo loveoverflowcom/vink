@@ -72,8 +72,10 @@ pub enum IconName {
     FlagOutline,
     /// Cỡ chữ trong Cài đặt
     FormatSize,
-    /// Danh sách thành viên trống
+    /// Mục Thành viên chưa chọn, danh sách thành viên trống
     Group,
+    /// Mục Thành viên đang chọn trong Vink Admin
+    GroupFilled,
     /// Tim đặc
     Heart,
     /// Ưng nhận xét
@@ -179,7 +181,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 83] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 84] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::GroupFilled, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -215,6 +217,7 @@ impl IconName {
             Self::FlagOutline => "flag-outline",
             Self::FormatSize => "format-size",
             Self::Group => "group",
+            Self::GroupFilled => "group-filled",
             Self::Heart => "heart",
             Self::HeartOutline => "heart-outline",
             Self::Help => "help",
@@ -303,6 +306,7 @@ impl IconName {
             Self::FlagOutline => "M12.36 6l.4 2H18v6h-3.36l-.4-2H7V6h5.36M14 4H5v17h2v-7h5.6l.4 2h7V6h-5.6L14 4z",
             Self::FormatSize => "M9 4v3h5v12h3V7h5V4H9zm-6 8h3v7h3v-7h3V9H3v3z",
             Self::Group => "M9 13.75c-2.34 0-7 1.17-7 3.5V19h14v-1.75c0-2.33-4.66-3.5-7-3.5zM4.34 17c.84-.58 2.87-1.25 4.66-1.25s3.82.67 4.66 1.25H4.34zM9 12c1.93 0 3.5-1.57 3.5-3.5S10.93 5 9 5 5.5 6.57 5.5 8.5 7.07 12 9 12zm0-5c.83 0 1.5.67 1.5 1.5S9.83 10 9 10s-1.5-.67-1.5-1.5S8.17 7 9 7zm7.04 6.81c1.16.84 1.96 1.96 1.96 3.44V19h4v-1.75c0-2.02-3.5-3.17-5.96-3.44zM15 12c1.93 0 3.5-1.57 3.5-3.5S16.93 5 15 5c-.54 0-1.04.13-1.5.35.63.89 1 1.98 1 3.15s-.37 2.26-1 3.15c.46.22.96.35 1.5.35z",
+            Self::GroupFilled => "M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z",
             Self::Heart => "M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z",
             Self::HeartOutline => "M16.5 3c-1.74 0-3.41.81-4.5 2.09C10.91 3.81 9.24 3 7.5 3 4.42 3 2 5.42 2 8.5c0 3.78 3.4 6.86 8.55 11.54L12 21.35l1.45-1.32C18.6 15.36 22 12.28 22 8.5 22 5.42 19.58 3 16.5 3zm-4.4 15.55l-.1.1-.1-.1C7.14 14.24 4 11.39 4 8.5 4 6.5 5.5 5 7.5 5c1.54 0 3.04.99 3.57 2.36h1.87C13.46 5.99 14.96 5 16.5 5c2 0 3.5 1.5 3.5 3.5 0 2.89-3.14 5.74-7.9 10.05z",
             Self::Help => "M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z",
@@ -391,6 +395,7 @@ impl IconName {
             Self::FlagOutline => "src/content/flag/materialiconsoutlined/24px.svg",
             Self::FormatSize => "src/editor/format_size/materialicons/24px.svg",
             Self::Group => "src/social/group/materialiconsoutlined/24px.svg",
+            Self::GroupFilled => "src/social/group/materialicons/24px.svg",
             Self::Heart => "src/action/favorite/materialicons/24px.svg",
             Self::HeartOutline => "src/action/favorite_border/materialicons/24px.svg",
             Self::Help => "src/action/help_outline/materialicons/24px.svg",
@@ -451,6 +456,7 @@ impl IconName {
             Self::ChatBubble | Self::ChatBubbleOutline => if selected_navigation { Self::ChatBubble } else { Self::ChatBubbleOutline },
             Self::Edit | Self::EditOutline => if selected_navigation { Self::Edit } else { Self::EditOutline },
             Self::Explore | Self::ExploreOutline => if selected_navigation { Self::Explore } else { Self::ExploreOutline },
+            Self::GroupFilled | Self::Group => if selected_navigation { Self::GroupFilled } else { Self::Group },
             Self::Heart | Self::HeartOutline => if selected_navigation { Self::Heart } else { Self::HeartOutline },
             Self::Info | Self::InfoOutline => if selected_navigation { Self::Info } else { Self::InfoOutline },
             Self::Lock | Self::LockOutline => if selected_navigation { Self::Lock } else { Self::LockOutline },

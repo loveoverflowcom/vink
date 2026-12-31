@@ -192,14 +192,24 @@ pub fn OptionCards(
 pub fn StaleBanner(
     id: &'static str,
     #[prop(into)] visible: Signal<bool>,
+    /// What the refused or unanswered write reported. The banner says it once for the page; the
+    /// action card passes `quiet` to its [`ActionNoticeView`].
+    #[prop(optional, into)]
+    notice: Signal<Option<ActionNotice>>,
     on_reload: Callback<()>,
 ) -> impl IntoView {
+    let message = move || {
+        notice.get().filter(|notice| notice.reconcile).map_or_else(
+            || "Dữ liệu vừa thay đổi. Đọc lại trước khi quyết định tiếp.".to_owned(),
+            |notice| notice.message,
+        )
+    };
     view! {
         <div id=id>
             {move || visible.get().then(|| view! {
                 <InlineNotice
                     tone=Tone::Warning
-                    message="Phiên bản dữ liệu vừa thay đổi (409). Các nút quyết định tạm khóa để tránh ghi đè mù — bấm “Đọc lại” trước khi quyết định tiếp."
+                    message=message()
                     action=RecoveryAction {
                         intent: RecoveryIntent::Reconcile,
                         label: "Đọc lại".into(),
@@ -211,15 +221,29 @@ pub fn StaleBanner(
     }
 }
 
+/// Why the buttons of one card are locked, said once under them. Each button points here with
+/// `described_by`, so the reason is not repeated under every button.
+#[component]
+pub fn StaleNote(id: &'static str, #[prop(into)] visible: Signal<bool>) -> impl IntoView {
+    move || {
+        visible.get().then(|| {
+            view! { <p id=id class="vk-admin-summary">"Đọc lại để quyết định tiếp."</p> }
+        })
+    }
+}
+
 #[component]
 pub fn ActionNoticeView(
     id: &'static str,
     #[prop(into)] notice: Signal<Option<ActionNotice>>,
+    /// The page's [`StaleBanner`] already says what needs reading again.
+    #[prop(optional, into)]
+    quiet: Signal<bool>,
     on_reconcile: Callback<()>,
 ) -> impl IntoView {
     view! {
         <div id=id role="status" aria-live="polite">
-            {move || notice.get().map(|n| {
+            {move || notice.get().filter(|n| !(n.reconcile && quiet.get())).map(|n| {
                 if n.reconcile {
                     view! {
                         <InlineNotice
@@ -331,13 +355,6 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
                     </span>
                 </div>
                 {prov}
-                {references.iter().any(|(_, id)| id.is_some()).then(|| view! {
-                    <crate::identity::ReferenceBlock>
-                        {references.into_iter().filter_map(|(term, id)| id.map(|value| view! {
-                            <crate::identity::ReferenceRow term=term value=value />
-                        })).collect_view()}
-                    </crate::identity::ReferenceBlock>
-                })}
                 {reason_code.map(|rc| view! {
                     <p class="vk-admin-event__line">
                         <span>"Mã lý do: "</span>
@@ -364,8 +381,15 @@ pub fn history_event_row(ev: &api::ModerationEvent) -> AnyView {
                 })}
                 {legacy.then(|| view! {
                     <p class="vk-admin-event__legacy">
-                        "Bản ghi thiếu bằng chứng nguồn cũ (`missing_legacy_evidence = true`); không suy diễn thành AI hay người."
+                        "Bản ghi cũ thiếu bằng chứng nguồn. Không suy diễn thành AI hay người."
                     </p>
+                })}
+                {references.iter().any(|(_, id)| id.is_some()).then(|| view! {
+                    <crate::identity::ReferenceBlock>
+                        {references.into_iter().filter_map(|(term, id)| id.map(|value| view! {
+                            <crate::identity::ReferenceRow term=term value=value />
+                        })).collect_view()}
+                    </crate::identity::ReferenceBlock>
                 })}
             </div>
         </li>
@@ -380,15 +404,12 @@ pub fn WorkHistorySection(
     #[prop(optional)] highlight_revision_id: Option<String>,
 ) -> impl IntoView {
     view! {
-        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Md label="Lịch sử kiểm duyệt tác phẩm">
+        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Lg label="Lịch sử kiểm duyệt tác phẩm">
             <section id="work-history" aria-labelledby="work-history-title">
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="work-history-title">
-                        "Lịch sử kiểm duyệt theo từng phiên bản (revision)"
+                        "Lịch sử kiểm duyệt theo từng phiên bản"
                     </Heading>
-                    <p class="vk-admin-summary">
-                        "Phân biệt rõ Người duyệt, AI thật, Mock bootstrap #536, Hệ thống và bản ghi thiếu bằng chứng cũ."
-                    </p>
                     {move || {
                         let Some(h) = history.get() else {
                             return view! { <div id="work-history-list"></div> }.into_any();
@@ -456,15 +477,12 @@ pub fn CommentHistorySection(
     #[prop(into)] history: Signal<Option<api::ModerationHistory>>,
 ) -> impl IntoView {
     view! {
-        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Md label="Lịch sử nhận xét">
+        <Surface tone=SurfaceTone::Low padding=Space::S6 radius=vink_ui::Radius::Lg label="Lịch sử nhận xét">
             <section id="comment-history" aria-labelledby="comment-history-title">
                 <Stack gap=Space::S3>
                     <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-history-title">
                         "Lịch sử kiểm duyệt & hậu kiểm nhận xét"
                     </Heading>
-                    <p class="vk-admin-summary">
-                        "Ghi nối tiếp theo từng `moderation_version` (lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
-                    </p>
                     {move || {
                         let Some(h) = history.get() else {
                             return view! { <div id="comment-history-list"></div> }.into_any();
@@ -529,7 +547,7 @@ pub fn LoadErrorView(
                 <Stack gap=Space::S3>
                     <InlineNotice tone=Tone::Error message />
                     <div class="vk-admin-actions">
-                        <Button variant=ButtonVariant::Outlined leading=IconName::Refresh
+                        <Button variant=ButtonVariant::Tonal leading=IconName::Refresh
                             on_press=move |_| on_retry.run(())>"Thử lại"</Button>
                         <Button variant=ButtonVariant::Text leading=IconName::ArrowBack
                             on_press=move |_| on_back.run(())>"Về hàng chờ"</Button>

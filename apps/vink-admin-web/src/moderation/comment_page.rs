@@ -6,12 +6,12 @@ use leptos::prelude::*;
 use leptos_router::hooks::{use_navigate, use_params_map};
 use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, LoadingView,
-    Radius, Space, Stack, Surface, SurfaceTone, Text, TextTone, Tone, TypeRole,
+    Radius, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
 };
 
 use super::shared::{
     ActionNotice, ActionNoticeView, AskDialog, CommentHistorySection, LoadErrorView, LoadProblem,
-    StaleBanner,
+    StaleBanner, StaleNote,
 };
 use super::state::{CommentLifecycle, InFlightGuard, derive_comment_lifecycle};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
@@ -249,7 +249,7 @@ pub fn CommentPage() -> impl IntoView {
         if busy.get() {
             ActionState::pending("Đang lưu")
         } else if stale.get() {
-            ActionState::disabled("Cần đọc lại nhận xét sau xung đột 409")
+            ActionState::Disabled { reason: None }
         } else {
             ActionState::Enabled
         }
@@ -261,7 +261,7 @@ pub fn CommentPage() -> impl IntoView {
                 <ModerationBackLink id="comment-back" return_report on_back=Callback::new(move |_| go_back()) />
                 <Button
                     id="comment-reload"
-                    variant=ButtonVariant::Outlined
+                    variant=ButtonVariant::Tonal
                     leading=IconName::Refresh
                     state=Signal::derive(move || {
                         if loading.get() {
@@ -310,7 +310,7 @@ pub fn CommentPage() -> impl IntoView {
                         h.events.last().and_then(|e| e.moderation_version).unwrap_or(1),
                     ),
                     CommentLifecycle::Recused => (
-                        "Tự né (MOD-12)",
+                        "Tự né",
                         "warn",
                         h.events.last().and_then(|e| e.moderation_version).unwrap_or(1),
                     ),
@@ -341,90 +341,68 @@ pub fn CommentPage() -> impl IntoView {
                         <StaleBanner
                             id="comment-stale-notice"
                             visible=stale
+                            notice=action_notice
                             on_reload=Callback::new(move |_| load_comment(comment_id.get_untracked(), true))
                         />
 
                         <div class="vk-admin-detail-grid">
                             <div class="vk-admin-detail-area--evidence">
-                                <Stack gap=Space::S4>
-                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Nội dung nhận xét">
-                                        <section id="comment-body" aria-labelledby="comment-body-title">
-                                            <Stack gap=Space::S3>
-                                                <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-body-title">
-                                                    "Nội dung nhận xét"
-                                                </Heading>
-                                                {match entry_for_body {
-                                                    Some(e) => view! {
-                                                        <div id="comment-body-text" class="vk-admin-snapshot">
-                                                            <div class="vk-admin-poem">{e.body_text}</div>
-                                                        </div>
-                                                    }.into_any(),
-                                                    None => view! {
-                                                        <InlineNotice
-                                                            tone=Tone::Info
-                                                            message="Mở trực tiếp theo mã (A-12): API Staff hậu kiểm/lịch sử chỉ trả phiên bản CAS và chuỗi sự kiện (không trả nội dung văn bản sau khi rời hàng chờ; lý do tự do bị che theo MOD-15 nếu tác giả gỡ hoặc tác phẩm không công khai)."
-                                                        />
-                                                    }.into_any(),
-                                                }}
-                                            </Stack>
-                                        </section>
-                                    </Surface>
-
-                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Thông tin nhận xét">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Nội dung nhận xét">
+                                    <section id="comment-body" aria-labelledby="comment-body-title">
                                         <Stack gap=Space::S3>
-                                            <dl id="comment-facts" class="vk-admin-facts">
-                                                <dt>"Thuộc tác phẩm"</dt>
-                                                <dd><a class="vk-admin-code" href=crate::feedback::state::with_report_return(&format!("/moderation/works/{}", h.work_id), return_report.get().as_deref())>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
-                                                <dt>"Phiên bản kiểm duyệt (CAS)"</dt>
-                                                <dd>{format!("v{version_display}")}</dd>
-                                                {entry_for_facts.map(|author| view! {
-                                                    <dt>"Tác giả nhận xét"</dt>
-                                                    <dd>{author}</dd>
-                                                })}
-                                            </dl>
-                                            <crate::identity::ReferenceBlock id="comment-reference" list_id="comment-reference-list">
-                                                <crate::identity::ReferenceRow
-                                                    term="Mã nhận xét"
-                                                    copy_id="comment-copy-id"
-                                                    value=cid
-                                                />
-                                                <crate::identity::ReferenceRow
-                                                    term="Mã tác phẩm"
-                                                    copy_id="comment-copy-work-id"
-                                                    value=h.work_id.clone()
-                                                />
-                                            </crate::identity::ReferenceBlock>
+                                            <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-body-title">
+                                                "Nội dung nhận xét"
+                                            </Heading>
+                                            {match entry_for_body {
+                                                Some(e) => view! {
+                                                    <div id="comment-body-text" class="vk-admin-snapshot">
+                                                        <div class="vk-admin-poem">{e.body_text}</div>
+                                                    </div>
+                                                }.into_any(),
+                                                None => view! {
+                                                    <InlineNotice
+                                                        tone=Tone::Info
+                                                        message="Nội dung nhận xét không hiện khi đã rời hàng chờ."
+                                                    />
+                                                }.into_any(),
+                                            }}
                                         </Stack>
-                                    </Surface>
-                                </Stack>
+                                    </section>
+                                </Surface>
                             </div>
 
-                            <div class="vk-admin-detail-area--actions">
-                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Hành động nhận xét">
+                            <div class="vk-admin-detail-area--actions vk-admin-detail-area--pinned">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Hành động nhận xét">
                                     <section id="comment-actions" aria-labelledby="comment-actions-title">
                                         <Stack gap=Space::S4>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="comment-actions-title">
-                                                "Quyết định & hậu kiểm (OP-03 A)"
+                                                "Quyết định kiểm duyệt"
                                             </Heading>
                                             <ActionNoticeView
                                                 id="comment-notice"
                                                 notice=action_notice
+                                                quiet=stale
                                                 on_reconcile=Callback::new(move |_| load_comment(comment_id.get_untracked(), false))
                                             />
                                             {match lifecycle {
                                                 CommentLifecycle::Pending { version, can_decide: true } => view! {
-                                                    <div class="vk-admin-actions">
+                                                    <Stack gap=Space::S4>
+                                                    <div class="vk-admin-action-pair">
                                                         <Button
                                                             id="comment-approve"
                                                             variant=ButtonVariant::Filled
                                                             state=btn_state
+                                                            described_by="comment-stale-note"
+                                                            describe_when=stale
                                                             on_press=move |_| run_approve(version)
                                                         >"Duyệt"</Button>
                                                         <Button
                                                             id="comment-reject"
-                                                            variant=ButtonVariant::Outlined
+                                                            variant=ButtonVariant::Tonal
                                                             has_popup="dialog"
                                                             state=btn_state
+                                                            described_by="comment-stale-note"
+                                                            describe_when=stale
                                                             on_press=move |_| {
                                                                 if locked.get_untracked() {
                                                                     return;
@@ -433,11 +411,15 @@ pub fn CommentPage() -> impl IntoView {
                                                                 dialog_spec.set(Some(Ask::RejectComment));
                                                             }
                                                         >"Từ chối"</Button>
+                                                    </div>
+                                                    <div class="vk-admin-decision__actions vk-admin-divider">
                                                         <Button
                                                             id="comment-remove"
-                                                            variant=ButtonVariant::Danger
+                                                            variant=ButtonVariant::DangerTonal
                                                             has_popup="dialog"
                                                             state=btn_state
+                                                            described_by="comment-stale-note"
+                                                            describe_when=stale
                                                             on_press=move |_| {
                                                                 if locked.get_untracked() {
                                                                     return;
@@ -447,22 +429,25 @@ pub fn CommentPage() -> impl IntoView {
                                                             }
                                                         >"Gỡ bỏ"</Button>
                                                     </div>
+                                                    </Stack>
                                                 }.into_any(),
                                                 CommentLifecycle::Pending { can_decide: false, .. } | CommentLifecycle::Recused => view! {
                                                     <div id="comment-recused-notice">
                                                         <InlineNotice
                                                             tone=Tone::Warning
-                                                            message="Bạn là tác giả nhận xét hoặc tác giả bài viết — theo MOD-12 phải tự né, không thể duyệt, ẩn hoặc khôi phục."
+                                                            message="Bạn là tác giả nhận xét hoặc tác giả bài viết nên không thể duyệt, ẩn hoặc khôi phục."
                                                         />
                                                     </div>
                                                 }.into_any(),
                                                 CommentLifecycle::Approved { post_review_version } => view! {
-                                                    <div class="vk-admin-actions">
+                                                    <div class="vk-admin-decision__actions">
                                                         <Button
                                                             id="comment-hide"
-                                                            variant=ButtonVariant::Danger
+                                                            variant=ButtonVariant::DangerTonal
                                                             has_popup="dialog"
                                                             state=btn_state
+                                                            described_by="comment-stale-note"
+                                                            describe_when=stale
                                                             on_press=move |_| {
                                                                 if locked.get_untracked() {
                                                                     return;
@@ -474,26 +459,23 @@ pub fn CommentPage() -> impl IntoView {
                                                     </div>
                                                 }.into_any(),
                                                 CommentLifecycle::HiddenByModeration { post_review_version } => view! {
-                                                    <Stack gap=Space::S3>
-                                                        <Text role=TypeRole::Caption tone=TextTone::Muted>
-                                                            "Nhận xét đang bị ẩn do hậu kiểm; theo OP-03 A (VDR-MODERATION-COMMENT-RESTORE@r1), Admin có thể khôi phục về trạng thái Đã duyệt bằng sự kiện mới (không ghi đè lịch sử)."
-                                                        </Text>
-                                                        <div class="vk-admin-actions">
-                                                            <Button
-                                                                id="comment-restore"
-                                                                variant=ButtonVariant::Filled
-                                                                has_popup="dialog"
-                                                                state=btn_state
-                                                                on_press=move |_| {
-                                                                    if locked.get_untracked() {
-                                                                        return;
-                                                                    }
-                                                                    dialog_op.set_value(Some(CommentDialogOp::Restore { expected_version: post_review_version }));
-                                                                    dialog_spec.set(Some(Ask::RestoreComment));
+                                                    <div class="vk-admin-decision__actions">
+                                                        <Button
+                                                            id="comment-restore"
+                                                            variant=ButtonVariant::Filled
+                                                            has_popup="dialog"
+                                                            state=btn_state
+                                                            described_by="comment-stale-note"
+                                                            describe_when=stale
+                                                            on_press=move |_| {
+                                                                if locked.get_untracked() {
+                                                                    return;
                                                                 }
-                                                            >"Khôi phục nhận xét"</Button>
-                                                        </div>
-                                                    </Stack>
+                                                                dialog_op.set_value(Some(CommentDialogOp::Restore { expected_version: post_review_version }));
+                                                                dialog_spec.set(Some(Ask::RestoreComment));
+                                                            }
+                                                        >"Khôi phục nhận xét"</Button>
+                                                    </div>
                                                 }.into_any(),
                                                 CommentLifecycle::RemovedOrUnavailable { message, .. } => view! {
                                                     <div id="comment-op03-removed-notice">
@@ -503,12 +485,46 @@ pub fn CommentPage() -> impl IntoView {
                                                 CommentLifecycle::RejectedInQueue => view! {
                                                     <InlineNotice
                                                         tone=Tone::Info
-                                                        message="Nhận xét này bị từ chối trước khi xuất bản; OP-03 A chỉ áp dụng khôi phục cho nhận xét bị ẩn do hậu kiểm."
+                                                        message="Nhận xét bị từ chối trước khi đăng. Chỉ khôi phục được nhận xét bị ẩn do hậu kiểm."
                                                     />
                                                 }.into_any(),
                                             }}
+                                            <StaleNote id="comment-stale-note" visible=stale />
                                         </Stack>
                                     </section>
+                                </Surface>
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Thông tin nhận xét">
+                                    <Stack gap=Space::S4>
+                                        <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Thông tin nhận xét"</Heading>
+                                        <dl id="comment-facts" class="vk-admin-facts vk-admin-facts--rows">
+                                            <div>
+                                                <dt>"Thuộc tác phẩm"</dt>
+                                                <dd><a href=crate::feedback::state::with_report_return(&format!("/moderation/works/{}", h.work_id), return_report.get().as_deref())>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
+                                            </div>
+                                            <div>
+                                                <dt>"Phiên bản"</dt>
+                                                <dd>{format!("v{version_display}")}</dd>
+                                            </div>
+                                            {entry_for_facts.map(|author| view! {
+                                                <div>
+                                                    <dt>"Tác giả"</dt>
+                                                    <dd>{author}</dd>
+                                                </div>
+                                            })}
+                                        </dl>
+                                        <crate::identity::ReferenceBlock id="comment-reference" list_id="comment-reference-list">
+                                            <crate::identity::ReferenceRow
+                                                term="Mã nhận xét"
+                                                copy_id="comment-copy-id"
+                                                value=cid
+                                            />
+                                            <crate::identity::ReferenceRow
+                                                term="Mã tác phẩm"
+                                                copy_id="comment-copy-work-id"
+                                                value=h.work_id.clone()
+                                            />
+                                        </crate::identity::ReferenceBlock>
+                                    </Stack>
                                 </Surface>
                             </div>
 

@@ -283,6 +283,10 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `Boolean(document.querySelector('#work-stale-notice button')) && document.querySelector('#work-case-claim')?.getAttribute('aria-disabled') === 'true'`,
     'staff2 stale claim hits 409 and locks actions with StaleBanner',
   );
+  check(await staff2.eval(`document.querySelectorAll('#work-case-page .vk-ui-notice').length === 1 &&
+    document.querySelector('#work-case-claim').getAttribute('aria-describedby').includes('work-case-stale-note') &&
+    document.querySelector('#work-case-stale-note').getBoundingClientRect().height > 0`),
+    'a conflict is told once, and the locked button points at the visible reason in its card');
   await staff2.click('#work-stale-notice button');
   await staff2.waitFor(
     `!document.querySelector('#work-stale-notice button') && document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-takeover'))`,
@@ -456,6 +460,14 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await staff.click('#work-case-to-work');
   await staff.waitFor(`location.pathname === '/moderation/works/${workA}' && Boolean(document.querySelector('#work-unpublish-btn'))`,
     'workA offers post-review unpublish');
+  check(await staff.eval(`(() => {
+    const code = document.querySelector('#work-public-revision');
+    const button = document.querySelector('#work-unpublish-btn');
+    const card = button.closest('.vk-admin-divider').getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    return code.getClientRects().length === 1 && Math.abs(box.width - card.width) < 1 &&
+      document.querySelectorAll('#work-page .vk-ui-button--danger').length === 0;
+  })()`), 'the public revision stays on one line and the withdrawal fills its card without a solid red');
   check(true, '#1445 open the work from its closed case without expanding references');
   await staff.click('#work-unpublish-btn');
   await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.', {
@@ -527,6 +539,14 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `location.pathname === '/moderation/comments/${c1Id}' && Boolean(document.querySelector('#comment-approve')) && document.querySelector('#comment-body-text')?.textContent.includes('Nhận xét c1')`,
     'c1 opens from comment queue with body and approve CTA',
   );
+  check(await staff.eval(`(() => {
+    const [approve, reject, remove, facts] = ['#comment-approve', '#comment-reject', '#comment-remove', '#comment-facts']
+      .map((id) => document.querySelector(id).getBoundingClientRect());
+    return Math.abs(approve.width - reject.width) < 1 && Math.abs(approve.top - reject.top) < 1 &&
+      remove.top > approve.bottom && remove.width > approve.width * 2 && facts.top > remove.bottom &&
+      facts.left > document.querySelector('#comment-history').getBoundingClientRect().right &&
+      document.querySelectorAll('#comment-mod-page .vk-ui-button--danger').length === 0;
+  })()`), 'Duyệt and Từ chối share a row, Gỡ bỏ stands below them, and the facts follow in the same column');
   await staff.click('#comment-approve');
   await staff.waitFor(
     `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && Boolean(document.querySelector('#comment-hide'))`,
@@ -723,14 +743,6 @@ async function caseLayout(page, state, target, check) {
       await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
       const fits = await page.eval(`(() => {
         const root = document.documentElement;
-        // Quiet facts have no fill of their own: compare with what is painted behind them.
-        const behind = el => {
-          for (let at = el; at; at = at.parentElement) {
-            const color = getComputedStyle(at).backgroundColor;
-            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
-          }
-          return 'rgb(255, 255, 255)';
-        };
         const owner = document.querySelector('#work-snapshot').getBoundingClientRect();
         const side = document.querySelector('#work-decision').getBoundingClientRect();
         const wide = [...document.querySelectorAll('.vk-admin-bot-case *')].filter(el => {
@@ -978,6 +990,14 @@ async function queueLayout(page, state, target, check) {
             return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
           });
           return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        // Quiet facts have no fill of their own: compare with what is painted behind them.
+        const behind = el => {
+          for (let at = el; at; at = at.parentElement) {
+            const color = getComputedStyle(at).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
+          }
+          return 'rgb(255, 255, 255)';
         };
         const legible = [...document.querySelectorAll('#mod-work-filters button, #mod-list .vk-admin-pill, #mod-list .vk-admin-bot-label, #mod-list .vk-admin-work-card__origin, #mod-summary')].every(el => {
           const style = getComputedStyle(el);

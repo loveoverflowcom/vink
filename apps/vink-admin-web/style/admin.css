@@ -554,6 +554,47 @@ body {
   max-inline-size: 100%;
 }
 
+/* One fact per row in a side card: the name first, its value at the end edge. A code never breaks
+ * inside; when a row is too narrow the whole value moves under its name. */
+.vk-admin-facts--rows {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.vk-admin-facts--rows > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--vk-space-1) var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+.vk-admin-facts--rows dd {
+  min-inline-size: 0;
+  margin-block-end: 0;
+  text-align: end;
+}
+
+.vk-admin-facts--rows .vk-admin-code { white-space: nowrap; }
+.vk-admin-facts--rows a { color: var(--vk-primary); }
+
+/* Two equal choices side by side, one above the other when their labels need the room. */
+.vk-admin-action-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: var(--vk-space-3);
+}
+
+.vk-admin-action-pair .vk-ui-action,
+.vk-admin-action-pair .vk-ui-button {
+  inline-size: 100%;
+  max-inline-size: 100%;
+}
+
+.vk-admin-action-pair .vk-ui-button,
+.vk-admin-detail-area--pinned .vk-admin-decision__actions .vk-ui-button { padding-inline: min(var(--vk-space-6), 3vw); }
+.vk-admin-action-pair .vk-ui-button--text { padding-inline: var(--vk-space-1); }
+
 @media (max-width: 40rem) {
   .vk-admin-facts {
     grid-template-columns: minmax(0, 1fr);
@@ -1637,6 +1678,25 @@ body {
   grid-area: actions;
 }
 
+.vk-admin-detail-area--pinned {
+  display: flex;
+  flex-direction: column;
+  gap: var(--vk-space-3);
+  min-inline-size: 0;
+}
+
+/* The decision stays in reach while a long history scrolls. A short window has no room for it. */
+@media (min-width: 60rem) {
+  .vk-admin-detail-area--pinned { gap: var(--vk-space-6); }
+}
+
+@media (min-width: 60rem) and (min-height: 40rem) {
+  .vk-admin-detail-area--pinned {
+    position: sticky;
+    inset-block-start: var(--vk-space-6);
+  }
+}
+
 #feedback-detail-page,
 #feedback-detail-page .vk-admin-detail-area--actions {
   container-type: inline-size;
@@ -1880,6 +1940,14 @@ body {
   .vk-admin-option:has(:focus-visible) { outline-color: CanvasText; }
 }
 
+.vk-admin-note-form__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--vk-space-2);
+}
+
 .vk-admin-char-count {
   margin: 0;
   color: var(--vk-on-surface-variant);
@@ -2031,6 +2099,8 @@ body {
 }
 
 .vk-admin-event__meta {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
   color: var(--vk-on-surface-variant);
   font-size: var(--vk-type-caption-size);
   line-height: var(--vk-type-caption-line-height);
@@ -2820,6 +2890,20 @@ body {
   display: none;
 }
 
+/* A 14px glyph in a full touch target: the target reaches past the line without making it taller. */
+.vk-admin-copy-icon {
+  display: inline-block;
+  margin-block: calc((1lh - var(--vk-density-control-height)) / 2);
+  margin-inline: calc(var(--vk-space-2) - (var(--vk-density-control-height) - 0.875rem) / 2)
+    calc((0.875rem - var(--vk-density-control-height)) / 2);
+  vertical-align: middle;
+}
+
+.vk-admin-copy-icon .vk-ui-icon {
+  inline-size: 0.875rem;
+  block-size: 0.875rem;
+}
+
 .vk-admin-reporter {
   display: flex;
   flex-direction: row;
@@ -2866,7 +2950,7 @@ body {
   box-sizing: border-box;
   min-inline-size: 0;
   max-inline-size: 100%;
-  padding-inline: min(var(--vk-space-4), 4vw);
+  padding-inline: min(var(--vk-space-6), 4vw);
   overflow-wrap: anywhere;
   border-radius: var(--vk-radius-lg);
   background: var(--vk-surface-container-low);
@@ -2902,6 +2986,33 @@ body {
   cursor: pointer;
   font-weight: var(--vk-type-section-weight);
   list-style: none;
+}
+
+/* Inside a card the block takes no inset of its own: its text and arrow keep the edges of the lines
+ * above. Standing on the page it is a card, with a card's inset. Smaller, quieter type sets it below
+ * the facts in both places. The bot case keeps the type of its sibling disclosures. */
+.vk-ui-surface .vk-admin-ref {
+  padding-inline: 0;
+  border-radius: var(--vk-radius-sm);
+  background: none;
+}
+
+.vk-admin-ref:not(.vk-admin-bot-case *) > .vk-admin-ref__summary {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  font-weight: var(--vk-type-label-weight);
+  line-height: var(--vk-type-label-line-height);
+}
+
+/* The arrow is drawn inside a wider 24-unit box. Move the drawing, not the box, to the card's edge:
+ * a negative margin would make the block wider than its container. */
+.vk-admin-ref > .vk-admin-ref__summary path { transform: translateX(6px); }
+.vk-admin-ref[open] > .vk-admin-ref__summary path { transform: translateX(-6px); }
+.vk-admin-case-area--pub .vk-admin-row__chevron path { transform: translateY(8px); }
+
+.vk-admin-case-area--pub .vk-admin-row {
+  padding-inline: 0;
+  background: none;
 }
 
 .vk-admin-ref__summary::-webkit-details-marker {

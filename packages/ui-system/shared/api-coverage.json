@@ -1546,7 +1546,7 @@
       {
         "owner": "packages/ui-system/leptos/src/action.rs",
         "reason": "Trạng thái nút, vòng focus và vùng nhấn dùng chung.",
-        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--danger .vk-ui-button--danger-text .vk-ui-button--outlined .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__balance .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button .vk-ui-link--standalone"
+        "families": ".vk-ui-action .vk-ui-action__leading .vk-ui-action__note .vk-ui-back-link .vk-ui-button .vk-ui-button--danger .vk-ui-button--danger-tonal .vk-ui-button--danger-text .vk-ui-button--outlined .vk-ui-button--text .vk-ui-button--tonal .vk-ui-button__balance .vk-ui-button__label .vk-ui-button__status .vk-ui-chip .vk-ui-chip__check .vk-ui-icon-button .vk-ui-link--standalone"
       },
       {
         "owner": "packages/ui-system/leptos/src/feedback.rs",

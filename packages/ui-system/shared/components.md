@@ -209,9 +209,10 @@ dùng nhãn cố định và đường đáy trên nền trong suốt cho khách
 nguyên cho TextField, TextArea, Select và SearchField.
 
 Chip idle dùng SurfaceContainer, selected dùng SecondaryContainer + check/pressed; slot check
-được giữ để toggle không dịch hàng. Filled/Tonal/Text/Outlined/Danger/DangerText và action guards giữ nguyên;
+được giữ để toggle không dịch hàng. Filled/Tonal/Text/Outlined/Danger/DangerTonal/DangerText và action guards giữ nguyên;
 khi pending, bề rộng của mọi variant giữ nguyên. Tonal dành cho hành động phụ, Filled cho
-hành động chính, `DangerText` cho cảnh báo bước đầu phá hủy, và `Danger` đặc chỉ cho xác nhận phá hủy cuối;
+hành động chính, `DangerText` cho cảnh báo bước đầu phá hủy, `DangerTonal` (chỉ Web) khi bước đầu đó cần
+trọn hình nút, ví dụ đứng riêng một hàng, và `Danger` đặc chỉ cho xác nhận phá hủy cuối;
 Web `Button.variant` nhận `Signal<ButtonVariant>` để đổi cấp mà không remount nút.
 
 Quyết định CHOICE-01: Material3 TextField + indicator transparent + border có điều kiện, giữ
@@ -308,7 +309,7 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 | `Stack` | `direction: Direction`, `gap: Space`, `align: Align`, `wrap: bool` | — | Thứ tự đọc khác thứ tự nguồn. CMP: `Stretch` = `Start` (con tự quyết bề rộng) |
 | `Grid` | `min: GridMin`, `gap: Space` | — | Masonry, cột cố định |
 | `Divider` | `decorative: bool` | — | — |
-| `Button` | `variant: ButtonVariant` (Filled/Tonal/Outlined/Text/Danger/DangerText; Web nhận `Signal<ButtonVariant>`), `state: ActionState`, `leading: IconName?`; Web: `kind: ButtonKind` (Button mặc định / Submit), `id?`, `described_by?` liên kết mô tả vào native target và nối note của state | Web gọi `on_press`, CMP gọi `onPress` một lần khi Enabled | Fetch, retry, permission, spinner (UIS-03). CMP không có Submit. Khi nhấn, `ButtonShapes` đổi từ viên thuốc (nhãn một dòng) hoặc `radius.xl` (nhiều dòng) sang `radius.md` theo `VinkMotion.material`. Pending/Disabled giữ hình. Web giữ state layer `:active` |
+| `Button` | `variant: ButtonVariant` (Filled/Tonal/Outlined/Text/Danger/DangerText; Web có thêm `DangerTonal` và nhận `Signal<ButtonVariant>`), `state: ActionState`, `leading: IconName?`; Web: `kind: ButtonKind` (Button mặc định / Submit), `id?`, `described_by?` liên kết mô tả vào native target và nối note của state | Web gọi `on_press`, CMP gọi `onPress` một lần khi Enabled | Fetch, retry, permission, spinner (UIS-03). CMP không có Submit. Khi nhấn, `ButtonShapes` đổi từ viên thuốc (nhãn một dòng) hoặc `radius.xl` (nhiều dòng) sang `radius.md` theo `VinkMotion.material`. Pending/Disabled giữ hình. Web giữ state layer `:active` |
 | `IconButton` | `icon`, `label` (bắt buộc), `surface: ActionSurface`, `state`, `pressed: bool?`; Web: `id?`, `described_by?` | `on_press` ×1 | Tooltip hover-only |
 | `Link` | `href`, `variant: LinkVariant` (Inline/Standalone); Web: `target: LinkTarget` (SameTab/NewTab); CMP: `external`, `onNavigate` | Web: trình duyệt điều hướng, giữ modifier-click; CMP: `onNavigate(href)` | Router. URL ngoài allow-list hiện như chữ ở cả hai |
 | `LinkButton` (Web) | `href`, `variant: ButtonVariant`, `target: LinkTarget`, `leading?`, `leading_size` (Small mặc định), `trailing?` | Trình duyệt điều hướng | Disabled, pending, router |
@@ -428,7 +429,7 @@ Surface không cấp quyền, không gửi request, không đổi pressed/value/
 | Toggle cần container khi Off/Unknown | ToggleAction Tonal | Có chọn lọc, glyph giữ cùng label; chỉ confirmed On có check |
 | Điều hướng trong nội dung | Link thật | Chỉ thêm khi cung cấp nghĩa, như mở ngoài |
 | Choice/lọc | FilterChip/checkbox/radio theo semantics | Không dùng surface để giả selected |
-| Phá hủy | Danger/DangerText và confirmation của consumer | Không đổi semantics vì màu |
+| Phá hủy | Danger/DangerTonal/DangerText và confirmation của consumer | Không đổi semantics vì màu |
 
 Không đặt quy tắc một Filled cho toàn trang; chọn độ nhấn theo nhóm hành động và tác vụ.
 Không chuyển global Text thành Tonal, không thêm icon cho mọi label hoặc pill con quanh leading.

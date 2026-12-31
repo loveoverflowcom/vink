@@ -341,6 +341,12 @@
   color: var(--vk-on-error);
 }
 
+.vk-ui-button--danger-tonal {
+  background-color: color-mix(in srgb, var(--vk-error) 12%, transparent);
+  /* The tint alone leaves the plain error colour under 4.5:1 on a nested light card. */
+  color: color-mix(in srgb, var(--vk-error) 85%, var(--vk-on-surface));
+}
+
 .vk-ui-button--danger-text {
   padding-inline: var(--vk-space-3) var(--vk-space-6);
   background-color: transparent;

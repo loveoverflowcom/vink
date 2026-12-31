@@ -620,8 +620,7 @@ pub fn derive_comment_lifecycle(
     if latest_outcome == "removed" {
         return CommentLifecycle::RemovedOrUnavailable {
             author_removed: true,
-            message: "Nhận xét đã bị gỡ (hoặc tác giả tự gỡ). Theo OP-03 A, Admin không khôi phục nhận xét tác giả tự gỡ."
-                .into(),
+            message: "Nhận xét đã bị gỡ. Không khôi phục được nhận xét do tác giả tự gỡ.".into(),
         };
     }
 
@@ -653,7 +652,7 @@ pub fn derive_comment_lifecycle(
             } else {
                 CommentLifecycle::RemovedOrUnavailable {
                     author_removed: true,
-                    message: "Nhận xét này không còn ở trạng thái hậu kiểm (tác giả đã tự gỡ hoặc tác phẩm không còn công khai). Theo OP-03 A không khôi phục bản tác giả tự gỡ."
+                    message: "Không còn hậu kiểm được: tác giả đã tự gỡ nhận xét hoặc tác phẩm không còn công khai. Không khôi phục được nhận xét do tác giả tự gỡ."
                         .into(),
                 }
             }
@@ -670,7 +669,7 @@ pub fn case_origin_label(origin: &str) -> &'static str {
         "evaluator_uncertain" => "AI chưa chắc chắn",
         "invalid_output" => "Kết quả AI không hợp lệ",
         "retries_exhausted" => "AI lỗi / hết lượt thử",
-        "automation_paused" => "Đang dừng tự động (MOD-14)",
+        "automation_paused" => "Đang dừng tự động",
         "human_policy" => "Chính sách duyệt Thủ công",
         "admin_intervention" => "Admin mở can thiệp",
         _ => "Hàng chờ người duyệt",
