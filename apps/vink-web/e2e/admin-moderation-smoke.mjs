@@ -814,14 +814,6 @@ async function caseLayout(page, state, target, check) {
       await page.eval('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))');
       const fits = await page.eval(`(() => {
         const root = document.documentElement;
-        // Quiet facts have no fill of their own: compare with what is painted behind them.
-        const behind = el => {
-          for (let at = el; at; at = at.parentElement) {
-            const color = getComputedStyle(at).backgroundColor;
-            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
-          }
-          return 'rgb(255, 255, 255)';
-        };
         const owner = document.querySelector('#work-snapshot').getBoundingClientRect();
         const side = document.querySelector('#work-decision').getBoundingClientRect();
         const wide = [...document.querySelectorAll('.vk-admin-bot-case *')].filter(el => {
@@ -1069,6 +1061,14 @@ async function queueLayout(page, state, target, check) {
             return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
           });
           return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        // Quiet facts have no fill of their own: compare with what is painted behind them.
+        const behind = el => {
+          for (let at = el; at; at = at.parentElement) {
+            const color = getComputedStyle(at).backgroundColor;
+            if (color !== 'rgba(0, 0, 0, 0)' && color !== 'transparent') return color;
+          }
+          return 'rgb(255, 255, 255)';
         };
         const legible = [...document.querySelectorAll('#mod-work-filters button, #mod-list .vk-admin-pill, #mod-list .vk-admin-bot-label, #mod-list .vk-admin-work-card__origin, #mod-summary')].every(el => {
           const style = getComputedStyle(el);
