@@ -19,13 +19,13 @@ use crate::identity::{Run, sql};
 
 mod editorial;
 
-const STAFF_ORIGIN: &str = "http://staff.localhost";
+pub(super) const STAFF_ORIGIN: &str = "http://staff.localhost";
 const STAFF_COOKIE: &str = "__Host-vink_staff_session";
 const STAFF_CHALLENGE: &str = "__Host-vink_staff_sign_in";
 const REAUTH: &str = "/api/v1/staff/auth/reauthentication";
 const SESSION: &str = "/api/v1/staff/auth/session";
 const AUTOMATION: &str = "/api/v1/staff/moderation/automation";
-const PASSWORD: &str = "mat-khau-thu-744";
+pub(super) const PASSWORD: &str = "mat-khau-thu-744";
 
 impl Run<'_> {
     pub(in crate::identity) fn staff_session_end_to_end(
@@ -123,16 +123,16 @@ impl Run<'_> {
 }
 
 /// A Staff session cookie as the App set it.
-struct Staff(String);
+pub(super) struct Staff(String);
 
 impl Staff {
-    fn cookie(&self) -> String {
+    pub(super) fn cookie(&self) -> String {
         format!("{STAFF_COOKIE}={}", self.0)
     }
 }
 
 impl Flow<'_> {
-    fn staff_call(
+    pub(super) fn staff_call(
         &self,
         method: &str,
         path: &str,
@@ -164,7 +164,10 @@ impl Flow<'_> {
     /// #747 Q14 two-factor sign-in at the Staff entrance: the password, then the code mailed
     /// for it. A refused first step is returned as is; otherwise the second step's reply and,
     /// when delivered, the session.
-    fn staff_login(&mut self, identifier: &str) -> Result<(Reply, Option<Staff>), String> {
+    pub(super) fn staff_login(
+        &mut self,
+        identifier: &str,
+    ) -> Result<(Reply, Option<Staff>), String> {
         let field = if identifier.contains('@') {
             "email"
         } else {
@@ -212,7 +215,7 @@ impl Flow<'_> {
         if !reply.head.contains(&format!("{STAFF_CHALLENGE}="))
             || !reply.head.contains("SameSite=Strict")
         {
-            return Err(format!("staff challenge cookie: {}", reply.head));
+            return Err("invalid Staff challenge cookie attributes".into());
         }
         let handle = reply
             .cookie(STAFF_CHALLENGE)
@@ -258,11 +261,11 @@ impl Flow<'_> {
                 .unwrap_or_default();
             for attribute in ["Path=/", "Secure", "HttpOnly", "SameSite=Strict"] {
                 if !set.contains(attribute) {
-                    return Err(format!("staff cookie lacks {attribute}: {set}"));
+                    return Err(format!("staff cookie lacks {attribute}"));
                 }
             }
             if set.to_ascii_lowercase().contains("domain=") {
-                return Err(format!("staff cookie names a Domain: {set}"));
+                return Err("staff cookie names a Domain".into());
             }
             self.secrets.push(session.clone());
         }
@@ -270,7 +273,7 @@ impl Flow<'_> {
     }
 
     /// A new Product account with a password and a principal (one mailed code for the address).
-    fn product_principal(
+    pub(super) fn product_principal(
         &mut self,
         email: &str,
         username: &str,
@@ -314,7 +317,7 @@ impl Flow<'_> {
         )?;
         let principal = provisioned.json()["principal_id"]
             .as_str()
-            .ok_or_else(|| format!("provision: {}", provisioned.body))?
+            .ok_or("provisioning returned no principal id")?
             .to_string();
         Ok((client, principal))
     }

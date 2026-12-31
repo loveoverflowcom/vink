@@ -369,10 +369,11 @@ pub enum ApiLiveScenario {
     TwoFactor,
     NotificationsGateway,
     NotificationsWebPush,
+    BotLifecycle,
 }
 
 impl ApiLiveScenario {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::All,
         Self::IdentityRpc,
         Self::StaffSession,
@@ -381,10 +382,11 @@ impl ApiLiveScenario {
         Self::TwoFactor,
         Self::NotificationsGateway,
         Self::NotificationsWebPush,
+        Self::BotLifecycle,
     ];
 
     // Run the last-seat check before any other scenario can add an Admin.
-    pub const CONCRETE: [Self; 7] = [
+    pub const CONCRETE: [Self; 8] = [
         Self::TwoFactor,
         Self::IdentityRpc,
         Self::StaffSession,
@@ -392,6 +394,7 @@ impl ApiLiveScenario {
         Self::GoogleSignIn,
         Self::NotificationsGateway,
         Self::NotificationsWebPush,
+        Self::BotLifecycle,
     ];
 
     pub fn name(self) -> &'static str {
@@ -404,6 +407,7 @@ impl ApiLiveScenario {
             Self::TwoFactor => "two-factor",
             Self::NotificationsGateway => "notifications-gateway",
             Self::NotificationsWebPush => "notifications-web-push",
+            Self::BotLifecycle => "bot-lifecycle",
         }
     }
 
@@ -452,6 +456,9 @@ impl ApiLiveScenario {
             Self::NotificationsGateway => {
                 "real vink-app serve-api + vink-identity + vink-worker + vink-notifications: authenticated bot submission, Unix sockets, relay, Gateway badge/list/Seen/Read and recovery gate"
             }
+            Self::BotLifecycle => {
+                "real vink-app serve-api + vink-identity + vink-worker + vink-notifications: #1297 bot lifecycle, editorial rejection, Admin escalation, Moderator withdrawal of r1 beside pending r2, suspension, token rotation, zero evaluator jobs under mock/hybrid/manual, two-token Vietnam midnight quota and Staff member bot refusal"
+            }
         }
     }
 
@@ -477,7 +484,10 @@ impl ApiLiveScenario {
     pub fn needs_notifications(self) -> bool {
         matches!(
             self,
-            Self::All | Self::NotificationsGateway | Self::NotificationsWebPush
+            Self::All
+                | Self::NotificationsGateway
+                | Self::NotificationsWebPush
+                | Self::BotLifecycle
         )
     }
 }
@@ -736,6 +746,9 @@ fn planned_checks(scope: ApiVerifyScope, filter: Option<&str>) -> Vec<PlannedChe
                         "vink-app (serve-api) + vink-identity + vink-worker + vink-notifications".into()
                     }
                     ApiLiveScenario::NotificationsWebPush => "vink-app (serve-api) + vink-identity + vink-notifications".into(),
+                    ApiLiveScenario::BotLifecycle => {
+                        "vink-app (serve-api) + vink-identity + vink-worker + vink-notifications".into()
+                    }
                     ApiLiveScenario::All => unreachable!(),
                 },
                 command: format!(
@@ -1555,6 +1568,9 @@ fn execute_live(scenario: ApiLiveScenario, env: &Env, outcomes: &mut Vec<StepOut
             ApiLiveScenario::NotificationsWebPush => {
                 identity::verify_live_push(&id_scratch, &notif_scratch)
             }
+            ApiLiveScenario::BotLifecycle => {
+                identity::verify_live_bot_lifecycle(&id_scratch, &notif_scratch)
+            }
             ApiLiveScenario::All => unreachable!(),
         };
         match result {
@@ -1746,7 +1762,7 @@ pub fn redact_sensitive(input: &str) -> String {
     text = redact_prefix_tokens(&text, "postgres://", "<redacted-db-url>");
     text = redact_prefix_tokens(&text, "postgresql://", "<redacted-db-url>");
     // 2. Redact Vink opaque tokens and challenge handles.
-    for prefix in ["vink_s1_", "vink_t1_", "vink_c1."] {
+    for prefix in ["vink_s1_", "vink_t1_", "vink_a1_", "vink_c1."] {
         text = redact_prefix_tokens(&text, prefix, "<redacted-token>");
     }
     // 3. Redact sensitive JSON string fields.
@@ -2349,11 +2365,33 @@ mod tests {
     }
 
     #[test]
+    fn bot_lifecycle_requires_all_four_binaries_in_the_live_plan() {
+        let bot = ApiVerifyScope::Live(ApiLiveScenario::BotLifecycle);
+        assert_eq!(
+            bot.artifacts(),
+            vec![
+                Artifact::App,
+                Artifact::Identity,
+                Artifact::Worker,
+                Artifact::Notifications,
+            ]
+        );
+        assert!(bot.services().contains(&Service::Identity));
+        assert!(bot.services().contains(&Service::App));
+        assert!(bot.services().contains(&Service::Worker));
+        assert!(bot.services().contains(&Service::Notifications));
+        assert!(bot.migrations().contains(&"Identity scratch"));
+        assert!(bot.migrations().contains(&"App scratch"));
+        assert!(bot.migrations().contains(&"Notifications scratch"));
+    }
+
+    #[test]
     fn redaction_strips_cookies_passwords_tokens_otps_and_db_urls() {
         let sample = "\
 Set-Cookie: __Host-vink_staff_session=vink_t1_abcdef123456; Path=/; Secure; HttpOnly\n\
 Cookie: __Host-vink_session=vink_s1_xyz789; __Host-vink_staff_sign_in=vink_c1.0123456789abcdef0123456789abcdef.topsecret\n\
 Authorization: Bearer vink_s1_bearer999\n\
+bot_token=vink_a1_botsecret123456\n\
 X-Vink-Code: 482910\n\
 body={\"username\":\"admin\",\"password\":\"mat-khau-bi-mat\",\"code\":\"482910\",\"credential\":\"vink_t1_raw\"}\n\
 url=postgres://vink:db-pass-secret-only@127.0.0.1:5432/vink_scratch_app\n";
@@ -2361,6 +2399,7 @@ url=postgres://vink:db-pass-secret-only@127.0.0.1:5432/vink_scratch_app\n";
         for secret in [
             "vink_t1_abcdef123456",
             "vink_s1_xyz789",
+            "vink_a1_botsecret123456",
             "vink_c1.0123456789abcdef0123456789abcdef.topsecret",
             "topsecret",
             "vink_s1_bearer999",

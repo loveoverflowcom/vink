@@ -24,6 +24,7 @@ use super::{Run, expect, request, sql};
 use crate::lifecycle;
 
 mod automation_edge;
+mod bot_lifecycle;
 mod external_unlink;
 mod google_sign_in;
 mod password_cutover;
@@ -45,7 +46,7 @@ impl Reply {
         let status = head
             .get(9..12)
             .and_then(|code| code.parse().ok())
-            .ok_or_else(|| format!("not an HTTP response: {raw:?}"))?;
+            .ok_or("not an HTTP response")?;
         let cookies = head
             .lines()
             .filter_map(|line| {
@@ -99,8 +100,8 @@ impl Reply {
             Ok(())
         } else {
             Err(format!(
-                "{what}: expected {status} with `{needle}`, got {}: {}",
-                self.status, self.body
+                "{what}: expected HTTP {status} and matching body, got HTTP {}",
+                self.status
             ))
         }
     }
@@ -220,7 +221,7 @@ impl Flow<'_> {
             }
             if std::time::Instant::now() > deadline {
                 return Err(format!(
-                    "no code was delivered for challenge {id} within {limit:?}"
+                    "no code was delivered for the challenge within {limit:?}"
                 ));
             }
             std::thread::sleep(Duration::from_millis(50));
