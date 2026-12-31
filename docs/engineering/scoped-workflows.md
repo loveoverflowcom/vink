@@ -486,11 +486,14 @@ và package. [Ranh giới Web/Preview](web-preview-boundary.md) ghi chi tiết.
 
 ## Diễn tập phiên bản hai bước
 
-`two-factor` chạy độc lập hoặc trong `all`. Cần Python 3, curl và psql trên PATH, PostgreSQL
-loopback riêng như các kịch bản live khác. Trình kiểm tạo hai DB scratch, khóa tạm, issuer
-Google cục bộ, App API và Identity native. Riêng bước đặt lại mật khẩu dùng hai chương trình
-`examples/*-reset-fixture` với handler, kho PostgreSQL và hộp thư cục bộ thật. Không bật đường
-reset trong binary phục vụ. Xem [curl](../api/curl-examples.md).
+`two-factor` chạy độc lập hoặc trong `all`. Không lane hay CI nào gọi kịch bản này, nên planner
+liệt kê nó ở mục việc chạy tay khi diff chạm mã bước hai. Trình kiểm gửi GET không kèm `Origin`,
+đúng như trình duyệt.
+
+Cần Python 3, curl và psql trên PATH, PostgreSQL loopback riêng như các kịch bản live khác.
+Trình kiểm tạo hai DB scratch, khóa tạm, issuer Google cục bộ, App API và Identity native.
+Riêng bước đặt lại mật khẩu dùng hai chương trình `examples/*-reset-fixture` với handler, kho
+PostgreSQL và hộp thư cục bộ thật. Không bật đường reset trong binary phục vụ. Xem [curl](../api/curl-examples.md).
 
 Để thử cả tương thích hai chiều, lùi và phục hồi, cần thêm pg_dump cùng major và bản cũ
 ngay trước migration #1467. Chạy từ gốc repo trên checkout sạch, đặt `VINK_TEST_DATABASE_URL`

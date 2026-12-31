@@ -197,7 +197,7 @@ Cookie challenge và mã email · 202 vink.product.factor.v1.Required khi cần 
 
 ## `GET /api/v1/auth/two-factor`
 
-Trạng thái, số mã còn lại, loại bằng chứng và cờ thiết lập · Origin, cookie Product.
+Trạng thái, số mã còn lại, loại bằng chứng và cờ thiết lập · cookie Product, từ chối Origin lạ.
 
 - `product.auth.two_factor.status` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors.rs)
 - Bộ lọc test: `management_is_private_origin_bound_and_flag_only_gates_setup`
@@ -213,7 +213,7 @@ Tắt sau hai bằng chứng · Origin, cookie Product.
 
 ## `GET /api/v1/auth/two-factor/recovery`
 
-Xem mốc chờ bằng phiên hoặc lượt chờ Product · Origin, giới hạn theo mạng.
+Xem mốc chờ bằng phiên hoặc lượt chờ Product · từ chối Origin lạ, giới hạn theo mạng.
 
 - `product.auth.two_factor.recovery.status` · auth · KEEP · [mã nguồn](../../services/vink-app/src/http/auth/factors/recovery.rs)
 - Bộ lọc test: `recovery_routes_refuse_untrusted_or_unavailable_proofs`

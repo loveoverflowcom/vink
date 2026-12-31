@@ -443,6 +443,21 @@ const EMPTY_ARTWORK_DIR: &str = "apps/vink-web/assets/empty/";
 const EDGE_WORKER: &str = "infra/cloudflare/production/worker.mjs";
 const EDGE_WORKER_TEST: &str = "infra/cloudflare/production/worker.test.mjs";
 const CANONICAL_URL_FIXTURES: &str = "docs/architecture/canonical-urls-fixtures.json";
+/// Second factor across the real App and Identity (#1468, #1470). Only this live scenario runs the
+/// harness and both reset fixtures, and no lane or CI job calls it.
+pub const TWO_FACTOR_LIVE: &str =
+    "verify api live --scenario two-factor on a scratch PostgreSQL (no lane or CI job runs it)";
+pub const TWO_FACTOR_SOURCES: [&str; 9] = [
+    "services/vink-app/examples/reset_fixture.rs",
+    "services/vink-app/src/http/auth/factors",
+    "services/vink-app/src/identity/client/factor",
+    "services/vink-identity/examples/reset_fixture.rs",
+    "services/vink-identity/src/accounts/factors",
+    "services/vink-identity/src/factor_keys.rs",
+    "services/vink-identity/src/http/factor",
+    "services/vink-identity/src/totp.rs",
+    "xtask/src/identity/two_factor.py",
+];
 /// Leptos host of the Preview app (`apps/vink-preview`, #552).
 const PREVIEW_DIR: &str = "apps/vink-preview/leptos/";
 /// Gradle projects of `ui-preview cmp verify` (packages/ui-system/cmp/settings.gradle.kts maps
@@ -727,6 +742,13 @@ pub fn classify(sel: &mut Selection, g: &Graph, path: &str, includers: &[String]
         sel.owner(path, "agent search scope");
         sel.add("verify static repo", "agent search and edit rules", path);
         return;
+    }
+    if TWO_FACTOR_SOURCES.iter().any(|s| path.starts_with(s)) {
+        sel.manual(
+            TWO_FACTOR_LIVE,
+            "second factor across the real App and Identity processes",
+            path,
+        );
     }
     let mut claimed = false;
     if crate::checks::retired_documentation_root(path) {

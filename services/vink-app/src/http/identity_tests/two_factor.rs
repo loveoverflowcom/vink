@@ -637,8 +637,9 @@ async fn management_is_private_origin_bound_and_flag_only_gates_setup() {
                     ("cookie", "__Host-vink_staff_session=vink_t1_staff"),
                 ],
                 vec![STAFF, cookie],
-                vec![cookie],
+                vec![("origin", "null"), cookie],
                 vec![ORIGIN, ORIGIN, cookie],
+                vec![ORIGIN, STAFF, cookie],
                 vec![ORIGIN, cookie, cookie],
             ] {
                 let (s, h, _) = call(&server.app, method, &route, &headers, body).await;
@@ -646,6 +647,15 @@ async fn management_is_private_origin_bound_and_flag_only_gates_setup() {
                 assert_eq!(h[header::CACHE_CONTROL], "no-store");
             }
             assert_eq!(server.script.calls.lock().unwrap().len(), before);
+            // A browser omits `Origin` on a same-origin GET, never on a write.
+            let (s, h, _) = call(&server.app, method, &route, &[cookie], body).await;
+            assert_eq!(h[header::CACHE_CONTROL], "no-store");
+            let read = method == "GET";
+            assert_eq!(s, if read { 200 } else { 403 }, "{method} {route}");
+            assert_eq!(
+                server.script.calls.lock().unwrap().len(),
+                before + usize::from(read)
+            );
             let (s, h, b) = call(&server.app, method, &route, &[ORIGIN, cookie], body).await;
             assert_eq!(s, status, "{route}");
             assert_eq!(h[header::CACHE_CONTROL], "no-store");
@@ -739,7 +749,7 @@ async fn recovery_routes_refuse_untrusted_or_unavailable_proofs() {
             let before = server.script.calls.lock().unwrap().len();
             for h in [
                 vec![STAFF, cookie],
-                vec![cookie],
+                vec![ORIGIN, ORIGIN, cookie],
                 vec![ORIGIN, cookie, ("authorization", "Bearer invalid")],
                 vec![ORIGIN],
             ] {
@@ -748,6 +758,17 @@ async fn recovery_routes_refuse_untrusted_or_unavailable_proofs() {
                 assert_eq!(h[header::CACHE_CONTROL], "no-store");
             }
             assert_eq!(server.script.calls.lock().unwrap().len(), before);
+            // A browser omits `Origin` on a same-origin GET, never on a write.
+            server.select("active");
+            let (s, _, _) = call(&server.app, method, &path, &[cookie], body).await;
+            let read = method == "GET";
+            assert_eq!(s, if read { 200 } else { 403 }, "{method} {path}");
+            let rpc: &[&str] = if read {
+                &["/identity/v1/second-factor/recovery", "status"]
+            } else {
+                &[]
+            };
+            assert_eq!(&server.script.calls.lock().unwrap()[before..], rpc);
             for (name, status) in [
                 ("invalid", 422),
                 ("closed", 409),

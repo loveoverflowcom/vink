@@ -127,6 +127,7 @@ GitHub Actions artifact; cấu hình CI không tự là bằng chứng một run
 | `VINK_DEV_PRINCIPAL` | không có | Principal fixture; chỉ khi `local` và loopback |
 | `VINK_AUTH_SIGN_IN` | `disabled` ở production | Mở đăng nhập ([auth operations](../domains/accounts/authentication-operations.md)) |
 | `VINK_AUTH_GOOGLE` | `disabled` ở mọi profile | Mở route Google của Product. Cần `VINK_AUTH_SIGN_IN=enabled`, `VINK_IDENTITY_SOCKET` và Identity đã cấu hình Google ([đặc tả](../domains/accounts/google-sign-in.md#cấu-hình)) |
+| `VINK_AUTH_TWO_FACTOR` | `disabled` ở mọi profile | Cho bật mới và đổi ứng dụng xác thực. Tắt không bỏ bước hai của tài khoản đã bật. Identity cần tệp khóa TOTP ([quy trình](../domains/accounts/authentication-operations.md#totp-và-mã-dự-phòng-ở-identity-1467)) |
 | `VINK_AUTOMATION` | `disabled` ở mọi profile | Nhận token bot ở API Product. Cần `VINK_IDENTITY_SOCKET`. Không bật ở môi trường nào trước khi [#1297](https://github.com/loveoverflowcom/vink/issues/1297) đạt ([cách App xử lý](../domains/accounts/bot-accounts.md#app-xử-lý-token-bot)) |
 | `VINK_STAFF_ORIGIN` | không có (không có route Staff) | Cửa quản trị nền tảng trên host khác Product ([phiên Staff](../domains/accounts/staff-session.md)) |
 | `VINK_STAFF_SIGN_IN` | `enabled` ở local, `disabled` ở production | Cho phép tạo phiên Staff mới; đọc phiên và đăng xuất không phụ thuộc |
