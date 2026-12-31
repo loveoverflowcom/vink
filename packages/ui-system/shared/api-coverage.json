@@ -1104,7 +1104,7 @@
       {
         "owner": "apps/vink-web/src/account/forms/deletion.rs",
         "reason": "Bố cục theo cỡ chữ và trạng thái phiên tài khoản.",
-        "families": ".vk-account-setting"
+        "families": "#account-deletion-dialog .vk-account-setting .vk-deletion-methods"
       },
       {
         "owner": "apps/vink-web/src/account/forms/email.rs",

@@ -184,7 +184,7 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
         for (i, line) in text.lines().enumerate() {
             if guest_auth && line.split("//").next().unwrap_or("").contains("AuthTonal") {
                 problems.push(format!(
-                    "{}:{}: guest Auth fields use Underline (#952); AuthTonal belongs to deletion",
+                    "{}:{}: guest Auth fields use Underline (#952); AuthTonal has no product caller",
                     relative.display(),
                     i + 1
                 ));

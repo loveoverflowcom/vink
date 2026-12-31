@@ -215,7 +215,7 @@ Nguồn của nhóm hành động là `GuestAuth` và [Button](../../../packages
 CSS Auth giới hạn hình học trong `.vk-auth-entry`; Filled, Tonal, Text và focus dùng recipe chung.
 Trang Tôi và Reader dùng `Underline` cho đăng nhập, đăng ký, mã email, khôi phục và
 bút danh. Phép kiểm giao diện đo tương phản của đường đáy với nền trang hoặc dialog
-ở cả hai theme. Form xóa tài khoản dùng `AuthTonal` và vành focus/lỗi theo #848.
+ở cả hai theme. Form xóa tài khoản dùng cùng ô `Underline`, trong popup.
 Reader giữ native `dialog` với CSS sheet.
 Điểm vào xóa Active thuộc Quản lý tài khoản (`/settings/account`, #718). Hồ sơ bị đình chỉ
 giữ liên kết hỗ trợ. Người đã đăng xuất dùng đường dẫn chuyên biệt hoặc Quản lý tài khoản.

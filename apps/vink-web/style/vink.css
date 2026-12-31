@@ -420,6 +420,35 @@ a {
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] { color: var(--vk-disabled-content); }
 .vk-account-setting-action > .vk-ui-button[data-state="disabled"] .vk-ui-icon { color: inherit; }
 .vk-account-setting .vk-account-form { margin-block-start: var(--vk-space-2); }
+/* Account deletion uses the sign-in card as its popup. */
+#account-deletion-dialog {
+  --vk-overlay-gutter: var(--vk-space-8);
+  --vk-action-tonal-container: var(--vk-surface-container-high);
+  --vk-action-tonal-content: var(--vk-on-secondary-container);
+  inline-size: min(440px, calc(100% - 2 * var(--vk-overlay-margin)));
+  background-color: var(--vk-surface-container-low);
+}
+@media (max-width: 759px) {
+  #account-deletion-dialog { --vk-overlay-gutter: 20px; }
+  #account-deletion-dialog .vk-ui-dialog__panel { padding-block: var(--vk-space-6); }
+}
+#account-deletion-dialog :is(.vk-ui-dialog__panel, .vk-account-form) { gap: var(--vk-space-4); }
+#account-deletion-dialog .vk-account-form { inline-size: 100%; margin-block-start: 0; }
+#account-deletion-dialog .vk-account-form p { margin: 0; }
+#account-deletion-dialog .vk-ui-field + .vk-ui-field { margin-block-start: var(--vk-space-1); }
+#account-deletion-dialog .vk-ui-dialog__title {
+  font: var(--vk-type-page-title-weight) var(--vk-type-page-title-size)/var(--vk-type-title-line-height) var(--vk-font-ui);
+}
+#account-deletion-dialog .vk-ui-dialog__context { color: var(--vk-on-surface); }
+#account-deletion-dialog .vk-ui-dialog__actions { padding-block-start: 0; }
+/* The two method labels line up with the fields; every other action fills the card. */
+#account-deletion-dialog .vk-deletion-methods { margin-inline-start: calc(-1 * var(--vk-space-3)); }
+#account-deletion-dialog :is(form, .vk-ui-dialog__actions) .vk-ui-action:has(> .vk-ui-button) {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  align-items: stretch;
+}
+#account-deletion-dialog :is(form, .vk-ui-dialog__actions) .vk-ui-action > .vk-ui-button { min-block-size: 48px; }
 .vk-account-email-value { min-block-size: 1lh; }
 .vk-account-email-value .vk-pending-read {
   display: flex;

@@ -1788,7 +1788,7 @@ async function deletionLayout(page, check, guest) {
         await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
         await page.waitFor(APPEARANCE_SETTLED, 'deletion appearance settles');
         check(await page.eval(`(() => {
-          const form = document.querySelector('#delete-account-form');
+          const form = document.querySelector('#account-deletion-dialog');
           return form.scrollWidth <= form.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 &&
             [...form.querySelectorAll('button,input')].every(el => {
               const r = el.getBoundingClientRect();
@@ -1800,21 +1800,19 @@ async function deletionLayout(page, check, guest) {
           await checkKeyboardPath(page, check, stops, scene);
         }
         if (scale === 200 || width === 390) {
-          // The page introduction can fill the viewport. Capture the proof itself.
+          // Enlarged text can scroll the popup. Capture the proof itself.
           const fields = ['#account-delete-password', '#confirm-account-deletion-password'];
           if (guest) fields.unshift('#account-delete-password-email');
           const visible = await page.eval(`(() => {
             document.querySelector('#account-delete-password').scrollIntoView({ block: 'center', behavior: 'instant' });
-            const bar = document.querySelector('#bottom-navigation');
-            const bottom = bar?.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
             return ${JSON.stringify(fields)}.every(selector => {
               const el = document.querySelector(selector);
               const r = el.getBoundingClientRect();
-              return r.top >= 0 && r.bottom <= bottom + 1 &&
+              return r.top >= 0 && r.bottom <= innerHeight + 1 &&
                 el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
             });
           })()`);
-          check(visible, `AC-08 ${scene} deletion fields and submit are visible above navigation`);
+          check(visible, `AC-08 ${scene} deletion fields and submit are visible in the popup`);
           await page.capture(scene, {
             scenario: 'account-deletion', textScale: scale, requiredTargets: fields,
             textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only',
@@ -1828,6 +1826,29 @@ async function deletionLayout(page, check, guest) {
     await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(font)}`);
     await page.viewport(w, h);
   }
+}
+
+// The proof is a modal popup: one tonal trigger opens it, and only Hủy or Escape leaves it.
+async function deletionPopup(page, check) {
+  const opened = `${q('#account-deletion-dialog')}.matches(':modal')`;
+  check(await page.eval(`(() => {
+    const open = ${q('#open-account-deletion')}, cancel = ${q('#cancel-account-deletion')};
+    return ${opened} && open.classList.contains('vk-ui-button--tonal') && Boolean(open.querySelector('.vk-ui-icon')) &&
+      open.getAttribute('aria-haspopup') === 'dialog' && cancel.classList.contains('vk-ui-button--tonal') &&
+      ${q('#account-deletion-dialog')}.querySelectorAll('.vk-ui-field--underline').length === 2;
+  })()`), 'a tonal trigger with a warning icon opens the deletion popup');
+  await fill(page, '#account-delete-password', 'giu-lai-khi-bam-ngoai');
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x: 4, y: 4, button: 'left', clickCount: 1 });
+  }
+  check(await page.eval(`${opened} && ${q('#account-delete-password')}.value === 'giu-lai-khi-bam-ngoai'`),
+    'an outside click keeps the deletion popup and its input');
+  await page.key('Escape');
+  await page.waitFor(`!${q('#delete-account-form')} && !${opened} && document.activeElement?.id === 'open-account-deletion'`,
+    'Escape closes the deletion popup and restores focus');
+  await page.click('#open-account-deletion');
+  await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title' && ${q('#account-delete-password')}?.value === ''`,
+    'the reopened deletion popup starts empty');
 }
 
 export async function accountDeletion(page, { args, check, openPage }) {
@@ -1851,8 +1872,9 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.goto(base + deletePath);
   await page.waitFor(`${q('#page-account-deletion')} && ${q('#open-account-deletion')}`, '#848 signed-out deletion stays available outside Auth');
   await page.click('#open-account-deletion');
-  await page.waitFor(`document.activeElement?.id === 'account-deletion-warning' && ${q('#account-delete-password-email')} && ${q('#account-delete-password')}`,
+  await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title' && ${q('#account-delete-password-email')} && ${q('#account-delete-password')}`,
     'AC-05 signed-out deletion shows Email and Password and focuses warning');
+  await deletionPopup(page, check);
   await deletionLayout(page, check, true);
   await fill(page, '#account-delete-password-email', ownerEmail);
   await fill(page, '#account-delete-password', SECRET_A);
@@ -1862,7 +1884,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.click('#account-delete-with-password');
   await page.waitFor(`${q('#account-delete-password-email')}?.value === '' && ${q('#account-delete-password')}?.value === ''`,
     'deletion never restores a cleared address or a password after changing methods');
-  await page.eval(`${q('#delete-account-form')}.querySelectorAll('button').forEach(button => { if (button.textContent.trim() === 'Hủy') button.focus(); })`);
+  await page.eval(`${q('#cancel-account-deletion')}.focus()`);
   await page.key('Enter');
   await page.waitFor(`!${q('#delete-account-form')} && document.activeElement?.id === 'open-account-deletion'`, 'Cancel dismisses proof and restores focus');
   check((await read(page, '/api/v1/auth/session')).data.state === 'anonymous', 'dedicated guest page grants no session');
@@ -1918,7 +1940,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
     await ordinary('#718 Quản lý tài khoản mounts no proof controls before Xóa tài khoản');
     await goToDeletion('#account-deletion-link');
     await page.click('#open-account-deletion');
-    await page.waitFor(`document.activeElement?.id === 'account-deletion-warning'`, 'explicit opening focuses the warning');
+    await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title'`, 'explicit opening focuses the warning');
     await deletionLayout(page, check, false);
     check(await page.eval(`!${q('#account-delete-password-email')} && Boolean(${q('#account-delete-password')})`),
       'AC-05 signed-in deletion shows only Password');

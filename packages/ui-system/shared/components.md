@@ -539,7 +539,8 @@ Responsive & Accessibility: cùng cấu trúc ở 320/390/834/1440 CSS px và ch
 | Khám phá — Tìm tác giả | [discovery.rs](../../../apps/vink-web/src/pages/discovery.rs), [author_discovery.rs](../../../apps/vink-web/src/pages/author_discovery.rs) | **Keep** | Phạm vi tác giả dùng chung `#public-query`. Giữ Back, focus, phân trang và kết quả theo phiên |
 | Editor chính & Comment composer | [desk.rs](../../../apps/vink-web/src/pages/desk.rs) (`#draft-title`), [editor.rs](../../../apps/vink-web/src/editor.rs), [compact.rs](../../../apps/vink-web/src/pages/discussion/compact.rs) | **Excluded** | Ngoại lệ bắt buộc bảo vệ mặt viết, CodeMirror 6 và ô soạn nhận xét |
 | Product Auth | [Form Tài khoản và Reader](../../../apps/vink-web/src/account/forms.rs) | **Underline (#952)** | Đăng nhập, đăng ký, mã email, khôi phục và bút danh dùng nhãn cố định và đường đáy chung. |
-| Xóa tài khoản và Cài đặt giao diện | [Xóa tài khoản](../../../apps/vink-web/src/account/forms/deletion.rs), [Giao diện](../../../apps/vink-web/src/appearance.rs) | **Giữ kiểu riêng** | Xác nhận xóa dùng `AuthTonal` theo #848. Giao diện dùng `RadioGroup`. |
+| Xóa tài khoản | [Xóa tài khoản](../../../apps/vink-web/src/account/forms/deletion.rs) | **Migrate** → `FieldVariant::Underline` (31/12/2026) | Form mở trong `Dialog`, cùng ô nhập với đăng nhập. `AuthTonal` không còn màn sản phẩm nào gọi, chỉ có mẫu trong Preview. |
+| Cài đặt giao diện | [Giao diện](../../../apps/vink-web/src/appearance.rs) | **Giữ kiểu riêng** | Dùng `RadioGroup`. |
 
 ```text
 LayoutSpec: R1-PR2 Product Web adoption (selected, #921)
