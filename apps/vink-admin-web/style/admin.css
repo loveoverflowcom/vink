@@ -3003,8 +3003,8 @@ body {
   }
 }
 
-/* The count is the label of the rows, 16px from both neighbours: the region below already
-   keeps 12px for its progress line and the first row adds 4px. */
+/* The count is the label of the rows, 20px above them: the region below already keeps 12px for
+   its progress line and the first row adds 8px. */
 .vk-admin-queue-count {
   margin: 0 0 calc(-1 * var(--vk-space-4));
   color: var(--vk-on-surface);
@@ -3036,7 +3036,7 @@ body {
   overflow-wrap: anywhere;
 }
 
-.vk-admin-queue__item:first-child > .vk-admin-work-card { padding-block-start: var(--vk-space-1); }
+.vk-admin-queue__item:first-child > .vk-admin-work-card { padding-block-start: var(--vk-space-2); }
 
 .vk-admin-work-card:hover .vk-admin-work-card__title {
   text-decoration: underline;

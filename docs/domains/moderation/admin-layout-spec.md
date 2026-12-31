@@ -591,7 +591,7 @@ Phần dưới đây thắng bộ ảnh 03 và phần cấu hình trong LayoutSp
 - **Phân cấp phần đầu:** tab đang chọn dùng `primary-container`; ô tìm cao 56 px chiếm phần rộng còn lại; chip nghỉ dùng `surface-container-high`,
   chip đang chọn dùng `primary-container` và dấu ✓ thay icon. Ba tab và ba chip đều có icon. Khi cuộn tới, vùng này cách mép trên `--vk-space-6`.
 - **Số lượng:** `#mod-summary` ghi số hàng đang hiện, thêm “+” khi còn trang chưa tải (“25+ tác phẩm”, “32 tác phẩm”). Danh sách rỗng hoặc lỗi thì ẩn dòng này.
-  Dòng này là nhãn của danh sách: `type.label` màu `on-surface`, cách hàng đầu 16 px.
+  Dòng này là nhãn của danh sách: `type.label` màu `on-surface`, cách hàng đầu 20 px.
   Phạm vi của ô tìm nằm trong tên đọc “Lọc nhanh trong các mục đã tải” và trong thông báo không khớp.
 - **Hàng phẳng** theo [hàng bài của Product](../discovery/work-list-design.md): không nền thẻ, nét 1 px `outline-variant` giữa các hàng, nhan đề `type.card-title`,
   trích đoạn tối đa hai dòng, bút danh `type.label`. Ba tab dùng chung `QueueRow`. Hàng Nhận xét và Phản đối không ghi phiên bản hay mã bản gửi; trang chi tiết vẫn có.
