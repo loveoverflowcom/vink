@@ -13,12 +13,13 @@ use super::shared::{
     ActionNotice, ActionNoticeView, AskDialog, CommentHistorySection, LoadErrorView, LoadProblem,
     StaleBanner,
 };
-use super::state::{CommentLifecycle, InFlightGuard, derive_comment_lifecycle};
+use super::state::{CommentLifecycle, derive_comment_lifecycle};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CommentDecisionAction, Failure};
 use crate::ask::Ask;
 use crate::drafts::Drafts;
 use crate::feedback::FeedbackStore;
+use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CommentDialogOp {
@@ -48,23 +49,16 @@ pub fn CommentPage() -> impl IntoView {
     let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
-    let in_flight = RwSignal::new(InFlightGuard::default());
-    // A read is applied only if it is still the latest one for this page (ABA-safe).
-    let read_seq = StoredValue::new(0_u64);
+    let page = SubjectPage::new(store.session, comment_id);
 
     let drafts = Drafts::get();
     let dialog_spec = RwSignal::new(None::<Ask>);
     let dialog_op = StoredValue::new(None::<CommentDialogOp>);
 
     let load_comment = move |cid: String, clear_notice: bool| {
-        if cid.is_empty() {
-            return;
-        }
-        let Some(scope) = store.session.scope() else {
+        let Some(ticket) = page.begin_read(&cid) else {
             return;
         };
-        let seq = read_seq.get_value() + 1;
-        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if clear_notice {
@@ -74,10 +68,7 @@ pub fn CommentPage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             let hist_reply = api::get_comment_history(&cid).await;
             let pr_reply = api::get_comment_post_review(&cid).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || read_seq.get_value() != seq
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             if let Err(ref err) = hist_reply
@@ -117,7 +108,7 @@ pub fn CommentPage() -> impl IntoView {
         action_notice.set(None);
         load_error.set(None);
         dialog_spec.set(None);
-        in_flight.update(InFlightGuard::clear);
+        page.open_subject();
         load_comment(cid, true);
     });
 
@@ -127,21 +118,31 @@ pub fn CommentPage() -> impl IntoView {
         });
     };
 
-    let finish_write = move |cid: String, result: Result<String, Failure>, close_dialog: bool| {
+    // Closes the write. Its page shows the outcome; a page left meanwhile only loses the queue row
+    // and what was sent.
+    let finish_write = move |write: SubjectWrite,
+                             result: Result<String, Failure>,
+                             close_dialog: bool| {
+        let landed = page.land(&write, &result);
+        if result.is_ok() && landed != Landed::Dropped {
+            store.evict_comment(write.subject());
+            drafts.forget_dialogs(&place(write.subject()));
+        }
+        if landed != Landed::Here {
+            return;
+        }
         if close_dialog {
             dialog_spec.set(None);
         }
         match result {
             Ok(msg) => {
                 stale.set(false);
-                store.evict_comment(&cid);
-                drafts.forget_dialogs(&place(&cid));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
                     message: msg,
                     reconcile: false,
                 }));
-                load_comment(cid, false);
+                load_comment(write.subject().to_owned(), false);
             }
             Err(err) if err.ends_session() => {
                 store.session.refused(&err);
@@ -170,25 +171,16 @@ pub fn CommentPage() -> impl IntoView {
 
     let run_approve = move |expected_version: i64| {
         let cid = comment_id.get_untracked();
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&cid) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&cid));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         leptos::task::spawn_local(async move {
             let reply =
                 api::decide_comment(&cid, expected_version, CommentDecisionAction::Approve, None)
                     .await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
             let mapped = reply.map(|_| "Đã duyệt nhận xét.".to_owned());
-            finish_write(cid, mapped, false);
+            finish_write(write, mapped, false);
         });
     };
 
@@ -197,12 +189,9 @@ pub fn CommentPage() -> impl IntoView {
         let Some(op) = dialog_op.get_value() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&cid) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&cid));
-        let Some(ticket) = ticket else { return };
         leptos::task::spawn_local(async move {
             let reply = match op {
                 CommentDialogOp::Reject { expected_version } => api::decide_comment(
@@ -232,17 +221,11 @@ pub fn CommentPage() -> impl IntoView {
                         .map(|_| "Đã khôi phục nhận xét.".to_owned())
                 }
             };
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
-            finish_write(cid, reply, true);
+            finish_write(write, reply, true);
         });
     });
 
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let busy = page.busy();
     let locked = Signal::derive(move || stale.get() || busy.get());
 
     let btn_state = Signal::derive(move || {

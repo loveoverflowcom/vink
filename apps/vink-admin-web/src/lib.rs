@@ -29,6 +29,7 @@ mod pages;
 mod reauth;
 pub mod session;
 mod sign_in;
+mod subject;
 mod system;
 
 use pages::GROUPS;

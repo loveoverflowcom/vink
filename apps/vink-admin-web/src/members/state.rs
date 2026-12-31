@@ -1,36 +1,19 @@
 //! Pure state machines for `/members`, `/members/:principal_id`, and
 //! `/members/:principal_id/last-seat`: the list read (fenced by the `ReadOwner` shared with
-//! Product Web, #933), in-flight write gate, reauth replay validity, and the multi-step
-//! last-seat challenge lifecycle.
+//! Product Web, #933), reauth replay validity, and the multi-step last-seat challenge lifecycle.
 
 use vink_read_lifecycle::{Intent, ReadOwner};
 use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
 
 use crate::api::{self, Failure};
 use crate::ask::Ask;
+pub use crate::subject::{SubjectReads, begin_subject_read};
 
 /// Maximum `GrantNote` length accepted by the App (`services/vink-app`).
 pub const MAX_REASON: usize = 200;
 
 /// Read ticket of the member list: the shared owner's ticket, scoped by the trimmed query.
 pub type ReadTicket = vink_read_lifecycle::ReadTicket<String>;
-
-/// Profile and last-seat reads answer for one principal under one Staff session. The shared
-/// `ReadOwner` (#933) lets only the newest read for that pair commit: a reload after a write,
-/// another principal or a new session generation fences every earlier answer.
-pub type SubjectReads = ReadOwner<(String, String)>;
-pub type SubjectTicket = vink_read_lifecycle::ReadTicket<(String, String)>;
-
-/// Start a head read for `principal_id` in `session_scope`, superseding any earlier one.
-/// `None` only once the owner is disposed.
-pub fn begin_subject_read(
-    reads: &mut SubjectReads,
-    session_scope: &str,
-    principal_id: &str,
-) -> Option<SubjectTicket> {
-    reads.change_scope((session_scope.to_owned(), principal_id.to_owned()));
-    reads.begin(Intent::Refresh, None)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReadOutcome {
@@ -466,52 +449,6 @@ impl Action {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WriteTicket {
-    seq: u64,
-    pub subject: String,
-    pub action: Action,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct InFlight {
-    next: u64,
-    open: Option<WriteTicket>,
-}
-
-impl InFlight {
-    pub fn begin(&mut self, subject: &str, action: Action) -> Option<WriteTicket> {
-        if self.open.is_some() {
-            return None;
-        }
-        self.next += 1;
-        let ticket = WriteTicket {
-            seq: self.next,
-            subject: subject.into(),
-            action,
-        };
-        self.open = Some(ticket.clone());
-        Some(ticket)
-    }
-
-    pub fn busy(&self) -> bool {
-        self.open.is_some()
-    }
-
-    pub fn finish(&mut self, ticket: &WriteTicket) -> bool {
-        if self.open.as_ref() == Some(ticket) {
-            self.open = None;
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.open = None;
-    }
-}
-
 /// The authority the Admin saw when confirming.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seen {
@@ -915,17 +852,6 @@ mod tests {
         assert_eq!(offline.items().len(), 1);
     }
 
-    #[test]
-    fn in_flight_gate_prevents_double_submit() {
-        let mut gate = InFlight::default();
-        let first = gate.begin("p1", Action::AddSeat).expect("first write");
-        assert!(gate.busy());
-        assert_eq!(gate.begin("p1", Action::AddSeat), None);
-        assert!(gate.finish(&first));
-        assert!(!gate.finish(&first));
-        assert!(!gate.busy());
-    }
-
     /// Table 2 of #1353: six Moderator states and three seat states, their words and buttons.
     #[test]
     fn a_profile_names_nine_authority_states_and_what_can_be_done() {
@@ -1143,31 +1069,5 @@ mod tests {
             ReadOutcome::Applied
         );
         assert_eq!(list.summary(), "Không có thành viên khớp");
-    }
-
-    #[test]
-    fn subject_reads_commit_only_the_newest_read_for_principal_and_session() {
-        let mut reads = SubjectReads::new(Default::default());
-        let a1 = begin_subject_read(&mut reads, "admin/1", "a").unwrap();
-        let a2 = begin_subject_read(&mut reads, "admin/1", "a").unwrap();
-        assert!(
-            !reads.accepts(&a1),
-            "a reload after a write supersedes the earlier read"
-        );
-        assert!(reads.accepts(&a2));
-        let b = begin_subject_read(&mut reads, "admin/1", "b").unwrap();
-        assert!(
-            !reads.accepts(&a2),
-            "another principal fences the old answer"
-        );
-        let a3 = begin_subject_read(&mut reads, "admin/2", "a").unwrap();
-        assert!(
-            !reads.accepts(&b) && !reads.accepts(&a1),
-            "A -> B -> A after step-up stays fenced"
-        );
-        assert!(reads.finish(&a3));
-        assert!(!reads.accepts(&a3), "a finished read cannot commit twice");
-        reads.dispose();
-        assert!(begin_subject_read(&mut reads, "admin/2", "a").is_none());
     }
 }

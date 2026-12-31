@@ -132,6 +132,47 @@ export async function submitPublicWork(authorPage, base, title, body) {
   return { workId: work, revisionId: revId };
 }
 
+/**
+ * The router keeps a detail page mounted while its id changes. Opens `other`, then `subject`, in
+ * one document, sends a write for `subject`, goes back to `other` through the history menu and
+ * only then lets the answer arrive.
+ */
+async function answerAfterLeaving(page, { kind, tab, subject, other, ready, send, path, checkOther }) {
+  const open = async (id) => {
+    await page.waitFor(`Boolean(document.getElementById('mod-item-${kind}-${id}'))`, `${kind} ${id} listed`);
+    await page.click(`#mod-item-${kind}-${id}`);
+    await page.waitFor(`location.pathname === '/moderation/${tab}/${id}' && ${ready}`, `${kind} ${id} opens`);
+  };
+  await openQueueTab(page, process.env.VINK_STAFF_ORIGIN, tab, `hub ready for a late ${kind} answer`);
+  await page.eval('window.lateAnswerDocument = true');
+  await open(other);
+  await page.eval(`[...document.querySelectorAll('a[href="/moderation"]')].find(a => a.closest('nav') && a.checkVisibility()).click()`);
+  await page.waitFor("location.pathname === '/moderation'", 'the rail opens the hub in the same document');
+  await open(subject);
+  const wire = new Wire(page);
+  try {
+    await send(wire);
+    await wire.heldAnswer();
+    await page.eval('history.go(-2)');
+    await page.waitFor(`location.pathname === '/moderation/${tab}/${other}' && ${ready}`, `back on ${kind} ${other}`);
+    const reads = wire.requests.filter((r) => r.method === 'GET' && r.path.includes(subject)).length;
+    await wire.releaseAnswer();
+    // A later round trip, then time for whatever the answer would start.
+    await call(page, '/api/v1/staff/auth/session');
+    await page.eval('new Promise(r => setTimeout(r, 500))');
+    assert.equal(await page.eval('window.lateAnswerDocument'), true, 'the page was never reloaded');
+    assert.equal(wire.requests.filter((r) => r.method === 'GET' && r.path.includes(subject)).length, reads,
+      `${kind} ${subject} is not read again under ${other}`);
+    assert.ok(await page.eval(checkOther), `${kind} ${other} keeps its own content and actions`);
+    assert.equal(wire.count('POST', path), 1);
+    await page.eval(`[...document.querySelectorAll('a[href="/moderation"]')].find(a => a.closest('nav') && a.checkVisibility()).click()`);
+    await page.waitFor(`location.pathname === '/moderation' && Boolean(document.getElementById('mod-item-${kind}-${other}')) &&
+      !document.getElementById('mod-item-${kind}-${subject}')`, `the answered ${kind} leaves the loaded queue`);
+  } finally {
+    await wire.close();
+  }
+}
+
 export async function adminModerationPhase(page, { args, check, openPage }) {
   if (!args.outbox) throw new Error('phase admin-moderation needs --outbox');
   if (!process.env.VINK_E2E_APP_BIN) throw new Error('phase admin-moderation needs VINK_E2E_APP_BIN');
@@ -369,30 +410,57 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   // ---- AC-03: Appeal 5m step-up conclusion + Proactive work correction 5m step-up -----------
   const titleB = `[Mẫu] Kiểm duyệt #880 — Phản đối B ${stamp}`;
   const bodyB = 'Khổ thơ chờ từ chối và phản đối #880.';
-  const { workId: workB, revisionId: revB } = await submitPublicWork(author, base, titleB, bodyB);
-  // Moderator (non-admin per MOD-10) rejects workB so the author can appeal.
-  const modQueue = await call(mod, '/api/v1/moderation/works/queue');
-  const caseB = modQueue.body.find((c) => c.work_id === workB && c.revision_id === revB);
-  assert.ok(caseB, 'workB queued for non-admin moderator');
-  const cBClaim = await post(mod, `/api/v1/moderation/works/cases/${caseB.id}/claim`, {
-    expected_version: caseB.version,
-  });
-  assert.equal(cBClaim.status, 200);
-  const cBConclude = await post(mod, `/api/v1/moderation/works/cases/${caseB.id}/conclude`, {
-    expected_version: cBClaim.body.version,
-    verdict: 'rejected',
-    reason: 'Từ chối mẫu để kiểm thử phản đối #880.',
-  });
-  assert.equal(cBConclude.status, 200);
+  // Moderator (non-admin per MOD-10) rejects the work so the author can appeal.
+  const appealedWork = async (title, body) => {
+    const { workId, revisionId } = await submitPublicWork(author, base, title, body);
+    const modQueue = await call(mod, '/api/v1/moderation/works/queue');
+    const queued = modQueue.body.find((c) => c.work_id === workId && c.revision_id === revisionId);
+    assert.ok(queued, `${title} queued for non-admin moderator`);
+    const claimed = await post(mod, `/api/v1/moderation/works/cases/${queued.id}/claim`, {
+      expected_version: queued.version,
+    });
+    assert.equal(claimed.status, 200);
+    const concluded = await post(mod, `/api/v1/moderation/works/cases/${queued.id}/conclude`, {
+      expected_version: claimed.body.version,
+      verdict: 'rejected',
+      reason: 'Từ chối mẫu để kiểm thử phản đối #880.',
+    });
+    assert.equal(concluded.status, 200);
+    const state = (await call(author, `/api/v1/works/${workId}/publication/state`)).body;
+    const filed = await post(author, `/api/v1/works/${workId}/revisions/${revisionId}/appeals`, {
+      expected_decision_version: state.revisions.find((r) => r.revision_id === revisionId).decision_version,
+      author_reason: 'Tác giả gửi phản đối: ngữ cảnh văn học hợp lệ.',
+    });
+    assert.ok(filed.status === 200 || filed.status === 201, `filed appeal status=${filed.status}`);
+    return { workId, revisionId, appeal: filed.body.appeal };
+  };
+  const { workId: workB, revisionId: revB, appeal: appealB } = await appealedWork(titleB, bodyB);
+  const { appeal: lateAppeal } = await appealedWork(
+    `[Mẫu] Kiểm duyệt — Phản đối trả lời muộn ${stamp}`, 'Khổ thơ của phản đối được kết luận muộn.');
 
-  const bState = (await call(author, `/api/v1/works/${workB}/publication/state`)).body;
-  const revBState = bState.revisions.find((r) => r.revision_id === revB);
-  const filedAppeal = await post(author, `/api/v1/works/${workB}/revisions/${revB}/appeals`, {
-    expected_decision_version: revBState.decision_version,
-    author_reason: 'Tác giả gửi phản đối: ngữ cảnh văn học hợp lệ.',
+  // The conclusion sent again after the step-up answers once the Admin is already on appealB.
+  check(ageStaffSessions(10) >= 1, 'aged Staff session past 5m before the late appeal conclusion');
+  const lateConclude = `/api/v1/staff/moderation/appeals/${lateAppeal.id}/conclude`;
+  await answerAfterLeaving(staff, {
+    kind: 'appeal', tab: 'appeals', subject: lateAppeal.id, other: appealB.id, path: lateConclude,
+    ready: "Boolean(document.querySelector('#appeal-reverse'))",
+    send: async (wire) => {
+      await setInput(staff, '#appeal-message', 'Giữ nguyên quyết định của bài trả lời muộn.');
+      await staff.click('#appeal-uphold');
+      await staff.waitFor("document.querySelector('#mod-action-dialog')?.open", 'uphold asks first');
+      await staff.click('#mod-action-confirm');
+      await staff.waitFor("document.querySelector('#reauth-dialog')?.open", 'the aged session asks for a step-up');
+      wire.requests.length = 0;
+      wire.holdResponse = { method: 'POST', suffix: lateConclude };
+      await wire.enable(['*' + lateConclude]);
+      await adminReauthDialog(staff, admin1Account, ctx);
+    },
+    checkOther: `document.querySelector('#appeal-snapshot-body')?.textContent.includes('Khổ thơ chờ từ chối') &&
+      Boolean(document.querySelector('#appeal-reverse')) && document.querySelector('#appeal-message')?.value === '' &&
+      !document.querySelector('#appeal-status').textContent.includes('Đã giữ nguyên') &&
+      !document.querySelector('#appeal-page').textContent.includes('Đã giữ nguyên quyết định.')`,
   });
-  assert.ok(filedAppeal.status === 200 || filedAppeal.status === 201, `filed appeal status=${filedAppeal.status}`);
-  const appealB = filedAppeal.body.appeal;
+  check(true, 'a late appeal conclusion stays off the next appeal and leaves the queue');
 
   // Age staff session > 5m, open appeal from Appeals tab, reverse with 2FA step-up.
   check(ageStaffSessions(10) >= 1, '#880 AC-03: aged Staff session past 5m before appeal conclude');
@@ -488,7 +556,7 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     reason: 'Duyệt tác phẩm để kiểm thử bình luận #880.',
   });
 
-  // Submit 3 comments:
+  // Submit 4 comments:
   //  c1 (by author): approved from Admin UI -> deep-link reload (A-12) -> hide -> OP-03 A restore
   //  c2 (by author): author removes self-comment -> Admin sees refusal, NO restore CTA
   //  c3 (by admin2Product): Admin2 opens in Staff -> MOD-12 self-recusal
@@ -518,6 +586,29 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   });
   assert.equal(c3Resp.status, 201);
   const c3Id = c3Resp.body.comment_id;
+
+  //  c4 (by author): approved from Admin UI, answered after the Admin moved on to c3
+  const c4Resp = await post(author, `/api/v1/works/${workC}/discussion/comments`, {
+    target_id: null,
+    body_format: 'plain',
+    body: 'Nhận xét c4 được trả lời muộn.',
+    command_key: `c4-${stamp}`,
+  });
+  assert.equal(c4Resp.status, 201);
+  const lateDecision = `/api/v1/staff/moderation/comments/${c4Resp.body.comment_id}/decisions`;
+  await answerAfterLeaving(staff, {
+    kind: 'comment', tab: 'comments', subject: c4Resp.body.comment_id, other: c3Id, path: lateDecision,
+    ready: "Boolean(document.querySelector('#comment-approve'))",
+    send: async (wire) => {
+      wire.holdResponse = { method: 'POST', suffix: lateDecision };
+      await wire.enable(['*' + lateDecision]);
+      await staff.click('#comment-approve');
+    },
+    checkOther: `document.querySelector('#comment-reference-list')?.textContent.includes('${c3Id}') &&
+      document.querySelector('#comment-approve')?.getAttribute('aria-disabled') === null &&
+      !document.querySelector('#comment-mod-page').textContent.includes('Đã duyệt nhận xét.')`,
+  });
+  check(true, 'a late comment decision stays off the next comment and leaves the queue');
 
   // Staff opens Comments tab -> clicks c1 -> approves.
   await openQueueTab(staff, origin, 'comments', 'hub ready for comments tab');

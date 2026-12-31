@@ -13,12 +13,13 @@ use super::shared::{
     ActionNotice, ActionNoticeView, AskDialog, AskField, LoadErrorView, LoadProblem, StaleBanner,
     WorkHistorySection,
 };
-use super::state::{InFlightGuard, appeal_state_label};
+use super::state::appeal_state_label;
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, AppealVerdict, Failure};
 use crate::ask::{APPEAL_MESSAGE, Ask};
 use crate::drafts::Drafts;
 use crate::reauth::Reauth;
+use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone)]
 struct PendingAppealConclude {
@@ -59,9 +60,7 @@ pub fn AppealPage() -> impl IntoView {
     let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
-    let in_flight = RwSignal::new(InFlightGuard::default());
-    // A read is applied only if it is still the latest one for this page (ABA-safe).
-    let read_seq = StoredValue::new(0_u64);
+    let page = SubjectPage::new(store.session, appeal_id);
 
     let drafts = Drafts::get();
     let dialog_spec = RwSignal::new(None::<Ask>);
@@ -76,14 +75,9 @@ pub fn AppealPage() -> impl IntoView {
     );
 
     let load_appeal = move |aid: String, clear_notice: bool| {
-        if aid.is_empty() {
-            return;
-        }
-        let Some(scope) = store.session.scope() else {
+        let Some(ticket) = page.begin_read(&aid) else {
             return;
         };
-        let seq = read_seq.get_value() + 1;
-        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if clear_notice {
@@ -91,10 +85,7 @@ pub fn AppealPage() -> impl IntoView {
         }
         leptos::task::spawn_local(async move {
             let reply = api::get_appeal_detail(&aid).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || read_seq.get_value() != seq
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             if let Err(ref err) = reply
@@ -111,9 +102,7 @@ pub fn AppealPage() -> impl IntoView {
                     stale.set(false);
                     loading.set(false);
                     let hist = api::get_work_history(&wid).await;
-                    if !history.is_disposed()
-                        && store.session.scope().as_ref() == Some(&scope)
-                        && read_seq.get_value() == seq
+                    if page.read_current(&ticket)
                         && let Ok(h) = hist
                     {
                         history.set(Some(h));
@@ -128,11 +117,11 @@ pub fn AppealPage() -> impl IntoView {
                         && err == Failure::NotFound
                     {
                         // Appeal may have just been concluded/closed; refresh work history so admin sees the outcome.
-                        if let Ok(h) = api::get_work_history(&existing_wid).await
-                            && !history.is_disposed()
-                            && store.session.scope().as_ref() == Some(&scope)
-                            && read_seq.get_value() == seq
-                        {
+                        let hist = api::get_work_history(&existing_wid).await;
+                        if !page.read_current(&ticket) {
+                            return;
+                        }
+                        if let Ok(h) = hist {
                             if let Some(ev) = h.events.iter().rev().find(|e| {
                                 e.appeal_id.as_deref() == Some(aid.as_str())
                                     && matches!(
@@ -187,7 +176,7 @@ pub fn AppealPage() -> impl IntoView {
         load_error.set(None);
         dialog_spec.set(None);
         message_error.set(None);
-        in_flight.update(InFlightGuard::clear);
+        page.open_subject();
         load_appeal(aid, true);
     });
 
@@ -197,62 +186,69 @@ pub fn AppealPage() -> impl IntoView {
         });
     };
 
-    let apply_conclude_outcome =
-        move |aid: String, wid: String, result: Result<api::Appeal, Failure>| match result {
-            Ok(concluded) => {
-                stale.set(false);
-                store.evict_appeal(&aid);
-                drafts.forget(&message_key(&aid));
-                if appeal_id.get_untracked() == aid {
+    // Closes the write. Its page shows the outcome; a page left meanwhile only loses the queue row
+    // and what was sent.
+    let settle_conclusion =
+        move |write: SubjectWrite,
+              sent: PendingAppealConclude,
+              result: Result<api::Appeal, Failure>| {
+            let landed = page.land(&write, &result);
+            if result.is_ok() && landed != Landed::Dropped {
+                store.evict_appeal(&sent.appeal_id);
+                drafts.forget(&message_key(write.subject()));
+            }
+            if landed != Landed::Here {
+                return;
+            }
+            dialog_spec.set(None);
+            match result {
+                Ok(concluded) => {
+                    stale.set(false);
                     message.set(String::new());
-                }
-                if let Some(mut cur) = detail.get_untracked() {
-                    cur.appeal = concluded.clone();
-                    detail.set(Some(cur));
-                }
-                settled_appeal.set(Some(concluded.clone()));
-                action_notice.set(Some(ActionNotice {
-                    tone: Tone::Success,
-                    message: if concluded.state == "reversed" {
-                        "Đã đảo quyết định.".into()
-                    } else {
-                        "Đã giữ nguyên quyết định.".into()
-                    },
-                    reconcile: false,
-                }));
-                let Some(scope) = store.session.scope() else {
-                    return;
-                };
-                leptos::task::spawn_local(async move {
-                    if let Ok(h) = api::get_work_history(&wid).await
-                        && !history.is_disposed()
-                        && store.session.scope().as_ref() == Some(&scope)
-                    {
-                        history.set(Some(h));
+                    if let Some(mut cur) = detail.get_untracked() {
+                        cur.appeal = concluded.clone();
+                        detail.set(Some(cur));
                     }
-                });
-            }
-            Err(err) if err.ends_session() => {
-                store.session.refused(&err);
-            }
-            Err(err) if err.write_outcome_uncertain() => {
-                stale.set(true);
-                action_notice.set(Some(ActionNotice {
+                    settled_appeal.set(Some(concluded.clone()));
+                    action_notice.set(Some(ActionNotice {
+                        tone: Tone::Success,
+                        message: if concluded.state == "reversed" {
+                            "Đã đảo quyết định.".into()
+                        } else {
+                            "Đã giữ nguyên quyết định.".into()
+                        },
+                        reconcile: false,
+                    }));
+                    leptos::task::spawn_local(async move {
+                        if let Ok(h) = api::get_work_history(&sent.work_id).await
+                            && page.still_on(&write)
+                        {
+                            history.set(Some(h));
+                        }
+                    });
+                }
+                Err(err) if err.ends_session() => {
+                    store.session.refused(&err);
+                }
+                Err(err) if err.write_outcome_uncertain() => {
+                    stale.set(true);
+                    action_notice.set(Some(ActionNotice {
                     tone: Tone::Warning,
                     message: "Chưa rõ kết luận phản đối đã lưu hay chưa. Bấm “Đọc lại” để đối chiếu lịch sử tác phẩm.".into(),
                     reconcile: true,
                 }));
-            }
-            Err(err) => {
-                let lock = err.is_stale_lock();
-                if lock {
-                    stale.set(true);
                 }
-                action_notice.set(Some(ActionNotice {
-                    tone: if lock { Tone::Warning } else { Tone::Error },
-                    message: err.message(),
-                    reconcile: lock,
-                }));
+                Err(err) => {
+                    let lock = err.is_stale_lock();
+                    if lock {
+                        stale.set(true);
+                    }
+                    action_notice.set(Some(ActionNotice {
+                        tone: if lock { Tone::Warning } else { Tone::Error },
+                        message: err.message(),
+                        reconcile: lock,
+                    }));
+                }
             }
         };
 
@@ -263,12 +259,9 @@ pub fn AppealPage() -> impl IntoView {
         let Some(verdict) = pending_verdict.get_value() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&appeal_id.get_untracked()) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&cur.appeal.id));
-        let Some(ticket) = ticket else { return };
 
         let cmd = PendingAppealConclude {
             appeal_id: cur.appeal.id.clone(),
@@ -287,79 +280,54 @@ pub fn AppealPage() -> impl IntoView {
                 cmd.reason.clone(),
             )
             .await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            in_flight.update(|g| {
-                g.finish(&ticket);
-            });
-            dialog_spec.set(None);
             if reply.as_ref().err() != Some(&Failure::Reauthenticate) {
-                apply_conclude_outcome(cmd.appeal_id, cmd.work_id, reply);
+                settle_conclusion(write, cmd, reply);
                 return;
             }
+            if page.finish(&write) != Landed::Here {
+                return;
+            }
+            dialog_spec.set(None);
             reauth.request(
                 &task,
                 act,
                 Callback::new(move |_| {
-                    let Some(scope) = store.session.scope() else {
-                        return;
-                    };
                     let cmd = cmd.clone();
-                    let mut replay_ticket = None;
-                    in_flight.update(|g| replay_ticket = g.begin(&cmd.appeal_id));
-                    let Some(replay_ticket) = replay_ticket else {
+                    let Some(check) = page.begin_write(write.subject()) else {
                         return;
                     };
                     leptos::task::spawn_local(async move {
-                        let latest = api::get_appeal_detail(&cmd.appeal_id).await;
-                        if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope)
-                        {
+                        let latest = match api::get_appeal_detail(&cmd.appeal_id).await {
+                            Ok(latest) => latest,
+                            Err(err) => return settle_conclusion(check, cmd, Err(err)),
+                        };
+                        // Nothing was sent yet: a page left meanwhile sends nothing.
+                        if page.finish(&check) != Landed::Here {
                             return;
                         }
-                        match latest {
-                            Ok(d)
-                                if d.appeal.state == "open"
-                                    && d.appeal.decision_version
-                                        == cmd.expected_decision_version =>
-                            {
-                                detail.set(Some(d));
-                                let replay = api::conclude_appeal(
-                                    &cmd.appeal_id,
-                                    cmd.expected_decision_version,
-                                    cmd.verdict,
-                                    cmd.reason,
-                                )
-                                .await;
-                                if in_flight.is_disposed()
-                                    || store.session.scope().as_ref() != Some(&scope)
-                                {
-                                    return;
-                                }
-                                in_flight.update(|g| {
-                                    g.finish(&replay_ticket);
-                                });
-                                apply_conclude_outcome(cmd.appeal_id, cmd.work_id, replay);
-                            }
-                            Ok(d) => {
-                                detail.set(Some(d));
-                                in_flight.update(|g| {
-                                    g.finish(&replay_ticket);
-                                });
-                                stale.set(true);
-                                action_notice.set(Some(ActionNotice {
-                                    tone: Tone::Warning,
-                                    message: Failure::Conflict.message(),
-                                    reconcile: true,
-                                }));
-                            }
-                            Err(err) => {
-                                in_flight.update(|g| {
-                                    g.finish(&replay_ticket);
-                                });
-                                apply_conclude_outcome(cmd.appeal_id, cmd.work_id, Err(err));
-                            }
+                        let still_matches = latest.appeal.state == "open"
+                            && latest.appeal.decision_version == cmd.expected_decision_version;
+                        detail.set(Some(latest));
+                        if !still_matches {
+                            stale.set(true);
+                            action_notice.set(Some(ActionNotice {
+                                tone: Tone::Warning,
+                                message: Failure::Conflict.message(),
+                                reconcile: true,
+                            }));
+                            return;
                         }
+                        let Some(write) = page.begin_write(check.subject()) else {
+                            return;
+                        };
+                        let replay = api::conclude_appeal(
+                            &cmd.appeal_id,
+                            cmd.expected_decision_version,
+                            cmd.verdict,
+                            cmd.reason.clone(),
+                        )
+                        .await;
+                        settle_conclusion(write, cmd, replay);
                     });
                 }),
             );
@@ -367,7 +335,7 @@ pub fn AppealPage() -> impl IntoView {
     });
 
     let ask_verdict = move |verdict: AppealVerdict| {
-        if stale.get_untracked() || in_flight.with_untracked(InFlightGuard::busy) {
+        if stale.get_untracked() || page.is_busy() {
             return;
         }
         if let Some(error) = message.with_untracked(|text| APPEAL_MESSAGE.error(text)) {
@@ -379,7 +347,7 @@ pub fn AppealPage() -> impl IntoView {
         dialog_spec.set(Some(verdict_ask(verdict)));
     };
 
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let busy = page.busy();
 
     let btn_state = Signal::derive(move || {
         if busy.get() {

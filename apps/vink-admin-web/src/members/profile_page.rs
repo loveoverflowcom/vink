@@ -12,9 +12,8 @@ use vink_ui::{
 };
 
 use super::state::{
-    Action, InFlight, ModeratorOffer, SeatStatus, Seen, SubjectReads, SubjectTicket, WriteTicket,
-    begin_subject_read, intent_still_valid, moderation_status, now_unix_seconds, seat_status,
-    term_expiry, term_label, terms_after,
+    Action, ModeratorOffer, SeatStatus, Seen, intent_still_valid, moderation_status,
+    now_unix_seconds, seat_status, term_expiry, term_label, terms_after,
 };
 use super::{MembersStore, browser_back};
 use crate::api::{self, Failure};
@@ -25,6 +24,7 @@ use crate::moderation::shared::{AskField, OptionCard, OptionCards};
 use crate::pages::PageState;
 use crate::reauth::Reauth;
 use crate::session::Answer;
+use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CardNotice {
@@ -103,19 +103,19 @@ struct ProfileDesk {
     load_error: RwSignal<Option<String>>,
     mod_notice: RwSignal<Option<CardNotice>>,
     seat_notice: RwSignal<Option<CardNotice>>,
-    in_flight: RwSignal<InFlight>,
     dialog: RwSignal<Option<(Action, Ask)>>,
     term: RwSignal<Option<String>>,
     dialog_error: RwSignal<Option<String>>,
     /// The authority changed before the confirmed action could be applied.
     overtaken: RwSignal<Option<(&'static str, String)>>,
-    reads: StoredValue<SubjectReads>,
+    page: SubjectPage,
 }
 
 impl ProfileDesk {
     fn new(principal_id: Memo<String>) -> Self {
+        let store = MembersStore::get();
         Self {
-            store: MembersStore::get(),
+            store,
             reauth: Reauth::get(),
             drafts: Drafts::get(),
             principal_id,
@@ -125,22 +125,22 @@ impl ProfileDesk {
             load_error: RwSignal::new(None),
             mod_notice: RwSignal::new(None),
             seat_notice: RwSignal::new(None),
-            in_flight: RwSignal::new(InFlight::default()),
             dialog: RwSignal::new(None),
             term: RwSignal::new(None),
             dialog_error: RwSignal::new(None),
             overtaken: RwSignal::new(None),
-            reads: StoredValue::new(SubjectReads::new(Default::default())),
+            page: SubjectPage::new(store.session, principal_id),
         }
     }
 
     fn busy(self) -> Signal<bool> {
-        Signal::derive(move || self.in_flight.with(InFlight::busy))
+        self.page.busy()
     }
 
     fn action_state(self) -> Signal<ActionState> {
+        let busy = self.page.busy();
         Signal::derive(move || {
-            if self.in_flight.with(InFlight::busy) {
+            if busy.get() {
                 ActionState::pending("Đang lưu")
             } else {
                 ActionState::Enabled
@@ -169,7 +169,7 @@ impl ProfileDesk {
         self.seat_notice.set(None);
         self.load_error.set(None);
         self.missing.set(false);
-        self.in_flight.update(InFlight::clear);
+        self.page.open_subject();
         let store = self.store;
         let cached = store
             .profile_cache
@@ -192,37 +192,20 @@ impl ProfileDesk {
         }
     }
 
-    /// Only the newest read for this page's principal and Staff session may commit; a page left
-    /// during an await answers `false` instead of touching disposed signals.
-    fn read_current(self, ticket: &SubjectTicket) -> bool {
-        self.reads
-            .try_with_value(|r| r.accepts(ticket))
-            .unwrap_or(false)
-            && self.store.session.scope().as_deref() == Some(ticket.scope.0.as_str())
-            && self.principal_id.try_get_untracked().as_deref() == Some(ticket.scope.1.as_str())
-    }
-
     fn reload(self) {
         if self.profile.is_disposed() {
             return;
         }
         let pid = self.principal_id.get_untracked();
         let store = self.store;
-        let Some(scope) = store.session.scope().filter(|_| !pid.is_empty()) else {
-            return;
-        };
-        let Some(ticket) = self
-            .reads
-            .try_update_value(|r| begin_subject_read(r, &scope, &pid))
-            .flatten()
-        else {
+        let Some(ticket) = self.page.begin_read(&pid) else {
             return;
         };
         self.loading.set(true);
         self.load_error.set(None);
         leptos::task::spawn_local(async move {
             let member = api::find_member_by_id(&pid).await;
-            if !self.read_current(&ticket) {
+            if !self.page.read_current(&ticket) {
                 return;
             }
             match member {
@@ -247,12 +230,9 @@ impl ProfileDesk {
                 Err(err) => self.load_error.set(Some(err.message())),
             }
             let seats = api::list_admin_seats().await;
-            if !self.read_current(&ticket) {
+            if !self.page.read_current(&ticket) {
                 return;
             }
-            self.reads.update_value(|r| {
-                r.finish(&ticket);
-            });
             match seats {
                 Ok(seats) => store.seats.set(Some(seats)),
                 Err(err) if err.ends_session() => return store.session.refused(&err),
@@ -271,7 +251,7 @@ impl ProfileDesk {
     }
 
     fn ask(self, action: Action, ask: Ask) {
-        if self.in_flight.with_untracked(InFlight::busy) {
+        if self.page.is_busy() {
             return;
         }
         self.dialog_error.set(None);
@@ -345,10 +325,7 @@ impl ProfileDesk {
         let Some(scope) = store.session.scope() else {
             return;
         };
-        let mut ticket = None;
-        self.in_flight
-            .update(|gate| ticket = gate.begin(&write.target_id, write.action));
-        let Some(ticket) = ticket else {
+        let Some(ticket) = self.page.begin_write(&write.target_id) else {
             return;
         };
         self.notice(write.action).set(None);
@@ -405,10 +382,8 @@ impl ProfileDesk {
         });
     }
 
-    fn finish(self, ticket: &WriteTicket) -> bool {
-        let mut open = false;
-        self.in_flight.update(|gate| open = gate.finish(ticket));
-        open
+    fn finish(self, ticket: &SubjectWrite) -> bool {
+        self.page.finish(ticket) == Landed::Here
     }
 
     fn warn(self, action: Action, tone: Tone, message: String, reconcile: bool) {
@@ -421,7 +396,7 @@ impl ProfileDesk {
 
     async fn settle(
         self,
-        ticket: &WriteTicket,
+        ticket: &SubjectWrite,
         write: PendingWrite,
         reply: Result<(), Failure>,
         first: bool,

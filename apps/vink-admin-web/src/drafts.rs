@@ -37,6 +37,16 @@ impl Book {
             .flatten()
     }
 
+    fn forget_sent(&mut self, key: &str, sent: &str) {
+        if self
+            .texts
+            .get(key)
+            .is_some_and(|text| text.trim() == sent.trim())
+        {
+            self.texts.remove(key);
+        }
+    }
+
     /// What the gate shows decides who may still find their text here.
     fn follow(&mut self, gate: &Gate) {
         let keep = match gate {
@@ -100,6 +110,11 @@ impl Drafts {
         self.book.update_value(|book| {
             book.texts.remove(key);
         });
+    }
+
+    /// After a confirmed write of `sent`: gone from `key`, unless other text was typed there since.
+    pub fn forget_sent(self, key: &str, sent: &str) {
+        self.book.update_value(|book| book.forget_sent(key, sent));
     }
 
     /// After a confirmed write from `place`, none of its dialogs has anything left to send.
@@ -184,6 +199,17 @@ mod tests {
             book.follow(&gate);
             assert!(book.texts.is_empty(), "{gate:?}");
         }
+    }
+
+    #[test]
+    fn a_confirmed_write_forgets_what_was_sent_but_not_newer_text() {
+        let mut book = Book::default();
+        book.put("a", "k", " Ghi chú ");
+        book.forget_sent("k", "Ghi chú");
+        assert_eq!(book.get("a", "k"), None);
+        book.put("a", "k", "Ghi chú viết tiếp");
+        book.forget_sent("k", "Ghi chú");
+        assert_eq!(book.get("a", "k"), Some("Ghi chú viết tiếp"));
     }
 
     #[test]
