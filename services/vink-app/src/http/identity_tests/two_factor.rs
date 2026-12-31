@@ -763,10 +763,12 @@ async fn recovery_routes_refuse_untrusted_or_unavailable_proofs() {
             let (s, _, _) = call(&server.app, method, &path, &[cookie], body).await;
             let read = method == "GET";
             assert_eq!(s, if read { 200 } else { 403 }, "{method} {path}");
-            assert_eq!(
-                server.script.calls.lock().unwrap().len(),
-                before + usize::from(read)
-            );
+            let rpc: &[&str] = if read {
+                &["/identity/v1/second-factor/recovery", "status"]
+            } else {
+                &[]
+            };
+            assert_eq!(&server.script.calls.lock().unwrap()[before..], rpc);
             for (name, status) in [
                 ("invalid", 422),
                 ("closed", 409),
