@@ -5,7 +5,7 @@
 use std::ffi::OsStr;
 use std::time::Duration;
 
-use crate::notifications::gateway::{exchange_bytes, int, message};
+use crate::notifications::gateway::{exchange_bytes, int};
 use prost::Message;
 use serde_json::json;
 use sqlx::{Connection, PgConnection, types::Uuid};
@@ -168,6 +168,12 @@ struct Counts {
     limit: Option<u32>,
 }
 
+// Gateway diagnostics can include the raw wire payload. Never print an account or receipt.
+fn message(bytes: &[u8], field: u64) -> Result<&[u8], String> {
+    crate::notifications::gateway::message(bytes, field)
+        .map_err(|_| format!("missing or invalid bot Protobuf field {field}"))
+}
+
 pub(super) fn check_context(
     port: u16,
     token: &str,
@@ -206,7 +212,8 @@ pub(super) fn check_context(
             ("Accept", "application/protobuf"),
         ],
         &[],
-    )?;
+    )
+    .map_err(|_| "bot Protobuf account exchange failed")?;
     let expected = Counts {
         expiry: expiry.into(),
         remaining: Some(remaining),
@@ -296,7 +303,6 @@ fn race_submissions(port: u16, first: &str, second: &str, work: Uuid) -> Result<
     )?;
     let a = prepare_submission(port, first, work)?;
     let b = prepare_submission(port, second, other)?;
-    let path = |id| format!("{WORKS}/{id}/publication/request-public");
     // Keep the live race on one Vietnam day. Midnight itself has a controlled PG test.
     let utc = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -305,14 +311,26 @@ fn race_submissions(port: u16, first: &str, second: &str, work: Uuid) -> Result<
     if until_midnight <= 15 {
         std::thread::sleep(Duration::from_secs(until_midnight + 1));
     }
+    race_and_replay(port, (first, work, &a), (second, other, &b), None)
+}
+
+/// Both credentials belong to the same bot. Only the clock-controlled scenario knows
+/// the exact retry time. The other one exercises the unmodified database clock.
+pub(super) fn race_and_replay(
+    port: u16,
+    (first, work, a): (&str, Uuid, &serde_json::Value),
+    (second, other, b): (&str, Uuid, &serde_json::Value),
+    retry: Option<(&str, &str)>,
+) -> Result<Uuid, String> {
+    let path = |id| format!("{WORKS}/{id}/publication/request-public");
     let start = std::sync::Barrier::new(2);
     let send = |token: &str, id, cmd: &serde_json::Value| {
         start.wait();
         bot(port, token, "POST", &path(id), &[], Some(&cmd.to_string()))
     };
     let (left, right) = std::thread::scope(|scope| {
-        let pending = scope.spawn(|| send(first, work, &a));
-        let right = send(second, other, &b);
+        let pending = scope.spawn(|| send(first, work, a));
+        let right = send(second, other, b);
         (
             pending
                 .join()
@@ -332,6 +350,24 @@ fn race_submissions(port: u16, first: &str, second: &str, work: Uuid) -> Result<
     if limited.retry_after.is_none() || !limited.json()["error"]["retry_at"].is_string() {
         return Err("daily refusal missing retry time".into());
     }
+    let receipt = accepted.json();
+    if receipt["outcome"] != "submitted"
+        || receipt["revision_id"] != command["revision_id"]
+        || receipt["generation"] != 2
+        || receipt["review_level"] != "moderator"
+        || receipt["replayed"] != false
+        || !receipt["ticket_id"].is_null()
+    {
+        return Err("invalid original bot submission receipt".into());
+    }
+    if limited.json()["error"]["code"] != "bot_daily_submission_limit"
+        || retry.is_some_and(|(seconds, at)| {
+            limited.retry_after.as_deref() != Some(seconds)
+                || limited.json()["error"]["retry_at"] != at
+        })
+    {
+        return Err("daily refusal must identify the next Vietnam midnight".into());
+    }
     let body = Submit {
         key: command["command_key"].as_str().ok_or("no key")?.into(),
         revision: command["revision_id"].as_str().ok_or("no revision")?.into(),
@@ -349,9 +385,12 @@ fn race_submissions(port: u16, first: &str, second: &str, work: Uuid) -> Result<
             ("Accept", "application/protobuf"),
         ],
         &body.encode_to_vec(),
-    )?;
+    )
+    .map_err(|_| "bot Protobuf replay exchange failed")?;
     if status != 200
         || !headers.contains("cache-control: no-store")
+        || message(&reply, 1)? != b"submitted"
+        || message(&reply, 4).is_ok()
         || int(&reply, 5)? != 1
         || message(&reply, 6)? != b"moderator"
         || message(&reply, 2)? != body.revision.as_bytes()

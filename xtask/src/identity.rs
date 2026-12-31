@@ -263,10 +263,13 @@ pub(crate) fn verify_live_bot_lifecycle(
         serve_api: true,
         identity: "vink-identity",
     };
-    run.prepare()?;
-    run.bot_lifecycle_end_to_end(notifications)?;
+    let result = run
+        .prepare()
+        .and_then(|()| run.bot_lifecycle_end_to_end(notifications));
+    // Include failures before Flow exists (startup, CLI and the closed gate).
     run.no_token_in_logs()?;
-    run.no_secrets_in_logs()
+    run.no_secrets_in_logs()?;
+    result
 }
 
 struct Run<'a> {
