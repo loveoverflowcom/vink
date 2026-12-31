@@ -35,7 +35,7 @@ REPLACEMENT = secrets.token_urlsafe(20)
 MARKERS = {PASSWORD, REPLACEMENT}
 ENV = {"PATH": os.environ["PATH"]}
 LOGS = []
-COMPAT_PROXY = False
+PROXY_PEER = None
 
 
 def require(ok, reason):
@@ -162,8 +162,9 @@ def app(enabled=False, old=False, reset=False, json_rpc=False):
                VINK_IDENTITY_SOCKET=cfg["socket"], VINK_IDENTITY_SERVER_UID=str(os.getuid()),
                VINK_AUTH_SIGN_IN="enabled", VINK_AUTH_GOOGLE="enabled",
                VINK_STAFF_ORIGIN="http://staff.localhost", VINK_STAFF_SIGN_IN="enabled")
-    # Use a separate scratch peer for mixed-version traffic, as in staff-session.
-    if COMPAT_PROXY:
+    # Each independent drill has one stable test network. Sharing a network
+    # across drills exhausts password.login (15 per window) before the race.
+    if PROXY_PEER:
         env["VINK_TRUSTED_PROXIES"] = "127.0.0.1"
     if json_rpc:
         env["VINK_IDENTITY_RPC_CODEC"] = "json"
@@ -185,8 +186,8 @@ def http(jar, path, expect, body=None, method="POST", error=None, compare=None):
     staff = path.startswith(STAFF + "/")
     site = "http://staff.localhost" if staff else origin
     lines = [f'url = "{origin}{path}"', f'request = "{method}"', f'header = "Origin: {site}"']
-    if COMPAT_PROXY:
-        lines.append('header = "X-Forwarded-For: 198.51.100.146"')
+    if PROXY_PEER:
+        lines.append(f'header = "X-Forwarded-For: {PROXY_PEER}"')
     if jar:
         lines.append('header = "Cookie: ' + "; ".join(k+"="+v for k, v in jar.items()) + '"')
     if body is not None:
@@ -570,8 +571,8 @@ def previous_release(jar, code):
 
 
 def recovery_check():
-    global COMPAT_PROXY
-    COMPAT_PROXY = True
+    global PROXY_PEER
+    PROXY_PEER = "203.0.113.147"
     with identity(), app(enabled=True):
         owner, member = register(MEMBER, "recovery_1470")
         missing, wrong = [], []
@@ -639,11 +640,11 @@ def recovery_check():
         http({}, AUTH + "/login", 200, dict(email=MEMBER, password=PASSWORD))
         print("PASS member request, fresh proof, complete, password-only login")
         awaited("SELECT count(*) FROM security_notices WHERE finished_at IS NULL", cfg["admin"], "0")
-    COMPAT_PROXY = False
+    PROXY_PEER = None
 
 
 def run(issuer):
-    global COMPAT_PROXY
+    global PROXY_PEER
     client_secret = ring.parent / "google"
     client_secret.write_text(remember(issuer["client_secret"]))
     endpoint = f"http://127.0.0.1:{issuer['port']}"
@@ -697,9 +698,9 @@ def run(issuer):
             control, control_id = register(control_email, "mau_1468")
     if cfg["drill"]:
         restore(dump, codes[0])
-        COMPAT_PROXY = True
+        PROXY_PEER = "198.51.100.146"
         compatibility(control, control_id, control_email)
-        COMPAT_PROXY = False
+        PROXY_PEER = None
     with ring.open("a") as keys:
         keys.write("2:" + remember(base64.b64encode(os.urandom(32)).decode()) + "\n")
     with identity(), app(enabled=True):
