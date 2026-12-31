@@ -5210,7 +5210,7 @@ surface = "product"
 method = "POST"
 path = "/api/v1/moderation/reports/{report_id}/resolve"
 admission = "Quyền hàng chờ Product và Origin Product, xét lại tại commit"
-fixtures = ["reports.resolve.request.json", "reports.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.not_found.json"]
+fixtures = ["reports.resolve.request.json", "reports.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.report_content_changed_ineligible.json", "error.not_found.json"]
 test_selector = "reports_resolution_checks_revocation_expiry_and_exact_moderation_action"
 disposition = "NEW"
 provider = "vink-app"
@@ -5221,7 +5221,7 @@ proto_schema = "vink/product/reports/v1/reports.proto"
 proto_request = "vink.product.reports.v1.ResolveReportRequest"
 proto_response = "vink.product.reports.v1.ReportResolution"
 proto_error = "vink.product.common.v1.ErrorEnvelope"
-proto_fixtures = ["reports.resolve.request.pb", "reports.resolve.response.pb", "error.report_version_stale.pb", "error.report_decision_mismatch.pb", "error.not_found.pb"]
+proto_fixtures = ["reports.resolve.request.pb", "reports.resolve.response.pb", "error.report_version_stale.pb", "error.report_decision_mismatch.pb", "error.report_content_changed_ineligible.pb", "error.not_found.pb"]
 max_request_bytes = 32768
 cacheable = false
 
@@ -5346,7 +5346,7 @@ mount = "staff_origin"
 method = "POST"
 path = "/api/v1/staff/moderation/reports/{report_id}/resolve"
 admission = "Staff Admin, Origin Staff và tự né. Kết luận báo cáo đã chuyển cấp"
-fixtures = ["reports.staff.escalated.resolve.request.json", "reports.staff.escalated.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.not_found.json"]
+fixtures = ["reports.staff.escalated.resolve.request.json", "reports.staff.escalated.resolve.response.json", "error.report_version_stale.json", "error.report_decision_mismatch.json", "error.report_content_changed_ineligible.json", "error.not_found.json"]
 test_selector = "reports_resolution_checks_revocation_expiry_and_exact_moderation_action"
 disposition = "NEW"
 provider = "vink-app"
@@ -5359,7 +5359,7 @@ proto_error = "vink.staff.common.v1.ErrorEnvelope"
 cacheable = false
 proto_request = "vink.staff.reports.v1.ResolveReportRequest"
 max_request_bytes = 4096
-proto_fixtures = ["reports.staff.escalated.resolve.request.pb", "reports.staff.escalated.resolve.response.pb", "staff.error.report_version_stale.pb", "staff.error.not_found.pb", "staff.error.report_decision_mismatch.pb"]
+proto_fixtures = ["reports.staff.escalated.resolve.request.pb", "reports.staff.escalated.resolve.response.pb", "staff.error.report_version_stale.pb", "staff.error.not_found.pb", "staff.error.report_decision_mismatch.pb", "staff.error.report_content_changed_ineligible.pb"]
 
 [[operation]]
 operation_id = "notifications-rpc.notifications.push_deny_session"

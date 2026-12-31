@@ -48,7 +48,7 @@ Cả hai đường kiểm lại standing và thẩm quyền dưới khóa trư�
 Metadata của hành động vào Nhật ký Staff. Lời gửi và lý do chi tiết chỉ qua hàng Staff tương ứng.
 
 Migration `20261226000000` thêm báo cáo, biên nhận và lịch sử xử lý ghi nối tiếp. Dừng App và chuyển về binary cũ trước khi hạ schema. Down script từ chối khi có dữ liệu
-báo cáo. Sau lần nhận đầu tiên, giữ schema và dùng roll-forward. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
+báo cáo. Sau lần nhận đầu tiên, giữ schema và dùng roll-forward. Migration `20270117000000` mở rộng `status`/`disposition` thêm `content_changed` (theo `VDR-REPORT-RESOLUTION@r2`, #1461) và ràng buộc không áp dụng cho `account_privacy_tech`; down script `migrations-rollback/20270117000000_report_content_changed.down.sql` từ chối quay lui khi đã có bản ghi dùng `content_changed`. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
 và lane `cargo xtask verify api pg --domain reports` sở hữu thao tác và phép kiểm.
 
 ## 1. Lưu trữ (`20261117000000_work_moderation_runtime.sql`)

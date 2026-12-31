@@ -63,6 +63,10 @@ impl FeedbackStore {
 
     pub fn select_tab(self, tab: InboxTab) {
         self.active_tab.set(tab);
+        if tab == InboxTab::Feedback && self.filter.get_untracked() == StatusFilter::ContentChanged
+        {
+            self.filter.set(StatusFilter::All);
+        }
         self.ensure_loaded(tab);
     }
 

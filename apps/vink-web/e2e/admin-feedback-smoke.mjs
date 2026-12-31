@@ -447,19 +447,20 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
   const wire = new Wire(staff);
   const resolvePath = escalatedPath + '/' + id + '/resolve';
   const versions = observeVersions(staff, resolvePath);
-  await wire.enable(['*' + historyPath, '*' + resolvePath]);
+  await wire.enable(['*' + escalatedPath + '/' + id, '*' + resolvePath]);
   try {
-    // Let an old history arrive after a newer read for the very same report.
-    wire.holdResponse = { method: 'GET', suffix: historyPath };
+    // Hold the old detail across a second decision, then explicitly refresh.
+    wire.holdResponse = { method: 'GET', suffix: escalatedPath + '/' + id };
     await staff.click('#fb-reload-detail');
     await wire.heldAnswer();
     await staff2.goto(origin + target);
     await confirmReason(staff2, '#comment-restore', 'Xem lại nhận xét mẫu.');
     await confirmReason(staff2, '#comment-hide', 'Ẩn lần nữa sau khi xem lại.');
     await staff2.waitFor(q('#comment-restore'), 'second hide committed');
+    await wire.releaseAnswer();
+    await staff.waitFor("document.querySelector('#fb-reload-detail')?.getAttribute('aria-disabled') !== 'true' && document.querySelector('#fb-candidates')?.dataset.count === '1'", 'old snapshot still contains one decision');
     await staff.click('#fb-reload-detail');
     await staff.waitFor("document.querySelectorAll('#fb-candidates input').length === 2", 'two recorded decisions');
-    await wire.releaseAnswer();
     await frame(staff);
     const { nodes } = await staff.send('Accessibility.getFullAXTree');
     const group = nodes.filter(n => n.role?.value === 'radiogroup' && n.name?.value === 'Chọn quyết định làm căn cứ');
@@ -468,7 +469,7 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
       return picker.querySelectorAll('input').length === 2 && Number(picker.querySelector('input:checked')?.value) === ${first.moderation_version}
         && !/\\bv\\d+\\b/.test(picker.innerText) && ['Một', 'Hai'].every(n => picker.innerText.includes('Quản trị ' + n))
         && [...picker.querySelectorAll('label')].every(l => /Đã ẩn nhận xét.*\\d\\d:\\d\\d/.test(l.innerText));
-    })()`), '#1459 AC-03: late history ignored, picker keeps the eligible choice and both labels without version numbers');
+    })()`), '#1459 AC-03: refreshed picker keeps the eligible choice and both labels without version numbers');
     await tabTo(staff, '#fb-candidates input:checked');
     await staff.key('ArrowUp');
     assert.ok(await staff.eval("document.querySelector('#fb-candidates input').checked"), 'keyboard selects the latest decision');
@@ -583,6 +584,144 @@ async function caseRoundTrip(staff, origin, mod, reporter, work, bot, check) {
   await returnToReport(staff, id, bot ? '#work-return' : '#work-case-back', before);
   await staff.waitFor("document.querySelector('#fb-candidates')?.innerText.includes('Đã thu hồi bản bị báo cáo')", 'intervention appears on report');
   check(true, '#1459 AC-05: real withdrawal through ' + (bot ? 'bot' : 'member') + ' case returns to the same report');
+}
+
+async function resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, base, check }) {
+  const { workId, revisionId } = await submitPublicWork(author, base, '[Mẫu] Kết luận báo cáo', 'Bản đầu tiên để kiểm tra kết luận.');
+  const work = '/api/v1/works/' + workId;
+  const approve = async (revision) => {
+    const queue = await call(mod, '/api/v1/moderation/works/queue');
+    const item = queue.body.find(c => c.work_id === workId && c.revision_id === revision);
+    assert.ok(item, 'case for the exact revision');
+    const path = '/api/v1/moderation/works/cases/' + item.id;
+    const claim = await post(mod, path + '/claim', { expected_version: item.version });
+    assert.equal(claim.status, 200);
+    const approved = await post(mod, path + '/conclude', {
+      expected_version: claim.body.version, verdict: 'approved', reason: 'Duyệt bản công khai.',
+    });
+    assert.equal(approved.status, 200);
+  };
+  const publish = async (revision) => {
+    const state = await call(author, work + '/publication/state');
+    const result = await post(author, work + '/publication/' + (revision ? 'request-public' : 'set-private'), {
+      command_key: randomUUID(), expected_generation: state.body.generation, revision_id: revision,
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+  };
+  const changed = '#fb-action-content-changed';
+  const changedLabel = 'Đóng do nội dung đã thay đổi';
+  const showChanged = async (page, id) => {
+    await page.goto(origin + '/feedback/escalated/' + id);
+    await page.waitFor(q(changed), 'author change permits closing');
+    assert.ok(await page.eval(`document.querySelector('${changed}').textContent.includes('${changedLabel}')
+      && document.querySelector('#fb-action-dismissed').textContent.includes('Bỏ qua báo cáo')
+      && !document.querySelector('#fb-action-actioned, #fb-open-moderation, #fb-candidates input')`));
+  };
+  const closeChanged = async (page, id, reason) => {
+    await showChanged(page, id);
+    await setInput(page, '#fb-resolve-reason', reason);
+    await page.click(changed);
+    await page.waitFor(`document.querySelector('#fb-status')?.dataset.fbStatus === 'content_changed'
+      && document.querySelector('#fb-resolution')?.textContent.includes('${changedLabel}')
+      && document.querySelector('#fb-history [data-fb-disposition=content_changed]')?.textContent.includes('${changedLabel}')`, reason);
+    const saved = await call(page, escalatedPath + '/' + id);
+    const event = saved.body.staff.history.at(-1);
+    assert.equal(event.disposition, 'content_changed');
+    assert.equal(event.reason, reason);
+    assert.equal(event.related_decision_version ?? null, null);
+    assert.deepEqual(saved.body.staff.resolution_options.allowed_dispositions, []);
+  };
+  await approve(revisionId);
+  const comments = work + '/discussion/comments';
+  const created = await post(author, comments, { command_key: randomUUID(), body_format: 'plain', body: 'Nhận xét sẽ tự gỡ.' });
+  assert.equal(created.status, 201);
+  const comment = created.body.comment_id;
+  assert.equal((await post(mod, '/api/v1/moderation/comments/' + comment + '/decisions', { expected_version: 1, action: 'approve' })).status, 200);
+  const removed = await escalateContent(mod, admin1Product, 'content_comment', comment);
+  assert.equal((await call(author, comments + '/' + comment, { method: 'DELETE' })).status, 200);
+  await closeChanged(staff2, removed, 'Người viết đã tự gỡ nhận xét.');
+
+  const hidden = await escalateContent(mod, admin2Product, 'content_work', workId);
+  await publish();
+  await showChanged(staff, hidden);
+  await setInput(staff, '#fb-resolve-reason', 'Bài đã chuyển riêng tư.');
+  await publish(revisionId);
+  await staff.click(changed);
+  await staff.waitFor(`document.querySelector('#fb-resolve-error')?.textContent.includes('vừa thay đổi')
+    && document.querySelector('#fb-open-dismiss') && !document.querySelector('${changed}, #fb-action-actioned')`, 'real 409 reloads options after republication');
+  assert.equal((await call(staff, escalatedPath + '/' + hidden)).body.staff.history.length, 1);
+  await publish();
+  await closeChanged(staff, hidden, 'Bài đã chuyển riêng tư.');
+  await publish(revisionId);
+
+  const older = await escalateContent(mod, admin2Product, 'content_work', workId);
+  const draftPath = '/api/v1/drafts/' + workId;
+  const draft = await call(author, draftPath);
+  const saved = await call(author, draftPath, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ expected_version: draft.body.version, document: { format: 'markdown', source: '# Bản thứ hai\n\nBản mới thay bản đầu.' } }),
+  });
+  assert.equal(saved.status, 200);
+  const tags = await call(author, draftPath + '/tags');
+  const snapshot = await post(author, work + '/snapshots', {
+    command_key: randomUUID(), expected_draft_version: saved.body.version, expected_metadata_version: tags.body.version,
+  });
+  assert.equal(snapshot.status, 201);
+  const next = snapshot.body.revision_id;
+  assert.notEqual(next, revisionId);
+  await publish(next);
+  await approve(next);
+  await closeChanged(staff, older, 'Tác giả đã đăng bản mới.');
+  check(true, '#1461 AC-04/05/09: comment removal, private work, superseded revision and stale action on republication');
+
+  const correction = await escalateContent(mod, admin2Product, 'content_work', workId);
+  const before = await openModeration(staff, origin, correction, '/moderation/works/' + workId);
+  await confirmReason(staff, '#work-correct-reject-' + next, 'Sửa sai và rút đúng bản bị báo cáo.');
+  await staff.waitFor("document.querySelector('#work-action-notice')?.textContent.includes('Đã đổi quyết định thành từ chối')", 'correction committed');
+  await returnToReport(staff, correction, '#work-back', before);
+  await staff.waitFor("document.querySelector('#fb-candidates')?.textContent.includes('Đã rút bản bị báo cáo (sửa sai)')", 'correction in eligible decisions');
+  assert.ok(await staff.eval(`document.querySelector('#fb-candidates').dataset.count === '1'
+    && document.querySelector('#fb-action-actioned').textContent.includes('Ghi đã xử lý')
+    && !!document.querySelector('#fb-action-dismissed') && !document.querySelector('${changed}')`));
+  const history = await call(staff, '/api/v1/staff/moderation/history/works/' + workId);
+  const decision = history.body.events.find(e => e.revision_id === next && e.publicly_withdrawn);
+  assert.ok(decision?.decision_version);
+  await setInput(staff, '#fb-resolve-reason', 'Đã rút bản bị báo cáo.');
+  await staff.click('#fb-action-actioned');
+  await staff.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned'", 'correction accepted');
+  const resolved = await call(staff, escalatedPath + '/' + correction);
+  assert.equal(resolved.body.staff.history.at(-1).related_decision_version, decision.decision_version);
+  check(true, '#1461 AC-02/09: Admin correction is the sole eligible decision and is committed');
+
+  await staff.goto(origin + '/feedback');
+  await staff.waitFor(summaryReady('feedback'), 'feedback loaded');
+  await staff.click('#fb-tab-escalated');
+  await staff.waitFor(summaryReady('escalated'), 'escalations loaded');
+  await staff.click('#fb-more-btn');
+  await staff.waitFor(q('#fb-item-' + older), 'latest reports loaded after pagination fixtures');
+  await staff.click('#fb-status-content_changed');
+  await staff.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 2", 'only changed items in this Staff lane');
+  // Admin One filed the comment report, so recusal keeps it out of their queue.
+  assert.deepEqual((await listIds(staff)).sort(), [hidden, older].sort());
+  assert.ok(await staff.eval(`[...document.querySelectorAll('#fb-list [data-fb-item]')].every(row =>
+    row.dataset.fbStatus === 'content_changed' && row.innerText.includes('${changedLabel}'))`));
+  await staff.click('#fb-tab-feedback');
+  await staff.waitFor("!document.querySelector('#fb-status-content_changed') && !!document.querySelector('#fb-list')", 'account feedback resets the content filter');
+
+  await staff.goto(origin + '/system/audit-log');
+  await staff.waitFor(q('#audit-action'), 'audit filters ready');
+  await staff.eval(`(() => {
+    const el = document.getElementById('audit-action');
+    el.value = 'report_content_changed';
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await staff.waitFor(`document.querySelector('#audit-summary')?.textContent.includes('khớp bộ lọc')
+    && document.querySelectorAll('#audit-list [data-audit-row]').length === 3`, 'three changed reports in audit');
+  const rows = await staff.eval(`[...document.querySelectorAll('#audit-list [data-audit-row]')].map(row =>
+    [row.dataset.auditAction, row.dataset.auditTargetId, row.innerText])`);
+  assert.deepEqual(rows.map(row => row[1]).sort(), [removed, hidden, older].sort());
+  check(rows.every(([kind, , text]) => kind === 'report_content_changed' && text.includes('Đóng báo cáo do nội dung đã thay đổi')),
+    '#1461 AC-08: separate detail, inbox and audit labels and filters');
 }
 
 export async function adminFeedbackPhase(page, { args, check, openPage }) {
@@ -853,24 +992,18 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const decisionVersion = history.find(e => e.publicly_withdrawn && e.revision_id === revisionId).decision_version;
   assert.ok(decisionVersion > postReview.body.expected_decision_version);
 
-  workWire.failBefore = { method: 'GET', suffix: historyPath };
+  // CHOICE-01a (#1461): Staff report detail now carries authoritative `resolution_options`
+  // in the same read snapshot, so returning from moderation immediately shows the withdrawal
+  // decision without a separate history request.
   await tabTo(staff, '#work-back');
   await staff.key('Enter');
-  await staff.waitFor(`location.pathname === '/feedback/escalated/${workReport}' && document.activeElement.id === 'fb-actions-heading'
-    && document.querySelector('#fb-candidates')?.dataset.state === 'failed'`, 'history unavailable on return');
-  assert.equal(await staff.eval('performance.timeOrigin'), beforeModeration);
-  check(await staff.eval(`document.querySelector('#fb-candidates').innerText.includes('Chưa tải được quyết định.')
-    && !document.querySelector('#fb-actions').innerText.includes('Chưa có quyết định')
-    && !document.querySelector('#fb-action-actioned') && !!document.querySelector('#fb-open-dismiss')
-    && document.querySelector('#fb-candidates-retry').textContent.includes('Thử lại')`),
-  '#1459 AC-04: failed read offers retry and dismissal, never empty or actioned');
-  await reportLayout(staff, 'unavailable', '#fb-candidates', check);
-  await tabTo(staff, '#fb-candidates-retry');
-  await staff.key('Enter');
   await staff.waitFor(
-    `location.pathname === '/feedback/escalated/${workReport}' && document.querySelector('#fb-candidates')?.dataset.count === '1' && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')`,
+    `location.pathname === '/feedback/escalated/${workReport}' && document.activeElement.id === 'fb-actions-heading'
+     && document.querySelector('#fb-candidates')?.dataset.count === '1'
+     && document.querySelector('#fb-candidates')?.textContent.includes('Đã thu hồi bản bị báo cáo')`,
     'Về báo cáo returns to the report and immediately shows the withdrawal decision',
   );
+  assert.equal(await staff.eval('performance.timeOrigin'), beforeModeration);
   check(await staff.eval("document.getElementById('fb-resolve-reason')?.value === 'Đã gỡ bản công khai vi phạm.'"),
     '#1459 AC-07: returning from moderation preserves the unsent reason in memory');
   await checkDraft(staff, 'Đã gỡ bản công khai vi phạm.', check);
@@ -878,7 +1011,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     const card = document.querySelector('#fb-candidates');
     return card.innerText.includes('Quản trị Một 881 [Mẫu]') && card.innerText.includes('Quản trị viên')
       && !!card.querySelector('time[datetime]') && !document.querySelector('#fb-resolve-related');
-  })()`), '#1459 AC-02/04: retry loads the name, role and time without a manual version');
+  })()`), '#1459 AC-02/04: single detail read loads the name, role and time without a manual version');
   check(await staff.eval("!document.querySelector('#fb-view-public-work') && document.querySelector('#fb-status').innerText.includes('Đã thu hồi bản bị báo cáo')"),
     '#1460 AC-04/07: no public link after withdrawal');
   await reportLayout(staff, 'single', '#fb-candidates', check);
@@ -1118,6 +1251,8 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await caseRoundTrip(staff, origin, mod, reporter, member, false, check);
   const bot = await botWork(staff, revisionId);
   await caseRoundTrip(staff, origin, mod, admin2Product, bot, true, check);
+
+  await resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, base, check });
 
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
   await staff.goto(origin + `/feedback/accounts/${workReport}`);

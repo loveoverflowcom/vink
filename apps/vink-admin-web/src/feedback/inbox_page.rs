@@ -270,8 +270,9 @@ pub fn FeedbackInboxPage() -> impl IntoView {
 
                 <div id="fb-panel" role="tabpanel" aria-labelledby=move || tab_id(active_tab.get())>
                 <div id="fb-status-filters" class="vk-admin-chips" role="group" aria-label="Trạng thái">
-                    {StatusFilter::ALL
-                        .into_iter()
+                    {move || StatusFilter::for_tab(active_tab.get())
+                        .iter()
+                        .copied()
                         .map(|f| view! {
                             <FilterChip
                                 id=format!("fb-status-{}", f.key())

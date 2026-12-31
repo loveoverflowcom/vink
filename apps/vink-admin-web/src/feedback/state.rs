@@ -89,17 +89,34 @@ pub enum StatusFilter {
     All,
     Open,
     Actioned,
+    ContentChanged,
     Dismissed,
 }
 
 impl StatusFilter {
-    pub const ALL: [Self; 4] = [Self::All, Self::Open, Self::Actioned, Self::Dismissed];
+    pub const ALL: [Self; 5] = [
+        Self::All,
+        Self::Open,
+        Self::Actioned,
+        Self::ContentChanged,
+        Self::Dismissed,
+    ];
+
+    pub const FEEDBACK: [Self; 4] = [Self::All, Self::Open, Self::Actioned, Self::Dismissed];
+
+    pub const fn for_tab(tab: InboxTab) -> &'static [Self] {
+        match tab {
+            InboxTab::Feedback => &Self::FEEDBACK,
+            InboxTab::Escalated => &Self::ALL,
+        }
+    }
 
     pub const fn key(self) -> &'static str {
         match self {
             Self::All => "all",
             Self::Open => "open",
             Self::Actioned => "actioned",
+            Self::ContentChanged => "content_changed",
             Self::Dismissed => "dismissed",
         }
     }
@@ -109,6 +126,7 @@ impl StatusFilter {
             Self::All => "Mọi trạng thái",
             Self::Open => "Cần xử lý",
             Self::Actioned => "Đã xử lý",
+            Self::ContentChanged => "Nội dung đã thay đổi",
             Self::Dismissed => "Đã bỏ qua",
         }
     }
@@ -118,6 +136,7 @@ impl StatusFilter {
             Self::All => true,
             Self::Open => is_open(status),
             Self::Actioned => status == "actioned",
+            Self::ContentChanged => status == "content_changed",
             Self::Dismissed => status == "dismissed",
         }
     }
@@ -133,6 +152,7 @@ pub fn status_label(status: &str) -> String {
         "open" => "Cần xử lý".into(),
         "escalated" => "Đã chuyển lên · cần xử lý".into(),
         "actioned" => "Đã xử lý".into(),
+        "content_changed" => "Đóng do nội dung đã thay đổi".into(),
         "dismissed" => "Đã bỏ qua".into(),
         other => format!("Trạng thái “{other}”"),
     }
@@ -187,6 +207,7 @@ pub fn disposition_label(disposition: &str) -> String {
     match disposition {
         "escalated" => "Chuyển lên Admin".into(),
         "actioned" => "Ghi đã xử lý".into(),
+        "content_changed" => "Đóng do nội dung đã thay đổi".into(),
         "dismissed" => "Bỏ qua".into(),
         other => format!("Kết luận “{other}”"),
     }
@@ -600,10 +621,40 @@ fn inferred_role_key(provenance: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// Decisions recorded after the version the reporter saw that the App can link to an
-/// `actioned` content report: a public withdrawal from a work case on the reported revision,
-/// or a hide/remove decision on the reported comment. The App checks again at commit
-/// (`report_decision_mismatch`); this list only spares the Admin from copying numbers.
+pub fn eligible_decision_action_label(action: &str) -> &'static str {
+    match action {
+        "unpublish" => "Đã thu hồi bản bị báo cáo",
+        "correction" => "Đã rút bản bị báo cáo (sửa sai)",
+        "hide" => "Đã ẩn nhận xét",
+        "remove" => "Đã gỡ nhận xét",
+        _ => "Đã xử lý nội dung",
+    }
+}
+
+/// Authoritative decision candidates sent directly by the App in `StaffReportData.resolution_options`
+/// (CHOICE-01a). Preserves the server's newest-first ordering and deduplicates by version.
+pub fn decision_candidates_from_options(
+    options: &api::ReportResolutionOptions,
+) -> Vec<DecisionCandidate> {
+    let mut out: Vec<DecisionCandidate> = options
+        .eligible_decisions
+        .iter()
+        .map(|item| DecisionCandidate {
+            version: item.decision_version,
+            action_label: eligible_decision_action_label(&item.action),
+            actor: item.actor.clone(),
+            actor_id: item.actor_id.clone(),
+            actor_role: item.actor_role.clone(),
+            occurred_at: item.occurred_at.clone(),
+        })
+        .collect();
+    out.sort_by_key(|c| std::cmp::Reverse(c.version));
+    out.dedup_by_key(|c| c.version);
+    out
+}
+
+/// Fallback candidate derivation from moderation history when connected to an older App that does
+/// not send `resolution_options` yet. That App requires a case and rejects corrections.
 pub fn decision_candidates(
     report: &StaffReportSummary,
     history: &api::ModerationHistory,
@@ -620,11 +671,7 @@ pub fn decision_candidates(
                 let version = event.moderation_version?;
                 (version > observed).then(|| DecisionCandidate {
                     version,
-                    action_label: if event.action == "hide" {
-                        "Đã ẩn nhận xét"
-                    } else {
-                        "Đã gỡ nhận xét"
-                    },
+                    action_label: eligible_decision_action_label(&event.action),
                     actor: event.actor.clone(),
                     actor_id: event.actor_id.clone(),
                     actor_role: event.actor_role.clone().or_else(|| {
@@ -641,6 +688,7 @@ pub fn decision_candidates(
             .filter(|event| {
                 event.publicly_withdrawn
                     && event.case_id.is_some()
+                    && !matches!(event.provenance_kind.as_deref(), Some(kind) if !matches!(kind, "admin" | "moderator"))
                     && event.revision_id.is_some()
                     && event.revision_id == report.revision_id
             })
@@ -648,7 +696,7 @@ pub fn decision_candidates(
                 let version = event.decision_version?;
                 (version > observed).then(|| DecisionCandidate {
                     version,
-                    action_label: "Đã thu hồi bản bị báo cáo",
+                    action_label: eligible_decision_action_label("unpublish"),
                     actor: event.actor.clone(),
                     actor_id: event.actor_id.clone(),
                     actor_role: event.actor_role.clone().or_else(|| {
@@ -707,8 +755,23 @@ pub fn actor_role_prefix(is_viewer: bool, role: Option<&str>) -> Option<String> 
 pub fn closed_disposition_title(disposition: &str) -> String {
     match disposition {
         "actioned" => "Đã xử lý".into(),
+        "content_changed" => "Đóng do nội dung đã thay đổi".into(),
         "dismissed" => "Đã bỏ qua".into(),
         other => disposition_label(other),
+    }
+}
+
+/// Summary sentence shown when App authorizes closing a content report as `content_changed`.
+pub fn content_changed_summary_copy(report: &StaffReportSummary) -> &'static str {
+    if report.comment_id.is_some() {
+        "Người viết đã tự gỡ nhận xét bị báo cáo và chưa có quyết định ẩn hoặc gỡ."
+    } else if matches!(
+        report.target.as_ref().and_then(|t| t.work_state),
+        Some(api::WorkTargetState::NewerRevisionPublic)
+    ) {
+        "Tác giả đã đăng bản công khai khác và chưa có quyết định thu hồi bản bị báo cáo."
+    } else {
+        "Bản bị báo cáo không còn công khai và chưa có quyết định thu hồi."
     }
 }
 
@@ -815,6 +878,7 @@ pub fn reconcile(
     let disposition = match command.disposition {
         StaffReportDisposition::Dismissed => "dismissed",
         StaffReportDisposition::Actioned => "actioned",
+        StaffReportDisposition::ContentChanged => "content_changed",
     };
     let ours = detail.staff.history.iter().any(|event| {
         event.version == command.expected_version + 1
@@ -937,6 +1001,7 @@ mod tests {
                 reporter_email_status: None,
                 details: None,
                 history,
+                resolution_options: None,
             },
         }
     }
@@ -1051,16 +1116,38 @@ mod tests {
         let mut other_revision = withdrawn.clone();
         other_revision.revision_id = Some("rev2".into());
         other_revision.decision_version = Some(5);
-        let mut no_case = withdrawn.clone();
-        no_case.case_id = None;
-        no_case.decision_version = Some(6);
+        let mut correction = withdrawn.clone();
+        correction.action = "correction".into();
+        correction.case_id = None;
+        correction.provenance_kind = Some("admin".into());
+        correction.actor_role = Some("admin".into());
+        correction.decision_version = Some(6);
+        let mut non_withdrawing_correction = correction.clone();
+        non_withdrawing_correction.publicly_withdrawn = false;
+        non_withdrawing_correction.decision_version = Some(7);
+        let mut evaluator_row = withdrawn.clone();
+        evaluator_row.case_id = Some("case".into());
+        evaluator_row.provenance_kind = Some("ai_rejected".into());
+        evaluator_row.actor_role = None;
+        evaluator_row.decision_version = Some(8);
         let history = ModerationHistory {
             work_id: "w1".into(),
             comment_id: None,
-            events: vec![withdrawn, before_seen, other_revision, no_case],
+            events: vec![
+                withdrawn,
+                before_seen,
+                other_revision,
+                correction,
+                non_withdrawing_correction,
+                evaluator_row,
+            ],
         };
         let list = decision_candidates(&report, &history);
-        assert_eq!(list.len(), 1);
+        assert_eq!(
+            list.len(),
+            1,
+            "old App only accepts withdrawals tied to cases"
+        );
         assert_eq!(list[0].version, 4);
         assert_eq!(list[0].action_label, "Đã thu hồi bản bị báo cáo");
         assert!(!list[0].action_label.starts_with('v'));
@@ -1073,6 +1160,54 @@ mod tests {
             Some("Kiểm duyệt viên")
         );
         assert_eq!(no_decision_copy(&report), "Chưa có quyết định gỡ.");
+    }
+
+    #[test]
+    fn content_changed_labels_filters_and_authoritative_options_stay_distinct() {
+        assert_eq!(
+            status_label("content_changed"),
+            "Đóng do nội dung đã thay đổi"
+        );
+        assert_eq!(
+            disposition_label("content_changed"),
+            "Đóng do nội dung đã thay đổi"
+        );
+        assert_eq!(
+            closed_disposition_title("content_changed"),
+            "Đóng do nội dung đã thay đổi"
+        );
+        assert!(StatusFilter::ContentChanged.matches("content_changed"));
+        assert!(!StatusFilter::Actioned.matches("content_changed"));
+        assert!(!StatusFilter::Dismissed.matches("content_changed"));
+        assert!(!StatusFilter::Open.matches("content_changed"));
+        assert!(!StatusFilter::for_tab(InboxTab::Feedback).contains(&StatusFilter::ContentChanged));
+        assert!(StatusFilter::for_tab(InboxTab::Escalated).contains(&StatusFilter::ContentChanged));
+        assert!(!needs_related_decision(
+            ReportLane::Escalated,
+            StaffReportDisposition::ContentChanged
+        ));
+
+        let opts = api::ReportResolutionOptions {
+            allowed_dispositions: vec![
+                StaffReportDisposition::Actioned,
+                StaffReportDisposition::Dismissed,
+            ],
+            eligible_decisions: vec![api::EligibleDecision {
+                decision_version: 5,
+                action: "correction".into(),
+                actor_id: Some("admin-1".into()),
+                actor: None,
+                actor_role: Some("admin".into()),
+                occurred_at: "2026-12-30T08:00:00Z".into(),
+            }],
+        };
+        let candidates = decision_candidates_from_options(&opts);
+        assert_eq!(candidates.len(), 1);
+        assert_eq!(candidates[0].version, 5);
+        assert_eq!(
+            candidates[0].action_label,
+            "Đã rút bản bị báo cáo (sửa sai)"
+        );
     }
 
     #[test]

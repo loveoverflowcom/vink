@@ -115,6 +115,7 @@ pub enum ReportDisposition {
     Dismissed = 1,
     Actioned = 2,
     Escalated = 3,
+    ContentChanged = 4,
 }
 impl ReportDisposition {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -127,6 +128,7 @@ impl ReportDisposition {
             Self::Dismissed => "REPORT_DISPOSITION_DISMISSED",
             Self::Actioned => "REPORT_DISPOSITION_ACTIONED",
             Self::Escalated => "REPORT_DISPOSITION_ESCALATED",
+            Self::ContentChanged => "REPORT_DISPOSITION_CONTENT_CHANGED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -136,6 +138,7 @@ impl ReportDisposition {
             "REPORT_DISPOSITION_DISMISSED" => Some(Self::Dismissed),
             "REPORT_DISPOSITION_ACTIONED" => Some(Self::Actioned),
             "REPORT_DISPOSITION_ESCALATED" => Some(Self::Escalated),
+            "REPORT_DISPOSITION_CONTENT_CHANGED" => Some(Self::ContentChanged),
             _ => None,
         }
     }

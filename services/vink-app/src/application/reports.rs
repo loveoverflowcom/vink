@@ -8,7 +8,10 @@ use super::{
 use crate::domain::{
     abuse::Network,
     ids::PrincipalId,
-    reports::{CommentTargetState, ReportReviewer, Resolution, Submission, WorkTargetState},
+    reports::{
+        AllowedStaffDisposition, CommentTargetState, ReportReviewer, Resolution, Submission,
+        WorkTargetState,
+    },
 };
 
 pub struct ReportTarget {
@@ -41,11 +44,26 @@ pub struct ReportDetail {
     pub staff: Option<StaffReportDetail>,
 }
 
+pub struct EligibleDecision {
+    pub decision_version: i64,
+    pub action: String,
+    pub actor_id: Option<Uuid>,
+    pub actor: Option<StaffPerson>,
+    pub actor_role: Option<String>,
+    pub occurred_at: OffsetDateTime,
+}
+
+pub struct ReportResolutionOptions {
+    pub allowed_dispositions: Vec<AllowedStaffDisposition>,
+    pub eligible_decisions: Vec<EligibleDecision>,
+}
+
 pub struct StaffReportDetail {
     pub reporter_id: Uuid,
     pub reporter: Option<StaffPerson>,
     pub details: Option<String>,
     pub history: Vec<ReportEvent>,
+    pub resolution_options: ReportResolutionOptions,
 }
 
 pub struct ReportEvent {

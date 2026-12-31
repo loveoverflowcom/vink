@@ -37,6 +37,7 @@ const ACTIONS: &[&str] = &[
     "report_escalated",
     "report_dismissed",
     "report_actioned",
+    "report_content_changed",
 ];
 
 const TARGETS: &[&str] = &[

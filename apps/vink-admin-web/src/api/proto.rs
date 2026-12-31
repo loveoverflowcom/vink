@@ -255,6 +255,7 @@ mod tests {
             "author_suspended",
             "report_version_stale",
             "report_decision_mismatch",
+            "report_content_changed_ineligible",
             "last_seat_confirmation_required",
         ] {
             let refusal = fixture::<common::ErrorEnvelope>(&format!("staff.error.{code}"));

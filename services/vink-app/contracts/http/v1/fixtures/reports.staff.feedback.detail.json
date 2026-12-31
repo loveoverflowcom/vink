@@ -20,6 +20,13 @@
     "reporter_email": "ban-doc-thu@example.test",
     "reporter_email_status": "verified",
     "details": "Xin kiểm tra quyền riêng tư",
-    "history": []
+    "history": [],
+    "resolution_options": {
+      "allowed_dispositions": [
+        "actioned",
+        "dismissed"
+      ],
+      "eligible_decisions": []
+    }
   }
 }

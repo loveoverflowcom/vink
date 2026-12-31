@@ -1082,7 +1082,7 @@ Quyền hàng chờ Product và Origin Product, xét lại tại commit.
 
 - `product.reports.resolve` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
 - Bộ lọc test: `reports_resolution_checks_revocation_expiry_and_exact_moderation_action`
-- Fixture: [reports.resolve.request.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.request.json), [reports.resolve.response.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.response.json), [error.report_version_stale.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_version_stale.json), [error.report_decision_mismatch.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_decision_mismatch.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
+- Fixture: [reports.resolve.request.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.request.json), [reports.resolve.response.json](../../services/vink-app/contracts/http/v1/fixtures/reports.resolve.response.json), [error.report_version_stale.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_version_stale.json), [error.report_decision_mismatch.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_decision_mismatch.json), [error.report_content_changed_ineligible.json](../../services/vink-app/contracts/http/v1/fixtures/error.report_content_changed_ineligible.json), [error.not_found.json](../../services/vink-app/contracts/http/v1/fixtures/error.not_found.json)
 
 ## `POST /api/v1/reports`
 

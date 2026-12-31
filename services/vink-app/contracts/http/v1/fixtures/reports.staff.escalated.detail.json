@@ -53,6 +53,12 @@
         "related_decision_version": null,
         "created_at": "2026-12-04T12:01:00Z"
       }
-    ]
+    ],
+    "resolution_options": {
+      "allowed_dispositions": [
+        "dismissed"
+      ],
+      "eligible_decisions": []
+    }
   }
 }

@@ -23,11 +23,12 @@ use super::FeedbackStore;
 use super::state::{
     DecisionCandidate, InboxTab, MissingPersonKind, PersonDisplay, Reconciled, actor_role_prefix,
     candidate_option_label, closed_disposition_title, closing_event, conflict_banner_copy,
-    decision_candidates, disposition_label, draft_after_reconcile, draft_reason_key, escalation,
-    is_open, item_dom_id, kind_label, moderation_target_path, needs_related_decision,
-    no_decision_copy, person_display, reason_label, reconcile, reconcile_selected_candidate,
-    report_event_role_label, reported_by_viewer, role_display_label, row_kind_pill, status_kind,
-    status_label, target_view, with_report_return,
+    content_changed_summary_copy, decision_candidates, decision_candidates_from_options,
+    disposition_label, draft_after_reconcile, draft_reason_key, escalation, is_open, item_dom_id,
+    kind_label, moderation_target_path, needs_related_decision, no_decision_copy, person_display,
+    reason_label, reconcile, reconcile_selected_candidate, report_event_role_label,
+    reported_by_viewer, role_display_label, row_kind_pill, status_kind, status_label, target_view,
+    with_report_return,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
@@ -439,7 +440,26 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     }
                     unsent_draft.set(preserved);
                     store.replace(lane, &d.report);
-                    load_candidates(d.report.clone());
+                    if lane == ReportLane::Escalated && report_open {
+                        if let Some(opts) = d.staff.resolution_options.as_ref() {
+                            candidate_seq.update_value(|seq| *seq += 1);
+                            let list = decision_candidates_from_options(opts);
+                            let next_selected = reconcile_selected_candidate(
+                                selected_candidate.get_untracked(),
+                                &list,
+                            );
+                            selected_candidate.set(next_selected);
+                            if !list.is_empty() {
+                                dismiss_open.set(false);
+                            }
+                            candidates.set(Candidates::Ready(list));
+                        } else {
+                            load_candidates(d.report.clone());
+                        }
+                    } else {
+                        candidate_seq.update_value(|seq| *seq += 1);
+                        candidates.set(Candidates::Idle);
+                    }
                     detail.set(Some(d));
                     stale.set(false);
                     uncertain_ack.set(false);
@@ -541,6 +561,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         if !is_open(&current.report.status)
             || report_id.with_untracked(|id| id != &current.report.report_id)
             || reported_by_viewer(&current, session.principal().as_deref())
+            || current
+                .staff
+                .resolution_options
+                .as_ref()
+                .is_some_and(|options| !options.allowed_dispositions.contains(&disposition))
         {
             return;
         }
@@ -613,6 +638,15 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 }
                 Err(Failure::ReportDecisionMismatch) => {
                     resolve_err.set(Some("Quyết định vừa chọn không còn khớp.".into()));
+                    selected_candidate.set(None);
+                    stale.set(true);
+                    load(id, false);
+                }
+                Err(Failure::ReportContentChangedIneligible) => {
+                    resolve_err.set(Some(
+                        "Nội dung hoặc quyết định vừa thay đổi, không thể đóng theo kết luận này."
+                            .into(),
+                    ));
                     selected_candidate.set(None);
                     stale.set(true);
                     load(id, false);
@@ -739,6 +773,14 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let viewer_for_history = viewer.clone();
                 let recused = reported_by_viewer(&d, viewer.as_deref());
                 let open = is_open(&report.status);
+                let can_content_changed = d
+                    .staff
+                    .resolution_options
+                    .as_ref()
+                    .is_some_and(|opts| {
+                        opts.allowed_dispositions
+                            .contains(&StaffReportDisposition::ContentChanged)
+                    });
                 let escalated = escalation(&d).cloned();
                 let closing = closing_event(&d).cloned();
                 let history = d.staff.history.clone();
@@ -1248,6 +1290,29 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                 </div>
                                                                             }.into_any()
                                                                         }}
+                                                                    }.into_any()
+                                                                }
+                                                                Candidates::Ready(list) if list.is_empty() && can_content_changed => {
+                                                                    let changed_msg = content_changed_summary_copy(&report_for_empty);
+                                                                    view! {
+                                                                        <p id="fb-candidates" data-state="content-changed" data-count="0" class="vk-admin-summary">
+                                                                            {changed_msg}
+                                                                        </p>
+                                                                        {render_reason_field("Lý do kết luận")}
+                                                                        <div class="vk-admin-decision__actions">
+                                                                            <Button
+                                                                                id="fb-action-content-changed"
+                                                                                variant=ButtonVariant::Filled
+                                                                                state=disposition_button_state(StaffReportDisposition::ContentChanged)
+                                                                                on_press=move |_| submit(StaffReportDisposition::ContentChanged)
+                                                                            >"Đóng do nội dung đã thay đổi"</Button>
+                                                                            <Button
+                                                                                id="fb-action-dismissed"
+                                                                                variant=ButtonVariant::Text
+                                                                                state=disposition_button_state(StaffReportDisposition::Dismissed)
+                                                                                on_press=move |_| submit(StaffReportDisposition::Dismissed)
+                                                                            >"Bỏ qua báo cáo"</Button>
+                                                                        </div>
                                                                     }.into_any()
                                                                 }
                                                                 Candidates::Ready(list) if list.is_empty() => {

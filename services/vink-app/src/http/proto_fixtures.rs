@@ -2627,6 +2627,10 @@ mod community {
                 "error.report_decision_mismatch.pb",
                 ApiError::CaseConflict("report_decision_mismatch"),
             ),
+            (
+                "error.report_content_changed_ineligible.pb",
+                ApiError::CaseConflict("report_content_changed_ineligible"),
+            ),
         ] {
             assert_error(name, error);
         }

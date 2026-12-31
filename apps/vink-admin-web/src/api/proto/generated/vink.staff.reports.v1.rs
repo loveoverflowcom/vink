@@ -76,6 +76,33 @@ pub struct ReportEvent {
     #[prost(message, optional, tag = "8")]
     pub actor: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
 }
+/// One human moderation decision that the App currently accepts for `actioned` on this report.
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct EligibleDecision {
+    #[prost(int64, tag = "1")]
+    pub decision_version: i64,
+    /// "unpublish", "correction", "hide" or "remove".
+    #[prost(string, tag = "2")]
+    pub action: ::prost::alloc::string::String,
+    #[prost(string, optional, tag = "3")]
+    pub actor_id: ::core::option::Option<::prost::alloc::string::String>,
+    #[prost(message, optional, tag = "4")]
+    pub actor: ::core::option::Option<super::super::moderation::v1::StaffPersonRef>,
+    /// "admin" or "moderator" when recorded by the source row.
+    #[prost(string, optional, tag = "5")]
+    pub actor_role: ::core::option::Option<::prost::alloc::string::String>,
+    /// RFC 3339 UTC.
+    #[prost(string, tag = "6")]
+    pub occurred_at: ::prost::alloc::string::String,
+}
+/// Authoritative resolution choices computed by the App in the same read snapshot (CHOICE-01a).
+#[derive(Clone, PartialEq, ::prost::Message)]
+pub struct ReportResolutionOptions {
+    #[prost(enumeration = "ReportDisposition", repeated, tag = "1")]
+    pub allowed_dispositions: ::prost::alloc::vec::Vec<i32>,
+    #[prost(message, repeated, tag = "2")]
+    pub eligible_decisions: ::prost::alloc::vec::Vec<EligibleDecision>,
+}
 #[derive(Clone, PartialEq, ::prost::Message)]
 #[prost(skip_debug)]
 pub struct StaffReportData {
@@ -96,6 +123,8 @@ pub struct StaffReportData {
         tag = "6"
     )]
     pub reporter_email_status: ::core::option::Option<i32>,
+    #[prost(message, optional, tag = "7")]
+    pub resolution_options: ::core::option::Option<ReportResolutionOptions>,
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReportDetail {
@@ -214,6 +243,7 @@ pub enum ReportDisposition {
     Unspecified = 0,
     Dismissed = 1,
     Actioned = 2,
+    ContentChanged = 3,
 }
 impl ReportDisposition {
     /// String value of the enum field names used in the ProtoBuf definition.
@@ -225,6 +255,7 @@ impl ReportDisposition {
             Self::Unspecified => "REPORT_DISPOSITION_UNSPECIFIED",
             Self::Dismissed => "REPORT_DISPOSITION_DISMISSED",
             Self::Actioned => "REPORT_DISPOSITION_ACTIONED",
+            Self::ContentChanged => "REPORT_DISPOSITION_CONTENT_CHANGED",
         }
     }
     /// Creates an enum from field names used in the ProtoBuf definition.
@@ -233,6 +264,7 @@ impl ReportDisposition {
             "REPORT_DISPOSITION_UNSPECIFIED" => Some(Self::Unspecified),
             "REPORT_DISPOSITION_DISMISSED" => Some(Self::Dismissed),
             "REPORT_DISPOSITION_ACTIONED" => Some(Self::Actioned),
+            "REPORT_DISPOSITION_CONTENT_CHANGED" => Some(Self::ContentChanged),
             _ => None,
         }
     }
