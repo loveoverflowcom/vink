@@ -2412,6 +2412,10 @@ body {
   border-radius: var(--vk-radius-sm);
 }
 
+#fb-list .vk-admin-row__handle {
+  margin: 0;
+}
+
 .vk-admin-row__byline {
   margin: 0;
   display: flex;
@@ -2456,13 +2460,14 @@ body {
 }
 
 #fb-list .vk-admin-row__chevron {
+  pointer-events: none;
   position: absolute;
   inset-inline-end: var(--vk-space-3);
   inset-block-start: 50%;
   translate: 0 -50%;
 }
 
-.vk-admin-detail-title--reading .vk-ui-heading {
+.vk-admin-page .vk-admin-detail-title--reading h1.vk-ui-heading {
   font-family: var(--vk-font-reading);
   line-height: 1.3;
   overflow-wrap: anywhere;

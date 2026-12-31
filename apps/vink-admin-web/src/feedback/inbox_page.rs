@@ -34,6 +34,110 @@ fn author_inline(person: PersonDisplay) -> AnyView {
     }
 }
 
+// Keep the primary anchor mounted across status/target updates. Only the report ID
+// identifies the row. The index follows it when the loaded-items filter changes.
+fn feedback_row(
+    store: FeedbackStore,
+    visible: Memo<Vec<StaffReportSummary>>,
+    index: ReadSignal<usize>,
+    report: StaffReportSummary,
+) -> impl IntoView {
+    let lane = store.active_tab.get_untracked().lane();
+    let id = report.report_id.clone();
+    let id_click = id.clone();
+    let title_id = format!("fb-item-title-{id}");
+    let meta_id = format!("fb-item-meta-{id}");
+    let labelled_by = format!("{title_id} {meta_id}");
+    let (pill_kind, pill_label) = row_kind_pill(&report);
+    let reason = reason_label(&report.reason);
+    let created_at = report.created_at.clone();
+    let report_kind = report.kind.clone();
+    let is_comment = report_kind == "content_comment";
+    let row = Memo::new(move |_| {
+        visible.with(|rows| {
+            // A removed row can still be observed until the keyed list disposes it.
+            let current = rows
+                .get(index.get())
+                .filter(|r| r.report_id == report.report_id)
+                .unwrap_or(&report);
+            (current.status.clone(), target_view(current))
+        })
+    });
+    let status = move || row.with(|(status, _)| status.clone());
+    let authors =
+        Memo::new(move |_| row.with(|(_, tv)| (tv.comment_author.clone(), tv.work_author.clone())));
+    let byline = move || {
+        let (commenter, author) = authors.get();
+        let author = author?;
+        Some(view! {
+            <p class="vk-admin-row__byline">
+                {commenter.map(|person| view! {
+                    {author_inline(person)}
+                    <span>" viết · bài của "</span>
+                })}
+                {author_inline(author)}
+                {(!is_comment).then_some(" · Tác phẩm")}
+            </p>
+        })
+    };
+    view! {
+        <li
+            class="vk-admin-list__item"
+            data-fb-item=id.clone()
+            data-fb-kind=report_kind
+            data-fb-status=status
+        >
+            <div class="vk-admin-row vk-admin-row--feedback">
+                <div class="vk-admin-row__body">
+                    <div class="vk-admin-row__identity">
+                        <a
+                            id=item_dom_id(&id)
+                            class="vk-admin-row__primary"
+                            href=detail_href(lane, &id)
+                            aria-labelledby=labelled_by
+                            on:click=move |_| store.record_open(lane, &id_click)
+                        >
+                            <span id=title_id class=move || row.with(|(_, tv)| {
+                                if tv.uses_reading_font { "vk-admin-row__title--reading" }
+                                else { "vk-admin-row__name" }
+                            })>
+                                {move || row.with(|(_, tv)| tv.primary_title.clone())}
+                            </span>
+                        </a>
+                        {byline}
+                        <p id=meta_id class="vk-admin-row__handle">
+                            {move || row.with(|(_, tv)| {
+                                if let Some(legacy) = &tv.legacy_target_label {
+                                    Some(format!("{legacy} · "))
+                                } else {
+                                    tv.is_content.then(|| format!("{reason} · "))
+                                }
+                            })}
+                            <Timestamp instant=created_at mode=TimeMode::Absolute />
+                        </p>
+                        {move || row.with(|(_, tv)| tv.state_badge).map(|(tone, label)| view! {
+                            <span class="vk-admin-pill vk-admin-row__target-state" data-kind=tone>
+                                {label}
+                            </span>
+                        })}
+                    </div>
+                    <div class="vk-admin-row__badges">
+                        {move || row.with(|(_, tv)| !tv.is_content || tv.legacy_target_label.is_some()).then(|| view! {
+                            <span class="vk-admin-pill" data-kind=pill_kind>{pill_label.clone()}</span>
+                        })}
+                        <span class="vk-admin-pill" data-kind=move || status_kind(&status())>
+                            {move || status_label(&status())}
+                        </span>
+                    </div>
+                </div>
+                <span class="vk-admin-row__chevron" aria-hidden="true">
+                    <Icon name=IconName::ExpandMore />
+                </span>
+            </div>
+        </li>
+    }
+}
+
 #[component]
 pub fn FeedbackInboxPage() -> impl IntoView {
     let store = FeedbackStore::get();
@@ -102,12 +206,8 @@ pub fn FeedbackInboxPage() -> impl IntoView {
         } else {
             PanelContent::empty(
                 EmptyKind::NoResults,
-                "Không có mục đã tải nào khớp trạng thái",
-                format!(
-                    "Trạng thái “{}” chỉ lọc trên {raw_len} mục đã tải của tab {}. Hãy tải thêm trang hoặc chọn Mọi trạng thái.",
-                    f.label(),
-                    tab.label()
-                ),
+                format!("Không có mục nào khớp trạng thái “{}”", f.label()),
+                "",
                 vec![RecoveryAction {
                     intent: RecoveryIntent::ClearFilter,
                     label: "Xóa bộ lọc".into(),
@@ -215,101 +315,17 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         on_recover=on_recover
                     >
                         <ul id="fb-list" class="vk-admin-list">
-                            <For
+                            <ForEnumerate
                                 each=move || visible.get()
-                                key=|r| format!("{}:{}:{}:{:?}", r.report_id, r.version, r.status, r.target)
-                                children=move |report: StaffReportSummary| {
-                                    let lane = active_tab.get_untracked().lane();
-                                    let id = report.report_id.clone();
-                                    let id_click = id.clone();
-                                    let title_id = format!("fb-item-title-{id}");
-                                    let meta_id = format!("fb-item-meta-{id}");
-                                    let tv = target_view(&report);
-                                    let show_kind_pill = !tv.is_content || tv.legacy_target_label.is_some();
-                                    let (pill_kind, pill_label) = row_kind_pill(&report);
-                                    let byline = if tv.is_comment {
-                                        match (tv.comment_author, tv.work_author) {
-                                            (Some(commenter), Some(author)) => Some(view! {
-                                                <p class="vk-admin-row__byline">
-                                                    {author_inline(commenter)}
-                                                    <span>" viết · bài của "</span>
-                                                    {author_inline(author)}
-                                                </p>
-                                            }.into_any()),
-                                            _ => None,
-                                        }
-                                    } else {
-                                        tv.work_author.map(|author| view! {
-                                            <p class="vk-admin-row__byline">
-                                                {author_inline(author)}
-                                                <span>" · Tác phẩm"</span>
-                                            </p>
-                                        }.into_any())
-                                    };
-                                    let title_class = if tv.uses_reading_font {
-                                        "vk-admin-row__title--reading"
-                                    } else {
-                                        "vk-admin-row__name"
-                                    };
-                                    let reason_text = reason_label(&report.reason);
-                                    let legacy_label = tv.legacy_target_label;
-                                    let state_badge = tv.state_badge;
-                                    view! {
-                                        <li
-                                            class="vk-admin-list__item"
-                                            data-fb-item=id.clone()
-                                            data-fb-kind=report.kind.clone()
-                                            data-fb-status=report.status.clone()
-                                        >
-                                            <div class="vk-admin-row vk-admin-row--feedback">
-                                                <div class="vk-admin-row__body">
-                                                    <div class="vk-admin-row__identity">
-                                                        <a
-                                                            id=item_dom_id(&id)
-                                                            class="vk-admin-row__primary"
-                                                            href=detail_href(lane, &id)
-                                                            aria-labelledby=format!("{title_id} {meta_id}")
-                                                            on:click=move |_| store.record_open(lane, &id_click)
-                                                        >
-                                                            <span id=title_id.clone() class=title_class>
-                                                                {tv.primary_title}
-                                                            </span>
-                                                        </a>
-                                                        {byline}
-                                                        <p id=meta_id.clone() class="vk-admin-row__handle">
-                                                            {tv.is_content.then(|| view! {
-                                                                {legacy_label.map(|legacy| format!("{legacy} · "))}
-                                                                {format!("{reason_text} · ")}
-                                                            })}
-                                                            <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
-                                                        </p>
-                                                        {state_badge.map(|(tone, label)| view! {
-                                                            <span class="vk-admin-pill vk-admin-row__target-state" data-kind=tone>
-                                                                {label}
-                                                            </span>
-                                                        })}
-                                                    </div>
-                                                    <div class="vk-admin-row__badges">
-                                                        {show_kind_pill.then(|| view! {
-                                                            <span class="vk-admin-pill" data-kind=pill_kind>
-                                                                {pill_label}
-                                                            </span>
-                                                        })}
-                                                        <span class="vk-admin-pill" data-kind=status_kind(&report.status)>
-                                                            {status_label(&report.status)}
-                                                        </span>
-                                                    </div>
-                                                </div>
-                                                <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                    <Icon name=IconName::ExpandMore />
-                                                </span>
-                                            </div>
-                                        </li>
-                                    }
+                                key=|report| report.report_id.clone()
+                                children=move |index, report| {
+                                    feedback_row(store, visible, index, report)
                                 }
                             />
                         </ul>
-
+                    </ContentRegion>
+                    // NoResults replaces the list, but the next page can still have matches.
+                    <Show when=move || has_more.get() || visible.with(|rows| !rows.is_empty())>
                         <div id="fb-more" class="vk-admin-more">
                             <Show
                                 when=move || has_more.get()
@@ -327,7 +343,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                                 >"Tải thêm"</Button>
                             </Show>
                         </div>
-                    </ContentRegion>
+                    </Show>
                 </div>
                 </div>
             </section>

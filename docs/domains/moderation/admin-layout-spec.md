@@ -278,7 +278,7 @@ Screen #admin — trong vùng cuộn #main
           - Báo cáo nội dung có `target`: liên kết chính `#fb-item-{id}` (kéo phủ cả hàng, Literata khi có tiêu đề) gồm tiêu đề hoặc “Nhận xét trong “{tên bài}”” / “Tác phẩm không có tiêu đề” / “Tác phẩm không còn công khai”; dòng phụ tác giả/người viết là liên kết riêng không lồng trong liên kết chính; dòng meta gồm lý do và giờ; nhãn trạng thái nội dung (UX-02 giữ “Đã có bản công khai mới” theo R4) và nhãn trạng thái báo cáo (không có `hồ sơ v…`, UUID hay người báo cáo; UX-06 theo R4 chưa hiện người chuyển lên).
           - App cũ thiếu `target`: giữ mã rút gọn đối tượng ở dòng phụ (không có “quyết định đã thấy v…” / “phiên bản đã thấy v…”).
           - Phản hồi tài khoản: loại · lý do, giờ, nhãn loại/lý do và nhãn trạng thái.
-        Region #fb-more — “Tải thêm” | ListEnd
+        Region #fb-more — “Tải thêm” khi còn trang, kể cả khi chưa có hàng khớp bộ lọc | ListEnd khi đã hết trang và có hàng
 
   Column #feedback-detail-page — chi tiết một phản hồi
     Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi / báo cáo” (#fb-reload-detail)
@@ -286,7 +286,7 @@ Screen #admin — trong vùng cuộn #main
     Note #fb-current-title-note — “Tiêu đề hiện tại” khi `work_title_matches_reported_revision = false`
     Region #feedback-detail-heading — H1 tiêu đề nội dung (Literata khi có tiêu đề) hoặc “<loại> · <lý do>”
     Region #fb-target-people (báo cáo nội dung khi được phép lộ) — tác giả bài viết / người viết nhận xét (ảnh, tên, `@địa chỉ`, liên kết hồ sơ; thiếu thì “Không rõ tác giả” / “Không rõ người viết”; đã xóa thì “Tài khoản đã xóa” không liên kết). Email tác giả chờ #1463.
-    Action #fb-view-public-work — nút “Xem tác phẩm” mở `https://vink.forum/w/...` ở tab mới, chỉ hiện khi có `work_public_path`
+    Action #fb-view-public-work — nút “Xem tác phẩm” mở `https://vink.forum/w/...` ở tab mới, chỉ hiện với `work_public_path` hợp lệ trỏ đúng tác phẩm. Trạng thái tác phẩm không rõ hoặc không công khai thì ẩn nút
     InlineNotice #fb-stale-notice — khi đọc lại sau 409 hoặc mất ACK bị lỗi: khóa quyết định, nút “Đọc lại báo cáo” (#fb-stale-reload)
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
     Region #fb-reporter — ảnh, tên người gửi (liên kết hồ sơ; thiếu → “Không rõ người gửi”; đã xóa → “Tài khoản đã xóa” không liên kết), `#fb-reporter-email` (hoặc 3 trạng thái vắng email) kèm nút sao chép `#fb-copy-reporter-email`, dòng phụ `@địa chỉ` nếu có (không có mã hồ sơ rút gọn)

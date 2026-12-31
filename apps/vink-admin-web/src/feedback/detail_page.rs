@@ -794,30 +794,19 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let target_state_badge = tv.state_badge;
                 let current_title_only = tv.current_title_only;
                 let heading_reading = tv.uses_reading_font;
-                let heading_title = tv.primary_title.clone();
-                let target_work_author = tv.work_author.clone();
-                let target_comment_author = tv.comment_author.clone();
-                let target_public_url = tv.public_work_url.clone();
+                let heading_title = tv.primary_title;
+                let target_work_author = tv.work_author;
+                let target_comment_author = tv.comment_author;
+                let target_public_url = tv.public_work_url;
                 let facts_work_label = if has_target {
-                    if tv.is_comment {
-                        report
-                            .target
-                            .as_ref()
-                            .and_then(|t| t.work_title.as_deref())
-                            .map(str::trim)
-                            .filter(|s| !s.is_empty())
-                            .map(str::to_owned)
-                            .unwrap_or_else(|| "Mở kiểm duyệt tác phẩm".into())
-                    } else {
-                        tv.primary_title.clone()
-                    }
+                    "Mở kiểm duyệt tác phẩm".to_owned()
                 } else {
-                    super::state::target_label(&report)
+                    report.work_id.as_deref().map(crate::identity::short_id).unwrap_or_default()
                 };
                 let facts_comment_label = if has_target {
                     "Mở kiểm duyệt nhận xét".to_owned()
                 } else {
-                    super::state::target_label(&report)
+                    report.comment_id.as_deref().map(crate::identity::short_id).unwrap_or_default()
                 };
                 let (pill_kind, pill_label) = row_kind_pill(&report);
                 let reason_text = reason_label(&report.reason);
@@ -873,7 +862,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             })}
                             {(lane == ReportLane::Escalated).then(|| view! {
                                 <p class="vk-admin-person__handle vk-admin-case-meta">
-                                    {format!("{reason_text} · ")}
+                                    {has_target.then(|| format!("{reason_text} · "))}
                                     <Timestamp instant=report.created_at.clone() mode=TimeMode::Absolute />
                                 </p>
                             })}

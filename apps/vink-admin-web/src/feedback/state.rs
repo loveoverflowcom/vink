@@ -311,13 +311,32 @@ pub fn report_event_role_label(event: &api::StaffReportEvent) -> Option<&'static
 }
 
 /// Validated absolute public URL for a work on Product (`https://vink.forum/w/...`).
-pub fn public_work_href(path: Option<&str>) -> Option<String> {
+fn public_work_href(work_id: Option<&str>, path: Option<&str>) -> Option<String> {
+    // Staff returns Page::Work.href: the same work UUID, with an optional ASCII slug.
     let path = path?;
-    if !path.starts_with("/w/")
-        || path.len() <= 3
-        || path.contains("..")
-        || path.contains(['?', '#', '\\'])
-        || path.chars().any(|c| c.is_whitespace() || c.is_control())
+    let mut segments = path.strip_prefix("/w/")?.split('/');
+    let id = segments.next()?;
+    if Some(id) != work_id
+        || id.len() != 36
+        || !id.bytes().enumerate().all(|(i, byte)| {
+            if matches!(i, 8 | 13 | 18 | 23) {
+                byte == b'-'
+            } else {
+                byte.is_ascii_hexdigit()
+            }
+        })
+    {
+        return None;
+    }
+    if let Some(slug) = segments.next()
+        && (segments.next().is_some()
+            || slug.len() > 80
+            || !slug.split('-').all(|part| {
+                !part.is_empty()
+                    && part
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            }))
     {
         return None;
     }
@@ -330,7 +349,7 @@ pub fn work_state_badge(
     suppressed: bool,
 ) -> Option<(&'static str, &'static str)> {
     match state {
-        Some(api::WorkTargetState::ReportedRevisionPublic) | None => None,
+        Some(api::WorkTargetState::ReportedRevisionPublic) => None,
         Some(api::WorkTargetState::ReportedRevisionWithdrawn) => {
             Some(("warn", "Đã thu hồi bản bị báo cáo"))
         }
@@ -344,7 +363,7 @@ pub fn work_state_badge(
                 Some(("neutral", "Không còn công khai"))
             }
         }
-        Some(api::WorkTargetState::Unknown) => Some(("neutral", "Chưa rõ trạng thái")),
+        Some(api::WorkTargetState::Unknown) | None => Some(("neutral", "Chưa rõ trạng thái")),
     }
 }
 
@@ -439,10 +458,20 @@ pub fn target_view(report: &StaffReportSummary) -> ReportTargetView {
         .as_deref()
         .map(str::trim)
         .filter(|s| !s.is_empty());
+    // Comment state describes the comment, not the publication of its parent work.
+    // A withdrawn revision can have a different public successor.
+    let public_work_url = match target.work_state {
+        Some(api::WorkTargetState::NotPublic | api::WorkTargetState::Unknown) => None,
+        None if !is_comment => None,
+        _ => public_work_href(
+            report.work_id.as_deref(),
+            target.work_public_path.as_deref(),
+        ),
+    };
     let disclosed = title.is_some()
         || target.work_author.is_some()
         || target.comment_author.is_some()
-        || target.work_public_path.is_some()
+        || public_work_url.is_some()
         || matches!(
             target.work_state,
             Some(
@@ -452,7 +481,6 @@ pub fn target_view(report: &StaffReportSummary) -> ReportTargetView {
         );
     let current_title_only =
         title.is_some() && target.work_title_matches_reported_revision == Some(false);
-    let public_work_url = public_work_href(target.work_public_path.as_deref());
 
     if is_comment {
         let (primary_title, uses_reading_font) = match title {
@@ -1364,8 +1392,29 @@ mod tests {
 
     #[test]
     fn public_work_href_only_allows_clean_internal_work_paths() {
+        let work = Some("33333333-3333-4333-8333-333333333333");
+        let path = "/w/33333333-3333-4333-8333-333333333333";
+        assert!(public_work_href(work, Some(path)).is_some());
+        assert_eq!(public_work_href(None, Some(path)), None);
+        for suffix in [
+            "/",
+            "/%2e%2e",
+            "/a/b",
+            "/invalid?test",
+            "/#part",
+            "/a b",
+            "/..",
+        ] {
+            assert_eq!(
+                public_work_href(work, Some(&format!("{path}{suffix}"))),
+                None
+            );
+        }
         assert_eq!(
-            public_work_href(Some("/w/33333333-3333-4333-8333-333333333333/mua-thu")),
+            public_work_href(
+                work,
+                Some("/w/33333333-3333-4333-8333-333333333333/mua-thu")
+            ),
             Some("https://vink.forum/w/33333333-3333-4333-8333-333333333333/mua-thu".into())
         );
         for invalid in [
@@ -1381,7 +1430,7 @@ mod tests {
             Some("/w/1 2"),
             Some("/tac-pham/1"),
         ] {
-            assert_eq!(public_work_href(invalid), None, "{invalid:?}");
+            assert_eq!(public_work_href(work, invalid), None, "{invalid:?}");
         }
     }
 
@@ -1404,6 +1453,7 @@ mod tests {
 
         // Public work with current title mismatch
         let mut work = summary_of("content_work", "escalated", 2);
+        work.work_id = Some("33333333-3333-4333-8333-333333333333".into());
         work.target = Some(api::ReportTarget {
             work_title: Some("Mưa trên phố cũ".into()),
             work_title_matches_reported_revision: Some(false),
@@ -1411,7 +1461,9 @@ mod tests {
             comment_author: None,
             work_state: Some(api::WorkTargetState::NewerRevisionPublic),
             comment_state: None,
-            work_public_path: Some("/w/w1/mua-tren-pho-cu".into()),
+            work_public_path: Some(
+                "/w/33333333-3333-4333-8333-333333333333/mua-tren-pho-cu".into(),
+            ),
         });
         let wv = target_view(&work);
         assert_eq!(wv.primary_title, "Mưa trên phố cũ");
@@ -1421,9 +1473,22 @@ mod tests {
         assert_eq!(wv.state_badge, Some(("info", "Đã có bản công khai mới")));
         assert_eq!(
             wv.public_work_url.as_deref(),
-            Some("https://vink.forum/w/w1/mua-tren-pho-cu")
+            Some("https://vink.forum/w/33333333-3333-4333-8333-333333333333/mua-tren-pho-cu")
         );
         assert_eq!(wv.legacy_target_label, None);
+        for state in [
+            None,
+            Some(api::WorkTargetState::Unknown),
+            Some(api::WorkTargetState::NotPublic),
+        ] {
+            work.target.as_mut().unwrap().work_state = state;
+            let view = target_view(&work);
+            assert!(view.state_badge.is_some());
+            assert_eq!(view.public_work_url, None);
+        }
+        work.target.as_mut().unwrap().work_state =
+            Some(api::WorkTargetState::ReportedRevisionWithdrawn);
+        assert!(target_view(&work).public_work_url.is_some());
 
         // Work with withdrawn state vs reported public vs unknown
         for (state, expected) in [
@@ -1460,7 +1525,7 @@ mod tests {
             comment_author: None,
             work_state: Some(api::WorkTargetState::ReportedRevisionPublic),
             comment_state: None,
-            work_public_path: Some("/w/w1/bai".into()),
+            work_public_path: Some("/w/33333333-3333-4333-8333-333333333333/bai".into()),
         });
         let untitled = target_view(&work);
         assert_eq!(untitled.primary_title, "Tác phẩm không có tiêu đề");
