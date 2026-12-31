@@ -88,6 +88,7 @@ def operator(*args, legacy=False):
                     env=dict(ENV, DATABASE_URL=cfg["app"], VINK_PUBLIC_ORIGIN=origin),
                     capture_output=True, timeout=20)
     require(result.returncode == 0, "operator " + " ".join(args[:2]))
+    return result.stdout
 
 
 def ready(child, probe):
@@ -468,15 +469,31 @@ def grant_race(principal, jar, code):
     operator("admin", "remove", principal, "Kết thúc kiểm tra")
 
 
-def admin_drill(principal, subject, email):
-    require(sql("SELECT count(*) FROM moderation_admin_seats", cfg["admin_app"]) == "1", "expected sole admin")
-    require(sql("SELECT subject_id FROM principal_bindings JOIN moderation_admin_seats USING(principal_id) "
-                "WHERE authority='vink-identity'", cfg["admin_app"]) == subject, "subject mismatch")
+def admin_drill(principal, subject, email, owner, code):
+    # In-memory comparison only. Never log the roster, binding or incident details.
+    def check_seat():
+        listed = operator("admin", "list").decode().splitlines()
+        require([line.split("\t", 1)[0] for line in listed if "\t" in line] == [principal], "expected sole admin")
+        binding = sql("PREPARE binding(uuid) AS SELECT b.subject_id FROM principal_bindings b "
+                      "JOIN moderation_admin_seats s USING (principal_id) "
+                      "WHERE b.authority='vink-identity' AND b.principal_id=$1; "
+                      f"EXECUTE binding('{uuid.UUID(principal)}');", cfg["admin_app"])
+        require(binding == subject, "subject mismatch")
 
-    def command(target, reason=True, good=True):
+    check_seat()
+    staff = {}
+    http(staff, STAFF + "/auth/login", 202, dict(email=email, password=PASSWORD))
+    http(staff, STAFF + "/auth/sign-in/complete", 200, dict(code=code))
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "active", "Staff session missing")
+    require(http(owner, AUTH + "/session", 200, method="GET")["state"] == "active", "Product session missing")
+    if cfg["recovery_drill"]:
+        control, _ = register("control.1470@vi-du.vn", "control_1470")
+        _, codes = enroll(control)
+
+    def command(target, reason="INC-1470", good=True):
         args = ["account", "remove-two-factor", target]
-        if reason:
-            args += ["--reason", "INC-1470"]
+        if reason is not None:
+            args += ["--reason", reason]
         result = sp.run([BIN / "vink-identity", *args], env=dict(ENV, VINK_IDENTITY_DATABASE_URL=cfg["identity"]),
                         capture_output=True, timeout=15)
         text = (result.stdout + result.stderr).decode()
@@ -484,21 +501,42 @@ def admin_drill(principal, subject, email):
                 (target, email, "INC-1470", "vink_c1.", "vink_s1_")), "operator response or privacy")
         return text
 
-    command(str(uuid.uuid4()), good=False)
-    command(subject, reason=False, good=False)
+    for target in [str(uuid.uuid4()), "invalid-id", principal]:
+        command(target, good=False)
+    for reason in [None, "   ", "INC-1470\n", "x" * 101]:
+        command(subject, reason=reason, good=False)
     require(sql("SELECT count(*) FROM factor_removal_audit") == "0" and
-            sql(f"SELECT count(*) FROM account_totp WHERE account_id='{subject}'") == "1", "bad operator input mutated account")
+            sql(f"SELECT count(*) FROM account_totp WHERE account_id='{subject}'") == "1" and
+            sql(f"SELECT count(*) FROM sessions WHERE account_id='{subject}' AND revoked_at IS NULL") == "2",
+            "bad operator input mutated account")
     result = command(subject)
-    audit = sql(f"SELECT id FROM factor_removal_audit WHERE account_id='{subject}' AND reason='INC-1470' AND sessions_revoked>0")
-    require(audit and audit in result and "nothing changed" in command(subject), "audit or retry")
+    audit = sql(f"SELECT id FROM factor_removal_audit WHERE account_id='{subject}' AND reason='INC-1470' "
+                f"AND operator_uid={os.geteuid()} AND sessions_revoked=2")
+    require(audit and f"audit {audit}; 2 session(s) revoked" in result and "nothing changed" in command(subject),
+            "audit or retry")
     for table in ("account_totp", "account_recovery_codes", "second_factor_challenges", "sessions"):
         more = " AND revoked_at IS NULL" if table == "sessions" else ""
         require(sql(f"SELECT count(*) FROM {table} WHERE account_id='{subject}'{more}") == "0", "operator incomplete")
     awaited("SELECT count(*) FROM security_notices WHERE event='operator_removed' AND delivered", cfg["admin"])
-    require(sql("SELECT count(*) FROM factor_removal_audit") == "1", "duplicate audit")
+    require(sql("SELECT count(*) FROM factor_removal_audit") == "1" and
+            sql("SELECT count(*) FROM security_notices WHERE event='operator_removed'") == "1", "duplicate audit or mail")
+    require(sum("X-Vink-Purpose: operator_removed" in f.read_text() and f.read_text().startswith("To: " + email + "\n")
+                for f in outbox.glob("*.txt")) == 1, "operator notification missing")
+    require(http(owner, AUTH + "/session", 200, method="GET")["state"] == "anonymous", "Product session survived")
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "anonymous", "Staff session survived")
+    check_seat()
+    if cfg["recovery_drill"]:
+        require(http(control, FACTOR, 200, method="GET")["remaining"] == 10, "control account changed")
+        http(control, FACTOR + "/disable", 204, dict(password=PASSWORD, factor=backup(codes[0])))
+        print("PASS separate enrolled control retained session, factor and ten codes")
     http({}, AUTH + "/login", 200, dict(email=email, password=PASSWORD))
+    staff = {}
+    challenge = http(staff, STAFF + "/auth/login", 202, dict(email=email, password=PASSWORD))
+    require("methods" not in challenge, "Staff email challenge missing")
+    http(staff, STAFF + "/auth/sign-in/complete", 200, dict(code=mail(staff["__Host-vink_staff_sign_in"])))
+    require(http(staff, STAFF + "/auth/session", 200, method="GET")["state"] == "active", "Staff re-entry")
     operator("admin", "remove", principal, "Kết thúc diễn tập")
-    print("PASS sole Admin exact subject, rejection, revocation, audit, idempotent retry, notice, sign-in")
+    print("PASS sole Admin roster, subject, 7 refusals, Product + Staff revocation, UID audit, idempotent retry, one notice, re-entry")
 
 
 def previous_release(jar, code):
@@ -538,7 +576,7 @@ def recovery_check():
         owner, member = register(MEMBER, "recovery_1470")
         missing, wrong = [], []
         http({}, REC + "/requests", 409, {"code": "000000"}, compare=missing)
-        enroll(owner)
+        _, admin_codes = enroll(owner)
         http({}, REC + "/requests", 409, {"code": "000000"}, compare=missing)
         subject = sql(f"SELECT account_id FROM account_emails WHERE address='{MEMBER}'")
         jar = open_recovery(wrong)
@@ -571,7 +609,7 @@ def recovery_check():
         require(sql("SELECT count(*) FROM factor_recoveries") == "0", "grant left recovery active")
         http(jar, REC + "/complete", 409, code)
         http(first(), REC + "/challenges", 409)
-        admin_drill(member, subject, MEMBER)
+        admin_drill(member, subject, MEMBER, owner, admin_codes[0])
         print("PASS request, scanner GET, fragment cancel, re-request, grant first, denial for Admin")
     with identity(), app(enabled=True, json_rpc=True):
         owner = {}
@@ -585,7 +623,9 @@ def recovery_check():
     if cfg["recovery_drill"]:
         previous_release(jar.copy(), code)
     with identity(), app(enabled=True):
+        before = time.monotonic()
         http(jar, REC + "/complete", 204, code)
+        print(f"PASS unblocked recovery completion HTTP + RPC + commits in {(time.monotonic()-before)*1000:.0f} ms")
         require(not jar, "completion returned credentials")
         http({}, AUTH + "/login", 403, dict(email=MEMBER, password=PASSWORD))
         operator("principal", "reinstate", member)
