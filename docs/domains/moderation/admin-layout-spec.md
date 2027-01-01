@@ -275,10 +275,10 @@ References: R4 HTML prototype SHA-256 `46fd06715cc18a6a4e333a771d9b3803c6fdc96ba
 
 Screen #admin — trong vùng cuộn #main
   Column #feedback-page — hộp tiếp nhận
-    Region #feedback-heading — H1 “Phản hồi”
+    Row — H1 “Phản hồi” (#feedback-heading) … IconButton #fb-reload “Đọc lại hộp”, đọc lại tab đang mở
     Column #fb-queue-section — H2 “Hộp tiếp nhận theo luồng”
-      Region #fb-tabs — Tabs: Phản hồi tài khoản · Báo cáo chuyển lên + nút “Đọc lại hộp” (#fb-reload)
-      Region #fb-status-filters (role=group, nhãn “Trạng thái”) — FilterChip: Mọi trạng thái · Cần xử lý · Đã xử lý · Đã bỏ qua
+      Region #fb-tabs — Tabs có icon: Phản hồi tài khoản · Báo cáo chuyển lên; trang hẹp thì hai tab bằng nhau trên một hàng, icon trên nhãn
+      Region #fb-status-filters (role=group, nhãn “Trạng thái”) — FilterChip có icon, màu như #mod-work-filters: Mọi trạng thái · Cần xử lý · Đã xử lý · Nội dung đã thay đổi (chỉ tab Báo cáo chuyển lên) · Đã bỏ qua
       Notice #fb-filter-scope — chỉ hiện khi đang lọc khác “Mọi trạng thái”, có dữ liệu và còn trang chưa tải
       Region #fb-summary (visually-hidden, role=status khi có hàng, aria-live=polite) — tóm tắt số mục cho trình đọc màn hình
       Region #fb-results — ContentRegion: danh sách | đang tải | hộp trống (một tiêu đề căn giữa) | không khớp bộ lọc (“Xóa bộ lọc”) | lỗi có “Thử lại”
@@ -910,7 +910,7 @@ Rail "Thành viên"  →  #members-search  →  liên kết hàng 1…n  →  �
 liên kết hàng k (nếu còn; không thì #members-heading)        #last-seat-heading → bước 1 → 2 → 3
                                                                       │ Hủy → #profile nút ghế
 
-Rail "Phản hồi" → #fb-reload → #fb-kind-filters → #fb-status-filters → liên kết #fb-item-{id} hàng k → “Tải thêm”
+Rail "Phản hồi" → #fb-reload → #fb-tabs → #fb-status-filters → liên kết #fb-item-{id} hàng k → “Tải thêm”
          │ mở hàng k
          ▼
 #feedback-detail-heading (tabindex -1) → BackLink về hộp phản hồi / “Đọc lại báo cáo” → khu Kết luận (“Mở trang kiểm duyệt” | thẻ/nhóm quyết định + “Ghi đã xử lý” | “Bỏ qua báo cáo”)

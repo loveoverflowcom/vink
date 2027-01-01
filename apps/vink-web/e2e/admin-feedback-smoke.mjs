@@ -861,7 +861,9 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   check(await staff.eval("document.activeElement?.id === 'fb-tab-escalated' && document.activeElement?.getAttribute('aria-selected') === 'true' && document.querySelector('#fb-tab-feedback').tabIndex === -1"),
     '#928 AC-05: arrow key moves focus and selection within the tablist');
   await staff.key('Tab');
-  check(await staff.eval("document.activeElement?.id === 'fb-reload'"), '#928 AC-05: Tab leaves the tablist from its selected tab');
+  check(await staff.eval("document.activeElement?.id === 'fb-status-all'"), '#928 AC-05: Tab leaves the tablist from its selected tab');
+  const reload = await collectElementAccessibility(staff, '#fb-reload');
+  check(reload.ax.role === 'button' && reload.ax.name === 'Đọc lại hộp', 'the icon-only inbox refresh keeps its name');
   await staff.waitFor(summaryReady('escalated'), 'escalated lane loaded');
   check(
     await staff.eval(`Boolean(document.getElementById('fb-item-${workReport}')) && !document.getElementById('fb-item-${f1}')`),

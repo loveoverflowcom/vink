@@ -6,8 +6,8 @@ use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
     ActionState, Button, ButtonVariant, ContentRegion, EmptyKind, FilterChip, Heading,
-    HeadingLevel, Icon, IconName, ListEnd, PanelContent, Problem, ProblemKind, RecoveryAction,
-    RecoveryIntent, SkeletonShape, TabItem, Tabs,
+    HeadingLevel, Icon, IconButton, IconName, ListEnd, PanelContent, Problem, ProblemKind,
+    RecoveryAction, RecoveryIntent, SkeletonShape, TabItem, Tabs,
 };
 
 use super::FeedbackStore;
@@ -237,39 +237,37 @@ pub fn FeedbackInboxPage() -> impl IntoView {
     };
 
     let tabs = InboxTab::ALL
-        .map(|tab| TabItem::new(tab, tab_id(tab), "fb-panel", tab.label()))
+        .map(|tab| TabItem::new(tab, tab_id(tab), "fb-panel", tab.label()).icon(tab.icon()))
         .to_vec();
 
     view! {
         <section id="feedback-page" class="vk-admin-page" aria-labelledby="feedback-heading">
-            <header class="vk-admin-page__header">
+            <header class="vk-admin-page__header vk-admin-page__header--action">
                 <div id="feedback-heading" class="vk-admin-focus-anchor" tabindex="-1">
                     <Heading level=HeadingLevel::H1 id="admin-page-title">"Phản hồi"</Heading>
                 </div>
+                <IconButton
+                    id="fb-reload"
+                    icon=IconName::Refresh
+                    label="Đọc lại hộp"
+                    state=read_state("Đang đọc")
+                    on_press=move |()| store.refresh_active()
+                />
             </header>
 
             <section id="fb-queue-section" class="vk-admin-page" aria-labelledby="fb-queue-title">
                 <h2 id="fb-queue-title" class="vk-admin-sr-only">"Hộp tiếp nhận theo luồng"</h2>
-                <div class="vk-admin-queue-head">
-                    <Tabs
-                        id="fb-tabs"
-                        class="vk-admin-tabs"
-                        label="Luồng phản hồi"
-                        items=tabs
-                        selected=active_tab
-                        on_select=move |tab| store.select_tab(tab)
-                    />
-                    <Button
-                        id="fb-reload"
-                        variant=ButtonVariant::Tonal
-                        leading=IconName::Refresh
-                        state=read_state("Đang đọc")
-                        on_press=move |_| store.refresh_active()
-                    >"Đọc lại hộp"</Button>
-                </div>
+                <Tabs
+                    id="fb-tabs"
+                    class="vk-admin-tabs"
+                    label="Luồng phản hồi"
+                    items=tabs
+                    selected=active_tab
+                    on_select=move |tab| store.select_tab(tab)
+                />
 
                 <div id="fb-panel" role="tabpanel" aria-labelledby=move || tab_id(active_tab.get())>
-                <div id="fb-status-filters" class="vk-admin-chips" role="group" aria-label="Trạng thái">
+                <div id="fb-status-filters" class="vk-admin-work-filters" role="group" aria-label="Trạng thái">
                     {move || StatusFilter::for_tab(active_tab.get())
                         .iter()
                         .copied()
@@ -277,6 +275,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                             <FilterChip
                                 id=format!("fb-status-{}", f.key())
                                 label=f.label()
+                                icon=f.icon()
                                 selected=Signal::derive(move || filter.get() == f)
                                 on_toggle=Callback::new(move |_| filter.set(f))
                             />
@@ -308,7 +307,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         label="Danh sách phản hồi theo luồng"
                         problem=problem
                         empty=empty
-                        first_use_icon=Signal::derive(move || Some(active_tab.get().empty_icon()))
+                        first_use_icon=Signal::derive(move || Some(active_tab.get().icon()))
                         skeleton=SkeletonShape::Byline
                         rows=SkeletonShape::Byline.list_rows()
                         indicator_visible=crate::waiting_rows_visible(region_state)
