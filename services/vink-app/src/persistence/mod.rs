@@ -27,14 +27,17 @@ pub mod image_reclaim;
 #[cfg(test)]
 mod levels;
 pub mod moderation;
+pub mod moderation_directory;
 pub(crate) mod moderation_write;
 pub mod notification;
 pub mod notification_reads;
 pub mod outbox;
+mod people;
 pub mod post_review;
 pub(crate) mod postgres;
 mod principal;
 mod profile;
+mod provisioning;
 pub(crate) mod publication;
 mod recent_reads;
 pub mod recovery;
@@ -50,6 +53,7 @@ mod social_retirement;
 mod taxonomy;
 mod work_images;
 pub use work_images::RevisionImages;
+mod work_state;
 pub mod work_view;
 
 pub use crate::MIGRATOR;

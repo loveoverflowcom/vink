@@ -192,7 +192,8 @@ pub(super) async fn revoke_moderator_in(
     if let Some((id, expiry)) = revoked {
         appointment_event(conn, id, "revoked", note, expiry, None).await?;
         let now = OffsetDateTime::now_utc();
-        let directory = super::load_moderation_directory(conn, now).await?;
+        let directory =
+            crate::persistence::moderation_directory::load_moderation_directory(conn, now).await?;
         crate::persistence::moderation_write::revalidate_claims(
             conn,
             &directory,

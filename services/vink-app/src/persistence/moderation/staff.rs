@@ -1,10 +1,10 @@
 //! Staff adapters for the existing directory, appointments and operator seat writers.
 use super::appointments::{self, GrantOutcome};
-use super::people::{self, standing_sql};
 use super::*;
 use crate::application::moderation::StaffPerson;
 use crate::domain::discussion::moderation::GrantNote;
 use crate::domain::moderation::ApprovalHold;
+use crate::persistence::people::{self, standing_sql};
 use serde::Serialize;
 
 pub(super) async fn lock_seats(conn: &mut PgConnection) -> Result<(), StoreError> {

@@ -150,7 +150,7 @@ async fn work_with_a_broken_generation(pool: &PgPool) -> WorkId {
 
 /// Before #1487 this answered 500 and left nothing for the operator to read.
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
-async fn a_broken_publication_fact_is_reported_by_publication(pool: PgPool) {
+async fn a_broken_publication_fact_is_reported_by_the_shared_reader(pool: PgPool) {
     let work = work_with_a_broken_generation(&pool).await;
     let store = PgStore::new(pool.clone());
     let (answer, errors) =
@@ -159,7 +159,7 @@ async fn a_broken_publication_fact_is_reported_by_publication(pool: PgPool) {
         matches!(answer, Err(StoreError::Integrity(_))),
         "{answer:?}"
     );
-    assert_one_fault(&errors, "publication.rs", "generation invalid: 0");
+    assert_one_fault(&errors, "work_state.rs", "generation invalid: 0");
 }
 
 /// The worker adds its own decision to the store's line and does not repeat the detail.
@@ -191,7 +191,7 @@ async fn a_worker_reports_its_failed_pass_without_repeating_the_fault(pool: PgPo
     });
     let errors = lines(&buffer, "ERROR");
     assert_eq!(errors.len(), 2, "{errors:#?}");
-    assert_one_fault(&errors[..1], "publication.rs", "generation invalid: 0");
+    assert_one_fault(&errors[..1], "work_state.rs", "generation invalid: 0");
     assert!(!errors[1].contains("generation invalid"), "{}", errors[1]);
     assert!(
         errors[1].contains("storage integrity error"),

@@ -60,6 +60,8 @@ async fn legacy_bot_appeal(
 
 #[path = "admin_cases.rs"]
 pub(crate) mod admin_cases;
+#[path = "commit_boundary.rs"]
+mod commit_boundary;
 #[path = "editorial.rs"]
 mod editorial;
 #[path = "suspended_bot.rs"]

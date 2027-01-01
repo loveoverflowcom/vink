@@ -99,8 +99,26 @@ Mọi đường ghi cùng chiều với lệnh tác giả #158, discussion và e
 ([`moderation_write`](../../../services/vink-app/src/persistence/moderation_write.rs)):
 
 `publications` FOR UPDATE → `work_publications` FOR UPDATE → `works` FOR SHARE →
+ghế Staff hoặc dòng bổ nhiệm FOR SHARE (khi người duyệt quyết định) →
 `principals` FOR UPDATE (fence standing) → `moderation_automation_state` FOR SHARE →
 `work_evaluation_jobs` FOR UPDATE → `moderation_cases` FOR UPDATE.
+
+Ba hàng đầu là khóa tác phẩm (`lock_work`). Mỗi lệnh chỉ lấy phần mình cần, theo đúng chiều trên:
+
+| Đường ghi tác phẩm | Khóa sau khóa tác phẩm |
+| --- | --- |
+| Gửi công khai | Tác giả → chế độ tự động → job → ca |
+| Chuyển riêng tư, xóa tác phẩm | Tác giả → bản nháp (khi xóa bản nháp) → phản đối → job → ca |
+| Worker nhận kết quả đánh giá | Chế độ tự động → đúng job đang giữ → ca |
+| Lệnh trên ca, kết luận ca, thu hồi bài, đính chính | Ghế hoặc bổ nhiệm → người duyệt (và bot tác giả) → ca. Không ghi job còn mở |
+| Kết luận phản đối | Ghế → người duyệt (và bot tác giả) → phản đối → ca |
+| Đổi chế độ tự động | Không khóa tác phẩm. Ghế → Admin → chế độ tự động FOR UPDATE → mọi job còn mở → ca |
+| Kiểm lại ca khi đổi quyền (`revalidate_claims`) | Không khóa tác phẩm. Các ca đang nhận, theo thứ tự ID |
+
+Giới hạn đã biết: `POST /moderation/grants/{grant_id}/revoke` kiểm lại ca của mọi người đang nhận. Nếu
+cùng lúc một kết luận đóng thêm ca thứ hai của cùng tác phẩm, hai bên có thể chờ nhau. PostgreSQL hủy
+trọn một lệnh và lệnh đó trả `500`; dữ liệu không đổi và có thể gửi lại. Đường bổ nhiệm của Staff
+(`/members/{principal_id}/moderator`) chỉ kiểm lại ca của đúng người bị thu hồi.
 
 - `request-public` đọc chế độ tự động trong commit: khi đang dừng, revision vào hàng chờ người
   (`automation_paused`) và không tạo job.

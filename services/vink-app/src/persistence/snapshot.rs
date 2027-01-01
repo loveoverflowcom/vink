@@ -16,3 +16,15 @@ pub(super) async fn read_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postg
         .map_err(classify)?;
     Ok(tx)
 }
+
+/// Authorization selectivity varies by actor. Generic prepared plans can scan/sort the
+/// entire queue even when LIMIT is small; plan against this request's scope and cursor.
+/// SET LOCAL is restored when the read transaction ends, including on refusal/error.
+pub(super) async fn queue_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>, StoreError> {
+    let mut tx = read_snapshot(pool).await?;
+    sqlx::query("SET LOCAL plan_cache_mode = force_custom_plan")
+        .execute(&mut *tx)
+        .await
+        .map_err(classify)?;
+    Ok(tx)
+}

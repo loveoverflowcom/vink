@@ -38,6 +38,7 @@ use crate::identity::{
     presented_staff_credential,
 };
 use crate::persistence::moderation as moderation_store;
+use crate::persistence::moderation_directory;
 
 /// Holds the email-code challenge handle on the Staff host between the two steps.
 pub const STAFF_CHALLENGE_COOKIE: &str = "__Host-vink_staff_sign_in";
@@ -298,7 +299,9 @@ async fn admit_subject(state: &AppState, facts: StaffSessionFacts) -> Result<Adm
         .acquire()
         .await
         .map_err(|_| ApiError::DependencyUnavailable)?;
-    match moderation_store::admin_seat_now(&mut conn, principal, OffsetDateTime::now_utc()).await {
+    match moderation_directory::admin_seat_now(&mut conn, principal, OffsetDateTime::now_utc())
+        .await
+    {
         Ok(Ok(seat)) => Ok(Admission::Admin(StaffAdmin {
             principal,
             seat,

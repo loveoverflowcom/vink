@@ -289,10 +289,10 @@ pub async fn finish_answered_job(
         tx.rollback().await.map_err(classify)?;
         return Ok(JobOutcome::Stale);
     };
-    if super::publication::terminal_work(&mut tx, work).await? {
+    if super::work_state::terminal_work(&mut tx, work).await? {
         return Ok(JobOutcome::Refused(EvaluationRefusal::TargetGone));
     }
-    let automation = super::moderation::locked_automation(&mut tx).await?;
+    let automation = super::moderation_write::locked_automation(&mut tx).await?;
     let readiness = match answered_by {
         AnsweredBy::Script => EvaluatorReadiness::Mock536,
         AnsweredBy::Provider { .. } => EvaluatorReadiness::OpenAiUnqualified,
@@ -344,7 +344,7 @@ pub async fn finish_answered_job(
     }
 
     let (publication, moderation, _) =
-        super::publication::load_paired_state(&mut tx, owner, work).await?;
+        super::work_state::load_paired_state(&mut tx, owner, work).await?;
 
     let human_origin = human_origin.or_else(|| {
         publication

@@ -23,7 +23,7 @@ ghi các issue tiêu thụ r1 và phép kiểm còn phải chạy.
 | Sự thật | Owner duy nhất và điểm nối hiện hữu | Giá trị Social sử dụng |
 | --- | --- | --- |
 | Credential, subject, session, disable | [Identity](../../../services/vink-identity/contracts/rpc/v1/) | Xác minh phiên. App chỉ dùng kết quả resolve. Username, email, mật khẩu, subject và cookie nằm ngoài projection Social. |
-| Binding, PrincipalId, standing, bút danh | [App Principal](../../../services/vink-app/src/persistence/principal.rs) | Binding bất biến nối subject với đúng PrincipalId. PenName trim/NFC, 1–80 ký tự, cho trùng. Profile dùng lại bút danh ở Principal. |
+| Binding, PrincipalId, standing, bút danh | App Principal: [binding](../../../services/vink-app/src/persistence/provisioning.rs), [standing](../../../services/vink-app/src/persistence/principal.rs) | Binding bất biến nối subject với đúng PrincipalId. PenName trim/NFC, 1–80 ký tự, cho trùng. Profile dùng lại bút danh ở Principal. |
 | Địa chỉ, hồ sơ và quyền từng trường | App Profile (#290/#292) | Current Handle, alias và tombstone chung namespace. Profile cung cấp ref công khai theo PrincipalId bên trong App, kể cả khi chưa có bài. |
 | Cạnh, thứ tự lệnh và Mutual | App Graph (#294) | Cạnh có hướng giữa hai PrincipalId khác nhau. Followers là cạnh vào, Following là cạnh ra. Mutual là hai cạnh ngược chiều còn hiệu lực. Mọi list/count lấy từ cùng nguồn cạnh. |
 | Bài và mốc lần đầu công khai | [Publication](../../../services/vink-app/src/persistence/publication.rs) | Quyết định WorkId/revision/generation đang đọc được, trang thay thế, mốc đầu và provenance. Discovery tiêu thụ các fact này. |

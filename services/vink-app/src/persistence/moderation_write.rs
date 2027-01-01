@@ -1,15 +1,22 @@
-//! Shared write helpers for work moderation (#159): one lock order, one decision writer and one
-//! case writer for the author path, the evaluation worker and human reviewers.
+//! The locked reads and the writes of work moderation (#159): one lock order, one decision writer
+//! and one case writer for the author path, the evaluation worker and human reviewers.
 //!
 //! Lock order (same as the author commands in `publication.rs`, discussion and endorsement):
-//! `publications` FOR UPDATE -> `work_publications` FOR UPDATE -> `works` FOR SHARE ->
+//! `publications` FOR UPDATE -> `work_publications` FOR UPDATE -> `works` FOR SHARE -> the
+//! reviewer's admin seat or appointment FOR SHARE ([`super::moderation_directory`]) ->
 //! `principals` FOR UPDATE (standing fence of the actor, and of a bot author a person decides on,
 //! in ascending ID order) -> `moderation_automation_state` FOR SHARE ->
-//! `work_evaluation_jobs` FOR UPDATE -> `moderation_cases` FOR UPDATE. Every path that touches
-//! a work's moderation takes the prefix it needs in this order, so no two paths wait on each
-//! other in opposite directions. `work_publications` always has a row once a revision was
-//! submitted (request-public writes it), so the work lock never degenerates to nothing for a
+//! `work_evaluation_jobs` FOR UPDATE -> `moderation_cases` FOR UPDATE. Every command on one work
+//! takes the prefix it needs in this order. `work_publications` always has a row once a revision
+//! was submitted (request-public writes it), so the work lock never degenerates to nothing for a
 //! work that has jobs or cases.
+//!
+//! A change of automation or authority reaches many works, so it holds no work lock:
+//! - Changing automation locks its row FOR UPDATE, then jobs, then cases. A submission or an
+//!   evaluation holds that row FOR SHARE and finishes first. A verdict writes no open job.
+//! - [`revalidate_claims`] locks claimed cases in ID order. Without a claimant it can meet a
+//!   verdict that closes a second case of its work in the other order; PostgreSQL then aborts
+//!   one of the two, whole (#1486).
 
 use sqlx::{PgConnection, query, query_as, query_scalar};
 use time::OffsetDateTime;
@@ -18,11 +25,21 @@ use uuid::Uuid;
 use super::error::{classify, integrity};
 use super::principal::locked_standing;
 use crate::application::ports::StoreError;
-use crate::domain::ids::{AppealId, CaseId, EvaluationId, PrincipalId, RevisionId, WorkId};
-use crate::domain::moderation::authority::{AuthorityBasis, ModerationDirectory};
-use crate::domain::moderation::case::{CaseOrigin, CaseState, CaseVerdict, ReviewCase};
+use crate::domain::ids::{
+    AppealId, CaseId, EvaluationId, GrantId, PrincipalId, RevisionId, WorkId,
+};
+use crate::domain::moderation::authority::{
+    AuthorityBasis, ModerationDirectory, ReviewCapability, ReviewTarget,
+};
+use crate::domain::moderation::automation::{
+    Automation, AutomationMode, AutomationVersion, WorkReviewPolicy,
+};
+use crate::domain::moderation::case::{
+    CaseFacts, CaseOrigin, CaseState, CaseVerdict, CaseVersion, CloseReason, InternalNote,
+    NoteFacts, ReviewCase, ReviewSubject,
+};
 use crate::domain::moderation::{
-    AdminVerdict, DecisionProvenance, JobState, NeedsAdminCause, ReviewLevel,
+    AdminVerdict, DecisionProvenance, DecisionVersion, JobState, NeedsAdminCause, ReviewLevel,
     RevisionDecisionFacts, WorkModerationFacts,
 };
 use crate::domain::notification::{Conclusion, WorkDecisionFacts, work_decided};
@@ -56,6 +73,38 @@ pub(crate) async fn lock_work(
     .await
     .map_err(classify)?;
     Ok(owner.map(PrincipalId::from_uuid))
+}
+
+/// The mode without a lock, for a read or under a lock the caller already holds.
+pub(super) async fn load_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
+    select_automation(conn, false).await
+}
+
+/// A share lock fences author submissions and worker results against concurrent policy changes.
+pub(super) async fn locked_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
+    select_automation(conn, true).await
+}
+
+async fn select_automation(conn: &mut PgConnection, lock: bool) -> Result<Automation, StoreError> {
+    let sql = if lock {
+        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1 FOR SHARE"
+    } else {
+        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1"
+    };
+    let (mode, policy, version): (String, String, i64) = query_as(sql)
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(classify)?;
+    let mode = match mode.as_str() {
+        "enabled" => AutomationMode::Enabled,
+        "paused" => AutomationMode::Paused,
+        other => return Err(integrity("unknown automation mode", other)),
+    };
+    let policy = WorkReviewPolicy::parse(&policy)
+        .ok_or_else(|| integrity("invalid Work review policy", policy))?;
+    let version = AutomationVersion::new(version)
+        .ok_or_else(|| integrity("invalid automation version", version))?;
+    Ok(Automation::restore(mode, policy, version))
 }
 
 /// Persist the publication pointers the core produced (readable, hidden, review-withdrawn page,
@@ -594,6 +643,216 @@ pub(crate) async fn close_stale_work_cases(
     Ok(())
 }
 
+/// Lock one case and restore it: the inverse of [`write_case`] over the same columns.
+pub(super) async fn load_case_locked(
+    conn: &mut PgConnection,
+    case_id: CaseId,
+) -> Result<Option<ReviewCase>, StoreError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        id: Uuid,
+        subject_kind: String,
+        work_id: Uuid,
+        revision_id: Option<Uuid>,
+        content_digest: Option<String>,
+        comment_id: Option<Uuid>,
+        decision_version: i64,
+        target_content_owner: Uuid,
+        target_work_owner: Uuid,
+        origin: String,
+        version: i64,
+        state: String,
+        claimed_by: Option<Uuid>,
+        claimed_basis_kind: Option<String>,
+        claimed_basis_grant_id: Option<Uuid>,
+        concluded_by: Option<Uuid>,
+        concluded_basis_kind: Option<String>,
+        concluded_basis_grant_id: Option<Uuid>,
+        concluded_verdict: Option<String>,
+        close_reason: Option<String>,
+    }
+
+    let row: Option<Row> = query_as(
+        "SELECT id, subject_kind, work_id, revision_id, content_digest, comment_id,
+                decision_version, target_content_owner, target_work_owner, origin,
+                version, state, claimed_by, claimed_basis_kind, claimed_basis_grant_id,
+                concluded_by, concluded_basis_kind, concluded_basis_grant_id,
+                concluded_verdict, close_reason
+           FROM moderation_cases
+          WHERE id = $1
+          FOR UPDATE",
+    )
+    .bind(case_id.as_uuid())
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(classify)?;
+
+    let Some(r) = row else { return Ok(None) };
+
+    #[derive(sqlx::FromRow)]
+    struct NoteRow {
+        author_id: Uuid,
+        note: String,
+    }
+
+    let note_rows: Vec<NoteRow> = query_as(
+        "SELECT author_id, note FROM moderation_case_notes WHERE case_id = $1 ORDER BY created_at ASC",
+    )
+    .bind(case_id.as_uuid())
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(classify)?;
+
+    let mut notes = Vec::with_capacity(note_rows.len());
+    for n in note_rows {
+        let note = InternalNote::parse(&n.note)
+            .map_err(|e| integrity("internal note parse failed", format!("{e:?}")))?;
+        notes.push(NoteFacts {
+            author: PrincipalId::from_uuid(n.author_id),
+            note,
+        });
+    }
+
+    let subject = match r.subject_kind.as_str() {
+        "work_revision" => {
+            let rev = r
+                .revision_id
+                .ok_or_else(|| integrity("work_revision case missing revision_id", r.id))?;
+            let digest_str = r
+                .content_digest
+                .as_deref()
+                .ok_or_else(|| integrity("work_revision case missing content_digest", r.id))?;
+            let digest = crate::domain::revision::ContentHash::parse(digest_str)
+                .ok_or_else(|| integrity("invalid content digest in case", digest_str))?;
+            let dec = DecisionVersion::new(r.decision_version)
+                .ok_or_else(|| integrity("invalid decision version in case", r.decision_version))?;
+            ReviewSubject::WorkRevision {
+                work: WorkId::from_uuid(r.work_id),
+                revision: RevisionId::from_uuid(rev),
+                digest,
+                decision: dec,
+            }
+        }
+        "comment" => {
+            let comm = r
+                .comment_id
+                .ok_or_else(|| integrity("comment case missing comment_id", r.id))?;
+            let dec =
+                crate::domain::discussion::lifecycle::ModerationVersion::new(r.decision_version)
+                    .ok_or_else(|| {
+                        integrity("invalid moderation version in case", r.decision_version)
+                    })?;
+            ReviewSubject::Comment {
+                work: WorkId::from_uuid(r.work_id),
+                comment: crate::domain::ids::CommentId::from_uuid(comm),
+                decision: dec,
+            }
+        }
+        other => return Err(integrity("unknown subject kind in case", other)),
+    };
+
+    let target = ReviewTarget {
+        capability: match r.subject_kind.as_str() {
+            "work_revision" => ReviewCapability::Works,
+            _ => ReviewCapability::Comments,
+        },
+        work: WorkId::from_uuid(r.work_id),
+        content_owner: PrincipalId::from_uuid(r.target_content_owner),
+        work_owner: PrincipalId::from_uuid(r.target_work_owner),
+    };
+
+    let origin = match r.origin.as_str() {
+        "evaluator_uncertain" => CaseOrigin::EvaluatorUncertain,
+        "invalid_output" => CaseOrigin::InvalidOutput,
+        "retries_exhausted" => CaseOrigin::RetriesExhausted,
+        "automation_paused" => CaseOrigin::AutomationPaused,
+        "human_policy" => CaseOrigin::HumanPolicy,
+        "policy_rereview" => CaseOrigin::PolicyRereview,
+        "reviewer_intervention" => CaseOrigin::ReviewerIntervention,
+        other => return Err(integrity("unknown case origin", other)),
+    };
+
+    let version =
+        CaseVersion::new(r.version).ok_or_else(|| integrity("invalid case version", r.version))?;
+
+    let state = match r.state.as_str() {
+        "queued" => CaseState::Queued,
+        "claimed" => {
+            let by = r
+                .claimed_by
+                .ok_or_else(|| integrity("claimed case missing claimant", r.id))?;
+            let basis = match r.claimed_basis_kind.as_deref() {
+                Some("admin") => AuthorityBasis::Admin,
+                Some("grant") => {
+                    let g = r
+                        .claimed_basis_grant_id
+                        .ok_or_else(|| integrity("grant basis missing grant id", r.id))?;
+                    AuthorityBasis::Grant(GrantId::from_uuid(g))
+                }
+                other => return Err(integrity("unknown claimed basis kind", other.unwrap_or(""))),
+            };
+            CaseState::Claimed {
+                by: PrincipalId::from_uuid(by),
+                basis,
+            }
+        }
+        "escalated" => CaseState::Escalated,
+        "concluded" => {
+            let by = r
+                .concluded_by
+                .ok_or_else(|| integrity("concluded case missing concluded_by", r.id))?;
+            let basis = match r.concluded_basis_kind.as_deref() {
+                Some("admin") => AuthorityBasis::Admin,
+                Some("grant") => {
+                    let g = r
+                        .concluded_basis_grant_id
+                        .ok_or_else(|| integrity("grant basis missing grant id", r.id))?;
+                    AuthorityBasis::Grant(GrantId::from_uuid(g))
+                }
+                other => {
+                    return Err(integrity(
+                        "unknown concluded basis kind",
+                        other.unwrap_or(""),
+                    ));
+                }
+            };
+            let verdict = match r.concluded_verdict.as_deref() {
+                Some("approve") => CaseVerdict::Approve,
+                Some("reject") => CaseVerdict::Reject,
+                other => return Err(integrity("unknown concluded verdict", other.unwrap_or(""))),
+            };
+            CaseState::Concluded {
+                by: PrincipalId::from_uuid(by),
+                basis,
+                verdict,
+            }
+        }
+        "closed" => {
+            let close_reason = match r.close_reason.as_deref() {
+                Some("withdrawn") => CloseReason::Withdrawn,
+                Some("target_gone") => CloseReason::TargetGone,
+                Some("superseded") => CloseReason::Superseded,
+                other => return Err(integrity("unknown close reason", other.unwrap_or(""))),
+            };
+            CaseState::Closed(close_reason)
+        }
+        other => return Err(integrity("unknown case state", other)),
+    };
+
+    let case = ReviewCase::restore(CaseFacts {
+        id: CaseId::from_uuid(r.id),
+        subject,
+        target,
+        origin,
+        version,
+        state,
+        notes,
+    })
+    .map_err(|e| integrity("review case restore failed", format!("{e:?}")))?;
+
+    Ok(Some(case))
+}
+
 /// Persist a case transition under its version fence. Returns `false` when the stored version
 /// moved (the caller answers a conflict). Notes are appended by the caller.
 pub(crate) async fn write_case(
@@ -676,8 +935,7 @@ pub(crate) async fn revalidate_claims(
     .await
     .map_err(classify)?;
     for id in ids {
-        let Some(case) = super::moderation::load_case_locked(conn, CaseId::from_uuid(id)).await?
-        else {
+        let Some(case) = load_case_locked(conn, CaseId::from_uuid(id)).await? else {
             continue;
         };
         let Ok(transition) = case.revalidate(directory, now) else {

@@ -1,20 +1,79 @@
-//! Owner-local check of who may name whom inside `persistence`. [`super::error`] and
-//! [`super::snapshot`] stay at the bottom, and a domain reaches into Discussion only for a fact
-//! Discussion owns. A new edge is a design change: update the table with it.
+//! Owner-local check of who may name whom inside `persistence`. Reading stored facts, locking and
+//! writing sit below the commands that decide, and a command reaches another one only for a fact
+//! that other one owns. A new edge is a design change: update the table with it.
+//!
+//! The check reads paths. A call through a [`super::PgStore`] method names no module and stays
+//! invisible here.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-/// What each module takes from `persistence::discussion`: readers of stored comment columns and
-/// the rule for a readable thread. Transactions and error reporting are not Discussion's.
-const FROM_DISCUSSION: &[(&str, &[&str])] = &[
-    ("endorsement", &["state"]),
-    ("moderation", &["stored_format"]),
-    ("notification_reads", &["stored_format"]),
-    ("outbox", &["review_code", "state"]),
-    ("post_review", &["state"]),
-    ("reports", &["readable_thread_owner"]),
+/// The modules every domain may stand on, each with the only modules it may name itself.
+const BELOW_COMMANDS: &[(&str, &[&str])] = &[
+    ("error", &[]),
+    ("moderation_directory", &["error"]),
+    ("moderation_write", &["error", "notification", "principal"]),
+    ("notification", &["error"]),
+    ("people", &["error"]),
+    ("principal", &["error", "notification"]),
+    ("snapshot", &["error"]),
+    // `postgres` holds the one reader of stored content, next to the drafts.
+    ("work_state", &["error", "postgres"]),
 ];
+
+/// A module and the items it takes; `""` is the module itself, named in a grouped import.
+type Taken = (&'static str, &'static [&'static str]);
+
+/// What each module takes from a module of commands. Locks, transactions, directory reads and
+/// error reporting are not theirs to lend.
+const FROM_COMMANDS: &[(&str, &[Taken])] = &[
+    // An open appeal holds the decision it contests; the author's review page lists appeals.
+    (
+        "appeals",
+        &[
+            ("moderation", &["", "has_open"]),
+            ("publication", &["AppealRecord", "self"]),
+        ],
+    ),
+    (
+        "discussion",
+        &[
+            ("endorsement", &["state"]),
+            ("moderation", &["stored_format"]),
+            ("notification_reads", &["stored_format"]),
+            ("outbox", &["review_code", "state"]),
+            ("post_review", &["state"]),
+            ("reports", &["readable_thread_owner"]),
+        ],
+    ),
+    ("evaluation", &[]),
+    ("moderation", &[]),
+    (
+        "publication",
+        &[
+            (
+                "account_deletion",
+                &["erase_owned_work_content", "retire_owned_work"],
+            ),
+            ("profile", &["bot_submission_quota"]),
+            ("recovery", &[""]),
+        ],
+    ),
+];
+
+/// The groups that still name each other. Each is one unit: taking it apart needs its own reason.
+const CYCLES: &[&[&str]] = &[
+    // The delivery transaction runs the post-review effect, which answers in the outbox's terms;
+    // a submission enqueues its event in the comment's own transaction.
+    &["discussion", "outbox", "post_review"],
+    // `PgStore` and the draft rows share a file, and saving a draft links its images.
+    &["drafts", "postgres", "work_images"],
+    // Retiring a handle retires its follow edges in one transaction.
+    &["follow", "handle"],
+];
+
+/// What `mod.rs` itself offers, beside the modules and what it re-exports from them.
+const FACADE: &[&str] = &["MIGRATOR", "SchemaState", "schema_state"];
 
 /// `(module path below persistence, source without tests)` of every file, this one excepted.
 fn sources() -> Vec<(String, String)> {
@@ -128,37 +187,129 @@ fn edge(module: &str, item: &str) -> (String, String) {
     (module.to_owned(), item.to_owned())
 }
 
+/// Every edge between top-level modules, with what it takes. A name that `mod.rs` re-exports
+/// counts as an edge to its owner, so the facade cannot hide one.
+fn graph() -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
+    let sources = sources();
+    let top = |module: &str| module.split('/').next().unwrap().to_owned();
+    let modules: BTreeSet<String> = sources.iter().map(|(name, _)| top(name)).collect();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/persistence");
+    let owners: BTreeMap<String, String> =
+        paths(&std::fs::read_to_string(root.join("mod.rs")).unwrap())
+            .into_iter()
+            .filter(|path| path.len() > 1 && modules.contains(&path[0]))
+            .map(|path| (path.last().unwrap().clone(), path[0].clone()))
+            .collect();
+    assert_eq!(owners["PgStore"], "postgres");
+    let mut graph: BTreeMap<_, BTreeMap<_, BTreeSet<_>>> = modules
+        .iter()
+        .map(|module| (module.clone(), BTreeMap::new()))
+        .collect();
+    for (module, code) in &sources {
+        for (name, item) in edges(module, code) {
+            let (target, item) = match owners.get(&name) {
+                _ if modules.contains(&name) => (name, item),
+                Some(owner) => (owner.clone(), name),
+                None if FACADE.contains(&name.as_str()) => continue,
+                None => panic!("{module} names `{name}` of persistence: name its owner"),
+            };
+            if target != top(module) {
+                let taken = graph.get_mut(&top(module)).unwrap();
+                taken.entry(target).or_default().insert(item);
+            }
+        }
+    }
+    graph
+}
+
+/// The groups of modules that reach each other.
+fn cycles(edges: &BTreeMap<String, BTreeSet<String>>) -> Vec<Vec<String>> {
+    let reach: BTreeMap<&String, BTreeSet<&String>> = edges
+        .keys()
+        .map(|from| {
+            let mut seen = BTreeSet::new();
+            let mut next: Vec<&String> = edges[from].iter().collect();
+            while let Some(module) = next.pop() {
+                if seen.insert(module) {
+                    next.extend(&edges[module]);
+                }
+            }
+            (from, seen)
+        })
+        .collect();
+    let groups: BTreeSet<Vec<String>> = reach
+        .iter()
+        .filter(|(module, seen)| seen.contains(*module))
+        .map(|(module, seen)| {
+            seen.iter()
+                .filter(|other| reach[**other].contains(module))
+                .map(|other| (**other).clone())
+                .collect()
+        })
+        .collect();
+    groups.into_iter().collect()
+}
+
+fn targets() -> BTreeMap<String, BTreeSet<String>> {
+    graph()
+        .into_iter()
+        .map(|(module, taken)| (module, taken.into_keys().collect()))
+        .collect()
+}
+
+fn owned(names: &[&str]) -> BTreeSet<String> {
+    names.iter().map(|name| (*name).to_owned()).collect()
+}
+
 #[test]
-fn error_and_snapshot_stay_below_every_domain() {
-    for (module, code) in sources() {
-        let allowed = match module.as_str() {
-            "error" => BTreeSet::new(),
-            "snapshot" => BTreeSet::from([edge("error", "classify")]),
-            _ => continue,
-        };
-        assert_eq!(edges(&module, &code), allowed, "{module}");
+fn reads_locks_and_writes_stay_below_every_command() {
+    let targets = targets();
+    for (module, allowed) in BELOW_COMMANDS {
+        assert_eq!(targets[*module], owned(allowed), "{module}");
     }
 }
 
 #[test]
-fn a_domain_reaches_discussion_only_for_a_fact_discussion_owns() {
-    let mut taken: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for (module, code) in sources() {
-        let top = module.split('/').next().unwrap().to_owned();
-        for (target, item) in edges(&module, &code) {
-            if target == "discussion" {
-                taken.entry(top.clone()).or_default().insert(item);
-            }
-        }
+fn only_the_known_groups_name_each_other() {
+    assert_eq!(cycles(&targets()), CYCLES);
+}
+
+/// Each edge below closed the 21-module cycle before #1488. Putting any of them back shows.
+#[test]
+fn a_returning_edge_closes_a_cycle() {
+    for (module, target) in [
+        ("appeals", "moderation"),
+        ("discussion", "publication"),
+        ("moderation_write", "moderation"),
+        ("principal", "handle"),
+        ("work_state", "publication"),
+    ] {
+        let mut targets = targets();
+        targets.get_mut(module).unwrap().insert(target.to_owned());
+        let grown = cycles(&targets);
+        assert!(
+            grown.iter().any(|group| [module, target]
+                .iter()
+                .all(|name| group.iter().any(|member| member == name))),
+            "{module} -> {target}: {grown:?}"
+        );
     }
-    let allowed: BTreeMap<String, BTreeSet<String>> = FROM_DISCUSSION
-        .iter()
-        .map(|(module, items)| {
-            let items = items.iter().map(|item| (*item).to_owned()).collect();
-            ((*module).to_owned(), items)
-        })
-        .collect();
-    assert_eq!(taken, allowed);
+}
+
+#[test]
+fn a_command_lends_only_the_facts_it_owns() {
+    let graph = graph();
+    for (owner, allowed) in FROM_COMMANDS {
+        let taken: BTreeMap<String, BTreeSet<String>> = graph
+            .iter()
+            .filter_map(|(module, taken)| Some((module.clone(), taken.get(*owner)?.clone())))
+            .collect();
+        let allowed: BTreeMap<String, BTreeSet<String>> = allowed
+            .iter()
+            .map(|(module, items)| ((*module).to_owned(), owned(items)))
+            .collect();
+        assert_eq!(taken, allowed, "{owner}");
+    }
 }
 
 /// A hand-built integrity error reaches the operator as a bare 500: nothing else logs it.

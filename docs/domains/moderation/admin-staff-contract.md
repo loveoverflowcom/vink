@@ -107,7 +107,7 @@ trạng thái tài khoản **hiện tại**. Vai trò `actor_role` lấy từ c�
   `actor_role`, không suy ra Admin.
 - `claimed_by` và `NoteRecord.author_id` dùng chung với Product nên giữ nguyên ID
   ([MOD-04](README.md#mod-04)). Vink Admin đọc tên qua `GET /members/{principal_id}`.
-- [`people.rs`](../../../services/vink-app/src/persistence/moderation/people.rs) gom ID của cả trang rồi đọc
+- [`people.rs`](../../../services/vink-app/src/persistence/people.rs) gom ID của cả trang rồi đọc
   bằng một truy vấn trong giao dịch đã kiểm quyền Admin.
 
 ### Email đã xác minh cho Staff Admin (#1445)

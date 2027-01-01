@@ -9,7 +9,6 @@
 pub mod appointments;
 pub mod comment;
 pub mod history;
-pub mod people;
 pub mod staff;
 pub mod system;
 
@@ -20,12 +19,17 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::error::{classify, integrity};
+use super::moderation_directory::{
+    admin_seat_now, load_moderation_directory, load_queue_directory, lock_actor_authority,
+    lock_admin_seat, review_directory,
+};
 use super::moderation_write::{
-    DecisionSource, apply_pointer_effect, lock_work, reroute_open_jobs, revalidate_claims,
-    sync_job_states, write_case, write_decision, write_publication_pointers,
+    DecisionSource, apply_pointer_effect, load_automation, load_case_locked, lock_work,
+    reroute_open_jobs, revalidate_claims, sync_job_states, write_case, write_decision,
+    write_publication_pointers,
 };
 use super::principal::{require_active, require_active_reviewer, stored_kind};
-use super::snapshot::read_snapshot;
+use super::snapshot::{queue_snapshot, read_snapshot};
 use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
@@ -33,74 +37,22 @@ use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
     AdminSeat, AuthorityBasis, AuthorityRefusal, DirectoryAudit, DirectoryChange, DirectoryError,
-    DirectoryFacts, GrantFacts, GrantOrigin, GrantScope, GrantSpec, Grantee, GroupFacts,
-    ModerationDirectory, ReviewActor, ReviewCapability, ReviewTarget,
+    GrantFacts, GrantOrigin, GrantScope, GrantSpec, Grantee, ModerationDirectory, ReviewActor,
+    ReviewCapability, ReviewTarget,
 };
 use crate::domain::moderation::automation::{
-    Automation, AutomationChange, AutomationError, AutomationMode, AutomationVersion,
-    EvaluatorReadiness, WorkReviewPolicy,
+    Automation, AutomationChange, AutomationError, AutomationVersion, EvaluatorReadiness,
 };
 use crate::domain::moderation::case::{
-    CaseEvent, CaseFacts, CaseOrigin, CaseRefusal, CaseState, CaseTransition, CaseVerdict,
-    CaseVersion, CloseReason, InternalNote, NoteFacts, ReviewCase, ReviewSubject,
+    CaseEvent, CaseRefusal, CaseState, CaseTransition, CaseVerdict, CaseVersion, InternalNote,
+    ReviewCase, ReviewSubject,
 };
-use crate::domain::moderation::{
-    AdminTransition, DecisionReason, DecisionVersion, ModerationError, ReviewLevel,
-};
+use crate::domain::moderation::{AdminTransition, DecisionReason, ModerationError, ReviewLevel};
 use crate::domain::principal::{PrincipalKind, Standing};
 
 // ---------------------------------------------------------------------------
 // 1. Directory and admin seats
 // ---------------------------------------------------------------------------
-
-pub async fn load_moderation_directory(
-    conn: &mut PgConnection,
-    _now: OffsetDateTime,
-) -> Result<ModerationDirectory, StoreError> {
-    ModerationDirectory::restore(load_directory_facts(conn).await?)
-        .map_err(|e| integrity("moderation directory restore failed", e))
-}
-
-pub(super) async fn load_directory_facts(
-    conn: &mut PgConnection,
-) -> Result<DirectoryFacts, StoreError> {
-    load_directory_facts_scoped(conn, None).await
-}
-
-/// #744 Staff admission: whether `actor` holds a live admin seat and is not suspended or deleted,
-/// read now from the actor's own rows (the same policy as every admin-only command, which checks
-/// it again at its own commit). Nothing here is cached.
-pub async fn admin_seat_now(
-    conn: &mut PgConnection,
-    actor: PrincipalId,
-    now: OffsetDateTime,
-) -> Result<Result<AdminSeat, AuthorityRefusal>, StoreError> {
-    Ok(load_queue_directory(conn, actor)
-        .await?
-        .require_admin(actor, now))
-}
-
-pub(super) async fn load_queue_directory(
-    conn: &mut PgConnection,
-    actor: PrincipalId,
-) -> Result<ModerationDirectory, StoreError> {
-    ModerationDirectory::restore(load_directory_facts_scoped(conn, Some(actor.as_uuid())).await?)
-        .map_err(|e| integrity("queue directory restore", e))
-}
-
-/// Load the admitted actor's current rows in the caller's read snapshot, using only
-/// the source of authority available on that surface.
-pub(super) async fn review_directory(
-    conn: &mut PgConnection,
-    reviewer: ReviewActor,
-) -> Result<ModerationDirectory, StoreError> {
-    let mut facts = load_directory_facts_scoped(conn, Some(reviewer.principal().as_uuid())).await?;
-    match reviewer {
-        ReviewActor::Moderator(_) => facts.admins.clear(),
-        ReviewActor::Admin(_) => facts.grants.clear(),
-    }
-    ModerationDirectory::restore(facts).map_err(|e| integrity("review directory restore", e))
-}
 
 async fn admin_read_snapshot(
     pool: &PgPool,
@@ -123,111 +75,6 @@ pub async fn read_automation_for_admin(
     Ok(state)
 }
 
-/// Authorization selectivity varies by actor. Generic prepared plans can scan/sort the
-/// entire queue even when LIMIT is small; plan against this request's scope and cursor.
-/// SET LOCAL is restored when the read transaction ends, including on refusal/error.
-pub(super) async fn queue_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>, StoreError> {
-    let mut tx = read_snapshot(pool).await?;
-    query("SET LOCAL plan_cache_mode = force_custom_plan")
-        .execute(&mut *tx)
-        .await
-        .map_err(classify)?;
-    Ok(tx)
-}
-
-async fn load_directory_facts_scoped(
-    conn: &mut PgConnection,
-    actor: Option<Uuid>,
-) -> Result<DirectoryFacts, StoreError> {
-    // 1. Admins
-    let admin_rows: Vec<Uuid> = query_scalar("SELECT principal_id FROM moderation_admin_seats WHERE ($1::uuid IS NULL OR principal_id = $1)").bind(actor)
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(classify)?;
-    let admins: Vec<PrincipalId> = admin_rows.into_iter().map(PrincipalId::from_uuid).collect();
-
-    // 2. Suspended principals
-    let suspended_rows: Vec<Uuid> = query_scalar(
-        "SELECT principal_id FROM principal_suspensions
-          WHERE lifted_at IS NULL AND ($1::uuid IS NULL OR principal_id = $1)
-         UNION
-         SELECT principal_id FROM account_deletions
-          WHERE principal_id IS NOT NULL AND ($1::uuid IS NULL OR principal_id = $1)",
-    )
-    .bind(actor)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let suspended: Vec<PrincipalId> = suspended_rows
-        .into_iter()
-        .map(PrincipalId::from_uuid)
-        .collect();
-
-    // Only purpose-issued V1 appointments participate in current authority.
-    let rows: Vec<(Uuid, Uuid, Option<OffsetDateTime>, bool)> = query_as(
-        "SELECT id, appointment_principal_id, expires_at, revoked FROM moderation_grants
-          WHERE capability = 'moderator' AND ($1::uuid IS NULL OR (appointment_principal_id = $1 AND NOT revoked))
-          ORDER BY id",
-    )
-    .bind(actor)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let grants = rows
-        .into_iter()
-        .map(|(id, principal, expires_at, revoked)| GrantFacts {
-            id: GrantId::from_uuid(id),
-            grantee: Grantee::Principal(PrincipalId::from_uuid(principal)),
-            capability: ReviewCapability::Moderator,
-            scope: GrantScope::Global,
-            expires_at,
-            revoked,
-            origin: GrantOrigin::Admin,
-        })
-        .collect();
-
-    // Group membership is Staff directory data and never grants review authority in V1.
-    if actor.is_some() {
-        return Ok(DirectoryFacts {
-            admins,
-            suspended,
-            grants,
-            groups: Vec::new(),
-        });
-    }
-    // 5. Groups and members
-    #[derive(sqlx::FromRow)]
-    struct GroupRow {
-        id: Uuid,
-        members: Vec<Uuid>,
-    }
-
-    let group_rows: Vec<GroupRow> = query_as(
-        "SELECT g.id, coalesce(array_agg(m.principal_id) FILTER (WHERE m.principal_id IS NOT NULL), '{}') AS members
-           FROM moderation_groups g
-           LEFT JOIN moderation_group_members m ON m.group_id = g.id
-          GROUP BY g.id",
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-
-    let groups = group_rows
-        .into_iter()
-        .map(|r| GroupFacts {
-            id: GroupId::from_uuid(r.id),
-            members: r.members.into_iter().map(PrincipalId::from_uuid).collect(),
-        })
-        .collect();
-
-    Ok(DirectoryFacts {
-        admins,
-        suspended,
-        grants,
-        groups,
-    })
-}
-
 /// The admin prefix of an admin-only command: standing fence, then directory and seat.
 async fn admin_seat(
     tx: &mut Transaction<'_, Postgres>,
@@ -243,54 +90,6 @@ async fn admin_seat(
         .require_admin(admin, now)
         .map_err(|e| ModerationActionError::Forbidden(e.as_str()))?;
     Ok((directory, seat))
-}
-
-/// Lock the seat ahead of principal locks on paths that must serialize against its deletion.
-pub(super) async fn lock_admin_seat(
-    conn: &mut PgConnection,
-    actor: PrincipalId,
-) -> Result<bool, StoreError> {
-    let seat: Option<Uuid> = query_scalar(
-        "SELECT principal_id FROM moderation_admin_seats WHERE principal_id = $1 FOR SHARE",
-    )
-    .bind(actor.as_uuid())
-    .fetch_optional(conn)
-    .await
-    .map_err(classify)?;
-    Ok(seat.is_some())
-}
-
-/// Restrict the directory to rows this transaction actually locked. A concurrent grant, seat or
-/// membership insertion can otherwise appear in a later READ COMMITTED statement without a fence.
-pub(super) async fn lock_actor_authority(
-    conn: &mut sqlx::PgConnection,
-    reviewer: ReviewActor,
-) -> Result<ModerationDirectory, StoreError> {
-    let actor = reviewer.principal();
-    if matches!(reviewer, ReviewActor::Admin(_)) {
-        let seat_locked = lock_admin_seat(conn, actor).await?;
-        let mut facts = load_directory_facts_scoped(conn, Some(actor.as_uuid())).await?;
-        facts.admins.retain(|_| seat_locked);
-        facts.grants.clear();
-        return ModerationDirectory::restore(facts)
-            .map_err(|e| integrity("locked admin review directory", e));
-    }
-    let actor_id = actor.as_uuid();
-    let locked: Vec<Uuid> = query_scalar(
-        "SELECT id FROM moderation_grants
-          WHERE appointment_principal_id = $1 AND capability = 'moderator' AND NOT revoked
-          ORDER BY id FOR SHARE",
-    )
-    .bind(actor_id)
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-    let mut facts = load_directory_facts_scoped(conn, Some(actor_id)).await?;
-    facts.admins.clear();
-    facts
-        .grants
-        .retain(|grant| locked.contains(&grant.id.as_uuid()));
-    ModerationDirectory::restore(facts).map_err(|e| integrity("locked moderation directory", e))
 }
 
 async fn write_directory_audit(
@@ -587,37 +386,6 @@ pub async fn list_admin_seats(conn: &mut PgConnection) -> Result<Vec<AdminSeatRe
 // ---------------------------------------------------------------------------
 // 2. Automation mode (MOD-14)
 // ---------------------------------------------------------------------------
-
-pub async fn load_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
-    select_automation(conn, false).await
-}
-
-/// A share lock fences author submissions and worker results against concurrent policy changes.
-pub(crate) async fn locked_automation(conn: &mut PgConnection) -> Result<Automation, StoreError> {
-    select_automation(conn, true).await
-}
-
-async fn select_automation(conn: &mut PgConnection, lock: bool) -> Result<Automation, StoreError> {
-    let sql = if lock {
-        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1 FOR SHARE"
-    } else {
-        "SELECT mode, work_review_policy, version FROM moderation_automation_state WHERE id = 1"
-    };
-    let (mode, policy, version): (String, String, i64) = query_as(sql)
-        .fetch_one(&mut *conn)
-        .await
-        .map_err(classify)?;
-    let mode = match mode.as_str() {
-        "enabled" => AutomationMode::Enabled,
-        "paused" => AutomationMode::Paused,
-        other => return Err(integrity("unknown automation mode", other)),
-    };
-    let policy = WorkReviewPolicy::parse(&policy)
-        .ok_or_else(|| integrity("invalid Work review policy", policy))?;
-    let version = AutomationVersion::new(version)
-        .ok_or_else(|| integrity("invalid automation version", version))?;
-    Ok(Automation::restore(mode, policy, version))
-}
 
 /// Apply one policy or switch change. Routing to humans drains open or leased jobs in the same
 /// commit. Resuming or selecting another policy applies to new submissions only.
@@ -1160,215 +928,6 @@ pub async fn get_case_detail(
 // 4. Case commands
 // ---------------------------------------------------------------------------
 
-pub async fn load_case_locked(
-    conn: &mut PgConnection,
-    case_id: CaseId,
-) -> Result<Option<ReviewCase>, StoreError> {
-    #[derive(sqlx::FromRow)]
-    struct Row {
-        id: Uuid,
-        subject_kind: String,
-        work_id: Uuid,
-        revision_id: Option<Uuid>,
-        content_digest: Option<String>,
-        comment_id: Option<Uuid>,
-        decision_version: i64,
-        target_content_owner: Uuid,
-        target_work_owner: Uuid,
-        origin: String,
-        version: i64,
-        state: String,
-        claimed_by: Option<Uuid>,
-        claimed_basis_kind: Option<String>,
-        claimed_basis_grant_id: Option<Uuid>,
-        concluded_by: Option<Uuid>,
-        concluded_basis_kind: Option<String>,
-        concluded_basis_grant_id: Option<Uuid>,
-        concluded_verdict: Option<String>,
-        close_reason: Option<String>,
-    }
-
-    let row: Option<Row> = query_as(
-        "SELECT id, subject_kind, work_id, revision_id, content_digest, comment_id,
-                decision_version, target_content_owner, target_work_owner, origin,
-                version, state, claimed_by, claimed_basis_kind, claimed_basis_grant_id,
-                concluded_by, concluded_basis_kind, concluded_basis_grant_id,
-                concluded_verdict, close_reason
-           FROM moderation_cases
-          WHERE id = $1
-          FOR UPDATE",
-    )
-    .bind(case_id.as_uuid())
-    .fetch_optional(&mut *conn)
-    .await
-    .map_err(classify)?;
-
-    let Some(r) = row else { return Ok(None) };
-
-    #[derive(sqlx::FromRow)]
-    struct NoteRow {
-        author_id: Uuid,
-        note: String,
-    }
-
-    let note_rows: Vec<NoteRow> = query_as(
-        "SELECT author_id, note FROM moderation_case_notes WHERE case_id = $1 ORDER BY created_at ASC",
-    )
-    .bind(case_id.as_uuid())
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(classify)?;
-
-    let mut notes = Vec::with_capacity(note_rows.len());
-    for n in note_rows {
-        let note = InternalNote::parse(&n.note)
-            .map_err(|e| integrity("internal note parse failed", format!("{e:?}")))?;
-        notes.push(NoteFacts {
-            author: PrincipalId::from_uuid(n.author_id),
-            note,
-        });
-    }
-
-    let subject = match r.subject_kind.as_str() {
-        "work_revision" => {
-            let rev = r
-                .revision_id
-                .ok_or_else(|| integrity("work_revision case missing revision_id", r.id))?;
-            let digest_str = r
-                .content_digest
-                .as_deref()
-                .ok_or_else(|| integrity("work_revision case missing content_digest", r.id))?;
-            let digest = crate::domain::revision::ContentHash::parse(digest_str)
-                .ok_or_else(|| integrity("invalid content digest in case", digest_str))?;
-            let dec = DecisionVersion::new(r.decision_version)
-                .ok_or_else(|| integrity("invalid decision version in case", r.decision_version))?;
-            ReviewSubject::WorkRevision {
-                work: WorkId::from_uuid(r.work_id),
-                revision: RevisionId::from_uuid(rev),
-                digest,
-                decision: dec,
-            }
-        }
-        "comment" => {
-            let comm = r
-                .comment_id
-                .ok_or_else(|| integrity("comment case missing comment_id", r.id))?;
-            let dec =
-                crate::domain::discussion::lifecycle::ModerationVersion::new(r.decision_version)
-                    .ok_or_else(|| {
-                        integrity("invalid moderation version in case", r.decision_version)
-                    })?;
-            ReviewSubject::Comment {
-                work: WorkId::from_uuid(r.work_id),
-                comment: crate::domain::ids::CommentId::from_uuid(comm),
-                decision: dec,
-            }
-        }
-        other => return Err(integrity("unknown subject kind in case", other)),
-    };
-
-    let target = ReviewTarget {
-        capability: match r.subject_kind.as_str() {
-            "work_revision" => ReviewCapability::Works,
-            _ => ReviewCapability::Comments,
-        },
-        work: WorkId::from_uuid(r.work_id),
-        content_owner: PrincipalId::from_uuid(r.target_content_owner),
-        work_owner: PrincipalId::from_uuid(r.target_work_owner),
-    };
-
-    let origin = match r.origin.as_str() {
-        "evaluator_uncertain" => CaseOrigin::EvaluatorUncertain,
-        "invalid_output" => CaseOrigin::InvalidOutput,
-        "retries_exhausted" => CaseOrigin::RetriesExhausted,
-        "automation_paused" => CaseOrigin::AutomationPaused,
-        "human_policy" => CaseOrigin::HumanPolicy,
-        "policy_rereview" => CaseOrigin::PolicyRereview,
-        "reviewer_intervention" => CaseOrigin::ReviewerIntervention,
-        other => return Err(integrity("unknown case origin", other)),
-    };
-
-    let version =
-        CaseVersion::new(r.version).ok_or_else(|| integrity("invalid case version", r.version))?;
-
-    let state = match r.state.as_str() {
-        "queued" => CaseState::Queued,
-        "claimed" => {
-            let by = r
-                .claimed_by
-                .ok_or_else(|| integrity("claimed case missing claimant", r.id))?;
-            let basis = match r.claimed_basis_kind.as_deref() {
-                Some("admin") => AuthorityBasis::Admin,
-                Some("grant") => {
-                    let g = r
-                        .claimed_basis_grant_id
-                        .ok_or_else(|| integrity("grant basis missing grant id", r.id))?;
-                    AuthorityBasis::Grant(GrantId::from_uuid(g))
-                }
-                other => return Err(integrity("unknown claimed basis kind", other.unwrap_or(""))),
-            };
-            CaseState::Claimed {
-                by: PrincipalId::from_uuid(by),
-                basis,
-            }
-        }
-        "escalated" => CaseState::Escalated,
-        "concluded" => {
-            let by = r
-                .concluded_by
-                .ok_or_else(|| integrity("concluded case missing concluded_by", r.id))?;
-            let basis = match r.concluded_basis_kind.as_deref() {
-                Some("admin") => AuthorityBasis::Admin,
-                Some("grant") => {
-                    let g = r
-                        .concluded_basis_grant_id
-                        .ok_or_else(|| integrity("grant basis missing grant id", r.id))?;
-                    AuthorityBasis::Grant(GrantId::from_uuid(g))
-                }
-                other => {
-                    return Err(integrity(
-                        "unknown concluded basis kind",
-                        other.unwrap_or(""),
-                    ));
-                }
-            };
-            let verdict = match r.concluded_verdict.as_deref() {
-                Some("approve") => CaseVerdict::Approve,
-                Some("reject") => CaseVerdict::Reject,
-                other => return Err(integrity("unknown concluded verdict", other.unwrap_or(""))),
-            };
-            CaseState::Concluded {
-                by: PrincipalId::from_uuid(by),
-                basis,
-                verdict,
-            }
-        }
-        "closed" => {
-            let close_reason = match r.close_reason.as_deref() {
-                Some("withdrawn") => CloseReason::Withdrawn,
-                Some("target_gone") => CloseReason::TargetGone,
-                Some("superseded") => CloseReason::Superseded,
-                other => return Err(integrity("unknown close reason", other.unwrap_or(""))),
-            };
-            CaseState::Closed(close_reason)
-        }
-        other => return Err(integrity("unknown case state", other)),
-    };
-
-    let case = ReviewCase::restore(CaseFacts {
-        id: CaseId::from_uuid(r.id),
-        subject,
-        target,
-        origin,
-        version,
-        state,
-        notes,
-    })
-    .map_err(|e| integrity("review case restore failed", format!("{e:?}")))?;
-
-    Ok(Some(case))
-}
-
 /// A case command the core decides on the locked case (claim, release, note, escalate,
 /// takeover).
 pub enum CaseCommand {
@@ -1713,7 +1272,7 @@ async fn conclude_in(
         return Err(ModerationActionError::Conflict("publication_changed"));
     }
     let (pub_state, mod_state, _) =
-        super::publication::load_paired_state(&mut tx, owner, work_id).await?;
+        super::work_state::load_paired_state(&mut tx, owner, work_id).await?;
     let rev_facts = pub_state
         .facts()
         .revisions

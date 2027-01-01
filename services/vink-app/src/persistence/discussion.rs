@@ -36,7 +36,7 @@ use uuid::Uuid;
 
 use super::PgStore;
 use super::error::{classify, integrity};
-use super::moderation::{lock_actor_authority, review_directory};
+use super::moderation_directory::{lock_actor_authority, review_directory};
 use super::notification;
 use super::outbox;
 use super::principal::{locked_standing, require_active};
@@ -1003,7 +1003,7 @@ impl DiscussionStore for PgStore {
         if let Err(denied) = authorize_mode_change(actor, PrincipalId::from_uuid(owner)) {
             return Ok(Guarded::Denied(denied));
         }
-        if super::publication::terminal_work(&mut tx, work_id).await? {
+        if super::work_state::terminal_work(&mut tx, work_id).await? {
             return Ok(Guarded::NotFound);
         }
         // The author may set the mode before publishing, so the thread is bound here too.
@@ -1028,7 +1028,7 @@ impl DiscussionStore for PgStore {
         // A reaffirmation is written too: its generation advance fences older requests.
         if let Some(next) = decided.ok().and_then(ModeChange::write) {
             require_active(&mut tx, actor).await?;
-            if super::publication::terminal_work(&mut tx, work_id).await? {
+            if super::work_state::terminal_work(&mut tx, work_id).await? {
                 return Ok(Guarded::NotFound);
             }
             sqlx::query(
