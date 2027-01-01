@@ -93,6 +93,19 @@ Further judgment calls:
   every locked read and write of a decision or case. Each command still opens and commits its own transaction.
   Rejected: one module for publication and moderation, which every caller of a lock would then depend on, and a
   trait between them, since nothing varies. The `levels` test also lists the three groups that still name each other.
+- **Work-case conclusion (`Vink::conclude_work_case`)** escalates image verification and conclusion branching out of
+  `http/moderation.rs` into [`application/moderation.rs`](../../../../services/vink-app/src/application/moderation.rs)
+  over two narrow ports (#1489): `WorkCaseConclusionStore` (implemented by `PgStore` in `persistence/moderation.rs`)
+  and `ImageVerifier` (implemented by `ImageFiles` in `media.rs`). `RevisionImages` sits in
+  [`application/work_images.rs`](../../../../services/vink-app/src/application/work_images.rs) beside `ReadableImage`,
+  and `VerifiedCaseImages` keeps a private constructor in `application/moderation.rs` so no external caller or HTTP
+  handler can pass unchecked image metadata into the commit transaction (`approve_checked_case` is removed). Reading
+  linked images runs in a read-only snapshot only for eligible claimed approvals and returns `Ok(None)` when the commit
+  transaction should produce the authoritative refusal (requeuing expired claims under MOD-12, `principal_suspended`,
+  or `case_closed`), while bytes are checked outside any DB lock and links are re-verified under lock at commit.
+  Rejected: a concrete orchestrator in `vink-app` bound to `PgPool` and `ImageFiles`, which would split moderation
+  orchestration from `Vink::unpublish_work` and `Vink::finish_work_image`, keep `approve_checked_case` public across
+  crates, and prevent unit-testing the orchestration without PostgreSQL or `vink-media`.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

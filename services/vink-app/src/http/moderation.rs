@@ -701,42 +701,20 @@ async fn conclude_work_moderation_case<const STAFF: bool>(
             message: e.to_string(),
         })?
         .map(|reason| reason.classified(body.reason_kind));
-    let store = state.vink.store();
-    if verdict == CaseVerdict::Approve
-        && let Some(files) = state.image_files.as_ref()
-    {
-        // Verify stored bytes outside the transaction. Don't use successful
-        // browser loads as proof, or hold any lock while waiting on storage.
-        let (case, _) = moderation_store::get_case_detail(store.pool(), actor, case_id).await?;
-        for link in case.images.links() {
-            let image = case.images.image(link.asset).ok_or(ApiError::Internal)?;
-            files
-                .load(image)
-                .await
-                .map_err(|_| ApiError::CaseConflict("images_not_reviewable"))?;
-        }
-        moderation_store::approve_checked_case(
-            store.pool(),
+    state
+        .vink
+        .conclude_work_case(
             actor,
-            case_id,
-            expected,
-            &case.images,
-            reason,
-            OffsetDateTime::now_utc(),
+            crate::application::moderation::ConcludeWorkCase {
+                case_id,
+                expected_version: expected,
+                verdict,
+                reason,
+                now: OffsetDateTime::now_utc(),
+            },
+            state.image_files.as_ref(),
         )
         .await?;
-    } else {
-        moderation_store::conclude_case(
-            state.vink.store().pool(),
-            actor,
-            case_id,
-            expected,
-            verdict,
-            reason,
-            OffsetDateTime::now_utc(),
-        )
-        .await?;
-    }
     Ok(Wired(ConcludeOutcomeDto {
         status: "ok",
         verdict: body.verdict,
@@ -1146,5 +1124,67 @@ impl ToProto for CreateGrantRes {
         staff_pb::AppointmentId {
             grant_id: self.grant_id.clone(),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Forbidden orchestration tokens in `http/moderation.rs`: concluding a work case must go
+    /// through `Vink::conclude_work_case`, never direct persistence conclusion or byte loading.
+    const FORBIDDEN_IN_HANDLER: &[&str] = &[
+        "approve_checked_case",
+        "conclude_case",
+        ".load(",
+        "images_not_reviewable",
+    ];
+
+    fn forbidden_hits(source: &str) -> Vec<&'static str> {
+        let code = source.split("\n#[cfg(test)]\n").next().unwrap_or(source);
+        let stripped: String = code
+            .lines()
+            .map(|line| line.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        FORBIDDEN_IN_HANDLER
+            .iter()
+            .copied()
+            .filter(|needle| stripped.contains(needle))
+            .collect()
+    }
+
+    #[test]
+    fn conclude_handler_delegates_orchestration_to_application() {
+        let source = include_str!("moderation.rs");
+        assert!(
+            forbidden_hits(source).is_empty(),
+            "http/moderation.rs re-introduced conclusion orchestration: {:?}",
+            forbidden_hits(source)
+        );
+        let handler = source
+            .split("async fn conclude_work_moderation_case")
+            .nth(1)
+            .and_then(|rest| rest.split("\nasync fn ").next())
+            .expect("conclude_work_moderation_case exists");
+        assert!(
+            handler.contains(".conclude_work_case("),
+            "handler must call Vink::conclude_work_case"
+        );
+        assert!(
+            !handler.contains("moderation_store::") && !handler.contains(".pool()"),
+            "conclude handler must not reach persistence or PgPool directly"
+        );
+    }
+
+    #[test]
+    fn boundary_guard_detects_returning_orchestration_in_http() {
+        let regressed = r#"
+            async fn conclude_work_moderation_case() {
+                let (case, _) = moderation_store::get_case_detail(store.pool(), actor, case_id).await?;
+                files.load(image).await.map_err(|_| ApiError::CaseConflict("images_not_reviewable"))?;
+                moderation_store::approve_checked_case(store.pool(), actor, case_id, expected, &case.images, reason, now).await?;
+                moderation_store::conclude_case(store.pool(), actor, case_id, expected, verdict, reason, now).await?;
+            }
+        "#;
+        assert_eq!(forbidden_hits(regressed), FORBIDDEN_IN_HANDLER);
     }
 }

@@ -30,9 +30,13 @@ use super::moderation_write::{
 };
 use super::principal::{require_active, require_active_reviewer, stored_kind};
 use super::snapshot::{queue_snapshot, read_snapshot};
-use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
+use crate::application::moderation::{
+    ConcludeWorkCase, ModerationActionError, VerifiedCaseImages, WorkCaseConclusionStore,
+    case_refusal_to_action_error,
+};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
+use crate::application::work_images::{ImageReadError, RevisionImages};
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
@@ -751,7 +755,7 @@ pub struct NoteRecord {
 /// A case with the exact submitted snapshot the reviewer decides on.
 #[derive(Debug, Clone)]
 pub struct CaseDetail {
-    pub images: super::RevisionImages,
+    pub images: RevisionImages,
     pub id: CaseId,
     pub subject_kind: String,
     pub work_id: WorkId,
@@ -891,7 +895,7 @@ pub async fn get_case_detail(
 
     let images = match r.revision_id {
         Some(id) => super::work_images::revision_images(&mut tx, r.work_id, id).await?,
-        None => super::RevisionImages::default(),
+        None => RevisionImages::default(),
     };
     tx.commit().await.map_err(classify)?;
     Ok((
@@ -1164,6 +1168,10 @@ pub async fn open_intervention_case(
 /// Conclude a work-revision case in one commit (MOD-11..13): the work prefix of the lock order,
 /// the standing fence, the locked case, the core's conclusion against the decision read in this
 /// commit, then decision, history, pointers, job states and the case.
+///
+/// This direct persistence entry carries no verified image proof and refuses approvals of
+/// illustrated revisions (`images_not_reviewable`). Callers that may approve illustrated works
+/// must go through [`crate::application::Vink::conclude_work_case`].
 pub async fn conclude_case(
     pool: &PgPool,
     reviewer: ReviewActor,
@@ -1179,35 +1187,128 @@ pub async fn conclude_case(
         reviewer,
         case_id,
         expected_case_version,
-        (verdict, None),
+        (verdict, Ok(None)),
         reason,
         now,
     )
     .await
 }
 
-/// The caller has loaded every object through the authorized case read. The
-/// transaction must still match those exact digests, the case and its authority.
-pub async fn approve_checked_case(
-    pool: &PgPool,
-    reviewer: ReviewActor,
-    case_id: CaseId,
-    expected: CaseVersion,
-    images: &super::RevisionImages,
-    reason: Option<DecisionReason>,
-    now: OffsetDateTime,
-) -> Result<AdminTransition, ModerationActionError> {
-    let tx = pool.begin().await.map_err(classify)?;
-    conclude_in(
-        tx,
-        reviewer,
-        case_id,
-        expected,
-        (CaseVerdict::Approve, Some(images)),
-        reason,
-        now,
-    )
-    .await
+impl WorkCaseConclusionStore for super::PgStore {
+    async fn case_images_for_approval(
+        &self,
+        reviewer: ReviewActor,
+        case_id: CaseId,
+        expected_version: CaseVersion,
+        now: OffsetDateTime,
+    ) -> Result<Option<RevisionImages>, ModerationActionError> {
+        let actor = reviewer.principal();
+        let mut tx = read_snapshot(self.pool()).await?;
+        let db_now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+        let now = now.max(db_now);
+        let directory = review_directory(&mut tx, reviewer).await?;
+        if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
+            return Ok(None);
+        }
+        match visible_case(&mut tx, reviewer, case_id).await {
+            Ok(_) => {}
+            Err(ModerationActionError::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+
+        #[derive(sqlx::FromRow)]
+        struct TargetRow {
+            work_id: Uuid,
+            revision_id: Uuid,
+            target_content_owner: Uuid,
+            target_work_owner: Uuid,
+            claimed_basis_kind: Option<String>,
+            claimed_basis_grant_id: Option<Uuid>,
+            content_digest: Option<String>,
+            revision_hash: String,
+        }
+
+        let row: Option<TargetRow> = query_as(
+            "SELECT c.work_id, t.revision_id, c.target_content_owner, c.target_work_owner,
+                    c.claimed_basis_kind, c.claimed_basis_grant_id,
+                    c.content_digest, t.content_hash AS revision_hash
+               FROM moderation_cases c
+               JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
+                    AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                    AND (t.readable OR t.submitted) AND t.decision_version = c.decision_version
+              WHERE c.id = $1 AND c.subject_kind = 'work_revision'
+                AND c.state = 'claimed' AND c.claimed_by = $2 AND c.version = $3",
+        )
+        .bind(case_id.as_uuid())
+        .bind(actor.as_uuid())
+        .bind(expected_version.get())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        // A seat and an appointment held by one person are not interchangeable. A malformed
+        // claim is diagnosed by load_case_locked, without reading any objects first.
+        let basis = match (
+            row.claimed_basis_kind.as_deref(),
+            row.claimed_basis_grant_id,
+        ) {
+            (Some("admin"), None) => AuthorityBasis::Admin,
+            (Some("grant"), Some(id)) => AuthorityBasis::Grant(GrantId::from_uuid(id)),
+            _ => return Ok(None),
+        };
+        if directory
+            .resolve_preferring(
+                actor,
+                &ReviewTarget {
+                    capability: ReviewCapability::Works,
+                    work: WorkId::from_uuid(row.work_id),
+                    content_owner: PrincipalId::from_uuid(row.target_content_owner),
+                    work_owner: PrincipalId::from_uuid(row.target_work_owner),
+                },
+                now,
+                Some(basis),
+            )
+            .is_err()
+        {
+            return Ok(None);
+        }
+        // work_review_targets already projects the revision hash. Filtering by it in the join
+        // would make corrupt bindings indistinguishable from an absent or stale case.
+        if row.content_digest.as_ref() != Some(&row.revision_hash) {
+            return Err(integrity("case digest does not match its revision", case_id).into());
+        }
+        let images =
+            super::work_images::revision_images(&mut tx, row.work_id, row.revision_id).await?;
+        tx.commit().await.map_err(classify)?;
+        if images.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(images))
+    }
+
+    async fn conclude_work_case(
+        &self,
+        reviewer: ReviewActor,
+        command: &ConcludeWorkCase,
+        image_check: Result<Option<VerifiedCaseImages>, ImageReadError>,
+    ) -> Result<AdminTransition, ModerationActionError> {
+        let tx = self.pool().begin().await.map_err(classify)?;
+        conclude_in(
+            tx,
+            reviewer,
+            command.case_id,
+            command.expected_version,
+            (command.verdict, image_check),
+            command.reason.clone(),
+            command.now,
+        )
+        .await
+    }
 }
 
 async fn conclude_in(
@@ -1215,7 +1316,10 @@ async fn conclude_in(
     reviewer: ReviewActor,
     case_id: CaseId,
     expected_case_version: CaseVersion,
-    (verdict, checked): (CaseVerdict, Option<&super::RevisionImages>),
+    (verdict, image_check): (
+        CaseVerdict,
+        Result<Option<VerifiedCaseImages>, ImageReadError>,
+    ),
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {
@@ -1317,29 +1421,17 @@ async fn conclude_in(
         now,
     ) {
         Ok(concluded) => concluded,
+        // Both subjects are restored from the same locked work and revision. Their digests
+        // cannot disagree because of client input, including when no verifier was configured.
+        Err(CaseRefusal::WrongSubject) => {
+            return Err(integrity("case digest does not match its revision", case_id).into());
+        }
         Err(refusal) => {
             requeue_if_authority_lost(tx, &case, actor, refusal, now).await?;
             return Err(case_refusal_to_action_error(refusal));
         }
     };
 
-    if verdict == CaseVerdict::Approve {
-        let named = crate::domain::work_image::ImageReferences::of(
-            rev_facts.snapshot.content.content().document(),
-        );
-        if !named.is_empty() {
-            let current =
-                super::work_images::revision_images(&mut tx, work_id.as_uuid(), rev_id.as_uuid())
-                    .await?;
-            let ids = current
-                .links()
-                .map(|link| link.asset.as_uuid())
-                .collect::<Vec<_>>();
-            if checked != Some(&current) || !named.matches(&ids) {
-                return Err(ModerationActionError::Conflict("images_not_reviewable"));
-            }
-        }
-    }
     let admin_trans = mod_state
         .apply_case_conclusion(&pub_state, &conclusion)
         .and_then(|next| hold.admit(next))
@@ -1359,6 +1451,29 @@ async fn conclude_in(
             }
             _ => ModerationActionError::Internal,
         })?;
+
+    if verdict == CaseVerdict::Approve {
+        // The pure transition above applies the suspended-bot hold first (MOD-17). No write
+        // has happened. A failed read must never become an unchecked text-only approval.
+        let verified =
+            image_check.map_err(|_| ModerationActionError::Conflict("images_not_reviewable"))?;
+        let checked = verified.as_ref().map(VerifiedCaseImages::images);
+        let named = crate::domain::work_image::ImageReferences::of(
+            rev_facts.snapshot.content.content().document(),
+        );
+        if !named.is_empty() {
+            let current =
+                super::work_images::revision_images(&mut tx, work_id.as_uuid(), rev_id.as_uuid())
+                    .await?;
+            let ids = current
+                .links()
+                .map(|link| link.asset.as_uuid())
+                .collect::<Vec<_>>();
+            if checked != Some(&current) || !named.matches(&ids) {
+                return Err(ModerationActionError::Conflict("images_not_reviewable"));
+            }
+        }
+    }
 
     if admin_trans.effects.pointer == crate::domain::publication::PointerEffect::Clear
         && let crate::domain::abuse::Admission::Refused {
@@ -1532,7 +1647,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
             reviewer,
             case_id,
             claimed.version(),
-            (CaseVerdict::Reject, None),
+            (CaseVerdict::Reject, Ok(None)),
             Some(command.reason),
             now,
         )

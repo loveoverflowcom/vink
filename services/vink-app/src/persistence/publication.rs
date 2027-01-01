@@ -165,7 +165,7 @@ async fn read_author_state(
 /// snapshot with the catalog rows that resolve it. No hash, creator, snapshot id, decision or
 /// draft comparison leaves the store.
 pub struct SubmittedRevision {
-    pub images: super::RevisionImages,
+    pub images: crate::application::work_images::RevisionImages,
     pub work_id: WorkId,
     pub revision_id: RevisionId,
     pub content: crate::domain::document::TitledDocument,

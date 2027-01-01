@@ -440,8 +440,10 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                 "tower",
                 "tokio",
                 "vink_web",
+                "vink_media",
                 "prost",
                 "crate::http",
+                "crate::media",
                 "crate::persistence",
                 "crate::application",
             ],
@@ -454,8 +456,10 @@ fn boundaries(root: &Path, problems: &mut Vec<String>) {
                 "leptos",
                 "tower",
                 "vink_web",
+                "vink_media",
                 "prost",
                 "crate::http",
+                "crate::media",
                 "crate::persistence",
             ],
         ),
@@ -1731,5 +1735,37 @@ mod tests {
         assert!(problems.iter().any(|p| p.contains("protox")));
         assert!(problems.iter().any(|p| p.contains("vink-identity")));
         assert!(problems.iter().any(|p| p.contains("tonic")));
+    }
+
+    #[test]
+    fn layer_boundaries_reject_media_storage_in_domain_and_application() {
+        let root = std::env::temp_dir().join(format!("vink-layer-media-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("services/vink-app/src/domain")).unwrap();
+        std::fs::create_dir_all(root.join("services/vink-app/src/application")).unwrap();
+        std::fs::write(
+            root.join("services/vink-app/src/domain/bad.rs"),
+            "use vink_media::MediaStore;\nfn f() { let _ = crate::media::ImageFiles; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("services/vink-app/src/application/bad.rs"),
+            "use crate::media::ImageFiles;\nfn g() { let _ = vink_media::ObjectKey; }\n",
+        )
+        .unwrap();
+        let mut problems = Vec::new();
+        boundaries(&root, &mut problems);
+        let _ = std::fs::remove_dir_all(&root);
+        for expected in [
+            "services/vink-app/src/domain/bad.rs:1: `vink_media`",
+            "services/vink-app/src/domain/bad.rs:2: `crate::media`",
+            "services/vink-app/src/application/bad.rs:1: `crate::media`",
+            "services/vink-app/src/application/bad.rs:2: `vink_media`",
+        ] {
+            assert!(
+                problems.iter().any(|p| p.contains(expected)),
+                "missing {expected} in {problems:?}"
+            );
+        }
     }
 }

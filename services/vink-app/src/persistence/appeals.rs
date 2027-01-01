@@ -433,7 +433,15 @@ pub async fn detail(
     pool: &PgPool,
     actor: PrincipalId,
     id: AppealId,
-) -> Result<(StaffAppeal, String, DocumentData, super::RevisionImages), Error> {
+) -> Result<
+    (
+        StaffAppeal,
+        String,
+        DocumentData,
+        crate::application::work_images::RevisionImages,
+    ),
+    Error,
+> {
     let mut tx = read_snapshot(pool).await?;
     load_moderation_directory(&mut tx, OffsetDateTime::now_utc())
         .await?

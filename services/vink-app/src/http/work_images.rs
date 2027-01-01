@@ -366,7 +366,7 @@ impl ReadScope {
     async fn target(
         self,
         state: &AppState,
-    ) -> Result<crate::persistence::RevisionImages, ApiError> {
+    ) -> Result<crate::application::work_images::RevisionImages, ApiError> {
         let store = state.vink.store();
         match self {
             Self::Author(owner, work, revision) => Ok(store

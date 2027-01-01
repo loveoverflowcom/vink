@@ -17,8 +17,8 @@ use super::ports::StoreError;
 use crate::domain::discussion::submission::CommandKey;
 use crate::domain::ids::{AssetId, PrincipalId, WorkId};
 use crate::domain::work_image::{
-    DeclaredImage, ImageFacts, Refusal, Rejection, Settlement, Sha256Digest, SourceMime,
-    StoredUpload, UploadCommand, UploadLimits, UploadState,
+    DeclaredImage, ImageFacts, LinkedImage, Refusal, Rejection, Settlement, Sha256Digest,
+    SourceMime, StoredUpload, UploadCommand, UploadLimits, UploadState,
 };
 
 /// Untrusted reservation input.
@@ -153,6 +153,62 @@ pub trait DraftImageStore: Send + Sync {
 pub struct ReadableImage {
     pub object: Uuid,
     pub facts: ImageFacts,
+}
+
+/// Resolved in the same read snapshot as the authorized manuscript. Object keys
+/// and digests never enter a wire type. No public constructor by revision id.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct RevisionImages(Vec<(LinkedImage, ReadableImage)>);
+
+impl std::fmt::Debug for RevisionImages {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("RevisionImages")
+            .field(&self.0.len())
+            .finish()
+    }
+}
+
+impl RevisionImages {
+    pub(crate) fn from_resolved(entries: Vec<(LinkedImage, ReadableImage)>) -> Self {
+        Self(entries)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn links(&self) -> impl Iterator<Item = &LinkedImage> {
+        self.0.iter().map(|(link, _)| link)
+    }
+
+    pub fn image(&self, asset: AssetId) -> Option<ReadableImage> {
+        self.0
+            .iter()
+            .find(|(link, _)| link.asset == asset)
+            .map(|(_, image)| *image)
+    }
+
+    pub fn readable(&self) -> impl Iterator<Item = ReadableImage> + '_ {
+        self.0.iter().map(|(_, image)| *image)
+    }
+}
+
+/// Storage failure when checking an authorized image outside a database transaction.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImageReadError {
+    /// The store cannot answer now; retrying later may succeed.
+    Unavailable,
+    /// The object is gone or is not the recorded image.
+    Lost,
+}
+
+/// Verifies that an authorized image's stored bytes exist and match its recorded digest.
+/// Implementations perform I/O outside any database transaction.
+pub trait ImageVerifier: Send + Sync {
+    fn verify_image(
+        &self,
+        image: ReadableImage,
+    ) -> impl Future<Output = Result<(), ImageReadError>> + Send;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

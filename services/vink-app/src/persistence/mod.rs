@@ -52,7 +52,6 @@ mod snapshot;
 mod social_retirement;
 mod taxonomy;
 mod work_images;
-pub use work_images::RevisionImages;
 mod work_state;
 pub mod work_view;
 
