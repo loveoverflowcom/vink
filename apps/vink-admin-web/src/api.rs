@@ -224,6 +224,8 @@ pub struct StaffReportSummary {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportQueue {
+    #[serde(default)]
+    pub supports_status_filter: bool,
     pub items: Vec<StaffReportSummary>,
     pub next_cursor: Option<String>,
 }
@@ -257,7 +259,28 @@ pub struct ReportResolutionOptions {
 }
 
 #[derive(Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct ReportAuthorEmail {
+    pub address: Option<String>,
+    pub status: MemberEmailStatus,
+    pub is_bot: bool,
+}
+
+impl From<proto::reports::staff_report_data::AuthorEmail> for ReportAuthorEmail {
+    fn from(value: proto::reports::staff_report_data::AuthorEmail) -> Self {
+        Self {
+            address: value.address,
+            status: MemberEmailStatus::from_proto(Some(value.status))
+                .unwrap_or(MemberEmailStatus::Unknown),
+            is_bot: value.is_bot,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, serde::Deserialize)]
 pub struct StaffReportData {
+    pub work_author_email: Option<ReportAuthorEmail>,
+    pub comment_author_email: Option<ReportAuthorEmail>,
+    pub new_revision_published_at: Option<String>,
     pub reporter_id: String,
     #[serde(default)]
     pub reporter: Option<PersonRef>,
@@ -2165,6 +2188,7 @@ impl proto::Decode for StaffReportQueue {
     fn decode(_: u16, bytes: &[u8]) -> Option<Self> {
         let value = proto::reports::ReportQueue::decode(bytes).ok()?;
         Some(Self {
+            supports_status_filter: value.supports_status_filter.unwrap_or(false),
             items: value.items.into_iter().map(Into::into).collect(),
             next_cursor: value.next_cursor,
         })
@@ -2179,6 +2203,9 @@ impl proto::Decode for StaffReportDetail {
         Some(Self {
             report: value.report?.into(),
             staff: StaffReportData {
+                work_author_email: staff.work_author_email.map(Into::into),
+                comment_author_email: staff.comment_author_email.map(Into::into),
+                new_revision_published_at: staff.new_revision_published_at,
                 reporter_id: staff.reporter_id,
                 reporter: staff.reporter.map(PersonRef::from),
                 reporter_email: staff.reporter_email,
@@ -2312,9 +2339,16 @@ impl ReportLane {
 pub async fn list_staff_reports(
     lane: ReportLane,
     cursor: Option<&str>,
-    limit: Option<u8>,
+    limit: u8,
+    status: Option<&str>,
 ) -> Result<StaffReportQueue, Failure> {
-    let path = paged_queue_path(lane.base(), cursor, limit);
+    let mut path = paged_queue_path(lane.base(), cursor, Some(limit));
+    if lane == ReportLane::Escalated
+        && let Some(status) = status
+    {
+        path.push_str("&status=");
+        path.push_str(&encode_query_component(status));
+    }
     request_typed_path::<(), _>(lane.queue_op(), &path, None).await
 }
 
@@ -2745,6 +2779,54 @@ mod tests {
 
     fn decode<T: DeserializeOwned>(name: &str) -> T {
         decode_success(&std::fs::read_to_string(format!("{FIXTURES}/{name}")).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn reports_legacy_app_omits_filter_capability_and_author_email() {
+        use proto::Decode;
+        let prefix = "reports.staff.escalated";
+        let mut queue: serde_json::Value = decode(&format!("{prefix}.page.json"));
+        assert_eq!(
+            queue
+                .as_object_mut()
+                .unwrap()
+                .remove("supports_status_filter"),
+            Some(true.into())
+        );
+        let old_queue: StaffReportQueue = serde_json::from_value(queue).unwrap();
+        assert!(!old_queue.supports_status_filter);
+        let mut detail: serde_json::Value = decode(&format!("{prefix}.detail.json"));
+        assert!(
+            detail["staff"]
+                .as_object_mut()
+                .unwrap()
+                .remove("work_author_email")
+                .is_some()
+        );
+        let old_detail: StaffReportDetail = serde_json::from_value(detail).unwrap();
+        assert!(old_detail.staff.work_author_email.is_none());
+        assert_eq!(old_detail.report, old_queue.items[0]);
+        let read = |kind: &str| std::fs::read(format!("{FIXTURES}/{prefix}.{kind}.pb")).unwrap();
+        let mut page = proto::reports::ReportQueue::decode(read("page").as_slice()).unwrap();
+        assert_eq!(page.supports_status_filter.take(), Some(true));
+        let mut detail = proto::reports::ReportDetail::decode(read("detail").as_slice()).unwrap();
+        assert!(
+            detail
+                .staff
+                .as_mut()
+                .unwrap()
+                .work_author_email
+                .take()
+                .is_some()
+        );
+        assert_eq!(
+            StaffReportQueue::decode(200, &page.encode_to_vec()).unwrap(),
+            old_queue
+        );
+        assert_eq!(
+            StaffReportDetail::decode(200, &detail.encode_to_vec()).unwrap(),
+            old_detail
+        );
     }
 
     #[test]

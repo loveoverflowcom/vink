@@ -1,5 +1,5 @@
 //! Pure rules for `/feedback`: lane tabs (CHOICE-01, A-16), labels that fall back to the raw
-//! server value, in-page status filter, related-decision candidates for an escalated content
+//! server value, status filter, related-decision candidates for an escalated content
 //! report and reading a lost acknowledgement back from the server's record.
 
 use crate::api::{self, ReportLane, StaffReportDetail, StaffReportDisposition, StaffReportSummary};
@@ -81,8 +81,8 @@ pub fn item_dom_id(report_id: &str) -> String {
     format!("fb-item-{report_id}")
 }
 
-/// Status filter over the items already loaded in the current tab. The App has no status
-/// parameter on either queue, so this never stands for the whole lane.
+/// The chip keys are also the Staff escalated queue's status values.
+/// Local matching covers legacy servers, feedback and freshly patched rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum StatusFilter {
     #[default]
@@ -951,11 +951,21 @@ pub fn summary<T>(
     queue: &QueueTabState<T>,
     visible: usize,
     filter: StatusFilter,
+    server_filtered: bool,
 ) -> String {
     let noun = tab.noun();
     match (queue.reading(), queue.loaded(), queue.items.len()) {
         (true, false, _) => format!("Đang tải hộp {noun}…"),
         (true, true, n) => format!("Đang tải thêm · đã tải {n} {noun}"),
+        (false, true, _) if filter != StatusFilter::All && server_filtered => format!(
+            "Đã tải {visible} {noun} có trạng thái “{}”{}",
+            filter.label(),
+            if queue.has_more() {
+                " · còn trang tiếp theo"
+            } else {
+                ""
+            }
+        ),
         (false, true, 0) => format!("Không có {noun} nào trong luồng này."),
         (false, true, n) if filter != StatusFilter::All => format!(
             "Đang hiện {visible}/{n} {noun} đã tải có trạng thái “{}” (lọc trong trang đã tải).",
@@ -1006,6 +1016,9 @@ mod tests {
         StaffReportDetail {
             report: summary_of("content_work", status, version),
             staff: StaffReportData {
+                work_author_email: None,
+                comment_author_email: None,
+                new_revision_published_at: None,
                 reporter_id: "reporter".into(),
                 reporter: None,
                 reporter_email: None,
@@ -1057,7 +1070,7 @@ mod tests {
     }
 
     #[test]
-    fn status_filter_only_describes_loaded_items() {
+    fn filter_summary_distinguishes_server_from_legacy_loaded_rows() {
         assert!(StatusFilter::Open.matches("open"));
         assert!(StatusFilter::Open.matches("escalated"));
         assert!(!StatusFilter::Open.matches("actioned"));
@@ -1085,7 +1098,10 @@ mod tests {
             item.report_id = key.clone();
         }
         queue.complete_page(&ticket, Ok(page), |r: &StaffReportSummary| &r.report_id);
-        let text = summary(InboxTab::Escalated, &queue, 2, StatusFilter::Open);
+        let text = summary(InboxTab::Escalated, &queue, 2, StatusFilter::Open, false);
+        let filtered = summary(InboxTab::Escalated, &queue, 2, StatusFilter::Open, true);
+        assert!(!filtered.contains("lọc trong trang đã tải"));
+        assert!(filtered.contains("Cần xử lý"));
         assert!(text.contains("lọc trong trang đã tải"), "{text}");
         assert!(text.contains("2/5"), "{text}");
     }

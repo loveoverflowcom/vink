@@ -58,7 +58,17 @@ pub struct ReportResolutionOptions {
     pub eligible_decisions: Vec<EligibleDecision>,
 }
 
+/// Exact stored state in the escalated lane. A pending report has already left Product.
+#[derive(Clone, Copy)]
+pub enum EscalatedStatus {
+    Escalated,
+    Actioned,
+    Dismissed,
+    ContentChanged,
+}
+
 pub struct StaffReportDetail {
+    pub new_revision_published_at: Option<OffsetDateTime>,
     pub reporter_id: Uuid,
     pub reporter: Option<StaffPerson>,
     pub details: Option<String>,
@@ -88,6 +98,7 @@ pub trait ReportStore: Send + Sync {
     fn report_queue(
         &self,
         reviewer: ReportReviewer,
+        status: Option<EscalatedStatus>,
         after: Option<Uuid>,
         limit: i64,
     ) -> impl std::future::Future<Output = Result<Vec<ReportSummary>, ModerationActionError>> + Send;
@@ -124,13 +135,16 @@ impl<S> Vink<S> {
     pub async fn report_queue(
         &self,
         reviewer: ReportReviewer,
+        status: Option<EscalatedStatus>,
         after: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<ReportSummary>, ModerationActionError>
     where
         S: ReportStore,
     {
-        self.store().report_queue(reviewer, after, limit).await
+        self.store()
+            .report_queue(reviewer, status, after, limit)
+            .await
     }
 
     pub async fn report_detail(

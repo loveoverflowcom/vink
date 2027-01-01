@@ -52,6 +52,8 @@ message ReportSummary {
 message ReportQueue {
   repeated ReportSummary items = 1;
   optional string next_cursor = 2;
+  // Only the escalated queue accepts status. Absent on legacy servers.
+  optional bool supports_status_filter = 3;
 }
 
 message ReportEvent {
@@ -94,6 +96,16 @@ message StaffReportData {
   optional string reporter_email = 5;
   optional vink.staff.moderation.v1.MemberEmailStatus reporter_email_status = 6;
   optional ReportResolutionOptions resolution_options = 7;
+  // Kept outside ReportSummary and StaffPersonRef. Absent for undisclosed people.
+  message AuthorEmail {
+    optional string address = 1;
+    vink.staff.moderation.v1.MemberEmailStatus status = 2;
+    bool is_bot = 3;
+  }
+  optional AuthorEmail work_author_email = 8;
+  optional AuthorEmail comment_author_email = 9;
+  // RFC 3339 UTC of a different revision on the current readable pointer.
+  optional string new_revision_published_at = 10;
 }
 
 message ReportDetail {

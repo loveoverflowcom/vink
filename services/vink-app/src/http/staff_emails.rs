@@ -41,15 +41,18 @@ impl From<MemberEmailStatus> for pb::MemberEmailStatus {
 }
 
 /// Resolved email state for one principal. `Debug` redacts the address.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub(super) struct ResolvedEmail {
+    pub is_bot: bool,
     pub status: MemberEmailStatus,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub address: Option<String>,
 }
 
 impl ResolvedEmail {
     pub const fn deleted() -> Self {
         Self {
+            is_bot: false,
             status: MemberEmailStatus::Deleted,
             address: None,
         }
@@ -57,6 +60,7 @@ impl ResolvedEmail {
 
     pub const fn absent() -> Self {
         Self {
+            is_bot: false,
             status: MemberEmailStatus::Absent,
             address: None,
         }
@@ -64,6 +68,7 @@ impl ResolvedEmail {
 
     pub const fn unavailable() -> Self {
         Self {
+            is_bot: false,
             status: MemberEmailStatus::Unavailable,
             address: None,
         }
@@ -71,6 +76,7 @@ impl ResolvedEmail {
 
     pub fn verified(address: String) -> Self {
         Self {
+            is_bot: false,
             status: MemberEmailStatus::Verified,
             address: Some(address),
         }
@@ -105,7 +111,13 @@ pub(super) async fn resolve_for_staff_admin(
                 out.insert(principal_id, ResolvedEmail::deleted());
             }
             Some((PrincipalKind::Bot, _, _)) => {
-                out.insert(principal_id, ResolvedEmail::absent());
+                out.insert(
+                    principal_id,
+                    ResolvedEmail {
+                        is_bot: true,
+                        ..ResolvedEmail::absent()
+                    },
+                );
             }
             Some((_, _, Some(subject_id))) => {
                 pending.push((principal_id, subject_id.clone()));

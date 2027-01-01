@@ -47,6 +47,8 @@ còn hiệu lực. Hàng chờ Staff đòi ghế Admin và đứng riêng theo l
 Cả hai đường kiểm lại standing và thẩm quyền dưới khóa trước commit, kèm version và lý do xử lý.
 Metadata của hành động vào Nhật ký Staff. Lời gửi và lý do chi tiết chỉ qua hàng Staff tương ứng.
 
+Hàng chuyển lên lọc theo trạng thái trước khi phân trang. Migration `20270118000000` thêm chỉ mục riêng `user_reports_escalated_status_queue` theo trạng thái và ID giảm dần, giữ chỉ mục cũ khi không lọc. Có thể hạ bằng `migrations-rollback/20270118000000_escalated_report_status.down.sql` mà không đổi hàng báo cáo. Dự trù thời gian chặn ghi khi tạo chỉ mục. Admin có thể đọc App cũ nhờ cờ khả năng trên trang đầu. Chỉ chi tiết Staff nhận email theo lô của những người được phép hiện và giờ công khai bản khác theo [hợp đồng Staff](admin-staff-contract.md#phản-hồi--881).
+
 Migration `20261226000000` thêm báo cáo, biên nhận và lịch sử xử lý ghi nối tiếp. Dừng App và chuyển về binary cũ trước khi hạ schema. Down script từ chối khi có dữ liệu
 báo cáo. Sau lần nhận đầu tiên, giữ schema và dùng roll-forward. Migration `20270117000000` mở rộng `status`/`disposition` thêm `content_changed` (theo `VDR-REPORT-RESOLUTION@r2`, #1461) và ràng buộc không áp dụng cho `account_privacy_tech`; down script `migrations-rollback/20270117000000_report_content_changed.down.sql` từ chối quay lui khi đã có bản ghi dùng `content_changed`. [Hợp đồng](../../../services/vink-app/contracts/http/v1/README.md#user-report-v1-800)
 và lane `cargo xtask verify api pg --domain reports` sở hữu thao tác và phép kiểm.

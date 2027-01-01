@@ -72,11 +72,16 @@ async function captureFeedback(page, scene, check, target = '#admin-page-title')
 
 // Seed pagination volume and a report referring to an older revision of the same work. The report opened and resolved by this flow came through
 // real Product intake and Moderator escalation; both Staff pages are fetched from the App.
-function seedPagination(workReport) {
+function seedPagination(workReport, closed = false) {
   const db = new URL(process.env.DATABASE_URL);
   assert.equal(db.pathname, '/vink_admin_feedback_scratch_web');
   assert.ok(['127.0.0.1', 'localhost', '[::1]'].includes(db.hostname));
-  const sql = `
+  const sql = closed ? `
+INSERT INTO user_reports (id, reporter_id, kind, work_id, revision_id, observed_version, reason, status, version, escalated_at)
+SELECT ('eeeeeeee-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid,
+       reporter_id, kind, work_id, revision_id, observed_version, reason, 'dismissed', 3, escalated_at
+FROM user_reports CROSS JOIN generate_series(1, 50) n WHERE id = :'report_id'::uuid;
+` : `
 BEGIN;
 INSERT INTO principals (id, display_name)
 SELECT ('aaaaaaaa-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, 'Người gửi mẫu ' || n
@@ -126,6 +131,51 @@ COMMIT;
   });
 }
 
+async function filterBehindClosed(page, origin, workReport, check) {
+  seedPagination(workReport, true);
+  await page.goto(origin + '/feedback');
+  await page.waitFor(summaryReady('feedback'), 'new inbox');
+  await page.click('#fb-tab-escalated');
+  await page.waitFor(summaryReady('escalated'), 'closed first page');
+  const closed = await call(page, escalatedPath + '?limit=50');
+  assert.equal(closed.body.items.length, 50);
+  assert.ok(closed.body.items.every(row => row.status === 'dismissed'));
+  assert.equal(closed.body.supports_status_filter, true);
+  const wire = new Wire(page);
+  await wire.enable(['*' + escalatedPath + '?*']);
+  try {
+    wire.holdResponse = { method: 'GET', suffix: escalatedPath };
+    await page.click('#fb-status-dismissed');
+    await wire.heldAnswer();
+    await page.click('#fb-status-open');
+    const onlyOpen = "document.querySelector('[data-fb-status=escalated]') && !document.querySelector('[data-fb-status=dismissed], #fb-filter-scope')";
+    await page.waitFor(onlyOpen, 'older open reports are on the very first filtered page');
+    await wire.releaseAnswer();
+    await frame(page);
+    check(await page.eval(onlyOpen), '#1463 AC-01/02: 50 closed reports and a stale answer do not hide open work');
+    // Replay the old App JSON shape on a fresh inbox. Only the capability field differs.
+    await page.goto(origin + '/feedback');
+    await page.waitFor(summaryReady('feedback'), 'legacy inbox');
+    wire.hold = { method: 'GET', suffix: escalatedPath };
+    await page.click('#fb-tab-escalated');
+    const requestId = await wire.heldRequest();
+    wire.hold = wire.held = null;
+    const legacy = { items: closed.body.items, next_cursor: closed.body.next_cursor };
+    await page.send('Fetch.fulfillRequest', {
+      requestId, responseCode: 200,
+      responseHeaders: [{ name: 'content-type', value: 'application/json' }, { name: 'cache-control', value: 'no-store' }],
+      body: Buffer.from(JSON.stringify(legacy)).toString('base64'),
+    });
+    await page.waitFor(summaryReady('escalated'), 'old App page without the capability');
+    const before = wire.count('GET', escalatedPath);
+    await page.click('#fb-status-open');
+    await page.waitFor("document.querySelector('#fb-filter-scope')?.innerText.includes('chỉ áp dụng cho các mục đã tải') && document.querySelector('#fb-more-btn') && !document.querySelector('#fb-list')", 'explicit fallback on legacy App');
+    check(before === wire.count('GET', escalatedPath), '#1463 AC-08: no unsupported status parameter sent to the legacy App fixture');
+  } finally {
+    await wire.close();
+  }
+}
+
 async function paginateAcrossTabs(page, check) {
   const wire = new Wire(page);
   const requests = [];
@@ -153,20 +203,19 @@ async function paginateAcrossTabs(page, check) {
     await page.send('Fetch.failRequest', { requestId: held, errorReason: 'ConnectionRefused' });
 
     await page.click('#fb-status-actioned');
-    await page.waitFor("document.querySelector('#fb-filter-scope') && !document.querySelector('#fb-list') && document.querySelector('#fb-more-btn')", 'no loaded matches still allows pagination');
+    await page.waitFor("document.querySelector('#fb-results .vk-ui-panel button') && !document.querySelector('#fb-more-btn')", 'no matching reports in the entire lane');
     const noMatches = `(() => {
       const panel = document.querySelector('#fb-results .vk-ui-panel');
       return panel?.innerText.includes('Không có mục nào khớp trạng thái “Đã xử lý”')
         && panel.querySelector('button')?.innerText.includes('Xóa bộ lọc')
         && !panel.innerText.includes('Hãy tải thêm trang');
     })()`;
-    check(await page.eval(noMatches + " && document.querySelector('#fb-filter-scope').innerText.includes('chỉ áp dụng cho các mục đã tải')"),
-      '#1443 AC-04: no matches with another page keeps Clear and explains the scope once');
-    await captureFeedback(page, '07-filtered', check, '#fb-filter-scope');
-    await page.click('#fb-more-btn');
-    await page.waitFor("!document.querySelector('#fb-filter-scope, #fb-more-btn') && document.querySelector('#fb-summary').textContent.includes('0/26')", 'scope disappears on the last page while filtering');
-    check(await page.eval(noMatches), '#1443 AC-04: last page keeps Clear without suggesting more pages');
+    check(await page.eval(noMatches + " && !document.querySelector('#fb-filter-scope')"),
+      '#1463: a server-filtered empty page offers Clear without a local-filter disclaimer');
+    await captureFeedback(page, '07-filtered', check, '#fb-results .vk-ui-panel');
     await page.click('#fb-results .vk-ui-panel button');
+    await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 25 && document.querySelector('#fb-more-btn')", 'clear restarts from page one');
+    await page.click('#fb-more-btn');
     await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 26", 'escalated appends its own second page');
     assert.deepEqual((await listIds(page)).slice(0, 25), firstEscalated, 'escalated retains its first page');
     await page.click('#fb-tab-feedback');
@@ -300,6 +349,7 @@ async function inboxRoundTrips(page, title, check) {
           await page.key('Enter');
           await page.waitFor(`location.pathname === '/feedback/escalated/${rows[0]}' && document.querySelector('#fb-current-title-note')?.innerText === 'Tiêu đề hiện tại'`, 'current title for a different revision');
           assert.ok(await page.eval("document.querySelector('#fb-status').innerText.includes('Đã có bản công khai mới') && !document.querySelector('#fb-reference').open"));
+          assert.ok(await page.eval("document.querySelector('#fb-new-revision-time time') && document.querySelector('#fb-work-author-email')?.dataset.emailState === 'verified'"));
           await measure('detail', '#feedback-detail-heading');
           if (await page.eval("document.activeElement.id === 'feedback-detail-heading'")) {
             await page.key('Tab', 8);
@@ -408,9 +458,10 @@ async function escalateContent(mod, reporter, kind, target) {
   return id;
 }
 
-async function openModeration(staff, origin, id, target) {
+async function openModeration(staff, origin, id, target, bot = false) {
   await staff.goto(origin + '/feedback/escalated/' + id);
   await staff.waitFor(q('#fb-open-moderation a'), 'empty conclusion');
+  if (bot) assert.ok(await staff.eval("document.querySelector('#fb-work-author-email')?.dataset.emailState === 'bot' && document.querySelector('#fb-work-author-email').textContent.includes('Bot')"));
   const before = await staff.eval('performance.timeOrigin');
   await staff.click('#fb-open-moderation a');
   await staff.waitFor(`location.pathname === '${target}' && new URL(location.href).searchParams.get('from') === '/feedback/escalated/${id}'`, 'same report and correct moderation target');
@@ -531,6 +582,9 @@ async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter,
   await staff.waitFor(`location.pathname === '/feedback/escalated/${id}' && document.querySelectorAll('#fb-target-people a').length === 2`, 'comment detail has two people');
   check(await staff.eval(`document.querySelector('#fb-target-people a').pathname === '/members/${commenterId}'
     && document.querySelectorAll('#fb-target-people a')[1].pathname === '/members/${authorId}'
+    && document.querySelector('#fb-comment-author-email')?.textContent === ${JSON.stringify(longEmail)}
+    && document.querySelector('#fb-work-author-email')?.dataset.emailState === 'verified'
+    && !document.querySelector('#fb-new-revision-time')
     && !document.querySelector('#main').innerText.includes('Nhận xét mẫu cho hai quyết định.')`),
   '#1460 AC-07/13: comment detail keeps both profile links without the hidden text');
 }
@@ -570,7 +624,7 @@ async function botWork(staff, source) {
 
 async function caseRoundTrip(staff, origin, mod, reporter, work, bot, check) {
   const id = await escalateContent(mod, reporter, 'content_work', work.workId);
-  const before = await openModeration(staff, origin, id, '/moderation/works/' + work.workId);
+  const before = await openModeration(staff, origin, id, '/moderation/works/' + work.workId, bot);
   const open = '#work-open-case-' + work.revisionId;
   await staff.waitFor(q(open), 'intervention available');
   await staff.click(open);
@@ -890,11 +944,13 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   );
   await captureFeedback(staff, '07-inbox', check);
   await staff.click('#fb-status-actioned');
-  await staff.waitFor(`!document.getElementById('fb-item-${workReport}') && document.querySelector('#fb-summary')?.textContent.includes('lọc trong trang đã tải')`, 'status filter is scoped to loaded rows');
+  await staff.waitFor("document.querySelector('#fb-results .vk-ui-panel button') && !document.querySelector('#fb-more-btn')", 'no actioned items in the complete queue');
   check(await staff.eval("!document.getElementById('fb-filter-scope') && !document.querySelector('#fb-results .vk-ui-panel__message')"),
     '#928 AC-01 / #1443 AC-04: no filter scope or duplicate advice when all pages have loaded');
   await staff.click('#fb-status-all');
-  await staff.waitFor(`Boolean(document.getElementById('fb-item-${workReport}')) && !document.getElementById('fb-filter-scope')`, 'status filter cleared and scope note hidden');
+  await staff.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 25 && document.querySelector('#fb-more-btn')", 'status filter cleared');
+  await staff.click('#fb-more-btn');
+  await staff.waitFor(q('#fb-item-' + workReport), 'appended the original report again');
 
   await inboxRoundTrips(staff, title, check);
   const openedRow = '#fb-item-' + workReport;
@@ -918,6 +974,8 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
       return Boolean(esc && heading && targetPeople && publicLink && ref)
         && heading.textContent.includes('Phản hồi #881')
         && targetPeople.textContent.includes('Tác giả 881')
+        && document.querySelector('#fb-work-author-email')?.textContent === 'tac-gia-881-${stamp}@vi-du.vn'
+        && !document.querySelector('#fb-new-revision-time')
         && publicLink.getAttribute('href')?.startsWith('https://vink.forum/w/')
         && esc.textContent.includes('Người duyệt 881')
         && esc.textContent.includes('Kiểm duyệt viên')
@@ -1305,6 +1363,8 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   await caseRoundTrip(staff, origin, mod, admin2Product, bot, true, check);
 
   await resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, admin1Account, ctx, base, check });
+
+  await filterBehindClosed(staff, origin, workReport, check);
 
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
   await staff.goto(origin + `/feedback/accounts/${workReport}`);

@@ -2559,6 +2559,7 @@ mod community {
             "reports.product.page.json",
             "reports.product.page.pb",
             &QueueDto {
+                supports_status_filter: None,
                 items: vec![SummaryDto {
                     report_id: comment_report_id,
                     kind: "content_comment".into(),
