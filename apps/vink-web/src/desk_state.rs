@@ -484,7 +484,10 @@ impl DraftSession {
         if !self.in_flight().is_empty() {
             return (false, false);
         }
+        // A successful text ACK can omit a newly inserted image ID. Retry its
+        // Markdown reference on demand, never an upload that is still waiting.
         let text_needs = (self.text.has_unsaved_text()
+            || self.pictures.unlinked() > 0
             || matches!(self.text.status(), SaveStatus::Failed(_)))
             && self.text.can_save();
         let tags_needs = self.text.acknowledged_version() > 0
@@ -494,7 +497,7 @@ impl DraftSession {
         (text_needs, tags_needs)
     }
 
-    /// Whether an author-triggered manual save (`Lưu`, `Ctrl/Cmd+S`, title `Enter`) should issue
+    /// Whether an author-triggered manual save (`Lưu`, `Ctrl/Cmd+S`, form submit) should issue
     /// any write. Clean and pending activations are ignored, and a conflict or refusal only
     /// blocks the affected part. `begin_manual_save` asks the same question and starts them.
     pub fn needs_manual_save(&self) -> bool {
@@ -1533,6 +1536,53 @@ mod tests {
         draft.text.edited();
         let corrected = draft.begin_manual_save().unwrap().text.unwrap();
         assert_eq!(corrected.expected_version, sent.expected_version);
+    }
+
+    #[test]
+    fn manual_save_retries_only_references_missing_from_the_ack() {
+        let mut d = draft(false, false);
+        d.pictures.set_waiting(1);
+        assert_eq!(d.begin_manual_save(), None, "an upload is not text");
+        d.pictures.set_waiting(0);
+        d.pictures.landed(ASSET);
+        d.text.edited();
+        let sent = d.begin_manual_save().unwrap().text.unwrap();
+        d.text.save_succeeded(sent, 2);
+        d.pictures.acknowledged(&[]);
+        assert!(d.needs_manual_save());
+        assert_eq!(d.autosave_key(), None, "no automatic retry loop");
+        assert!(d.held_by_pictures());
+
+        let retry = d.begin_manual_save().unwrap();
+        let text = retry.text.unwrap();
+        assert_eq!(text.expected_version, 2);
+        assert!(retry.tags.is_none());
+        assert_eq!(d.begin_manual_save(), None, "already writing");
+        d.text.save_succeeded(text, 3);
+        d.pictures.acknowledged(&[ASSET.to_owned()]);
+        assert_eq!(d.begin_manual_save(), None, "already linked");
+        assert!(!d.has_unsaved());
+    }
+
+    #[test]
+    fn manual_picture_retry_respects_tag_tickets_and_image_refusal() {
+        let mut d = draft(false, true);
+        let tags = d.begin_manual_save().unwrap();
+        d.pictures.landed(ASSET);
+        assert_eq!(d.begin_manual_save(), None, "wait for the tag ACK");
+        tags_ok(&mut d, tags, 2);
+
+        d.tags.as_mut().unwrap().choose_form(Some("tho".into()));
+        let both = d.begin_manual_save().unwrap();
+        assert!(both.tags.is_some());
+        d.pictures.refused(&[ASSET.to_owned()]);
+        d.text.save_rejected(
+            both.text.expect("the reference travels with the text"),
+            SaveRejection::Failed(Failure::ImageUnusable),
+        );
+        tags_ok(&mut d, both, 3);
+        assert!(!d.needs_manual_save());
+        assert_eq!(d.begin_manual_save(), None, "do not resend a refused image");
     }
 
     #[test]

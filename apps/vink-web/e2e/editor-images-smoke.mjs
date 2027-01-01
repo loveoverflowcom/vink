@@ -3,6 +3,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { requestBody, SCHEMAS } from './protobuf-request.mjs';
+import { chooseAudience, pickTopic, sendToReview } from './editor-panel.mjs';
 
 export const CM = `document.querySelector('.cm-content')?.cmTile?.root?.view`;
 export const READY = `document.querySelector('.cm-content[contenteditable=true]')`;
@@ -195,11 +196,129 @@ export async function imagesClosed(page, { args, check }) {
 
 const POEM = '# Mưa qua ngõ\n\nMưa vừa tạnh bên thềm\n  lá còn run khe khẽ\n\nTôi đi qua con ngõ cũ\n  tay chạm bờ tường rêu\n\nCuối bài.';
 
+/** #1490: only the response loses image_ids. Uploads, versioned writes and reads hit the real App. */
+async function manualPictureSaves(page, args, check) {
+  const traffic = new Traffic(page);
+  const id = await newDraft(page, args, POEM);
+  const path = `/api/v1/drafts/${id}`, work = `/api/v1/works/${id}`;
+  const writes = (to) => traffic.requests.filter(r => r.path === to && ['POST', 'PUT'].includes(r.method));
+  const get = (url) => page.eval(`fetch('${url}').then(r => r.json())`);
+  const ready = `${READY} && document.querySelector('#publication')?.dataset.phase === 'ready'`;
+  const reopen = async (name, version, source) => {
+    await page.goto(`${args.base}/desk/${id}`);
+    await page.waitFor(ready, name + ' reopens the editor');
+    await page.waitStatus('saved');
+    const stored = await page.draft(id), tags = await get(path + '/tags');
+    const linked = stored.images.map(image => image.asset_id);
+    check(stored.version === version && stored.document.source === source && await page.body() === source &&
+      linked.length === ids(source).length && ids(source).every(asset => linked.includes(asset)) &&
+      tags.version === 2 && tags.themes[0]?.label === 'Ký ức' &&
+      await page.eval("document.querySelector('#work-tags-themes .vk-tag-chip__label')?.textContent === 'Ký ức'"),
+      `#1490 ${name}: ${writes(path).length} PUT, v${version}, tags v2, exact Markdown and ${linked.length} linked images reopened`);
+  };
+  const entries = [
+    ['Ctrl+S', () => page.key('s', 2)],
+    ['Cmd+S', () => page.key('s', 4)],
+    ['form submit', () => page.eval("document.querySelector('form.vk-editor').requestSubmit()")],
+    ['Lưu', () => page.click('#save')],
+    ['Enter on Lưu', async () => {
+      await page.eval("document.querySelector('#save').focus()");
+      await page.key('Enter');
+    }],
+  ];
+  // POST created v1. Every committed PUT advances the version exactly once.
+  let version = 1;
+  for (const [i, [name, save]] of entries.entries()) {
+    await page.waitFor(ready, 'publication ready');
+    await chooseAudience(page, i < 3 ? 'public' : 'private');
+    await page.eval(PICTURES);
+    await place(page, 'Cuối bài.');
+    const linkedBefore = ids(await page.body());
+    if (name === 'Lưu') await traffic.watch(call => call.method === 'PUT' && 'hold');
+    await page.eval(`__paste({ pictures: [${50 + i}] })`);
+    if (name === 'Lưu') {
+      await traffic.waitHeld(1, 'an upload before the reference exists');
+      await page.click('#save');
+      const confirmed = await page.eval(`['#save', '[data-testid=save-status]'].some(s =>
+        document.querySelector(s).textContent.includes('Đã lưu'))`);
+      check(!confirmed && writes(path).length === version - 1, 'a waiting upload alone cannot be confirmed or sent as text');
+      await traffic.release(traffic.held[0]);
+    }
+    await traffic.watch(call => call.method === 'PUT' && call.path === path && 'hold', [`*${path}`]);
+    await landed(page, i + 1, 'new picture in the text');
+    const source = await page.body();
+    await page.key('s', page.mod);
+    await traffic.waitHeld(1, 'the save reached the App');
+    const stored = await page.draft(id);
+    version++;
+    check(stored.version === version && stored.document.source === source && stored.images.length === i + 1,
+      name + ' starts with a real committed picture');
+    await traffic.release(traffic.held[0], {status: 200, body: {
+      work_id: id, version, updated_at: stored.updated_at, image_ids: linkedBefore,
+    }});
+    await page.waitFor("document.querySelector('[data-testid=save-status]').textContent.includes('Ảnh chưa được lưu')",
+      'a text ACK without the image ID must not confirm the picture');
+    if (i === 0) await pickTopic(page, 'Ký ức');
+    check(writes(path).length === version - 1, name + ' has not triggered a retry yet');
+    await save();
+    await traffic.waitHeld(1, name + ' retries the missing image link');
+    await page.key('s', page.mod);
+    const retry = requestBody(writes(path).at(-1).request, SCHEMAS.saveDraft);
+    check(writes(path).length === version && retry.expected_version === version && retry.document.source === source,
+      name + ' retries once from the acknowledged version, never twice while pending');
+    const loseReply = name === 'Cmd+S';
+    const reads = () => traffic.requests.filter(r => r.path === path && r.method === 'GET').length;
+    const before = reads();
+    await traffic.release(traffic.held[0], loseReply ? 'lost' : undefined);
+    if (loseReply) {
+      await page.waitStatus('failed');
+      await save();
+    }
+    await page.waitStatus('saved');
+    if (loseReply) check(reads() === before + 1, 'lost ACK reconciled by one GET before reopening');
+    await save();
+    check(writes(path).length === version && writes(path + '/tags').length === 1, name + ' clean activation writes nothing');
+    await reopen(name, ++version, source);
+  }
+  await traffic.watch(() => null);
+  for (const name of ['autosave', 'leave']) {
+    await chooseAudience(page, 'public');
+    await page.typeInBody(name === 'leave' ? ' Trở lại.' : ' Mưa rơi.');
+    const source = await page.body();
+    if (name === 'leave') {
+      await page.click('#back-to-desk');
+      await page.waitFor("location.pathname === '/desk'", 'leave after ACK');
+    } else await page.waitStatus('saved');
+    const request = requestBody(writes(path).at(-1).request, SCHEMAS.saveDraft);
+    check(writes(path).length === version && request.expected_version === version && request.document.source === source,
+      name + ' writes the latest source once');
+    await reopen(name, ++version, source);
+  }
+  const snapshots = () => writes(work + '/snapshots');
+  const requests = () => writes(work + '/publication/request-public');
+  const state = await get(work + '/publication/state');
+  check(!snapshots().length && !requests().length && state.audience === 'private' && !state.intent && !state.revisions.length,
+    '#1490 every draft entry stayed private');
+  await chooseAudience(page, 'public');
+  await sendToReview(page);
+  await page.waitFor("location.pathname === '/desk'", 'explicit review');
+  const sent = await get(work + '/publication/state');
+  const snapshot = requestBody(snapshots()[0].request, {
+    2: ['expected_draft_version', 'int'], 3: ['expected_metadata_version', 'int'],
+  });
+  check(snapshots().length === 1 && requests().length === 1 && writes(path).length === version - 1 &&
+    snapshot.expected_draft_version === version && snapshot.expected_metadata_version === 2 &&
+    sent.revisions.length === 1 && sent.revisions[0].moderation === 'pending' && sent.intent?.revision_id === sent.revisions[0].revision_id,
+    `#1490 one explicit press submits v${version} and tags v2 without another draft write`);
+  await traffic.close();
+}
+
 export async function editorImages(page, { args, check, setEditorScene }) {
   console.log('editor pictures (#1219):');
   const files = resolve(dirname(args.state), 'files');
   mkdirSync(files, { recursive: true });
   await page.viewport(1440);
+  await manualPictureSaves(page, args, check);
   const traffic = new Traffic(page);
   const draft = await newDraft(page, args, POEM);
   await page.eval(`window.__view = ${CM}; void 0`);
