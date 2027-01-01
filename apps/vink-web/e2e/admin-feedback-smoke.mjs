@@ -170,10 +170,14 @@ async function paginateAcrossTabs(page, check) {
     await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length === 26", 'escalated appends its own second page');
     assert.deepEqual((await listIds(page)).slice(0, 25), firstEscalated, 'escalated retains its first page');
     await page.click('#fb-tab-feedback');
-    await page.waitFor('Boolean(' + findRetry + ')', 'feedback shows the failed next-page retry');
+    await page.waitFor("document.querySelector('#fb-more .vk-ui-notice')?.innerText.includes('Chưa tải thêm được')",
+      'feedback says beside Tải thêm that its next page failed');
+    check(await page.eval(`document.querySelectorAll('#fb-results .vk-ui-notice').length === 1 && !(${findRetry})
+      && document.querySelector('#fb-more > [role=status]').textContent.includes('Chưa tải thêm được')`),
+      'the failed page is said once, where the next try is');
     assert.deepEqual(await listIds(page), firstFeedback, 'feedback retains its first page on append failure');
-    await page.eval('(' + findRetry + ').click()');
-    await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length > 25", 'feedback retry appends its second page');
+    await page.click('#fb-more-btn');
+    await page.waitFor("document.querySelectorAll('#fb-list [data-fb-item]').length > 25 && !document.querySelector('#fb-more .vk-ui-notice')", 'feedback retry appends its second page');
     assert.deepEqual((await listIds(page)).slice(0, 25), firstFeedback, 'feedback retains its first page after retry');
     const cursorsFor = (path) => requests.filter(url => url.pathname === path && url.searchParams.has('cursor'));
     const feedback = cursorsFor(feedbackPath);
