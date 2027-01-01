@@ -3,11 +3,10 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::error::integrity;
 use super::{
     PgStore,
     discovery::{CardRow, project_cards},
-    error::classify,
+    error::{classify, integrity},
     handle::ready,
     principal::require_active,
     snapshot::read_snapshot,
