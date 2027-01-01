@@ -1273,23 +1273,6 @@ async function menus(page) {
   check(s.list.left >= 0 && s.list.right <= s.vw && s.scroll <= s.vw, `Menu: no horizontal overflow at 320px (${s.list.left}–${s.list.right}/${s.vw})`);
   const danger = await page.eval(`[...document.querySelectorAll('#menu-options [role=menuitem]')].map((i) => [i.textContent.trim(), i.dataset.tone, i.getAttribute('aria-disabled')])`);
   check(danger[0][2] === 'true' && danger.at(-1)[1] === 'danger', 'Menu: options keep a disabled request and a danger delete');
-
-  // A filter chip over a list of choices: the value shows only while it filters.
-  await page.open('action.menu', 'filter');
-  const chip = () => page.eval(`(() => { const t = document.getElementById('filter-kind-trigger');
-    return [t.innerText.trim(), t.getAttribute('aria-label'), t.dataset.selected ?? '', document.activeElement === t].join('|'); })()`);
-  check(await chip() === 'Thể loại|Thể loại||false', `Menu chip: idle shows its label (${await chip()})`);
-  await page.eval(`document.getElementById('filter-kind-trigger').focus()`);
-  await page.key('Enter');
-  await page.waitFor(`document.getElementById('filter-kind').hasAttribute('data-placed')`, 'chip choices placed');
-  await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true }))`);
-  check(await page.eval(`document.activeElement.textContent.trim()`) === 'Văn xuôi', 'Menu chip: a letter moves to the choice that starts with it');
-  await page.key('Enter');
-  await page.settle();
-  check(await chip() === 'Văn xuôi|Thể loại: Văn xuôi|true|true', `Menu chip: the choice takes the label's place and focus returns (${await chip()})`);
-  await page.click('#filter-days');
-  check(await page.eval(`(() => { const t = document.getElementById('filter-days');
-    return t.getAttribute('aria-expanded') === 'true' && !document.getElementById(t.getAttribute('aria-controls')).hidden; })()`), 'DropdownChip: opens the panel it names');
   await page.key('Escape');
 
   // #1368: an oversized list must scroll within the viewport. Keyboard users
@@ -1342,6 +1325,23 @@ async function menus(page) {
   await page.key('Escape');
   check(await page.eval(`!document.getElementById('arrange-dialog').open && document.activeElement.id === 'menu-options-trigger'`),
     'Dialog: second Escape returns focus to the original menu trigger');
+
+  // A filter chip over a list of choices: the value shows only while it filters.
+  await page.open('action.menu', 'filter');
+  const chip = () => page.eval(`(() => { const t = document.getElementById('filter-kind-trigger');
+    return [t.innerText.trim(), t.getAttribute('aria-label'), t.dataset.selected ?? '', document.activeElement === t].join('|'); })()`);
+  check(await chip() === 'Thể loại|Thể loại||false', `Menu chip: idle shows its label (${await chip()})`);
+  await page.eval(`document.getElementById('filter-kind-trigger').focus()`);
+  await page.key('Enter');
+  await page.waitFor(`document.getElementById('filter-kind').hasAttribute('data-placed')`, 'chip choices placed');
+  await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', bubbles: true, cancelable: true }))`);
+  check(await page.eval(`document.activeElement.textContent.trim()`) === 'Văn xuôi', 'Menu chip: a letter moves to the choice that starts with it');
+  await page.key('Enter');
+  await page.settle();
+  check(await chip() === 'Văn xuôi|Thể loại: Văn xuôi|true|true', `Menu chip: the choice takes the label's place and focus returns (${await chip()})`);
+  await page.click('#filter-days');
+  check(await page.eval(`(() => { const t = document.getElementById('filter-days');
+    return t.getAttribute('aria-expanded') === 'true' && !document.getElementById(t.getAttribute('aria-controls')).hidden; })()`), 'DropdownChip: opens the panel it names');
 }
 
 async function sharedChoiceLayouts(page) {

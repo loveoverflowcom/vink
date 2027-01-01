@@ -933,11 +933,14 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.waitFor("document.querySelector('#audit-more .vk-ui-notice')?.innerText.includes('Chưa tải thêm được')", 'failed append says so');
     await frame(staff);
     assert.deepEqual(await auditRows(staff), rows, 'append failure retains the first page');
-    check(await staff.eval(`(() => {
+    const failed = await staff.eval(`(() => {
       const seen = ['#audit-more .vk-ui-notice', '#audit-more-btn'].map((id) => document.querySelector(id).getBoundingClientRect());
-      return seen.every((box) => box.top >= 0 && box.bottom <= innerHeight) && document.activeElement?.id === 'audit-more-btn' &&
-        document.querySelectorAll('#audit-results .vk-ui-notice').length === 1;
-    })()`), 'the failed next page is said where the person pressed, and nowhere else');
+      return { top: seen[0].top, bottom: seen[1].bottom, height: innerHeight, focus: document.activeElement?.id,
+        notices: document.querySelectorAll('#audit-results .vk-ui-notice').length };
+    })()`);
+    // The page scrolls by whole pixels while the rows have fractions of one.
+    check(failed.top >= 0 && failed.bottom < failed.height + 1 && failed.focus === 'audit-more-btn' && failed.notices === 1,
+      'the failed next page is said where the person pressed, and nowhere else ' + JSON.stringify(failed));
     await staff.click('#audit-more-btn');
     await staff.waitFor(`document.querySelectorAll('#audit-list [data-audit-row]').length > 25 && ${auditLoaded}`, 'retry appends');
     rows = await auditRows(staff);
