@@ -713,9 +713,9 @@ Không chuyển focus vì dữ liệu tải xong hoặc phản hồi muộn.
 ## LayoutSpec · Hệ thống → Thống kê (#1030)
 
 Phạm vi [#1030](https://github.com/loveoverflowcom/vink/issues/1030), lát 6/12 của
-[Epic #971](https://github.com/loveoverflowcom/vink/issues/971). Trạng thái **`DESIGN_PROPOSED`,
-`NO_APPROVED_REFERENCE`**: chủ sản phẩm chưa duyệt revision nào của màn này, và
-[VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) vẫn `PENDING`.
+[Epic #971](https://github.com/loveoverflowcom/vink/issues/971). Bố cục r2 (ba tab, phân cấp, bảng) được chủ
+sản phẩm duyệt trên mock ngày 01/01/2027. Mock có biểu đồ cột cho chuỗi ngày; phần đó chưa làm, nên chuỗi
+ngày hiện là bảng trong mục mở. [VDR-ADMIN-ANALYTICS@r1](../../decisions/proposals/analytics/VDR-ADMIN-ANALYTICS.r1.toml) vẫn `PENDING`.
 Phần đã chốt lấy từ LAYOUT_SPEC của #971: shell bốn nhóm Admin R2, route `/system/analytics`, lối vào từ
 trang Hệ thống, không thêm mục điều hướng cấp một, Q01, Q02 và Q09.
 
@@ -737,126 +737,133 @@ Trạng thái để so: kỳ 30 ngày, lượt xem toàn site `observed` có ch�
 | Trạng thái thiếu nguồn | Mỗi khối có đủ bề ngang cho chữ trạng thái và lý do | Cột hẹp làm lý do dài xuống nhiều dòng, các khối cao lệch nhau |
 | Đánh đổi | Ở 1440 px phải cuộn nhiều hơn | Thấy nhiều khối hơn cùng lúc |
 
-Chọn **A**: trang để đọc chậm và đối chiếu, không phải theo dõi thời gian thực. Lúc này phần lớn khối còn là
-chữ trạng thái, và lý do thiếu nguồn cần đủ chỗ đọc. Có thể xét lại B khi #1031–#1035 đã cho mọi khối có số,
-và chủ sản phẩm muốn nhìn nhiều khối cùng lúc.
+Chọn **A**: trang để đọc chậm và đối chiếu, không phải theo dõi thời gian thực. Khi #1031–#1035 đã cho mọi
+khối có số, một cột dài tới gần 8.000 px trên điện thoại; r2 giữ một cột nhưng chia các khối vào ba tab.
 
 ```text
-LayoutSpec: Vink Admin · Hệ thống → Thống kê r1 — một cột khối (selected theo #1030; chủ sản phẩm chưa duyệt)
+LayoutSpec: Vink Admin · Hệ thống → Thống kê r2 — ba tab, mỗi tab một cột khối (mock được duyệt 01/01/2027)
 Context: Staff có ghế Admin hiện hành (ADM-01@r3) trong shell bốn nhóm R2, route `/system/analytics`.
   Trang đọc `GET /api/v1/staff/analytics/overview?period=7d|30d|today` (Protobuf, `no-store`), chỉ số thật
-  của server, không có dữ liệu minh họa.
-Intent: trang đọc chỉ số, không có thao tác ghi. Người xem chọn kỳ rồi đọc từng khối: số, đơn vị, so sánh,
-  mẫu và mốc cập nhật. Số thiếu nguồn, bị ẩn hay lỗi được viết thành chữ, không bao giờ thành 0.
-Sources: develop@2c61260f, cây sạch; nguồn liệt kê ở trên. Gap: chưa có mốc thị giác được duyệt.
-References: không có mốc được duyệt. Phải giống trang Hệ thống/Nhật ký về nhịp trang, thẻ `Surface` Low,
-  BackLink “Hệ thống” và H1 dùng font UI. Được đổi: lưới ô số và bảng ngày là mẫu riêng của màn này.
+  của server, không có dữ liệu minh họa. Ba tab dùng chung một response; đổi tab không gọi API.
+Intent: trang đọc chỉ số, không có thao tác ghi. Người xem chọn kỳ, chọn nhóm số liệu rồi đọc từng khối.
+  Số thiếu nguồn, bị ẩn hay lỗi được viết thành chữ, không bao giờ thành 0.
+References: mock r2 được duyệt. Giống trang Phản hồi về đầu trang, nút đọc lại và tab viên thuốc; giống
+  “Thông tin đối chiếu” về mục mở.
 
 Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); “Hệ thống” là mục hiện hành
   Region #main — cuộn chính
     Page #analytics-page — section, aria-labelledby H1
-      Region #analytics-header — BackLink “Hệ thống” (#analytics-back), H1 “Thống kê” trong #analytics-heading
-        (tabindex -1). Một câu mô tả: số tổng hợp toàn site, ngày và giờ theo giờ Việt Nam (UTC+7),
-        không gắn với người đọc hay một bài
-      Region #analytics-controls — RadioGroup Segmented #analytics-period “Kỳ”: 7 ngày (mặc định) · 30 ngày ·
-        Hôm nay · tạm tính; nút Tonal “Đọc lại” (#analytics-read)
-      Region #analytics-period-facts (role=status, polite) — kỳ đang hiện: ngày đầu–cuối và kỳ so sánh,
-        hoặc “tạm tính, không so sánh”. Khi đang đọc: “Đang đọc số liệu {kỳ}…”
+      Region #analytics-header — BackLink “Hệ thống” (#analytics-back); một hàng H1 “Thống kê” trong
+        #analytics-heading (tabindex -1) và IconButton làm mới #analytics-read “Đọc lại số liệu”. Một câu mô tả:
+        “Số tổng hợp toàn site, không gắn với người đọc hay một bài. Giờ Việt Nam (UTC+7).” Múi giờ chỉ nói ở đây
+      Row #analytics-controls — RadioGroup Segmented #analytics-period (legend “Kỳ” ẩn khỏi mắt): 7 ngày
+        (mặc định) · 30 ngày · Hôm nay; bên cạnh là #analytics-period-facts (role=status, polite): ngày đầu–cuối
+        in đậm, dòng dưới “So với …” hoặc “Tạm tính tới mốc cập nhật của từng nguồn, không so sánh”.
+        Khi đang đọc lần đầu hay đổi kỳ: LoadingView và “Đang đọc số liệu {kỳ}…” cho trình đọc màn hình
       Region #analytics-problem — InlineNotice khi cả lần đọc lỗi (mạng, 429, 503, 422) kèm “Thử lại”
-      Column #analytics-blocks — chỉ hiện khi đã có response của đúng kỳ, đúng lần đọc và đúng phiên
-        Region #analytics-views — H2 “Lượt xem” (ANL-M-01..03)
-          Metrics — #analytics-views-site “Lượt xem toàn site” (lượt xem, có so sánh)
-          Table #analytics-views-days — caption “Lượt xem theo ngày”, cột Ngày | Lượt xem, mỗi ngày một dòng.
-            Khi không ngày nào có số: một câu thay bảng, ví dụ “Ẩn vì mẫu nhỏ ở cả 30 ngày”
-          Table #analytics-views-form — caption “Theo thể loại”, cột Thể loại | Lượt xem (#1031). Mỗi nhóm
-            hiện được một dòng, nhiều lượt nhất trước: nhãn thể loại, “Chưa phân loại”, và một dòng cuối
-            “Các thể loại ẩn vì mẫu nhỏ” khi luật ANL-03 ẩn nhóm. Ô Lượt xem: số + đơn vị + tỷ trọng
-            trong lượt xem toàn site (các dòng cộng thành tổng), rồi dòng so sánh như ô số (dòng ẩn
-            không so). Dưới bảng một câu: phân loại theo bản đang công khai, áp cho cả lịch sử.
-          Table #analytics-views-theme — caption “Theo chủ đề”, cột Chủ đề | Lượt xem; chỉ chủ đề hiện được,
-            không có tỷ trọng. Dưới bảng một câu: một tác phẩm có thể mang nhiều chủ đề nên các dòng
-            không cộng thành tổng.
-            Khi bảng không có dòng (trạng thái không cho số, hay mọi nhóm bị ẩn): một ô số như các ô khác,
-            với nhãn trạng thái. Bảng chủ đề `observed` mà không có dòng: “Chưa tác phẩm nào có chủ đề”.
-        Region #analytics-content — H2 “Nội dung” (ANL-M-04..06): tác phẩm mới, tác giả có tác phẩm mới,
-          bài cũ còn được đọc, lượt xem bài cũ. Ô “Tác phẩm mới” thêm một dòng độ phủ khi
-          `excluded_works` có số lớn hơn 0: “Không tính N tác phẩm chưa rõ ngày công khai đầu” (#1031)
-        Region #analytics-responses — H2 “Phản hồi” (ANL-M-07..09)
-          Table #analytics-responses-top-endorsed — caption “Top Thấm hiện tại”, cột Hạng | Tác phẩm | Thấm (#1032);
-            tối đa 10 dòng: hạng, tiêu đề công khai hiện hành (tiêu đề ở ô đầu dòng), “N Thấm”
-          Table #analytics-responses-top-commented — caption “Top nhận xét công khai”, cột Hạng | Tác phẩm |
-            Nhận xét; ô cuối “N nhận xét (a nhận xét gốc · b phản hồi)”
-            Dưới mỗi bảng: “Số hiện tại theo mốc cập nhật, không theo kỳ đã chọn và không so sánh.”; bảng
-            `partial` thêm “Có thể thiếu dòng cho tới lượt tính kế tiếp.”; rồi mốc cập nhật và lý do như ô số.
-            Không dòng nào: một ô số với nhãn trạng thái; `observed` rỗng: “Chưa tác phẩm nào có Thấm” /
-            “Chưa tác phẩm nào có nhận xét công khai”
-          Metrics — nhận xét gốc còn công khai, phản hồi còn công khai (có so sánh)
-        Region #analytics-members — H2 “Thành viên” (ANL-M-10..12): tài khoản mới; người đóng góp trong
-          1/7/30 ngày; quay lại đóng góp sau 1/7/30 ngày (tỷ lệ kèm “Tử/mẫu: a trên b người-ngày”; mẫu 0:
-          “Không có cohort trong kỳ”; hôm nay thêm “Hôm nay chưa kết thúc, nên chưa có ngày quay lại nào
-          để tính.”). Dưới các ô (#1033): hai câu Body Muted nói người đóng góp gồm gì (kể cả dữ liệu mẫu
-          nếu môi trường có seed, ANL-OD-02) và quay lại sau n ngày tính thế nào
-        Region #analytics-search — H2 “Tìm kiếm” (ANL-M-13): tìm tác phẩm không có kết quả (tỷ lệ kèm tử/mẫu
-          “lượt tìm”), mẫu bị mất. Kỳ có khoảng thiếu phủ thêm “Có khoảng máy chủ dừng trước khi ghi mẫu trong
-          kỳ: thiếu một số mẫu, không rõ bao nhiêu.” (#1035)
-          Table #analytics-search-groups — caption “Theo nhóm đã lọc”, cột Nhóm | Không có kết quả; ô cuối là
-            % rồi “a trên b lượt tìm”; dưới bảng “Chỉ hiện nhóm có từ 20 lượt tìm. Một lượt tìm lọc nhiều nhóm được
-            tính ở mỗi nhóm, nên các dòng không cộng thành tổng.” Tỷ lệ chung có số mà không nhóm nào đủ 20: một
-            câu “Chưa nhóm nào có từ 20 lượt tìm trong kỳ.”; tỷ lệ chung không có số: không vẽ gì thêm
-          Dưới khối: hai câu Body Muted nói mẫu là gì (không giữ từ khóa) và mẫu mất không ngoại suy
-        Region #analytics-traffic — H2 “Traffic”, chỉ khi response có `dashboard_url` https: liên kết
-          “Mở dashboard traffic” (tab mới, rel="noopener noreferrer") và một câu “traffic thô của nhà
-          cung cấp, không phải số độc giả”
+      Tabs #analytics-tabs “Nhóm số liệu” — Tác phẩm (mặc định) · Cộng đồng · Tìm kiếm
+      TabPanel #analytics-panel
+        Column #analytics-blocks — chỉ hiện khi đã có response của đúng kỳ, đúng lần đọc và đúng phiên; chỉ
+          dựng khối của tab đang chọn
+          Tab Tác phẩm
+            Block #analytics-views — H2 “Lượt xem” (ANL-M-01..03)
+              Metric chính #analytics-views-site “Lượt xem toàn site” — số cỡ display, so sánh kèm “so với kỳ trước”
+              Pair — Table #analytics-views-form “Theo thể loại” (Thể loại | Lượt xem) và Table
+                #analytics-views-theme “Theo chủ đề” (Chủ đề | Lượt xem). Ô số: số, dòng dưới là tỷ trọng (chỉ
+                thể loại), “thiếu một phần”/“số cũ” khi khác trạng thái bảng, và so sánh. Thể loại: nhiều lượt nhất trước, “Chưa phân loại”,
+                dòng cuối “Các thể loại ẩn vì mẫu nhỏ” khi luật ANL-03 ẩn nhóm. Dưới bảng chủ đề: “Một tác phẩm
+                có thể mang nhiều chủ đề, nên các dòng không cộng thành tổng.” Lý do cả kỳ không so sánh được
+                chỉ nói ở ô chính, không lặp ở từng dòng
+              Fold #analytics-views-series “Lượt xem theo ngày” — Table #analytics-views-days (Ngày | Lượt xem), ngày
+                mới nhất trước. Mở sẵn khi có từ 7 ngày trở xuống, đóng khi dài hơn. Không ngày nào có số và cùng
+                một trạng thái: một câu thay bảng, ví dụ “Ẩn vì mẫu nhỏ ở cả 30 ngày”
+              Fold “Cách tính” — phân loại theo bản đang công khai, áp cho cả lịch sử
+            Block #analytics-content — H2 “Nội dung” (ANL-M-04..06): tác phẩm mới, tác giả có tác phẩm mới, bài cũ
+              còn được đọc, lượt xem bài cũ. “Tác phẩm mới” thêm “Không tính N tác phẩm chưa rõ ngày công khai
+              đầu” khi `excluded_works` lớn hơn 0 (#1031)
+            Region #analytics-traffic — H2 “Traffic”, chỉ khi response có `dashboard_url` https: một câu “traffic thô
+              của nhà cung cấp, không phải số độc giả” và liên kết “Mở dashboard traffic” (tab mới,
+              rel="noopener noreferrer")
+          Tab Cộng đồng
+            Block #analytics-responses — H2 “Phản hồi” (ANL-M-07..09)
+              Metrics — nhận xét gốc còn công khai, phản hồi còn công khai (theo kỳ, có so sánh)
+              Một câu: “Hai bảng dưới là số hiện tại, không theo kỳ đã chọn và không so sánh.”
+              Pair — Table #analytics-responses-top-endorsed “Top Thấm” (Hạng | Tác phẩm | Thấm) và Table
+                #analytics-responses-top-commented “Top nhận xét công khai” (Hạng | Tác phẩm | Nhận xét; dòng dưới số
+                “a gốc · b phản hồi”), tối đa 10 dòng (#1032). Tên tác phẩm dùng font đọc. Bảng `partial` thêm
+                “Có thể thiếu dòng cho tới lượt tính kế tiếp.” `observed` rỗng: “Chưa tác phẩm nào có Thấm” /
+                “Chưa tác phẩm nào có nhận xét công khai”
+            Block #analytics-members — H2 “Thành viên” (ANL-M-10..12), ba hàng có H3: “Tài khoản mới” (Trong kỳ);
+              “Người đóng góp trong” (1/7/30 ngày); “Quay lại đóng góp sau” (1/7/30 ngày, tỷ lệ kèm “a trên b
+              người-ngày”; mẫu 0: “Không có cohort trong kỳ”; hôm nay thêm “Hôm nay chưa kết thúc, nên chưa có
+              ngày quay lại nào để tính.”)
+              Fold “Cách tính” — người đóng góp gồm gì (kể cả dữ liệu mẫu nếu môi trường có seed, ANL-OD-02) và
+                quay lại sau n ngày tính thế nào (#1033)
+          Tab Tìm kiếm
+            Block #analytics-search — H2 “Tìm kiếm” (ANL-M-13)
+              Pair — Metrics “Không có kết quả” (tỷ lệ kèm “a trên b lượt tìm”), “Mẫu bị mất”; và Table
+                #analytics-search-groups “Không có kết quả, theo nhóm đã lọc” (Nhóm | Tỷ lệ). Kỳ có khoảng thiếu phủ
+                thêm “Có khoảng máy chủ dừng trước khi ghi mẫu trong kỳ: thiếu một số mẫu, không rõ bao nhiêu.” Dưới
+                bảng: “Chỉ hiện nhóm có từ 20 lượt tìm. Một lượt tìm lọc nhiều nhóm được tính ở mỗi nhóm, nên các
+                dòng không cộng thành tổng.” Không nhóm nào đủ 20: “Chưa nhóm nào có từ 20 lượt tìm trong kỳ.”;
+                tỷ lệ chung không có số: không vẽ bảng (#1035)
+              Fold “Cách tính” — mẫu là gì (không giữ từ khóa), mẫu mất không ngoại suy
 
-Metric (mỗi ô; `data-state`, `data-value` khi có số) — dt: tên chỉ số. dd gồm dòng giá trị (số + đơn vị,
-  hoặc nhãn trạng thái), dòng so sánh (chỉ khi có số) và dòng mẫu/mốc (cập nhật lúc …, phủ từ … đến
-  trước …, bắt đầu thu từ …, lý do)
-Hierarchy: H1 → kỳ (điều khiển duy nhất) → dòng kỳ → các khối theo thứ tự Q03–Q08 của epic. Số là điểm nhấn
-  (headline). Nhãn trạng thái đứng đúng chỗ của số, cùng nhấn mạnh, để không bị đọc thành 0 hay ô rỗng.
-  Dòng mốc dùng cỡ caption.
-Sizing: nội dung theo `.vk-admin-main` (≤ 64rem). Ô số trong khối dùng lưới
-  `repeat(auto-fit, minmax(min(100%, 14rem), 1fr))`, khoảng `--vk-space-3`. Khối là `Surface` Low, padding S6,
-  radius Md, như thẻ Hệ thống. Không có chiều cao cố định.
-Responsive: khi rộng, mỗi khối xếp 2–4 ô một hàng; khi hẹp hoặc chữ 200% thì một ô một hàng. Các khối luôn
-  một cột. Bảng ngày và hai bảng nhóm có hai cột, dùng chung mẫu bảng ngày, vừa 320 px, không cuộn ngang;
-  với chữ 200% ngày được xuống dòng, chỉ ngay trước năm, còn nhãn nhóm và dòng so sánh tự xuống dòng. Segmented đặt dưới legend khi nhóm hẹp hơn 35rem (hành vi có sẵn của UI System).
+Block — Surface Low, padding S6, radius Lg. Đầu khối: H2 và mốc cập nhật (cùng lý do nguồn nếu có) mà đa số số
+  trong khối dùng chung, nói một lần. Ô nào có mốc, độ cũ hay lý do khác thì tự ghi dòng của mình.
+Tắt cả tab #analytics-off — khi mọi số của tab đều `disabled` cùng một lý do: một InlineNotice Warning thay các khối
+  của tab, nêu lý do và lần cập nhật gần nhất (nếu có); khối Traffic vẫn còn. Nguồn tắt riêng nhau: job tổng hợp tắt
+  thì tab Tìm kiếm vẫn có số. Khi cả ba tab tắt cùng lý do thì bỏ hàng tab. Khi chỉ một khối của tab như vậy: lý do
+  thay các ô của khối đó.
+Metric (mỗi ô; `data-state`, `data-value` khi có số) — dt: tên chỉ số. dd gồm dòng giá trị (số + đơn vị khi tên
+  chưa nói đơn vị, hoặc nhãn trạng thái), dòng so sánh (chỉ khi có số; mũi tên lên/xuống kèm chữ, cùng màu chữ vì
+  tăng hay giảm không tự nó tốt hay xấu) và dòng mẫu/độ phủ/mốc riêng
+Hierarchy: H1 (page title) → kỳ và ngày của kỳ → tab → số chính (display) → H2 của khối (title) → số trong ô (page
+  title size, 600) → tên bảng và H3 (body, 600) → tên ô (label, muted) → mốc và ghi chú (caption, muted). Nhãn trạng
+  thái đứng đúng chỗ của số, cỡ section, nhỏ hơn số, để không bị đọc thành 0 hay ô rỗng mà cũng không át số.
+Sizing: nội dung theo `.vk-admin-main` (≤ 64rem). Ô số không có nền riêng, cùng mép chữ với khối. Lưới ô
+  `repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr))`. Không có chiều cao cố định.
+Responsive: cột trong khối theo bề rộng của chính khối (container query): từ 48rem hai bảng đứng cạnh nhau và
+  tên hàng Thành viên đứng bên trái; hẹp hơn thì xếp dọc. “Nội dung” bốn ô rồi hai ô rồi một ô một hàng. Tab chia
+  đều một hàng ở điện thoại và xuống dòng khi chữ 200%. Cột số không ngắt số; tên dài tự xuống dòng. Vừa 320 px,
+  không cuộn ngang.
 Scroll: chỉ cuộn chính; không có vùng cuộn riêng hay sticky.
 Overlays: không có.
-Themes: sáng/tối chung cấu trúc. Nền khối `--vk-surface-container-low`, nền ô `--vk-bg-content`. Trạng thái
-  phân biệt bằng chữ; màu chỉ bổ trợ.
+Themes: sáng/tối chung cấu trúc và token. Trạng thái phân biệt bằng chữ; màu chỉ bổ trợ.
 States: xem bảng dưới.
 Interaction: đổi kỳ (radio: mũi tên, Space) thì gỡ số của kỳ cũ, dòng kỳ báo đang đọc, nút Đọc lại chuyển
   pending. Response chỉ được hiện khi đúng vé; response của kỳ hay phiên trước về muộn bị bỏ. Đọc lại giữ
-  số cùng kỳ cho tới khi có response mới. Không đổi URL, không ghi browser storage, focus không nhảy khi
+  số cùng kỳ cho tới khi có response mới. Tab: mũi tên chuyển và chọn; đổi kỳ hay đọc lại giữ tab đang mở. Không đổi URL, không ghi browser storage, focus không nhảy khi
   dữ liệu về.
-Accessibility: mỗi khối là section có H2. Ô số dùng dl/dt/dd; bảng có caption và th scope. Trạng thái là
+Accessibility: mỗi khối là section có H2; tab có `tablist`/`tab`/`tabpanel`. Ô số dùng dl/dt/dd; bảng có caption và th scope. Trạng thái là
   chữ, không chỉ là màu. Dòng kỳ là role=status. Liên kết ngoài nói rõ là mở tab mới. Mọi điều khiển có
   nhãn và focus nhìn thấy được.
 Invariants: (1) không ô nào hiện chữ số khi `state` ∉ {observed, partial, stale}, kể cả khi wire gửi nhầm
-  `value`; (2) số `observed` bằng 0 hiện “0 {đơn vị}”, khác mọi nhãn trạng thái; (3) không cuộn ngang ở
+  `value`; (2) số `observed` bằng 0 hiện chữ số 0, khác mọi nhãn trạng thái; (3) không cuộn ngang ở
   320/390/1440 CSS px với chữ 100% và 200% (`scrollWidth ≤ innerWidth`, dung sai 0); (4) không có
   #analytics-traffic khi response không có URL https; (5) localStorage, sessionStorage và IndexedDB của
-  origin Admin vẫn rỗng sau khi đọc.
-Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ thống → Thống kê → đổi đủ ba kỳ.
+  origin Admin vẫn rỗng sau khi đọc; (6) mốc cập nhật của mỗi số luôn đọc được: ở đầu khối, hoặc ở chính ô
+  khi khác đầu khối.
+Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ thống → Thống kê → đổi đủ ba kỳ → đổi ba tab.
   Trạng thái: observed và not_implemented (mặc định của #1029); disabled (job tắt, tắt phục vụ);
   stale và unavailable do server báo.
 ```
 
 | Trạng thái | Hiển thị | Phục hồi |
 | --- | --- | --- |
-| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm `LoadingView`; “Đọc lại” pending | Tự hoàn tất |
-| Đọc lại cùng kỳ | Giữ số đang hiện, “Đọc lại” pending | — |
-| `observed` | Số + đơn vị; so sánh; “Cập nhật lúc …” | — |
-| 0 thật | “0 {đơn vị}”, chỉ khi `observed`, `partial` hay `stale` có `value` 0. Lượt xem toàn site bằng 0 luôn dưới ngưỡng ANL-03, nên hiện “Ẩn vì mẫu nhỏ” | — |
+| Đang tải lần đầu, đổi kỳ | Chưa có khối; `#analytics-period-facts` báo “Đang đọc số liệu {kỳ}…” kèm `LoadingView`; nút đọc lại pending; tab giữ nguyên chỗ | Tự hoàn tất |
+| Đọc lại cùng kỳ | Giữ số đang hiện, nút đọc lại pending | — |
+| `observed` | Số; so sánh; “Cập nhật lúc …” ở đầu khối | — |
+| 0 thật | Chữ số 0, chỉ khi `observed`, `partial` hay `stale` có `value` 0. Lượt xem toàn site bằng 0 luôn dưới ngưỡng ANL-03, nên hiện “Ẩn vì mẫu nhỏ” | — |
 | `suppressed` | “Ẩn vì mẫu nhỏ”, không số, không so sánh | — |
 | `not_collected` | “Chưa có dữ liệu”, kèm “Bắt đầu thu từ …” khi có `coverage_from` | Chờ nguồn chạy |
-| `partial` | Số + “Thiếu một phần: chỉ phủ từ … đến trước …” (nửa mở `[covered_from, covered_until)`) | — |
+| `partial` | Số + “Thiếu một phần: chỉ có số từ …”; thêm “đến trước …” khi khoảng phủ `[covered_from, covered_until)` dừng trước cuối kỳ | — |
 | `stale` | Số + “Số cũ, cập nhật lúc …”, kèm lý do nếu có | Chờ nguồn chạy lại |
 | `unavailable` | “Không đọc được nguồn” + lý do theo `reason` | “Đọc lại” |
-| `disabled` | “Đang tắt” + lý do (`serving_disabled`: máy chủ đang tắt phục vụ số Thống kê; `job_disabled`: job tổng hợp đang tắt) | Bật lại ở cấu hình server |
+| `disabled` | Cả tab cùng lý do: một thông báo (`job_disabled`: “Tổng hợp số liệu đang tắt”; `serving_disabled`: “Máy chủ đang tắt phục vụ số Thống kê”; `collection_disabled`: “Thu mẫu tìm kiếm đang tắt”); cả ba tab thì bỏ hàng tab. Cả khối cùng lý do: một dòng trong khối. Lẻ từng số: “Đang tắt” + lý do | Bật lại ở cấu hình server |
 | `not_implemented` | “Chưa có nguồn” | Lát của khối (#1034–#1035) |
 | Trạng thái lạ trên wire | “Máy chủ báo trạng thái chưa hỗ trợ”, không số | — |
-| Cả lần đọc lỗi (mạng, 429, 503, 422) | InlineNotice + “Thử lại”. Nếu đang có số cùng kỳ: giữ số và ghi rõ đó là lần đọc trước | “Thử lại” |
+| Cả lần đọc lỗi (mạng, 429, 503, 422) | InlineNotice + “Thử lại”. Chưa có số nào: không hiện tab. Nếu đang có số cùng kỳ: giữ số và ghi rõ đó là lần đọc trước | “Thử lại” |
 | Hết phiên, mất ghế | Response 401 hay `403 staff_ineligible` đưa về cổng phiên chung; shell và số bị gỡ | Đăng nhập lại |
 | Đăng xuất | Cổng đăng nhập; số bị gỡ cùng shell | — |
 | Response muộn | Bỏ khi khác vé (kỳ, lần đọc) hoặc khác phiên | — |
@@ -865,8 +872,8 @@ Compare: 1440 và 390 px; sáng/tối; chữ 100% và 200%; bàn phím từ Hệ
 quá giờ, không lấy được khóa hay không dùng được cơ sở dữ liệu; `read_timeout`, `read_failed`,
 `read_capacity` nói lần đọc này quá giờ, lỗi cơ sở dữ liệu hay hết chỗ đọc; `inconsistent` nói dữ liệu tổng
 hợp mâu thuẫn nên khối không được công bố; `not_computed` nói lượt tổng hợp gần nhất chưa tính kỳ này. So sánh (`Change`) chỉ hiện khi ô có số: `delta` thành “Tăng/Giảm
-N (±x,y%) so với kỳ trước”, `new` thành “Mới phát sinh”, `unchanged` thành “Không đổi (cả hai kỳ bằng 0)”.
-Các giá trị khác nêu lý do không so sánh. Phần trăm tính từ tử/mẫu trên wire, làm tròn tới một chữ số thập
+N (±x,y%)”, hoặc “Không đổi” khi bằng kỳ trước; `new` thành “Mới phát sinh”; `unchanged` thành “Không đổi: cả hai
+kỳ bằng 0”. Các giá trị khác nêu lý do không so sánh; riêng “Tạm tính, không so sánh” chỉ ở số chính vì dòng kỳ đã nói. Phần trăm tính từ tử/mẫu trên wire, làm tròn tới một chữ số thập
 phân (nửa đơn vị làm tròn ra xa 0) và luôn đi kèm tử/mẫu hoặc chênh lệch tuyệt đối.
 
 ## Trạng thái theo màn (Thành viên + Kiểm duyệt & AI)

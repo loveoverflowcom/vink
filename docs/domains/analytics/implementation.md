@@ -453,7 +453,7 @@ Danh sách migration trong các test nâng cấp database cũ (`saved_works`, `r
 
 Route `/system/analytics` của `apps/vink-admin-web`, vào từ thẻ “Thống kê” trên trang Hệ thống; không có mục
 điều hướng cấp một mới. Bố cục theo [LayoutSpec Thống kê](../moderation/admin-layout-spec.md#layoutspec--hệ-thống--thống-kê-1030)
-(`DESIGN_PROPOSED`, chưa có mốc thị giác được duyệt). Trang chỉ đọc `GET /api/v1/staff/analytics/overview`
+(r2, mock được duyệt 01/01/2027; biểu đồ trong mock chưa làm). Trang chỉ đọc `GET /api/v1/staff/analytics/overview`
 qua binding sinh `vink.staff.analytics.v1` (Protobuf, JSON khi rollback codec), không thêm nguồn số nào.
 
 **Mã.**
@@ -462,13 +462,16 @@ qua binding sinh `vink.staff.analytics.v1` (Protobuf, JSON khi rollback codec), 
   trạng thái khác bị bỏ. Trạng thái, lý do hay so sánh vắng hoặc chưa biết thành `Unknown`, không thành 0.
   Kỳ `unspecified` làm cả response hỏng. Liên kết traffic chỉ hiện khi là URL `https://` không khoảng trắng.
 - [`system/analytics.rs`](../../../apps/vink-admin-web/src/system/analytics.rs): chữ của từng trạng thái, lý do
-  và so sánh; giờ Việt Nam; phần trăm; dòng kỳ; `Reader` giữ kỳ đang chọn, overview đang hiện và vé đọc mới nhất.
+  và so sánh; ba tab; `BlockNotes` gộp mốc chung của khối; `SwitchedOff` gộp lý do tắt; giờ Việt Nam; phần trăm; dòng kỳ; `Reader` giữ kỳ đang chọn, overview đang hiện và vé đọc mới nhất.
 - [`system/analytics_page.rs`](../../../apps/vink-admin-web/src/system/analytics_page.rs): trang, khối, ô số, bảng ngày.
 
 **Lựa chọn kỹ thuật (`open_technical` của #1030).**
-- Bố cục A: một cột khối, ô số tự xếp; so sánh với lưới hai cột trong LayoutSpec.
+- Ba tab (Tác phẩm, Cộng đồng, Tìm kiếm), mỗi tab một cột khối. Ba tab chung một response của kỳ: đổi tab không gọi
+  API, và chỉ khối của tab đang chọn có trong DOM. Tab sống trong trang như kỳ, không vào URL.
+- Mốc cập nhật chung của khối ghi một lần ở đầu khối; số nào khác mốc, cũ hay có lý do riêng thì tự ghi. Mọi số
+  của một tab cùng `disabled` một lý do thì một thông báo thay các khối; cả ba tab như vậy thì bỏ hàng tab.
 - Kỳ sống trong trang, mặc định 7 ngày. Không đưa vào URL, không ghi browser storage; mở lại trang thì về 7 ngày.
-- Chuỗi ngày là bảng (Ngày | Lượt xem), không có biểu đồ. Khi không ngày nào có số và mọi ngày cùng một trạng
+- Chuỗi ngày là bảng (Ngày | Lượt xem) trong mục mở, mở sẵn khi có từ 7 ngày trở xuống; chưa có biểu đồ. Khi không ngày nào có số và mọi ngày cùng một trạng
   thái, một câu thay bảng (“Ẩn vì mẫu nhỏ ở cả 30 ngày”). Ngày `partial`/`stale` ghi kèm “thiếu một phần”/“số cũ”.
 - Phần trăm tính từ tử/mẫu trên wire, một chữ số thập phân, làm tròn nửa đơn vị ra xa 0, dấu thập phân phẩy và dấu
   trừ U+2212. Tỷ lệ luôn có dòng tử/mẫu; chênh lệch luôn có số tuyệt đối. Mẫu bằng 0 thì không có tỷ lệ.
@@ -483,8 +486,8 @@ qua binding sinh `vink.staff.analytics.v1` (Protobuf, JSON khi rollback codec), 
 | Test | Kiểm |
 | --- | --- |
 | `api::analytics::tests` (unit Admin) | Fixture `.pb` và JSON của provider giải mã như nhau; giá trị cạnh trạng thái không cho số không bao giờ hiện; trạng thái/lý do/so sánh lạ thành `Unknown`; kỳ lạ không phải overview; chỉ liên kết https |
-| `system::analytics::tests` (unit Admin) | Giờ Việt Nam bất kể múi giờ máy; làm tròn phần trăm; mọi trạng thái không có số là chữ, 0 thật là “0 lượt xem”; câu so sánh chỉ cạnh số; ghi chú phủ nửa mở, mốc cập nhật, lý do; fixture đọc như LayoutSpec; vé đọc bỏ response muộn của kỳ hay phiên cũ |
-| `cargo xtask verify web --scenario admin-analytics` (Chrome, opt-in) | Pha `admin-analytics`: App, Identity, `vink-worker` và PostgreSQL scratch thật. Gieo 16 tác phẩm của 3 thành viên và một bài bot, lượt xem từng ngày từ mốc đếm 10 ngày trước. Lượt đầu của worker thất bại vì khóa thật (`unavailable`, `source_lock`); lượt sau dựng rollup. So số trên trang với response và với tổng SQL trên `work_view_days`: 7 ngày `observed` với bảng 7 ngày, 30 ngày `partial` với ngày `not_collected`, hôm nay tạm tính. Response 7 ngày về sau khi đã chọn 30 ngày bị bỏ; bàn phím từ Hệ thống ở 390 px, chữ 200%; không cuộn ngang ở 320/390/834/1440 px; lượt lỗi sau đó giữ số (còn mới nên không kèm lý do); watermark quá 15 phút thì 7 ngày là `stale`, “Số cũ, cập nhật lúc …” kèm lý do `source_lock`, các khối khác không đổi; job tắt (`job_disabled`); storage rỗng; đăng xuất và mất ghế khi đang đọc không để lại số. Pha `admin-analytics-off`: `VINK_STAFF_ANALYTICS=disabled` và một URL traffic https: mọi kỳ “Đang tắt” (`serving_disabled`), liên kết mở tab mới với `rel="noopener noreferrer"` |
+| `system::analytics::tests` (unit Admin) | Giờ Việt Nam bất kể múi giờ máy; làm tròn phần trăm; mọi trạng thái không có số là chữ, 0 thật là “0 lượt xem”; câu so sánh chỉ cạnh số; ghi chú phủ nửa mở, mốc cập nhật, lý do; mốc chung nói một lần mà không mất mốc khác; chỉ gộp “đang tắt” khi mọi số cùng lý do; fixture đọc như LayoutSpec; vé đọc bỏ response muộn của kỳ hay phiên cũ |
+| `cargo xtask verify web --scenario admin-analytics` (Chrome, opt-in) | Pha `admin-analytics`: App, Identity, `vink-worker` và PostgreSQL scratch thật. Gieo 16 tác phẩm của 3 thành viên và một bài bot, lượt xem từng ngày từ mốc đếm 10 ngày trước. Lượt đầu của worker thất bại vì khóa thật (`unavailable`, `source_lock`); lượt sau dựng rollup. So số trên trang với response và với tổng SQL trên `work_view_days`: 7 ngày `observed` với bảng 7 ngày, 30 ngày `partial` với ngày `not_collected`, hôm nay tạm tính. Response 7 ngày về sau khi đã chọn 30 ngày bị bỏ; bàn phím từ Hệ thống ở 390 px, chữ 200%; không cuộn ngang ở 320/390/834/1440 px; lượt lỗi sau đó giữ số (còn mới nên không kèm lý do); watermark quá 15 phút thì 7 ngày là `stale`, “Số cũ, cập nhật lúc …” kèm lý do `source_lock`, các khối khác không đổi; job tắt (`job_disabled`); storage rỗng; đăng xuất và mất ghế khi đang đọc không để lại số. Pha `admin-analytics-off`: `VINK_STAFF_ANALYTICS=disabled` và một URL traffic https: mọi kỳ là một thông báo tắt (`serving_disabled`), không số và không tab, liên kết mở tab mới với `rel="noopener noreferrer"` |
 
 ## Nhóm và xu hướng nội dung (#1031)
 
