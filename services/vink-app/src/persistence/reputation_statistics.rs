@@ -22,8 +22,6 @@ use sqlx::{Postgres, Transaction};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::discussion::integrity;
-use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::ids::PrincipalId;
 use crate::domain::reputation::board::{
@@ -34,6 +32,7 @@ use crate::domain::reputation::calendar::{
 };
 use crate::domain::reputation::formula::{ComponentCount, GrowthTenths, ScoreMicros, score_v1};
 
+use super::error::{classify, integrity};
 use super::reputation_projection::PROJECTION_LOCK;
 /// A period closes this long after its end, for transactions that started before it.
 pub const GRACE: Duration = Duration::minutes(10);

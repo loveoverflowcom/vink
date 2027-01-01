@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use super::PgStore;
 use super::abuse::count;
+use super::error::classify;
 use super::moderation::{lock_actor_authority, people};
-use super::postgres::classify;
 use super::principal::require_active;
 use crate::application::{
     moderation::ModerationActionError as Error,

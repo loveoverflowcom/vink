@@ -1,6 +1,7 @@
 //! One owner-scoped statement, filter/order before limit+1. No body and no per-card reads: the
 //! name of an untitled row is its stored label (#1106), never a parse of the manuscript.
-use super::postgres::{classify, integrity, label, title};
+use super::error::{classify, integrity};
+use super::postgres::{label, title};
 use crate::application::ports::StoreError;
 use crate::domain::draft::{DraftSummary, DraftVersion};
 use crate::domain::draft_query::{DraftPosition, DraftSearch, DraftSort};

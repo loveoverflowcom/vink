@@ -1,7 +1,7 @@
 //! Replay Identity's durable deletion receipts using the App's existing Identity connection.
 use std::time::Duration;
 
-use crate::application::social_retirement::SocialRetirementProgress;
+use crate::application::social_retirement::{SocialRetirementError, SocialRetirementProgress};
 use crate::identity::IdentityClient;
 use crate::persistence::PgStore;
 
@@ -30,7 +30,7 @@ pub async fn reconcile(store: PgStore, identity: IdentityClient) {
                 {
                     return Ok(false);
                 }
-                Ok::<_, crate::application::social_retirement::SocialRetirementError>(true)
+                Ok::<_, SocialRetirementError>(true)
             }
             .await;
             match result {
@@ -45,7 +45,11 @@ pub async fn reconcile(store: PgStore, identity: IdentityClient) {
                 }
                 Ok(false) => {}
                 Err(error) => {
-                    tracing::warn!(operation_id = %operation.operation_id, %error, "account deletion cleanup will retry")
+                    let error = match &error {
+                        SocialRetirementError::Store(error) => error.for_log(),
+                        other => other.to_string(),
+                    };
+                    tracing::warn!(operation_id = %operation.operation_id, error, "account deletion cleanup will retry")
                 }
             }
         }

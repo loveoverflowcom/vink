@@ -28,7 +28,7 @@ use sqlx::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::postgres::{classify, integrity};
+use super::error::{classify, integrity};
 use super::{PgStore, moderation_write, publication};
 use crate::application::account::AccountDeletion;
 use crate::application::ports::StoreError;

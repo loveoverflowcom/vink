@@ -15,7 +15,7 @@ use sqlx::{PgConnection, query, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::postgres::{classify, integrity};
+use super::error::{classify, integrity};
 use super::principal::locked_standing;
 use crate::application::ports::StoreError;
 use crate::domain::ids::{AppealId, CaseId, EvaluationId, PrincipalId, RevisionId, WorkId};

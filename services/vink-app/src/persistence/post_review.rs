@@ -8,8 +8,8 @@ use uuid::Uuid;
 
 use super::PgStore;
 use super::discussion::state;
+use super::error::{classify, integrity};
 use super::outbox::{BoxFuture, EffectHandler, OutboxEvent};
-use super::postgres::classify;
 use crate::application::ports::{PostReviewStore, StoreError};
 use crate::application::post_review::{RequestReview, ReviewAuthority, ReviewResult, ReviewWrite};
 use crate::domain::discussion::admission::PostReviewFinding;
@@ -144,7 +144,7 @@ async fn write_request(
     if occupied {
         return Ok(ReviewWrite::Conflict);
     }
-    let body = body.ok_or_else(|| StoreError::Integrity("public comment without text".into()))?;
+    let body = body.ok_or_else(|| integrity("public comment without text", request.comment))?;
     let id = Uuid::now_v7();
     sqlx::query(
         "WITH moment AS MATERIALIZED (SELECT clock_timestamp() AS at)

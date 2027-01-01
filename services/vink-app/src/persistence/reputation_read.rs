@@ -1,5 +1,5 @@
 //! Each request sees one database snapshot of current authority, coverage and derived data.
-use super::{PgStore, postgres::classify};
+use super::{PgStore, error::classify};
 use crate::application::reputation::{
     BoardPage, BoardValue, CurrentScore, Entry, RatingRank, ReadError,
 };
@@ -154,7 +154,7 @@ impl PgStore {
                 Ok(page) if page.next_cursor.is_none() => page,
                 Ok(_) => return RatingRank::Unavailable,
                 Err(ReadError::Store(error)) => {
-                    tracing::warn!(%error, "reputation rank read failed");
+                    tracing::warn!(error = %error.for_log(), "reputation rank read failed");
                     return RatingRank::Unavailable;
                 }
                 Err(_) => return RatingRank::Unavailable,

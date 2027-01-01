@@ -19,11 +19,10 @@
 //! **Privacy.** Events hold identifiers, versions and booleans, never text. Logs and errors from
 //! here carry codes and counts.
 
+use super::error::{classify, integrity};
 use sqlx::PgConnection;
 use sqlx::postgres::PgPool;
 
-use super::discussion::integrity;
-use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::reputation::outbox::{Activation, ActivationChange, CommunityEvent};
 

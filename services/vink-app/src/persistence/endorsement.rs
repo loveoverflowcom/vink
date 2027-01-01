@@ -32,11 +32,12 @@ use sqlx::{AssertSqlSafe, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::PgStore;
-use super::discussion::{integrity, read_snapshot, state};
+use super::discussion::state;
+use super::error::{classify, integrity};
 use super::notification;
-use super::postgres::classify;
 use super::principal::require_active;
 use super::reputation;
+use super::snapshot::read_snapshot;
 use crate::application::endorsement::CommentBatch;
 use crate::application::ports::{
     CommentSummaryFacts, EndorsementStore, EndorsementSummaryFacts, EndorsementWriteRecord,

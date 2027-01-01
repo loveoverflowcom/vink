@@ -78,6 +78,13 @@ Further judgment calls:
   contract without seeing `accounts`. Persistence returns outcomes and `StoreError`, never `ContractError`.
   Rejected: new crates, a ports trait per store, splitting `delivery` (its retry policy is already unit-tested
   beside the outbox) and moving `mail::Purpose` (`accounts` reaches mail through `delivery` anyway).
+- **App persistence (`services/vink-app/src/persistence`)** keeps
+  [`error`](../../../../services/vink-app/src/persistence/error.rs) and
+  [`snapshot`](../../../../services/vink-app/src/persistence/snapshot.rs) below every domain (#1487). `integrity`
+  logs a broken stored value once with the line that found it; callers add `StoreError::for_log`. The
+  [`levels` test](../../../../services/vink-app/src/persistence/levels.rs) lists what a module may take from
+  Discussion. Rejected: keeping them in `postgres.rs`, which also owns drafts and so needs `principal` and
+  `work_images`, and folding in the analytics, rating and recovery transactions, whose bounds or error types differ.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

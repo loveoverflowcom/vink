@@ -24,13 +24,12 @@
 //!
 //! **Privacy.** Identifiers, counters and states only. Logs carry counts.
 
+use super::error::{classify, integrity};
 use sqlx::postgres::PgPool;
 use sqlx::{Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::discussion::integrity;
-use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::reputation::calendar::{
     Calendar, PeriodIndex, first_full_period, is_mature, maturity_threshold, period_of,

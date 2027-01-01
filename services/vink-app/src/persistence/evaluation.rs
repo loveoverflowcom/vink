@@ -12,11 +12,11 @@ use sqlx::types::Json;
 use sqlx::{PgPool, query, query_as};
 use uuid::Uuid;
 
+use super::error::{classify, integrity};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, lock_work, open_work_case, sync_job_states,
     write_decision, write_publication_pointers,
 };
-use super::postgres::{classify, integrity};
 use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{EvaluationId, RevisionId, WorkId};

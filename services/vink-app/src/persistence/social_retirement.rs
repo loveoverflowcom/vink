@@ -2,7 +2,7 @@
 use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{PgStore, follow, handle, postgres::classify, principal::locked_standing};
+use super::{PgStore, error::classify, follow, handle, principal::locked_standing};
 use crate::application::social_retirement::{
     SocialRetirement, SocialRetirementError, SocialRetirementProgress,
 };

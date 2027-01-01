@@ -19,12 +19,13 @@ use sqlx::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::error::{classify, integrity};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, lock_work, reroute_open_jobs, revalidate_claims,
     sync_job_states, write_case, write_decision, write_publication_pointers,
 };
-use super::postgres::{classify, integrity};
 use super::principal::{require_active, require_active_reviewer, stored_kind};
+use super::snapshot::read_snapshot;
 use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
@@ -105,7 +106,7 @@ async fn admin_read_snapshot(
     pool: &PgPool,
     actor: PrincipalId,
 ) -> Result<Transaction<'_, Postgres>, ModerationActionError> {
-    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let mut tx = read_snapshot(pool).await?;
     admin_seat_now(&mut tx, actor, OffsetDateTime::now_utc())
         .await?
         .map_err(|refusal| ModerationActionError::Forbidden(refusal.as_str()))?;
@@ -126,7 +127,7 @@ pub async fn read_automation_for_admin(
 /// entire queue even when LIMIT is small; plan against this request's scope and cursor.
 /// SET LOCAL is restored when the read transaction ends, including on refusal/error.
 pub(super) async fn queue_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>, StoreError> {
-    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let mut tx = read_snapshot(pool).await?;
     query("SET LOCAL plan_cache_mode = force_custom_plan")
         .execute(&mut *tx)
         .await
@@ -1013,7 +1014,7 @@ pub async fn get_case_detail(
     case_id: CaseId,
 ) -> Result<(CaseDetail, bool), ModerationActionError> {
     let actor = reviewer.principal();
-    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let mut tx = read_snapshot(pool).await?;
     let now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
         .fetch_one(&mut *tx)
         .await
@@ -1857,7 +1858,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
         requested: crate::application::moderation::PostReviewTarget,
     ) -> Result<crate::application::moderation::PostReviewVersion, ModerationActionError> {
         use crate::application::moderation::{PostReviewTarget, PostReviewVersion};
-        let mut tx = super::discussion::read_snapshot(self.pool()).await?;
+        let mut tx = read_snapshot(self.pool()).await?;
         let actor = reviewer.principal();
         let directory = review_directory(&mut tx, reviewer).await?;
         let now = query_scalar("SELECT clock_timestamp()")

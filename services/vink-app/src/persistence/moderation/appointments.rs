@@ -2,7 +2,7 @@
 use crate::application::ports::StoreError;
 use crate::domain::discussion::moderation::GrantNote;
 use crate::domain::ids::PrincipalId;
-use crate::persistence::postgres::classify;
+use crate::persistence::error::classify;
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use uuid::Uuid;

@@ -5,7 +5,7 @@
 use sqlx::Row;
 
 use super::PgStore;
-use super::postgres::classify;
+use super::error::classify;
 use crate::application::ports::{RateLimitStore, StoreError, WindowCount};
 
 impl RateLimitStore for PgStore {

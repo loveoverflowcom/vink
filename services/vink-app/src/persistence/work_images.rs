@@ -13,8 +13,8 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
 use super::PgStore;
+use super::error::{classify, integrity};
 use super::moderation_write::lock_work;
-use super::postgres::{classify, integrity};
 use super::principal::require_active;
 use crate::application::ports::StoreError;
 use crate::application::work_images::{DraftImageStore, Reservation, WorkImageStore};

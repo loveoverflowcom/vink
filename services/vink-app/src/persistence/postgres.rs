@@ -3,6 +3,7 @@ use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::error::{classify, integrity};
 use super::principal::require_active;
 use super::work_images::{LinkedRow, link_images, usable_images};
 use crate::application::ports::{DraftStore, SaveOutcome, StoreError};
@@ -15,12 +16,16 @@ use crate::domain::moderation::automation::EvaluatorReadiness;
 use crate::domain::principal::PrincipalKind;
 use crate::domain::work_image::{ImageReferences, LinkedImage, link};
 
+// The readers of stored values in this file serve several domains. They branch instead of mapping,
+// because inside a closure `integrity` would log this file and not the domain that asked.
+
+#[track_caller]
 pub(super) fn parse_account_kind(raw: Option<String>) -> Result<Option<PrincipalKind>, StoreError> {
-    raw.map(|value| {
-        PrincipalKind::parse(&value)
-            .ok_or_else(|| StoreError::Integrity(format!("invalid principal kind: {value}")))
-    })
-    .transpose()
+    let Some(raw) = raw else { return Ok(None) };
+    match PrincipalKind::parse(&raw) {
+        Some(kind) => Ok(Some(kind)),
+        None => Err(integrity("invalid principal kind", raw)),
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,79 +64,51 @@ impl PgStore {
     }
 }
 
-/// Connection-level failures are retryable unavailability; anything else is an integrity error.
-/// sqlx error text carries no bound parameters, so manuscript text never reaches the log.
-pub(crate) fn classify(error: sqlx::Error) -> StoreError {
-    let classified = classify_inner(error);
-    match &classified {
-        StoreError::Unavailable(detail) => tracing::warn!(%detail, "postgres unavailable"),
-        StoreError::Integrity(detail) => tracing::error!(%detail, "postgres integrity error"),
-        StoreError::UnknownPrincipal => tracing::info!("principal has no Vink record"),
-        StoreError::BotRoleForbidden => tracing::info!("moderation role refused for a bot account"),
-        StoreError::PrincipalSuspended => {}
-    }
-    classified
-}
-
-fn classify_inner(error: sqlx::Error) -> StoreError {
-    // A resolved principal without a Vink record, caught by the FK of the row it would own.
-    if let sqlx::Error::Database(db) = &error
-        && matches!(
-            db.constraint(),
-            Some(
-                "works_owner_id_fkey"
-                    | "comments_author_id_fkey"
-                    | "discussion_command_receipts_actor_id_fkey"
-                    | "comment_moderation_decisions_moderator_id_fkey"
-                    | "discussion_moderator_grants_principal_id_fkey"
-                    | "work_endorsements_actor_id_fkey"
-                    | "comment_endorsements_actor_id_fkey"
-                    | "endorsement_receipts_actor_id_fkey"
-                    | "work_publication_command_receipts_actor_id_fkey"
-                    | "principal_suspensions_principal_id_fkey"
-            )
-        )
-    {
-        return StoreError::UnknownPrincipal;
-    }
-    if vink_store_postgres::is_unavailable(&error) {
-        StoreError::Unavailable(error.to_string())
-    } else {
-        StoreError::Integrity(error.to_string())
-    }
-}
-
-pub(crate) fn integrity(what: &str, detail: impl std::fmt::Display) -> StoreError {
-    StoreError::Integrity(format!("{what}: {detail}"))
-}
-
+#[track_caller]
 pub(super) fn title(raw: &str) -> Result<Title, StoreError> {
-    Title::parse(raw).map_err(|e| integrity("stored title", e))
+    match Title::parse(raw) {
+        Ok(title) => Ok(title),
+        Err(error) => Err(integrity("stored title", error)),
+    }
 }
 
 /// A stored label (#1106); `None` stays unknown (a row saved before labels were stored).
+#[track_caller]
 pub(super) fn label(raw: Option<&str>) -> Result<Option<Label>, StoreError> {
-    raw.map(|raw| Label::parse_stored(raw).map_err(|e| integrity("stored label", e)))
-        .transpose()
+    match raw.map(Label::parse_stored).transpose() {
+        Ok(label) => Ok(label),
+        Err(error) => Err(integrity("stored label", error)),
+    }
 }
 
 /// The one stored-content reader: canonical document shape plus the title its format authorizes
 /// (a Markdown title column must equal the leading-H1 projection of the stored source, or the r2
 /// first-H1 projection it was written with).
+#[track_caller]
 pub(super) fn content(
     Json(data): Json<DocumentData>,
     stored_title: &str,
 ) -> Result<TitledDocument, StoreError> {
-    let document = Document::parse(data).map_err(|e| integrity("stored document", e))?;
-    TitledDocument::from_stored(document, stored_title).map_err(|e| integrity("stored title", e))
+    let document = match Document::parse(data) {
+        Ok(document) => document,
+        Err(error) => return Err(integrity("stored document", error)),
+    };
+    match TitledDocument::from_stored(document, stored_title) {
+        Ok(content) => Ok(content),
+        Err(error) => Err(integrity("stored title", error)),
+    }
 }
 
-/// A served publication's public excerpt as list decoration: a stored document that cannot be
-/// read loses only its excerpt, never the row that carries it (the Reader reports the problem).
-pub(super) fn decorative_excerpt(raw: Json<DocumentData>, stored_title: &str) -> Option<String> {
-    content(raw, stored_title)
-        .ok()
-        .and_then(|published| crate::domain::document::public_excerpt(&published))
+/// The public excerpt of stored content as list decoration: a document that cannot be read loses
+/// only its excerpt, never the row that carries it. Nothing is logged here; the Reader or the
+/// editor reports the problem when the content itself is opened.
+pub(super) fn decorative_excerpt(
+    Json(data): Json<DocumentData>,
+    stored_title: &str,
+) -> Option<String> {
+    let document = Document::parse(data).ok()?;
+    let content = TitledDocument::from_stored(document, stored_title).ok()?;
+    crate::domain::document::public_excerpt(&content)
 }
 
 pub(super) fn editable_content(

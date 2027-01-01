@@ -1,3 +1,4 @@
+use crate::persistence::error::classify;
 use sqlx::{PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -8,7 +9,6 @@ use crate::application::moderation::ModerationActionError;
 use crate::domain::ids::PrincipalId;
 use crate::domain::moderation::automation::Automation;
 use crate::domain::moderation::system_audit::{AuditPosition, AuditQuery};
-use crate::persistence::postgres::classify;
 
 #[derive(sqlx::FromRow)]
 pub struct AuditRecord {

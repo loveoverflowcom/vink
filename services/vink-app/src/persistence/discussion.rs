@@ -29,18 +29,18 @@
 //! (`outbox::enqueue`, DISC-04) are new rows written after the insert, before the commit; they
 //! take no lock that another discussion path holds.
 
-use sqlx::postgres::PgPool;
 // Dynamic statements below are concatenations of this module's constants, never input.
 use sqlx::{AssertSqlSafe, PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
+use super::error::{classify, integrity};
 use super::moderation::{lock_actor_authority, review_directory};
 use super::notification;
 use super::outbox;
-use super::postgres::classify;
 use super::principal::{locked_standing, require_active};
+use super::snapshot::read_snapshot;
 use crate::application::discussion::{
     AuthorName, CommentItem, CommentReview, DiscussionError, Guarded, ModerationAction,
     ModerationQueue, NewComment, OwnComment, OwnPage, OwnPlacement, OwnRead, OwnStatus, QueueItem,
@@ -201,12 +201,6 @@ impl QueueRow {
             can_decide: true,
         })
     }
-}
-
-pub(super) fn integrity(what: &str, detail: impl std::fmt::Display) -> StoreError {
-    let error = StoreError::Integrity(format!("{what}: {detail}"));
-    tracing::error!(%error, "discussion integrity error");
-    error
 }
 
 fn review(raw: &str) -> Result<Review, StoreError> {
@@ -595,16 +589,6 @@ async fn readable_thread(
     .await
     .map_err(classify)?;
     Ok(Some((owner, thread)))
-}
-
-/// One consistent snapshot for a page: settings, roots, counts and previews agree.
-pub(super) async fn read_snapshot(pool: &PgPool) -> Result<Transaction<'_, Postgres>, StoreError> {
-    let mut tx = pool.begin().await.map_err(classify)?;
-    sqlx::query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        .execute(&mut *tx)
-        .await
-        .map_err(classify)?;
-    Ok(tx)
 }
 
 async fn root_for_replies(

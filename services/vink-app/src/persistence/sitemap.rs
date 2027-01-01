@@ -1,5 +1,5 @@
 //! Only the identity and public label of each live public projection leaves PostgreSQL.
-use super::{PgStore, postgres::classify};
+use super::{PgStore, error::classify};
 use crate::application::ports::StoreError;
 
 #[derive(Clone, Copy)]

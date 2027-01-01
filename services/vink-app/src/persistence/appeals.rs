@@ -6,13 +6,14 @@ use sqlx::{PgConnection, PgPool, query, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::error::{classify, integrity};
 use super::moderation::{load_moderation_directory, lock_admin_seat, people};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, lock_work, sync_job_states, write_decision,
     write_publication_pointers,
 };
-use super::postgres::{classify, integrity};
 use super::principal::{require_active, require_active_reviewer};
+use super::snapshot::read_snapshot;
 use crate::application::moderation::{ModerationActionError as Error, StaffPerson};
 use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
@@ -378,7 +379,7 @@ pub async fn list_own(
     actor: PrincipalId,
     work: WorkId,
 ) -> Result<Vec<AppealRecord>, Error> {
-    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let mut tx = read_snapshot(pool).await?;
     let owner: Option<Uuid> = query_scalar(
         "SELECT owner_id FROM works WHERE id = $1
           AND NOT EXISTS (SELECT 1 FROM work_publications p WHERE p.work_id = works.id AND p.lifecycle <> 'active')
@@ -429,7 +430,7 @@ pub async fn detail(
     actor: PrincipalId,
     id: AppealId,
 ) -> Result<(StaffAppeal, String, DocumentData, super::RevisionImages), Error> {
-    let mut tx = super::discussion::read_snapshot(pool).await?;
+    let mut tx = read_snapshot(pool).await?;
     load_moderation_directory(&mut tx, OffsetDateTime::now_utc())
         .await?
         .require_admin(actor, OffsetDateTime::now_utc())

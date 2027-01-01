@@ -11,10 +11,10 @@ use uuid::Uuid;
 use super::{
     PgStore,
     discovery::{CardRow, project_cards},
-    discussion::{integrity, read_snapshot},
+    error::{classify, integrity},
     follow::require_active_actor_read,
     handle::ready,
-    postgres::classify,
+    snapshot::read_snapshot,
 };
 use crate::{
     application::PublicWorkSummary,

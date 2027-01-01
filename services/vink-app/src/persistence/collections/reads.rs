@@ -13,7 +13,7 @@ use crate::{
         ids::{CollectionId, PrincipalId, RevisionId, WorkId},
         publication::Audience,
     },
-    persistence::{discussion::read_snapshot, postgres::title},
+    persistence::{postgres::title, snapshot::read_snapshot},
 };
 
 #[derive(sqlx::FromRow)]

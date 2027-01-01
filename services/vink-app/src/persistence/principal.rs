@@ -6,7 +6,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::postgres::classify;
+use super::error::{classify, integrity};
 use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::domain::ids::PrincipalId;
 use crate::domain::moderation::ApprovalHold;
@@ -91,8 +91,7 @@ pub(super) async fn stored_kind(
         .await
         .map_err(classify)?
         .ok_or(StoreError::UnknownPrincipal)?;
-    PrincipalKind::parse(&raw)
-        .ok_or_else(|| super::postgres::integrity("stored principal kind", raw))
+    PrincipalKind::parse(&raw).ok_or_else(|| integrity("stored principal kind", raw))
 }
 
 /// The standing fence for writes whose decision does not model standing: a suspension committed
@@ -253,7 +252,7 @@ impl PrincipalStore for PgStore {
         let existing = self
             .principal_for_subject(subject)
             .await?
-            .ok_or_else(|| StoreError::Integrity("binding vanished after conflict".into()))?;
+            .ok_or_else(|| integrity("binding vanished after conflict", candidate))?;
         Ok(Provisioned {
             bound: existing,
             created: false,

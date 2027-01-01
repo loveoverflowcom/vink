@@ -213,6 +213,8 @@ mod publication_policy;
 mod publication_state;
 #[path = "postgres/publication_state_budget.rs"]
 mod publication_state_budget;
+#[path = "postgres/read_snapshots.rs"]
+mod read_snapshots;
 #[path = "postgres/reports.rs"]
 mod reports;
 #[path = "postgres/reputation_factorial.rs"]
@@ -235,6 +237,8 @@ mod sitemap;
 mod social_retirement;
 #[path = "postgres/staff_session.rs"]
 mod staff_session;
+#[path = "postgres/storage_errors.rs"]
+mod storage_errors;
 #[path = "postgres/submitted_revision.rs"]
 mod submitted_revision;
 #[path = "postgres/taxonomy.rs"]

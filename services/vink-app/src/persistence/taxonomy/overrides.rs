@@ -19,8 +19,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::super::PgStore;
-use super::super::discussion::{integrity, read_snapshot};
-use super::super::postgres::classify;
+use super::super::error::{classify, integrity};
+use super::super::snapshot::read_snapshot;
 use super::resolution_nodes;
 use crate::application::classification::{ClassificationAuthority, OverrideReason};
 use crate::application::ports::{

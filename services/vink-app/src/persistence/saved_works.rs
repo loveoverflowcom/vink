@@ -8,9 +8,10 @@ use uuid::Uuid;
 
 use super::{
     PgStore,
-    discussion::read_snapshot,
-    postgres::{classify, decorative_excerpt, parse_account_kind},
+    error::{classify, integrity},
+    postgres::{decorative_excerpt, parse_account_kind},
     principal::require_active,
+    snapshot::read_snapshot,
 };
 use crate::application::{
     ports::StoreError,
@@ -27,8 +28,9 @@ use cursor::Anchor;
 
 const PAGE_SIZE: usize = 20;
 
+#[track_caller]
 fn invalid_row() -> StoreError {
-    StoreError::Integrity("invalid saved work projection".into())
+    integrity("saved work projection", "invalid")
 }
 
 fn restore(

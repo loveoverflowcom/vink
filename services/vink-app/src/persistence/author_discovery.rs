@@ -1,8 +1,9 @@
 //! Search the current public profile snapshot. Neither publications nor viewer facts
 //! participate in eligibility, matching, pagination, or the public representation.
 use super::PgStore;
-use super::discussion::read_snapshot;
-use super::postgres::{classify, parse_account_kind};
+use super::error::classify;
+use super::postgres::parse_account_kind;
+use super::snapshot::read_snapshot;
 use crate::application::author_discovery::{AuthorPage, AuthorSearch, DiscoverAuthors};
 use crate::application::discovery::DiscoveryError;
 use crate::application::handle::AuthorRef;

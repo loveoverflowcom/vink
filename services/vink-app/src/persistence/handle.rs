@@ -1,6 +1,10 @@
 //! Lock order: principal standing fence, profile, then new namespace key. No key is
 //! transferred or released. Receipts and pointers commit together.
-use super::{PgStore, postgres::classify, principal::require_active};
+use super::{
+    PgStore,
+    error::{classify, integrity},
+    principal::require_active,
+};
 use crate::application::handle::*;
 use crate::application::ports::StoreError;
 use crate::domain::handle::{self, ChangeError};
@@ -319,8 +323,9 @@ pub async fn retire(
         .await
         .map_err(classify)?;
         if !tombstone {
-            return Err(StoreError::Integrity(
-                "principal has no author profile to retire".into(),
+            return Err(integrity(
+                "principal has no author profile to retire",
+                owner,
             ));
         }
     }

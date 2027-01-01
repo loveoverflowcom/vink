@@ -10,8 +10,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::discussion::read_snapshot;
-use super::postgres::classify;
+use super::error::{classify, integrity};
+use super::snapshot::read_snapshot;
 use crate::application::ports::StoreError;
 use crate::application::profile::{AuthorAttribution, AvatarRef};
 use crate::domain::ids::{CommentId, PrincipalId, RevisionId, WorkId};
@@ -198,7 +198,7 @@ pub(super) async fn author_work_decisions(
                     .as_deref()
                     .map(|raw| {
                         crate::domain::moderation::WorkRejectionKind::parse(raw)
-                            .ok_or_else(|| super::postgres::integrity("stored rejection kind", raw))
+                            .ok_or_else(|| integrity("stored rejection kind", raw))
                     })
                     .transpose()?,
                 revision_id: row.try_get("revision_id").map_err(classify)?,
