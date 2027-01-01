@@ -263,6 +263,11 @@ impl Ask {
         )
     }
 
+    /// Only the emergency stop carries the warning tile.
+    pub const fn warns(&self) -> bool {
+        matches!(self, Self::PauseAutomation)
+    }
+
     /// The heading and the sentence after the App reports that the person's authority changed
     /// while this action waited. Nothing was written.
     pub fn overtaken(&self) -> Option<(&'static str, String)> {

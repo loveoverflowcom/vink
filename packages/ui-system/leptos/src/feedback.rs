@@ -505,9 +505,10 @@ pub fn Dialog(
     #[prop(optional, into)] header_action: Option<ViewFn>,
     /// A decorative icon drawn above the title (Web only). It names nothing: the title and
     /// context stay the dialog's accessible name and description, and focus never lands on it.
+    /// It may follow a signal, for one dialog that asks several questions.
     #[prop(optional, into)]
-    icon: Option<IconName>,
-    #[prop(optional)] icon_tone: DialogIconTone,
+    icon: MaybeProp<IconName>,
+    #[prop(optional, into)] icon_tone: Signal<DialogIconTone>,
     #[prop(optional)] role: DialogRole,
     #[prop(optional)] focus_title: bool,
     /// A caller may pass the activation modality when a route transition separates the
@@ -662,8 +663,8 @@ pub fn Dialog(
             on:close=closed
         >
             <div class="vk-ui-dialog__panel">
-                {icon.map(|name| view! {
-                    <span class="vk-ui-dialog__icon" data-tone=icon_tone.attr() aria-hidden="true"><Icon name /></span>
+                {move || icon.get().map(|name| view! {
+                    <span class="vk-ui-dialog__icon" data-tone=move || icon_tone.get().attr() aria-hidden="true"><Icon name /></span>
                 })}
                 <h2 class="vk-ui-dialog__title" id=title_target tabindex="-1" autofocus=focus_title>{move || title.get()}</h2>
                 {header_action.map(|action| view! { <div class="vk-ui-dialog__header-action">{action.run()}</div> })}

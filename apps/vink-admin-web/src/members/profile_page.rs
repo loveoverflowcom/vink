@@ -18,9 +18,10 @@ use super::state::{
 use super::{MembersStore, browser_back};
 use crate::api::{self, Failure};
 use crate::ask::{Ask, BOT_HOLDS_NO_ROLE};
+use crate::ask_dialog::{AskConfirm, AskIds};
 use crate::drafts::{Drafts, dialog_key};
 use crate::identity::{BotLabel, avatar_image};
-use crate::moderation::shared::{AskField, OptionRow};
+use crate::moderation::shared::OptionRow;
 use crate::pages::PageState;
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -842,91 +843,40 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
     let dialog = desk.dialog;
     let busy = desk.busy();
     let ask = Memo::new(move |_| dialog.with(|d| d.as_ref().map(|(_, ask)| ask.clone())));
-    let field = Memo::new(move |_| ask.with(|ask| ask.as_ref().and_then(Ask::field)));
     let has_term = Memo::new(move |_| {
         dialog.with(|d| d.as_ref().is_some_and(|(action, _)| action.has_term()))
     });
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let draft = Signal::derive(move || {
-        let place = ProfileDesk::place(&desk.principal_id.get());
-        ask.with(|ask| ask.as_ref().map(|ask| dialog_key(&place, ask)))
-    });
-    desk.drafts.keep(draft, text);
-
-    let close = move || {
-        if let Some(key) = draft.get_untracked() {
-            desk.drafts.forget(&key);
-        }
-        error.set(None);
-        desk.dialog_error.set(None);
-        dialog.set(None);
-    };
-    let confirm = move || {
-        let Some(field) = field.get_untracked() else {
-            return;
-        };
-        let raw = text.get_untracked();
-        if let Some(message) = field.error(&raw) {
-            error.set(Some(message));
-            return;
-        }
-        error.set(None);
-        desk.submit(raw.trim().to_owned());
-    };
-
     view! {
-        <Dialog
-            id="member-action-dialog"
-            open=Signal::derive(move || dialog.with(Option::is_some))
-            role=DialogRole::AlertDialog
-            title=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::title)).unwrap_or_default())
-            context=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::consequence)).unwrap_or_default())
-            dismiss=DismissPolicy::EscapeOnly
-            block_dismiss=busy
-            on_dismiss=move |_: DismissReason| close()
-            actions=move || view! {
-                <Button
-                    id="member-action-cancel"
-                    variant=ButtonVariant::Tonal
-                    state=Signal::derive(move || if busy.get() {
-                        ActionState::disabled("Đang gửi")
-                    } else {
-                        ActionState::Enabled
-                    })
-                    on_press=move |_| if !busy.get_untracked() { close() }
-                >"Hủy"</Button>
-                <Button
-                    id="member-action-confirm"
-                    variant=Signal::derive(move || if ask.with(|ask| ask.as_ref().is_some_and(Ask::danger)) {
-                        ButtonVariant::Danger
-                    } else {
-                        ButtonVariant::Filled
-                    })
-                    state=desk.action_state()
-                    on_press=move |_| if !busy.get_untracked() { confirm() }
-                >{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
+        <AskConfirm
+            ids=AskIds {
+                dialog: "member-action-dialog",
+                cancel: "member-action-cancel",
+                confirm: "member-action-confirm",
+                field: "member-action-reason",
             }
+            ask
+            place=Signal::derive(move || ProfileDesk::place(&desk.principal_id.get()))
+            busy
+            on_close=move |()| {
+                desk.dialog_error.set(None);
+                dialog.set(None);
+            }
+            on_submit=Callback::new(move |note| desk.submit(note))
         >
-            <Stack gap=Space::S4>
-                {move || desk.dialog_error.get().map(|message| view! {
-                    <InlineNotice tone=Tone::Error message />
-                })}
-                {move || has_term.get().then(|| view! {
-                    <OptionRow
-                        id="member-action-term"
-                        legend="Thời hạn"
-                        options=desk.terms()
-                        value=desk.term
-                        disabled=busy
-                        on_change=Callback::new(move |picked: &'static str| desk.term.set(Some(picked.to_owned())))
-                    />
-                })}
-                {move || field.get().map(|field| view! {
-                    <AskField id="member-action-reason" field text error />
-                })}
-            </Stack>
-        </Dialog>
+            {move || desk.dialog_error.get().map(|message| view! {
+                <InlineNotice tone=Tone::Error message />
+            })}
+            {move || has_term.get().then(|| view! {
+                <OptionRow
+                    id="member-action-term"
+                    legend="Thời hạn"
+                    options=desk.terms()
+                    value=desk.term
+                    disabled=busy
+                    on_change=Callback::new(move |picked: &'static str| desk.term.set(Some(picked.to_owned())))
+                />
+            })}
+        </AskConfirm>
     }
 }
 

@@ -50,14 +50,6 @@ impl AutomationIntent {
         latest.version == expected_version && self.changes(latest)
     }
 
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Pause => "paused",
-            Self::Resume => "enabled",
-            Self::Policy(policy) => policy_key(policy),
-        }
-    }
-
     /// What the Admin signs in again for.
     pub fn task(self) -> String {
         match self {

@@ -1383,8 +1383,8 @@
   .vk-ui-segmented__target:has(:focus-visible) { outline: 2px solid Highlight; }
 }
 
-/* Tiles RadioGroup: M3 connected group. The tiles share one outer shape with small inner corners,
- * and the chosen one rounds out on every side. */
+/* Tiles RadioGroup: M3 connected group. The tiles share one outer shape with small inner corners.
+ * Choosing one changes its colour only: the shape stays still. */
 .vk-ui-tiles {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -1401,9 +1401,7 @@
   padding: var(--vk-space-3) var(--vk-space-4);
   border-radius: 4px;
   background-color: var(--vk-surface-container-low);
-  transition:
-    border-radius var(--vk-duration-medium) var(--vk-ease-emphasized),
-    background-color var(--vk-duration-short) var(--vk-ease-emphasized);
+  transition: background-color var(--vk-duration-short) var(--vk-ease-emphasized);
 }
 .vk-ui-tile:first-child {
   border-start-start-radius: var(--vk-radius-lg);
@@ -1415,7 +1413,6 @@
 }
 /* `primary-container` alone nearly matches a light dialog, so the chosen tile adds a tint. */
 .vk-ui-tile:has(:checked) {
-  border-radius: var(--vk-radius-lg);
   background-color: color-mix(in srgb, var(--vk-primary) 16%, var(--vk-primary-container));
   color: var(--vk-on-primary-container);
 }

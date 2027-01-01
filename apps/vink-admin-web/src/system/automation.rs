@@ -6,9 +6,8 @@
 
 use leptos::prelude::*;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
-    DismissReason, Icon, IconName, IconSize, InlineNotice, RadioGroup, RadioVariant,
-    RecoveryAction, RecoveryIntent, Space, Stack, Tone,
+    ActionState, Button, ButtonVariant, ChoiceOption, Icon, IconName, IconSize, InlineNotice,
+    RadioGroup, RadioVariant, RecoveryAction, RecoveryIntent, Tone,
 };
 
 use super::state::{
@@ -16,9 +15,9 @@ use super::state::{
     readiness_key, review_note,
 };
 use crate::api::{self, Automation, Failure};
-use crate::ask::{AUTOMATION_REASON as REASON, Ask};
-use crate::drafts::{Drafts, dialog_key};
-use crate::moderation::shared::AskField;
+use crate::ask::Ask;
+use crate::ask_dialog::{AskConfirm, AskIds};
+use crate::drafts::Drafts;
 use crate::reauth::Reauth;
 use crate::session::AdminSession;
 
@@ -382,97 +381,50 @@ const DIALOG_POLICIES: [api::WorkReviewPolicy; 3] = [
 #[component]
 pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
     let confirm = desk.confirm;
-    let pending = desk.pending;
     let ask = Memo::new(move |_| confirm.get().map(AutomationIntent::ask));
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let draft =
-        Signal::derive(move || ask.with(|ask| ask.as_ref().map(|ask| dialog_key(PLACE, ask))));
-    desk.drafts.keep(draft, text);
-    let close = move || {
-        if let Some(key) = draft.get_untracked() {
-            desk.drafts.forget(&key);
-        }
-        error.set(None);
-        confirm.set(None);
-    };
-    let submit = move || {
-        let Some(intent) = confirm.get_untracked() else {
-            return;
-        };
-        let raw = text.get_untracked();
-        if let Some(message) = REASON.error(&raw) {
-            error.set(Some(message));
-            return;
-        }
-        error.set(None);
-        desk.submit(intent, raw.trim().to_owned());
-    };
     view! {
-        <Dialog
-            id="automation-confirm"
-            open=Signal::derive(move || confirm.with(Option::is_some))
-            role=DialogRole::AlertDialog
-            icon=IconName::Warning
-            icon_tone=vink_ui::DialogIconTone::Danger
-            title=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::title)).unwrap_or_default())
-            context=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::consequence)).unwrap_or_default())
-            dismiss=DismissPolicy::EscapeOnly
-            block_dismiss=pending
-            on_dismiss=move |_: DismissReason| close()
-            actions=move || view! {
-                <Button id="automation-cancel" variant=ButtonVariant::Tonal
-                    state=Signal::derive(move || if pending.get() {
-                        ActionState::disabled("Đang gửi")
-                    } else {
-                        ActionState::Enabled
-                    })
-                    on_press=move |_| if !pending.get_untracked() { close() }>"Hủy"</Button>
-                <Button id="automation-confirm-action"
-                    state=Signal::derive(move || {
-                        let state = desk.action_state().get();
-                        if matches!(state, ActionState::Enabled) && !desk.would_change() {
-                            ActionState::Disabled { reason: None }
-                        } else {
-                            state
-                        }
-                    })
-                    variant=Signal::derive(move || if ask.with(|ask| ask.as_ref().is_some_and(Ask::danger)) {
-                        ButtonVariant::Danger
-                    } else {
-                        ButtonVariant::Filled
-                    })
-                    on_press=move |_| submit()>{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
+        <AskConfirm
+            ids=AskIds {
+                dialog: "automation-confirm",
+                cancel: "automation-cancel",
+                confirm: "automation-confirm-action",
+                field: "automation-reason",
             }
+            ask
+            place=PLACE
+            busy=desk.busy()
+            unready=Signal::derive(move || !desk.would_change())
+            on_close=move |()| confirm.set(None)
+            on_submit=Callback::new(move |note| {
+                if let Some(intent) = confirm.get_untracked() {
+                    desk.submit(intent, note);
+                }
+            })
         >
             <div id="automation-confirm-body"
-                data-intent=move || confirm.get().map(AutomationIntent::key)
                 data-step-up=move || confirm.get().map(|i| if i.requires_step_up() { "true" } else { "false" })>
-                <Stack gap=Space::S3>
-                    {move || (ask.get() == Some(Ask::ReviewPolicy)).then(|| view! {
-                        <RadioGroup
-                            id="automation-policy-option"
-                            legend="Chế độ duyệt tác phẩm"
-                            legend_hidden=true
-                            variant=RadioVariant::Tiles
-                            options=DIALOG_POLICIES.into_iter().map(|policy| {
-                                ChoiceOption::new(policy_key(policy), policy_label(policy))
-                                    .with_detail(policy_help(policy))
-                            }).collect()
-                            value=Signal::derive(move || confirm.with(|intent| match intent {
-                                Some(AutomationIntent::Policy(policy)) => Some(policy_key(*policy).to_owned()),
-                                _ => None,
-                            }))
-                            disabled=pending
-                            on_change=move |key: String| {
-                                confirm.set(parse_policy(&key).map(AutomationIntent::Policy));
-                            }
-                        />
-                    })}
-                    <AskField id="automation-reason" field=REASON text error />
-                </Stack>
+                {move || (ask.get() == Some(Ask::ReviewPolicy)).then(|| view! {
+                    <RadioGroup
+                        id="automation-policy-option"
+                        legend="Chế độ duyệt tác phẩm"
+                        legend_hidden=true
+                        variant=RadioVariant::Tiles
+                        options=DIALOG_POLICIES.into_iter().map(|policy| {
+                            ChoiceOption::new(policy_key(policy), policy_label(policy))
+                                .with_detail(policy_help(policy))
+                        }).collect()
+                        value=Signal::derive(move || confirm.with(|intent| match intent {
+                            Some(AutomationIntent::Policy(policy)) => Some(policy_key(*policy).to_owned()),
+                            _ => None,
+                        }))
+                        disabled=desk.pending
+                        on_change=move |key: String| {
+                            confirm.set(parse_policy(&key).map(AutomationIntent::Policy));
+                        }
+                    />
+                })}
             </div>
-        </Dialog>
+        </AskConfirm>
     }
 }
 

@@ -5,15 +5,14 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Heading,
-    HeadingLevel, IconName, InlineNotice, RecoveryAction, RecoveryIntent, Space, Stack, Surface,
-    SurfaceTone, TextArea, TextInput, Tone, TypeRole,
+    Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, RecoveryAction,
+    RecoveryIntent, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
 };
 
 use super::state::{ProvenanceKind, group_work_history, outcome_label};
 use crate::api::{self, Failure};
-use crate::ask::{Ask, Field};
-use crate::drafts::{Drafts, dialog_key};
+use crate::ask::Ask;
+use crate::ask_dialog::{AskConfirm, AskIds};
 use crate::pages::PageState;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -23,8 +22,7 @@ pub struct ActionNotice {
     pub reconcile: bool,
 }
 
-/// The confirmation dialog of `/moderation/*`: what [`Ask`] says, one field at most. The typed
-/// text is kept under `place` until it is sent or the person cancels.
+/// The confirmation dialog of `/moderation/*`: what [`Ask`] says, one field at most.
 #[component]
 pub fn AskDialog(
     ask: RwSignal<Option<Ask>>,
@@ -32,113 +30,20 @@ pub fn AskDialog(
     busy: Signal<bool>,
     on_submit: Callback<String>,
 ) -> impl IntoView {
-    let drafts = Drafts::get();
-    let text = RwSignal::new(String::new());
-    let error = RwSignal::new(None::<String>);
-    let field = Memo::new(move |_| ask.with(|ask| ask.as_ref().and_then(Ask::field)));
-    let draft = Signal::derive(move || {
-        ask.with(|ask| {
-            ask.as_ref()
-                .filter(|ask| ask.field().is_some())
-                .map(|ask| dialog_key(&place.get(), ask))
-        })
-    });
-    drafts.keep(draft, text);
-
-    let close = move || {
-        if let Some(key) = draft.get_untracked() {
-            drafts.forget(&key);
-        }
-        error.set(None);
-        ask.set(None);
-    };
-    let confirm = move || {
-        if busy.get_untracked() || ask.with_untracked(Option::is_none) {
-            return;
-        }
-        let Some(field) = field.get_untracked() else {
-            on_submit.run(String::new());
-            return;
-        };
-        let raw = text.get_untracked();
-        if let Some(message) = field.error(&raw) {
-            error.set(Some(message));
-            return;
-        }
-        error.set(None);
-        on_submit.run(raw.trim().to_owned());
-    };
-
     view! {
-        <Dialog
-            id="mod-action-dialog"
-            open=Signal::derive(move || ask.with(Option::is_some))
-            role=DialogRole::AlertDialog
-            title=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::title)).unwrap_or_default())
-            context=Signal::derive(move || ask.with(|ask| ask.as_ref().map(Ask::consequence)).unwrap_or_default())
-            dismiss=DismissPolicy::EscapeOnly
-            block_dismiss=busy
-            on_dismiss=move |_: DismissReason| close()
-            actions=move || view! {
-                <Button
-                    id="mod-action-cancel"
-                    variant=ButtonVariant::Tonal
-                    state=Signal::derive(move || if busy.get() {
-                        ActionState::disabled("Đang gửi")
-                    } else {
-                        ActionState::Enabled
-                    })
-                    on_press=move |_| if !busy.get_untracked() { close() }
-                >"Hủy"</Button>
-                <Button
-                    id="mod-action-confirm"
-                    variant=Signal::derive(move || if ask.with(|ask| ask.as_ref().is_some_and(Ask::danger)) {
-                        ButtonVariant::Danger
-                    } else {
-                        ButtonVariant::Filled
-                    })
-                    state=Signal::derive(move || if busy.get() {
-                        ActionState::pending("Đang gửi…")
-                    } else {
-                        ActionState::Enabled
-                    })
-                    on_press=move |_| confirm()
-                >{move || ask.with(|ask| ask.as_ref().map(Ask::confirm))}</Button>
+        <AskConfirm
+            ids=AskIds {
+                dialog: "mod-action-dialog",
+                cancel: "mod-action-cancel",
+                confirm: "mod-action-confirm",
+                field: "mod-action-reason",
             }
-        >
-            {move || field.get().map(|field| view! {
-                <AskField id="mod-action-reason" field text error />
-            })}
-        </Dialog>
-    }
-}
-
-/// The one text field of a dialog or of a decision card: its label names who reads it.
-#[component]
-pub fn AskField(
-    id: &'static str,
-    field: Field,
-    text: RwSignal<String>,
-    error: RwSignal<Option<String>>,
-) -> impl IntoView {
-    view! {
-        <Stack gap=Space::S1>
-            <TextArea
-                id
-                label=field.label()
-                value=text
-                required=true
-                rows=3
-                error=error
-                on_input=move |input: TextInput| {
-                    text.set(input.value);
-                    if error.get_untracked().is_some() {
-                        error.set(None);
-                    }
-                }
-            />
-            <p class="vk-admin-char-count">{move || text.with(|text| field.count(text))}</p>
-        </Stack>
+            ask
+            place
+            busy
+            on_close=move |()| ask.set(None)
+            on_submit
+        />
     }
 }
 

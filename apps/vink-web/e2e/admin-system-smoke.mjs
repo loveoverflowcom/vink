@@ -94,6 +94,16 @@ async function confirmIntent(page, button, what, stepUp, check, policy = null) {
   }
   const body = await page.eval("({ ...document.querySelector('#automation-confirm-body')?.dataset })");
   assert.equal(body.stepUp, stepUp ? 'true' : 'false', `${what}: step-up expectation`);
+  // One frame asks every question; only the emergency stop is drawn as a danger.
+  const look = await page.eval(`(() => {
+    const dialog = document.getElementById('automation-confirm');
+    return { warned: dialog.querySelector('.vk-ui-dialog__icon')?.dataset.tone ?? null,
+      danger: document.getElementById('automation-confirm-action').classList.contains('vk-ui-button--danger'),
+      underline: Boolean(document.getElementById('automation-reason').closest('.vk-ui-field--underline')) };
+  })()`);
+  const stop = button === '#automation-pause';
+  check(look.warned === (stop ? 'danger' : null) && look.danger === stop && look.underline,
+    `${what}: only the emergency stop carries the warning tile and the red button ${JSON.stringify(look)}`);
   await frame(page);
   if (what === 'cancelled hybrid') await dialogFits(page, 'automation-confirm', check);
   if (what === 'pause') await captureState(page, 'dung-khan');

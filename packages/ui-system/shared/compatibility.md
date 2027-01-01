@@ -5,6 +5,10 @@ Các component dùng [ranh giới UI và định dạng](../README.md#ranh-giớ
 Token source hiện hành 0.10.0, catalog 0.14.0, API admission map 0.7.0. Package nội bộ chưa phát
 hành registry.
 
+Hộp xác nhận đổi theo câu hỏi: `Dialog` (Leptos) nhận `icon`, `icon_tone` và `ConfirmDialog` nhận `tone`, `icon` là giá trị
+hoặc signal. `ConfirmDialog` bỏ `autofocus` ở nút hủy: hộp vừa khung nhìn vẫn mở ở nút hủy, hộp phải cuộn mở ở tiêu đề. Nơi gọi cũ
+không đổi. Component CMP, token và catalog không đổi.
+
 Mô tả hộp thoại (#1290): `Dialog` và `ConfirmDialog` (Leptos) thêm prop optional `described_by`, trỏ `aria-describedby`
 tới một phần tử con khi không có `context` hoặc `consequence`. Nơi gọi cũ không đổi. Component CMP, token và catalog không đổi.
 
