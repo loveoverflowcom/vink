@@ -36,7 +36,7 @@ use crate::application::moderation::{
 };
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
-use crate::application::work_images::RevisionImages;
+use crate::application::work_images::{ImageReadError, RevisionImages};
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
@@ -1187,7 +1187,7 @@ pub async fn conclude_case(
         reviewer,
         case_id,
         expected_case_version,
-        (verdict, None),
+        (verdict, Ok(None)),
         reason,
         now,
     )
@@ -1226,19 +1226,19 @@ impl WorkCaseConclusionStore for super::PgStore {
             target_content_owner: Uuid,
             target_work_owner: Uuid,
             claimed_basis_kind: Option<String>,
+            claimed_basis_grant_id: Option<Uuid>,
             content_digest: Option<String>,
-            revision_hash: Option<String>,
+            revision_hash: String,
         }
 
         let row: Option<TargetRow> = query_as(
             "SELECT c.work_id, t.revision_id, c.target_content_owner, c.target_work_owner,
-                    c.claimed_basis_kind, c.content_digest, r.content_hash AS revision_hash
+                    c.claimed_basis_kind, c.claimed_basis_grant_id,
+                    c.content_digest, t.content_hash AS revision_hash
                FROM moderation_cases c
                JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
                     AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
-                    AND t.content_hash = c.content_digest
                     AND (t.readable OR t.submitted) AND t.decision_version = c.decision_version
-               JOIN revisions r ON r.work_id = t.work_id AND r.id = t.revision_id
               WHERE c.id = $1 AND c.subject_kind = 'work_revision'
                 AND c.state = 'claimed' AND c.claimed_by = $2 AND c.version = $3",
         )
@@ -1251,13 +1251,18 @@ impl WorkCaseConclusionStore for super::PgStore {
         let Some(row) = row else {
             return Ok(None);
         };
-        if matches!(reviewer, ReviewActor::Moderator(_))
-            && row.claimed_basis_kind.as_deref() == Some("admin")
-        {
-            return Ok(None);
-        }
+        // A seat and an appointment held by one person are not interchangeable. A malformed
+        // claim is diagnosed by load_case_locked, without reading any objects first.
+        let basis = match (
+            row.claimed_basis_kind.as_deref(),
+            row.claimed_basis_grant_id,
+        ) {
+            (Some("admin"), None) => AuthorityBasis::Admin,
+            (Some("grant"), Some(id)) => AuthorityBasis::Grant(GrantId::from_uuid(id)),
+            _ => return Ok(None),
+        };
         if directory
-            .resolve(
+            .resolve_preferring(
                 actor,
                 &ReviewTarget {
                     capability: ReviewCapability::Works,
@@ -1266,12 +1271,15 @@ impl WorkCaseConclusionStore for super::PgStore {
                     work_owner: PrincipalId::from_uuid(row.target_work_owner),
                 },
                 now,
+                Some(basis),
             )
             .is_err()
         {
             return Ok(None);
         }
-        if row.content_digest.is_some() && row.revision_hash != row.content_digest {
+        // work_review_targets already projects the revision hash. Filtering by it in the join
+        // would make corrupt bindings indistinguishable from an absent or stale case.
+        if row.content_digest.as_ref() != Some(&row.revision_hash) {
             return Err(integrity("case digest does not match its revision", case_id).into());
         }
         let images =
@@ -1287,7 +1295,7 @@ impl WorkCaseConclusionStore for super::PgStore {
         &self,
         reviewer: ReviewActor,
         command: &ConcludeWorkCase,
-        verified_images: Option<&VerifiedCaseImages>,
+        image_check: Result<Option<VerifiedCaseImages>, ImageReadError>,
     ) -> Result<AdminTransition, ModerationActionError> {
         let tx = self.pool().begin().await.map_err(classify)?;
         conclude_in(
@@ -1295,10 +1303,7 @@ impl WorkCaseConclusionStore for super::PgStore {
             reviewer,
             command.case_id,
             command.expected_version,
-            (
-                command.verdict,
-                verified_images.map(VerifiedCaseImages::images),
-            ),
+            (command.verdict, image_check),
             command.reason.clone(),
             command.now,
         )
@@ -1311,7 +1316,10 @@ async fn conclude_in(
     reviewer: ReviewActor,
     case_id: CaseId,
     expected_case_version: CaseVersion,
-    (verdict, checked): (CaseVerdict, Option<&RevisionImages>),
+    (verdict, image_check): (
+        CaseVerdict,
+        Result<Option<VerifiedCaseImages>, ImageReadError>,
+    ),
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {
@@ -1413,29 +1421,17 @@ async fn conclude_in(
         now,
     ) {
         Ok(concluded) => concluded,
+        // Both subjects are restored from the same locked work and revision. Their digests
+        // cannot disagree because of client input, including when no verifier was configured.
+        Err(CaseRefusal::WrongSubject) => {
+            return Err(integrity("case digest does not match its revision", case_id).into());
+        }
         Err(refusal) => {
             requeue_if_authority_lost(tx, &case, actor, refusal, now).await?;
             return Err(case_refusal_to_action_error(refusal));
         }
     };
 
-    if verdict == CaseVerdict::Approve {
-        let named = crate::domain::work_image::ImageReferences::of(
-            rev_facts.snapshot.content.content().document(),
-        );
-        if !named.is_empty() {
-            let current =
-                super::work_images::revision_images(&mut tx, work_id.as_uuid(), rev_id.as_uuid())
-                    .await?;
-            let ids = current
-                .links()
-                .map(|link| link.asset.as_uuid())
-                .collect::<Vec<_>>();
-            if checked != Some(&current) || !named.matches(&ids) {
-                return Err(ModerationActionError::Conflict("images_not_reviewable"));
-            }
-        }
-    }
     let admin_trans = mod_state
         .apply_case_conclusion(&pub_state, &conclusion)
         .and_then(|next| hold.admit(next))
@@ -1455,6 +1451,29 @@ async fn conclude_in(
             }
             _ => ModerationActionError::Internal,
         })?;
+
+    if verdict == CaseVerdict::Approve {
+        // The pure transition above applies the suspended-bot hold first (MOD-17). No write
+        // has happened. A failed read must never become an unchecked text-only approval.
+        let verified =
+            image_check.map_err(|_| ModerationActionError::Conflict("images_not_reviewable"))?;
+        let checked = verified.as_ref().map(VerifiedCaseImages::images);
+        let named = crate::domain::work_image::ImageReferences::of(
+            rev_facts.snapshot.content.content().document(),
+        );
+        if !named.is_empty() {
+            let current =
+                super::work_images::revision_images(&mut tx, work_id.as_uuid(), rev_id.as_uuid())
+                    .await?;
+            let ids = current
+                .links()
+                .map(|link| link.asset.as_uuid())
+                .collect::<Vec<_>>();
+            if checked != Some(&current) || !named.matches(&ids) {
+                return Err(ModerationActionError::Conflict("images_not_reviewable"));
+            }
+        }
+    }
 
     if admin_trans.effects.pointer == crate::domain::publication::PointerEffect::Clear
         && let crate::domain::abuse::Admission::Refused {
@@ -1628,7 +1647,7 @@ impl crate::application::moderation::PostPublicationStore for super::PgStore {
             reviewer,
             case_id,
             claimed.version(),
-            (CaseVerdict::Reject, None),
+            (CaseVerdict::Reject, Ok(None)),
             Some(command.reason),
             now,
         )

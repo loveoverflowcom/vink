@@ -8,7 +8,7 @@
 
 use super::ports::{BoundPrincipal, StoreError};
 use super::profile::{AvatarRef, DELETED_AUTHOR_LABEL};
-use super::work_images::{ImageVerifier, RevisionImages};
+use super::work_images::{ImageReadError, ImageVerifier, RevisionImages};
 use crate::domain::ids::{CaseId, EvaluationId, RevisionId, WorkId};
 use crate::domain::moderation::authority::ReviewActor;
 use crate::domain::moderation::case::{CaseRefusal, CaseVerdict, CaseVersion};
@@ -339,10 +339,20 @@ pub struct ConcludeWorkCase {
 /// fn accepts(_: Option<&VerifiedCaseImages>) {}
 /// accepts(None);
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct VerifiedCaseImages(RevisionImages);
 
 impl VerifiedCaseImages {
+    async fn verify(
+        images: RevisionImages,
+        verifier: &impl ImageVerifier,
+    ) -> Result<Self, ImageReadError> {
+        for image in images.readable() {
+            verifier.verify_image(image).await?;
+        }
+        Ok(Self(images))
+    }
+
     pub(crate) fn images(&self) -> &RevisionImages {
         &self.0
     }
@@ -355,8 +365,9 @@ impl VerifiedCaseImages {
 /// revision has no linked images or when the commit step should produce the authoritative refusal
 /// (closed case, expired claim requeue, standing fence or hidden review level).
 /// [`Self::conclude_work_case`] takes the lock order, re-checks authority, version and image links
-/// against `verified_images`, and refuses illustrated approval whenever `verified_images` is
-/// absent or differs from the locked rows.
+/// against the verified images. Even a failed read must reach the locked checks for lost claims,
+/// hidden cases and suspended authors. An error forbids approval, as does missing or mismatched
+/// proof on an illustrated revision.
 pub trait WorkCaseConclusionStore: Send + Sync {
     fn case_images_for_approval(
         &self,
@@ -370,7 +381,7 @@ pub trait WorkCaseConclusionStore: Send + Sync {
         &self,
         reviewer: ReviewActor,
         command: &ConcludeWorkCase,
-        verified_images: Option<&VerifiedCaseImages>,
+        image_check: Result<Option<VerifiedCaseImages>, ImageReadError>,
     ) -> impl std::future::Future<Output = Result<AdminTransition, ModerationActionError>> + Send;
 }
 
@@ -395,7 +406,7 @@ impl<S: WorkCaseConclusionStore> super::Vink<S> {
         {
             return Err(ModerationActionError::ValidationFailed("reason_kind"));
         }
-        let verified = if command.verdict == CaseVerdict::Approve
+        let image_check = if command.verdict == CaseVerdict::Approve
             && let Some(verifier) = images
         {
             match self
@@ -408,21 +419,14 @@ impl<S: WorkCaseConclusionStore> super::Vink<S> {
                 )
                 .await?
             {
-                Some(revision_images) => {
-                    for image in revision_images.readable() {
-                        verifier.verify_image(image).await.map_err(|_| {
-                            ModerationActionError::Conflict("images_not_reviewable")
-                        })?;
-                    }
-                    Some(VerifiedCaseImages(revision_images))
-                }
-                None => None,
+                Some(images) => VerifiedCaseImages::verify(images, verifier).await.map(Some),
+                None => Ok(None),
             }
         } else {
-            None
+            Ok(None)
         };
         self.store()
-            .conclude_work_case(reviewer, &command, verified.as_ref())
+            .conclude_work_case(reviewer, &command, image_check)
             .await
     }
 }

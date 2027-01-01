@@ -447,8 +447,18 @@ async fn conclude_work_case_verifies_images_before_commit_and_keeps_refusals_str
             &self,
             _reviewer: ReviewActor,
             command: &ConcludeWorkCase,
-            verified_images: Option<&VerifiedCaseImages>,
+            image_check: Result<Option<VerifiedCaseImages>, ImageReadError>,
         ) -> Result<AdminTransition, ModerationActionError> {
+            let verified_images = image_check
+                .as_ref()
+                .map_err(|error| {
+                    self.events
+                        .lock()
+                        .unwrap()
+                        .push(format!("refuse:{error:?}"));
+                    ModerationActionError::Conflict("images_not_reviewable")
+                })?
+                .as_ref();
             let count = verified_images.map_or(0, |v| v.images().links().count());
             self.events
                 .lock()
@@ -558,7 +568,7 @@ async fn conclude_work_case_verifies_images_before_commit_and_keeps_refusals_str
         Some(two_images.clone())
     );
 
-    // 2. Both Lost and Unavailable stop before commit and map to `images_not_reviewable`.
+    // 2. Failed verification reaches the locked refusal path without an approval proof.
     for error in [ImageReadError::Lost, ImageReadError::Unavailable] {
         let store = FakeStore::new(Some(two_images.clone()), true);
         let verifier = FakeVerifier {
@@ -589,8 +599,9 @@ async fn conclude_work_case_verifies_images_before_commit_and_keeps_refusals_str
                 "read_images".to_string(),
                 format!("verify:{}", Uuid::from_u128(101)),
                 format!("verify:{}", Uuid::from_u128(102)),
+                format!("refuse:{error:?}"),
             ],
-            "failed image verification must never enter commit"
+            "failed image verification must never supply an approval proof"
         );
     }
 

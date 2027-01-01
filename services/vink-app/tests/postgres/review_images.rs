@@ -598,6 +598,192 @@ async fn current_public_revision(pool: &PgPool, work: Uuid) -> Option<Uuid> {
         .unwrap()
 }
 
+async fn claimed_with_image(host: &Host, pool: &PgPool) -> (Uuid, Uuid, Uuid, String) {
+    let (asset, revision, case, _) = submit_illustrated_case(host, pool, 1, 2, "claim-1489").await;
+    let grant = appoint(pool, OTHER.unwrap()).await;
+    let (status, _, body) = call(
+        &host.app,
+        "POST",
+        &format!("/api/v1/moderation/works/cases/{case}/claim"),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_version": 1})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    (case, revision, grant, asset)
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn stale_or_corrupt_case_never_checks_object_storage(pool: PgPool) {
+    use vink_app::application::moderation::{ModerationActionError, WorkCaseConclusionStore};
+    use vink_app::domain::ids::CaseId;
+    use vink_app::domain::moderation::authority::ReviewActor;
+    use vink_app::domain::moderation::case::CaseVersion;
+
+    let host = host(&pool).await;
+    let (case, revision, _, _) = claimed_with_image(&host, &pool).await;
+    let path = format!("/api/v1/moderation/works/cases/{case}/conclude");
+    let approve = async |app: &Router, version: i64| {
+        call(
+            app,
+            "POST",
+            &path,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version":version, "verdict":"approved"})),
+        )
+        .await
+    };
+    host.store.unreadable.store(1, Ordering::SeqCst);
+    let (status, _, body) = approve(&host.app, 1).await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "case_version_stale", "{body}");
+
+    sqlx::query("UPDATE moderation_cases SET content_digest = repeat('0', 64) WHERE id = $1")
+        .bind(case)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let store = PgStore::new(pool.clone()).with_image_review(true);
+    let snapshot = store
+        .case_images_for_approval(
+            ReviewActor::Moderator(PrincipalId::from_uuid(OTHER.unwrap())),
+            CaseId::from_uuid(case),
+            CaseVersion::new(2).unwrap(),
+            time::OffsetDateTime::now_utc(),
+        )
+        .await;
+    assert_eq!(snapshot, Err(ModerationActionError::Internal));
+    for app in [&host.app, &app_with(&pool, None, None)] {
+        let (status, _, body) = approve(app, 2).await;
+        assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR, "{body}");
+    }
+    assert_eq!(host.store.unreadable.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        decision_history(&pool, revision).await,
+        [(1, "pending".into())]
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn admin_seat_cannot_verify_a_claim_taken_with_a_product_grant(pool: PgPool) {
+    let host = host(&pool).await;
+    let (case, revision, _, _) = claimed_with_image(&host, &pool).await;
+    crate::work_moderation::seat_admin(&pool, OTHER.unwrap()).await;
+    host.store.unreadable.store(1, Ordering::SeqCst);
+    let (status, _, body) = call(
+        &host.app,
+        "POST",
+        &format!("/api/v1/staff/moderation/works/cases/{case}/conclude"),
+        OTHER,
+        Some(STAFF_ORIGIN),
+        Some(json!({"expected_version":2, "verdict":"approved"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "not_authorized", "{body}");
+    assert_eq!(host.store.unreadable.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        decision_history(&pool, revision).await,
+        [(1, "pending".into())]
+    );
+}
+
+async fn approve_during_change(
+    host: &Host,
+    case: Uuid,
+    change: impl Future<Output = ()>,
+) -> (StatusCode, String) {
+    let path = format!("/api/v1/moderation/works/cases/{case}/conclude");
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let ((status, _, body), ()) = tokio::join!(
+        call(
+            &host.app,
+            "POST",
+            &path,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version":2, "verdict":"approved"}))
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            change.await;
+            resume.send(()).unwrap();
+        }
+    );
+    (status, body)
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn changed_image_links_refuse_an_otherwise_verified_approval(pool: PgPool) {
+    let host = host(&pool).await;
+    let before = current_public_revision(&pool, WORK).await;
+    let (case, revision, _, _) = claimed_with_image(&host, &pool).await;
+    let extra = ready(&host, OWNER, WORK, "extra-1489").await;
+    let (status, body) = approve_during_change(&host, case, async {
+        // Simulate a changed set of links without mutating any immutable row.
+        sqlx::query(
+            "INSERT INTO revision_images (work_id, revision_id, image_id, sha256)
+                     SELECT work_id, $1, id, sha256 FROM work_images WHERE id = $2",
+        )
+        .bind(revision)
+        .bind(Uuid::parse_str(&extra).unwrap())
+        .execute(&pool)
+        .await
+        .unwrap();
+    })
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        json(&body)["error"]["code"],
+        "images_not_reviewable",
+        "{body}"
+    );
+    assert_eq!(current_public_revision(&pool, WORK).await, before);
+    assert_eq!(
+        decision_history(&pool, revision).await,
+        [(1, "pending".into())]
+    );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn expiry_during_a_failed_image_read_still_requeues_the_claim(pool: PgPool) {
+    let host = host(&pool).await;
+    let before = current_public_revision(&pool, WORK).await;
+    let (case, revision, grant, asset) = claimed_with_image(&host, &pool).await;
+    let (status, body) = approve_during_change(&host, case, async {
+        sqlx::query(
+            "UPDATE moderation_grants SET expires_at = now() - interval '1 second' WHERE id=$1",
+        )
+        .bind(grant)
+        .execute(&pool)
+        .await
+        .unwrap();
+        host.store.delete(&object_of(&pool, &asset).await).unwrap();
+    })
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "not_authorized", "{body}");
+    let state: (String, i64, Option<Uuid>) =
+        sqlx::query_as("SELECT state, version, claimed_by FROM moderation_cases WHERE id=$1")
+            .bind(case)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(state, ("queued".into(), 3, None));
+    assert_eq!(current_public_revision(&pool, WORK).await, before);
+    assert_eq!(
+        decision_history(&pool, revision).await,
+        [(1, "pending".into())]
+    );
+}
+
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
 async fn direct_use_case_concludes_illustrated_and_rejects_without_storage_or_bytes(pool: PgPool) {
     use time::OffsetDateTime;
@@ -1184,22 +1370,27 @@ async fn product_staff_and_suspended_bot_conclude_policy_with_and_without_image_
     )
     .await
     .unwrap();
-    for (url, actor, origin) in [
-        (format!("{low_product}/conclude"), OTHER, ORIGIN),
-        (format!("{high_staff}/conclude"), Some(admin), STAFF_ORIGIN),
-    ] {
-        let (status, _, body) = call(
-            app_with_files,
-            "POST",
-            &url,
-            actor,
-            Some(origin),
-            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
-        )
-        .await;
-        assert_eq!(status, StatusCode::CONFLICT, "{url}: {body}");
-        assert_eq!(json(&body)["error"]["code"], "author_suspended", "{body}");
+    // Bot snapshots are text-only. Neither route should consult even a failing image store.
+    host.store.unreadable.store(1, Ordering::SeqCst);
+    for app in [app_with_files, &app_without_files] {
+        for (url, actor, origin) in [
+            (format!("{low_product}/conclude"), OTHER, ORIGIN),
+            (format!("{high_staff}/conclude"), Some(admin), STAFF_ORIGIN),
+        ] {
+            let (status, _, body) = call(
+                app,
+                "POST",
+                &url,
+                actor,
+                Some(origin),
+                Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+            )
+            .await;
+            assert_eq!(status, StatusCode::CONFLICT, "{url}: {body}");
+            assert_eq!(json(&body)["error"]["code"], "author_suspended", "{body}");
+        }
     }
+    assert_eq!(host.store.unreadable.load(Ordering::SeqCst), 1);
     assert_eq!(
         decision_history(&pool, low_rev.as_uuid()).await,
         [(1, "pending".into())]
