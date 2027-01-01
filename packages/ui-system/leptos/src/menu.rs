@@ -151,7 +151,9 @@ pub fn Menu<T>(
     /// Key of the checked item; turns the items into a single choice.
     #[prop(optional, into)]
     selected: Option<Signal<String>>,
-    #[prop(optional)] chip: bool,
+    /// Draw the trigger as a filter chip; needs `text` and `selected`.
+    #[prop(optional)]
+    chip: bool,
 ) -> impl IntoView
 where
     T: Clone + Send + Sync + 'static,

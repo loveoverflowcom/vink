@@ -149,8 +149,9 @@ pub fn AuditLogPage() -> impl IntoView {
                     <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
                         <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
                     </div>
+                    // `apply`, not `refresh`: “Hôm nay” is another day after midnight.
                     <IconButton id="audit-reload" icon=IconName::Refresh label="Đọc lại"
-                        state=reload_state on_press=move |()| store.refresh() />
+                        state=reload_state on_press=move |()| store.apply() />
                 </div>
             </header>
 

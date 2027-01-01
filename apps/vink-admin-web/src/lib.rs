@@ -82,12 +82,15 @@ fn MoreFailed(#[prop(into)] failed: Signal<bool>) -> impl IntoView {
             });
         }
     });
+    const MESSAGE: &str = "Chưa tải thêm được. Bấm “Tải thêm” để thử lại.";
     view! {
+        // Always mounted: a status that arrives together with its text may not be read.
+        <p class="vk-ui-visually-hidden" role="status">{move || failed.get().then_some(MESSAGE)}</p>
         <Show when=move || failed.get()>
             <vink_ui::InlineNotice
                 tone=vink_ui::Tone::Error
-                message="Chưa tải thêm được. Bấm “Tải thêm” để thử lại."
-                announce=vink_ui::Announce::Polite
+                message=MESSAGE
+                announce=vink_ui::Announce::Off
             />
         </Show>
     }

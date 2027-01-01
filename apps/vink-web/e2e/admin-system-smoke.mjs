@@ -240,6 +240,18 @@ async function auditCalendar(page, wire, check) {
     check(wire.count('GET', AUDIT) === before && await page.eval(
       "document.activeElement?.id === 'audit-days-until' && document.activeElement.getAttribute('aria-invalid') === 'true'"),
       'a missing local day is rejected in the field without sending an audit request');
+
+    // Another zone stands in for midnight: “Hôm nay” then starts at another instant.
+    const begins = `performance.getEntriesByType('resource').map(entry => new URL(entry.name))
+      .filter(url => url.pathname === '${AUDIT}').at(-1).searchParams.get('from')`;
+    await page.click('#audit-days-today');
+    await page.waitFor(`${auditLoaded} && document.activeElement.id === 'audit-days' && ${begins}`, 'today is read');
+    const today = await page.eval(begins);
+    await zone('America/New_York');
+    await page.click('#audit-reload');
+    await page.waitFor(`${auditLoaded} && ${begins} !== ${JSON.stringify(today)}`, 'Đọc lại works out today again');
+    check(await page.eval("document.activeElement.id === 'audit-reload'"), 'Đọc lại reads today’s day and keeps focus');
+    await page.click('#audit-days');
   } finally {
     await zone('');
   }
@@ -936,10 +948,11 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     const failed = await staff.eval(`(() => {
       const seen = ['#audit-more .vk-ui-notice', '#audit-more-btn'].map((id) => document.querySelector(id).getBoundingClientRect());
       return { top: seen[0].top, bottom: seen[1].bottom, height: innerHeight, focus: document.activeElement?.id,
-        notices: document.querySelectorAll('#audit-results .vk-ui-notice').length };
+        notices: document.querySelectorAll('#audit-results .vk-ui-notice').length,
+        said: document.querySelector('#audit-more > [role=status]').textContent.includes('Chưa tải thêm được') };
     })()`);
     // The page scrolls by whole pixels while the rows have fractions of one.
-    check(failed.top >= 0 && failed.bottom < failed.height + 1 && failed.focus === 'audit-more-btn' && failed.notices === 1,
+    check(failed.top >= 0 && failed.bottom < failed.height + 1 && failed.focus === 'audit-more-btn' && failed.notices === 1 && failed.said,
       'the failed next page is said where the person pressed, and nowhere else ' + JSON.stringify(failed));
     await staff.click('#audit-more-btn');
     await staff.waitFor(`document.querySelectorAll('#audit-list [data-audit-row]').length > 25 && ${auditLoaded}`, 'retry appends');
