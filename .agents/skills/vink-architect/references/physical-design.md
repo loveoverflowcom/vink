@@ -85,6 +85,14 @@ Further judgment calls:
   [`levels` test](../../../../services/vink-app/src/persistence/levels.rs) lists what a module may take from
   Discussion. Rejected: keeping them in `postgres.rs`, which also owns drafts and so needs `principal` and
   `work_images`, and folding in the analytics, rating and recovery transactions, whose bounds or error types differ.
+- **Work commands in App persistence** stand on four lower owners and do not name each other for them (#1488):
+  [`work_state`](../../../../services/vink-app/src/persistence/work_state.rs) reads a work's paired facts,
+  [`moderation_directory`](../../../../services/vink-app/src/persistence/moderation_directory.rs) reads and locks
+  review authority, [`principal`](../../../../services/vink-app/src/persistence/principal.rs) fences standing, and
+  [`moderation_write`](../../../../services/vink-app/src/persistence/moderation_write.rs) holds the lock order with
+  every locked read and write of a decision or case. Each command still opens and commits its own transaction.
+  Rejected: one module for publication and moderation, which every caller of a lock would then depend on, and a
+  trait between them, since nothing varies. The `levels` test also lists the three groups that still name each other.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

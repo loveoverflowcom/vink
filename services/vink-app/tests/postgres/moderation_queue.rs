@@ -2,7 +2,7 @@
 use super::*;
 use vink_app::domain::moderation::authority::ReviewActor;
 use vink_app::domain::moderation::authority::{ReviewCapability, ReviewTarget};
-use vink_app::persistence::{appeals, moderation};
+use vink_app::persistence::{appeals, moderation, moderation_directory};
 
 const WORKS: &str = "/api/v1/moderation/works/queue/page";
 const APPEALS: &str = "/api/v1/staff/moderation/appeals/page";
@@ -103,7 +103,7 @@ async fn moderation_queue_pages_filter_before_limit_and_recheck_live_authority(p
     // Same domain oracle as commands, evaluated independently against every target.
     let mut conn = pool.acquire().await.unwrap();
     let now = time::OffsetDateTime::now_utc();
-    let d = moderation::load_moderation_directory(&mut conn, now)
+    let d = moderation_directory::load_moderation_directory(&mut conn, now)
         .await
         .unwrap();
     drop(conn);

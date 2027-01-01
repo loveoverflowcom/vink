@@ -1,10 +1,10 @@
 //! Current identity of the people named by a Staff read. One statement serves a whole page.
-use crate::persistence::error::classify;
 use std::collections::HashMap;
 
 use sqlx::{PgConnection, query_as};
 use uuid::Uuid;
 
+use super::error::classify;
 use crate::application::moderation::StaffPerson;
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
@@ -39,7 +39,7 @@ impl People {
 }
 
 /// Call inside the transaction that admitted the Admin and read the rows, never from Product.
-pub(crate) async fn load(
+pub(super) async fn load(
     conn: &mut PgConnection,
     ids: impl IntoIterator<Item = Option<Uuid>>,
 ) -> Result<People, StoreError> {

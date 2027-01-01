@@ -8,7 +8,8 @@ use uuid::Uuid;
 
 use super::PgStore;
 use super::error::{classify, integrity};
-use super::principal::{insert_bound, stored_kind};
+use super::principal::stored_kind;
+use super::provisioning::insert_bound;
 use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::application::profile::{OwnProfile, ProfileError, SaveAvatar, SaveProfile};
 use crate::domain::ids::PrincipalId;

@@ -1,34 +1,19 @@
-//! Subject → principal bindings and principal suspensions (D-05/S-03 spike).
+//! The standing fence of every protected write, and the suspensions it reads (D-05/S-03 spike).
+//!
+//! Below every domain that writes as a principal: it names only [`super::error`] and
+//! [`super::notification`]. Bindings and first sign-in are in [`super::provisioning`].
 
 use sqlx::postgres::PgPool;
 use sqlx::{PgConnection, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::PgStore;
 use super::error::{classify, integrity};
-use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
+use crate::application::ports::StoreError;
 use crate::domain::ids::PrincipalId;
 use crate::domain::moderation::ApprovalHold;
 use crate::domain::notification::principal_standing_changed;
-use crate::domain::principal::{PenName, PrincipalKind, Standing, SubjectKey, SuspensionReason};
-
-const BOUND: &str = "SELECT b.principal_id,
-        (EXISTS (SELECT 1 FROM principal_suspensions s
-                 WHERE s.principal_id = b.principal_id AND s.lifted_at IS NULL)
-         OR EXISTS (SELECT 1 FROM account_deletions d WHERE d.principal_id = b.principal_id)) AS suspended
-   FROM principal_bindings b WHERE b.authority = $1 AND b.subject_id = $2";
-
-fn bound(row: &sqlx::postgres::PgRow) -> Result<BoundPrincipal, sqlx::Error> {
-    Ok(BoundPrincipal {
-        principal: PrincipalId::from_uuid(row.try_get("principal_id")?),
-        standing: if row.try_get("suspended")? {
-            Standing::Suspended
-        } else {
-            Standing::Active
-        },
-    })
-}
+use crate::domain::principal::{PrincipalKind, Standing, SuspensionReason};
 
 /// The standing fence of a write transaction. Locks the actor's principal row FOR UPDATE, which
 /// conflicts with the FOR KEY SHARE lock that inserting a suspension takes through
@@ -146,118 +131,6 @@ pub(super) async fn require_active_reviewer(
         locked_standing(conn, bot).await?
     };
     Ok(ApprovalHold::of(PrincipalKind::Bot, standing))
-}
-
-/// Inserts the principal, its binding, handle and profile. `false`: another transaction bound
-/// the subject first (`ON CONFLICT DO NOTHING` waited for it); the caller must roll back, which
-/// leaves no orphan principal.
-pub(super) async fn insert_bound(
-    tx: &mut Transaction<'_, Postgres>,
-    subject: &SubjectKey,
-    candidate: PrincipalId,
-    pen_name: &PenName,
-    kind: PrincipalKind,
-) -> Result<bool, StoreError> {
-    // A member relies on the column default, so this writer also runs on the schema before kinds.
-    let insert = match kind {
-        PrincipalKind::Member => "INSERT INTO principals (id, display_name) VALUES ($1, $2)",
-        PrincipalKind::Bot => {
-            "INSERT INTO principals (id, display_name, kind) VALUES ($1, $2, 'bot')"
-        }
-    };
-    sqlx::query(insert)
-        .bind(candidate.as_uuid())
-        .bind(pen_name.as_str())
-        .execute(&mut **tx)
-        .await
-        .map_err(classify)?;
-    let inserted: Option<Uuid> = sqlx::query_scalar(
-        "INSERT INTO principal_bindings (authority, subject_id, principal_id)
-         VALUES ($1, $2, $3)
-         ON CONFLICT ON CONSTRAINT principal_bindings_pkey DO NOTHING
-         RETURNING principal_id",
-    )
-    .bind(subject.authority())
-    .bind(subject.id())
-    .bind(candidate.as_uuid())
-    .fetch_optional(&mut **tx)
-    .await
-    .map_err(classify)?;
-    if inserted.is_none() {
-        return Ok(false);
-    }
-    super::handle::provision(tx, candidate.as_uuid(), pen_name).await?;
-    Ok(true)
-}
-
-impl PrincipalStore for PgStore {
-    async fn principal_display_name(&self, principal: PrincipalId) -> Result<String, StoreError> {
-        sqlx::query_scalar("SELECT display_name FROM principals WHERE id = $1")
-            .bind(principal.as_uuid())
-            .fetch_optional(self.pool())
-            .await
-            .map_err(classify)?
-            .ok_or(StoreError::UnknownPrincipal)
-    }
-
-    async fn principal_for_subject(
-        &self,
-        subject: &SubjectKey,
-    ) -> Result<Option<BoundPrincipal>, StoreError> {
-        let row = sqlx::query(BOUND)
-            .bind(subject.authority())
-            .bind(subject.id())
-            .fetch_optional(self.pool())
-            .await
-            .map_err(classify)?;
-        row.as_ref().map(bound).transpose().map_err(classify)
-    }
-
-    /// One transaction for the whole account of a member. The loser of a concurrent first request
-    /// rolls back and reads the winner's binding. A `vink-automation` subject is refused by the
-    /// schema: only [`super::bot::create`] makes a bot.
-    async fn provision_principal(
-        &self,
-        subject: &SubjectKey,
-        candidate: PrincipalId,
-        pen_name: &PenName,
-    ) -> Result<Provisioned, StoreError> {
-        let mut tx = self.pool().begin().await.map_err(classify)?;
-        if subject.authority() == super::account_deletion::NATIVE_AUTHORITY {
-            super::account_deletion::lock_subject(&mut tx, subject.id()).await?;
-            if let Ok(id) = Uuid::parse_str(subject.id()) {
-                let retired: bool = sqlx::query_scalar(
-                    "SELECT EXISTS (SELECT 1 FROM account_deletions WHERE account_id = $1)",
-                )
-                .bind(id)
-                .fetch_one(&mut *tx)
-                .await
-                .map_err(classify)?;
-                if retired {
-                    return Err(StoreError::PrincipalSuspended);
-                }
-            }
-        }
-        if insert_bound(&mut tx, subject, candidate, pen_name, PrincipalKind::Member).await? {
-            tx.commit().await.map_err(classify)?;
-            return Ok(Provisioned {
-                bound: BoundPrincipal {
-                    principal: candidate,
-                    standing: Standing::Active,
-                },
-                created: true,
-            });
-        }
-        tx.rollback().await.map_err(classify)?;
-        let existing = self
-            .principal_for_subject(subject)
-            .await?
-            .ok_or_else(|| integrity("binding vanished after conflict", candidate))?;
-        Ok(Provisioned {
-            bound: existing,
-            created: false,
-        })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

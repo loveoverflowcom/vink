@@ -113,16 +113,3 @@ pub(in crate::persistence) async fn erase_owned_work_content(
     }
     Ok(())
 }
-
-pub(in crate::persistence) async fn terminal_work(
-    conn: &mut PgConnection,
-    work: WorkId,
-) -> Result<bool, StoreError> {
-    query_scalar(
-        "SELECT EXISTS (SELECT 1 FROM work_publications WHERE work_id = $1 AND lifecycle <> 'active')",
-    )
-    .bind(work.as_uuid())
-    .fetch_one(&mut *conn)
-    .await
-    .map_err(classify)
-}

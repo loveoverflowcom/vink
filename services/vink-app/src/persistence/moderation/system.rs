@@ -3,12 +3,13 @@ use sqlx::{PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::people::{self, People};
-use super::{admin_read_snapshot, load_automation};
+use super::admin_read_snapshot;
 use crate::application::moderation::ModerationActionError;
 use crate::domain::ids::PrincipalId;
 use crate::domain::moderation::automation::Automation;
 use crate::domain::moderation::system_audit::{AuditPosition, AuditQuery};
+use crate::persistence::moderation_write::load_automation;
+use crate::persistence::people::{self, People};
 
 #[derive(sqlx::FromRow)]
 pub struct AuditRecord {

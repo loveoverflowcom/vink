@@ -125,7 +125,7 @@ pub(super) async fn resolve_for_staff_admin(
             .acquire()
             .await
             .map_err(|_| ApiError::DependencyUnavailable)?;
-        crate::persistence::moderation::admin_seat_now(
+        crate::persistence::moderation_directory::admin_seat_now(
             &mut conn,
             actor,
             time::OffsetDateTime::now_utc(),

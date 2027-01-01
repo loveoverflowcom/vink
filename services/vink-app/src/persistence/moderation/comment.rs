@@ -3,13 +3,15 @@ use sqlx::{PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{people, post_review_denied, review_directory};
+use super::post_review_denied;
 use crate::application::moderation::{ModerationActionError as Error, StaffPerson};
 use crate::domain::discussion::body::CommentFormat;
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
 use crate::domain::moderation::authority::{ReviewActor, ReviewTarget};
 use crate::persistence::discussion::stored_format;
 use crate::persistence::error::{classify, integrity};
+use crate::persistence::moderation_directory::review_directory;
+use crate::persistence::people;
 use crate::persistence::snapshot::read_snapshot;
 
 /// Comment `$1` while it is public or hidden after publication, under a readable work. Pending,

@@ -3,7 +3,6 @@ use sqlx::{PgConnection, PgPool, query_as, query_scalar};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::people::{self, People};
 use super::{admin_read_snapshot, staff};
 use crate::application::moderation::{ModerationActionError as Error, StaffPerson, WorkCorrection};
 use crate::application::ports::StoreError;
@@ -17,7 +16,8 @@ use crate::persistence::moderation_write::{
     DecisionSource, apply_pointer_effect, close_stale_work_cases, lock_work, sync_job_states,
     write_decision, write_publication_pointers,
 };
-use crate::persistence::{abuse, appeals, publication};
+use crate::persistence::people::{self, People};
+use crate::persistence::{abuse, appeals, work_state};
 
 #[derive(sqlx::FromRow)]
 pub struct HistoryEvent {
@@ -180,7 +180,7 @@ pub async fn correct_work(
     }
 
     let (publication, moderation, _) =
-        publication::load_paired_state(&mut tx, owner, correction.work).await?;
+        work_state::load_paired_state(&mut tx, owner, correction.work).await?;
     let digest = moderation
         .revision_decision(correction.revision)
         .ok_or_else(|| integrity("correction revision missing", correction.revision))?

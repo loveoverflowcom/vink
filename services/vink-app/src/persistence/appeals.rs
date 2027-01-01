@@ -7,13 +7,17 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::error::{classify, integrity};
-use super::moderation::{load_moderation_directory, lock_admin_seat, people};
+use super::moderation_directory::{
+    load_moderation_directory, load_queue_directory, lock_admin_seat,
+};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, lock_work, sync_job_states, write_decision,
     write_publication_pointers,
 };
+use super::people;
 use super::principal::{require_active, require_active_reviewer};
-use super::snapshot::read_snapshot;
+use super::snapshot::{queue_snapshot, read_snapshot};
+use super::work_state::{load_paired_state, terminal_work};
 use crate::application::moderation::{ModerationActionError as Error, StaffPerson};
 use crate::application::ports::StoreError;
 use crate::domain::document::DocumentData;
@@ -227,10 +231,10 @@ pub async fn file(
     {
         return Err(Error::Forbidden("bot_cannot_appeal"));
     }
-    if super::publication::terminal_work(&mut tx, work).await? {
+    if terminal_work(&mut tx, work).await? {
         return Err(Error::NotFound);
     }
-    let (p, m, _) = super::publication::load_paired_state(&mut tx, owner, work).await?;
+    let (p, m, _) = load_paired_state(&mut tx, owner, work).await?;
     let current = current(&p, &m, revision)?;
     let ReviewSubject::WorkRevision { digest, .. } = &current.subject else {
         return Err(Error::Internal);
@@ -306,7 +310,7 @@ pub async fn conclude(
     if decision != expected {
         return Err(Error::Conflict("stale_decision"));
     }
-    let (p, m, _) = super::publication::load_paired_state(&mut tx, owner, work).await?;
+    let (p, m, _) = load_paired_state(&mut tx, owner, work).await?;
     let current = current(&p, &m, revision)?;
     let directory = load_moderation_directory(&mut tx, OffsetDateTime::now_utc()).await?;
     let (next, conclusion) = appeals
@@ -404,12 +408,12 @@ pub async fn list_open(
     actor: PrincipalId,
     page: &crate::domain::moderation_queue::QueueQuery,
 ) -> Result<Vec<StaffAppeal>, Error> {
-    let mut tx = super::moderation::queue_snapshot(pool).await?;
+    let mut tx = queue_snapshot(pool).await?;
     let now = query_scalar("SELECT transaction_timestamp()")
         .fetch_one(&mut *tx)
         .await
         .map_err(classify)?;
-    super::moderation::load_queue_directory(&mut tx, actor)
+    load_queue_directory(&mut tx, actor)
         .await?
         .require_admin(actor, now)
         .map_err(|e| Error::Forbidden(e.as_str()))?;

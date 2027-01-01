@@ -1,6 +1,6 @@
 use super::*;
 use vink_app::domain::moderation::authority::{ModerationDirectory, ReviewCapability};
-use vink_app::persistence::moderation::load_moderation_directory;
+use vink_app::persistence::moderation_directory::load_moderation_directory;
 
 /// The session projection is navigation data. Public responses expose only the
 /// writer's current badge, including when a different principal reviewed the comment.
