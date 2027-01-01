@@ -25,13 +25,12 @@
 //! **Privacy.** Events hold identifiers, versions, codes and booleans. Logs and errors from here
 //! carry codes and counts, never an envelope, a body, an address or a reason.
 
+use super::error::{classify, integrity};
 use sqlx::postgres::PgPool;
 use sqlx::{PgConnection, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::discussion::integrity;
-use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::discussion::outbox::{
     ClaimDecision, ClaimGeneration, DeliveryFacts, DeliveryState, OutboxPolicy, Requeue,

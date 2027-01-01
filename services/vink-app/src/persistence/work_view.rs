@@ -27,7 +27,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::postgres::{classify, integrity};
+use super::error::{classify, integrity};
 use crate::application::ports::{StoreError, ViewPrune, ViewWrite, WorkViewStore};
 use crate::domain::ids::{PrincipalId, RevisionId, WorkId};
 use crate::domain::work_view::{

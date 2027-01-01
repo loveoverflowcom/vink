@@ -7,7 +7,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::postgres::classify;
+use super::error::{classify, integrity};
 use super::principal::{insert_bound, stored_kind};
 use crate::application::ports::{BoundPrincipal, PrincipalStore, Provisioned, StoreError};
 use crate::application::profile::{OwnProfile, ProfileError, SaveAvatar, SaveProfile};
@@ -38,7 +38,7 @@ pub async fn create(
     let bound = store
         .principal_for_subject(&subject)
         .await?
-        .ok_or_else(|| StoreError::Integrity("binding vanished after conflict".into()))?;
+        .ok_or_else(|| integrity("binding vanished after conflict", candidate))?;
     Ok(Provisioned {
         bound,
         created: false,

@@ -1,4 +1,5 @@
 //! Current identity of the people named by a Staff read. One statement serves a whole page.
+use crate::persistence::error::classify;
 use std::collections::HashMap;
 
 use sqlx::{PgConnection, query_as};
@@ -7,7 +8,6 @@ use uuid::Uuid;
 use crate::application::moderation::StaffPerson;
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
-use crate::persistence::postgres::classify;
 
 /// The standing a Staff read shows for principal `p`: `deleted`, `suspended` or `active`.
 macro_rules! standing_sql {

@@ -14,8 +14,8 @@ use sqlx::postgres::PgConnection;
 use uuid::Uuid;
 
 use super::super::PgStore;
-use super::super::discussion::{integrity, read_snapshot};
-use super::super::postgres::classify;
+use super::super::error::{classify, integrity};
+use super::super::snapshot::read_snapshot;
 use super::catalog::stored_label;
 use super::{TagRow, catalog_rows, facet_name, slug_kind};
 use crate::application::ports::{

@@ -752,7 +752,8 @@ async fn comment_text_never_reaches_debug_logs_traces_errors_or_audit(pool: PgPo
     assert!(
         lines
             .iter()
-            .any(|line| line.contains("discussion integrity error")),
+            .any(|line| line.contains("stored data integrity error")
+                && line.contains("source=discussion.rs:")),
         "expected 500 integrity error log to be captured: {lines:?}"
     );
     assert!(

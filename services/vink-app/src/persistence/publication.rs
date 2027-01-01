@@ -9,13 +9,14 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::appeals::{self, AppealRecord};
-use super::discussion::read_snapshot;
+use super::error::{classify, integrity};
 use super::moderation_write::{
     DecisionSource, apply_pointer_effect, open_work_case, write_decision,
 };
 use super::notification_reads::{VersionedWorkDecision, author_work_decisions};
-use super::postgres::{PgStore, classify, integrity};
+use super::postgres::PgStore;
 use super::principal::{locked_standing, locked_standing_and_kind};
+use super::snapshot::read_snapshot;
 use super::taxonomy::{SnapshotCapture, capture_metadata_snapshot};
 use crate::application::moderation::{
     ModerationPlanError, plan_author_publication, plan_author_publication_with_level,

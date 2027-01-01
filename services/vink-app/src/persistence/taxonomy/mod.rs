@@ -32,11 +32,10 @@
 //! cycle. The schema makes every catalog writer step the single `tag_catalog` row, which also
 //! serializes direct SQL behind the same row.
 
+use super::error::{classify, integrity};
 use sqlx::postgres::PgConnection;
 use uuid::Uuid;
 
-use super::discussion::integrity;
-use super::postgres::classify;
 use crate::application::ports::StoreError;
 use crate::domain::ids::TagId;
 use crate::domain::taxonomy::{

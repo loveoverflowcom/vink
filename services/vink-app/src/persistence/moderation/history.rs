@@ -12,11 +12,11 @@ use crate::domain::moderation::{
     AdminAuthority, AdminDecision, AdminOutcome, DecisionVersion, ModerationError,
 };
 use crate::domain::publication::PointerEffect;
+use crate::persistence::error::{classify, integrity};
 use crate::persistence::moderation_write::{
     DecisionSource, apply_pointer_effect, close_stale_work_cases, lock_work, sync_job_states,
     write_decision, write_publication_pointers,
 };
-use crate::persistence::postgres::{classify, integrity};
 use crate::persistence::{abuse, appeals, publication};
 
 #[derive(sqlx::FromRow)]

@@ -77,6 +77,17 @@ pub enum StoreError {
     Integrity(String),
 }
 
+impl StoreError {
+    /// The error for a caller's own log line. Persistence logs the detail of an integrity error
+    /// once, with its source; a caller that repeats it turns one fault into two reports.
+    pub fn for_log(&self) -> String {
+        match self {
+            Self::Integrity(_) => "storage integrity error".to_owned(),
+            other => other.to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SaveOutcome {
     Saved {

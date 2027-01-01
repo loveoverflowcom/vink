@@ -44,8 +44,8 @@ use sqlx::{PgConnection, Postgres, Row, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::discussion::{integrity, review_code, state};
-use super::postgres::classify;
+use super::discussion::{review_code, state};
+use super::error::{classify, integrity};
 use crate::application::ports::StoreError;
 use crate::domain::discussion::admission::{AdmissionDecision, InitialReview, Standing};
 use crate::domain::discussion::lifecycle::ModerationVersion;
@@ -473,8 +473,9 @@ async fn finalize_dead(
             result,
             HandlerResult::Applied | HandlerResult::AlreadyApplied | HandlerResult::Fail(_)
         ) {
-            return Err(StoreError::Integrity(
-                "post-review finalization left unresolved without quarantine".into(),
+            return Err(integrity(
+                "post-review finalization left unresolved without quarantine",
+                event.id,
             ));
         }
     }

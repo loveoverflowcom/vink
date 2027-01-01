@@ -43,8 +43,9 @@ use uuid::Uuid;
 
 use super::PgStore;
 use super::author_works::{AUTHOR_METRICS_SQL, ViewRow, view_count};
-use super::discussion::{integrity, read_snapshot};
-use super::postgres::{classify, content, parse_account_kind};
+use super::error::{classify, integrity};
+use super::postgres::{content, parse_account_kind};
+use super::snapshot::read_snapshot;
 use super::taxonomy::{
     SlotRow, public_overrides, resolution_catalog, slug_facts_of, tags_from_slots,
 };

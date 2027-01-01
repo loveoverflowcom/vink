@@ -209,7 +209,7 @@ impl EvaluationWorker {
                     }
                 }
                 Err(error) => {
-                    tracing::error!(%error, "evaluation worker pass error");
+                    tracing::error!(error = %error.for_log(), "evaluation worker pass error");
                     tokio::select! {
                         _ = tokio::time::sleep(self.settings.poll_max) => {}
                         _ = stopped.changed() => {}

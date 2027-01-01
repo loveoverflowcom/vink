@@ -5,7 +5,12 @@ mod reads;
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
-use super::{PgStore, moderation_write::lock_work, postgres::classify, principal::require_active};
+use super::{
+    PgStore,
+    error::{classify, integrity},
+    moderation_write::lock_work,
+    principal::require_active,
+};
 use crate::{
     application::{collections::*, ports::StoreError},
     domain::{
@@ -26,8 +31,9 @@ struct CollectionRow {
     audience: String,
 }
 
+#[track_caller]
 fn invalid_row() -> StoreError {
-    StoreError::Integrity("invalid collection state".into())
+    integrity("collection state", "invalid")
 }
 
 impl CollectionRow {

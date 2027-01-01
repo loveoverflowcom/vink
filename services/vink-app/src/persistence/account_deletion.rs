@@ -5,7 +5,12 @@ use sqlx::{PgConnection, Postgres, Transaction};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::{PgStore, moderation_write, postgres::classify, principal::locked_standing};
+use super::{
+    PgStore,
+    error::{classify, integrity},
+    moderation_write,
+    principal::locked_standing,
+};
 use crate::application::account::AccountDeletion;
 use crate::application::ports::StoreError;
 use crate::application::social_retirement::{SocialRetirement, SocialRetirementError};
@@ -114,8 +119,9 @@ impl PgStore {
                 let evidence = restored
                     .map(|received| {
                         received.get(&work).copied().ok_or_else(|| {
-                            StoreError::Integrity(
-                                "restore export lacks a work retirement for this account".into(),
+                            integrity(
+                                "restore export lacks a work retirement for this account",
+                                work,
                             )
                         })
                     })

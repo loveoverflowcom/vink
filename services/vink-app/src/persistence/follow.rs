@@ -23,10 +23,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::PgStore;
-use super::discussion::{integrity, read_snapshot};
+use super::error::{classify, integrity};
 use super::handle::ready;
-use super::postgres::{classify, parse_account_kind};
+use super::postgres::parse_account_kind;
 use super::principal::require_active;
+use super::snapshot::read_snapshot;
 use crate::application::follow::{
     FollowError, FollowObserved, FollowReceiptView, FollowToken, MembershipBatch, MembershipItem,
     OwnRelationshipList, OwnRelationshipPerson, OwnRelationshipsSummary, PublicRelationshipList,
@@ -477,8 +478,9 @@ pub async fn followed_in_tx(
     candidates: &[PrincipalId],
 ) -> Result<BTreeSet<PrincipalId>, StoreError> {
     if candidates.len() > MAX_STORE_MEMBERSHIP_CANDIDATES {
-        return Err(StoreError::Integrity(
-            "membership candidate batch exceeds limit".into(),
+        return Err(integrity(
+            "membership candidate batch exceeds limit",
+            candidates.len(),
         ));
     }
     if candidates.is_empty() {

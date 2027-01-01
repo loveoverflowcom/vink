@@ -13,8 +13,8 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::super::PgStore;
-use super::super::discussion::{integrity, read_snapshot};
-use super::super::postgres::classify;
+use super::super::error::{classify, integrity};
+use super::super::snapshot::read_snapshot;
 use super::{TagRow, exact, facet_name, slug_kind, slug_kind_name, status_columns};
 use crate::application::catalog::{CatalogOperation, CuratorAuthority};
 use crate::application::ports::{

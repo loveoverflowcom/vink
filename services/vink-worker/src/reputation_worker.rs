@@ -88,7 +88,9 @@ impl ReputationWorker {
                         purged_periods = report.purged_periods,
                         "reputation statistics refreshed"
                     ),
-                    Err(error) => tracing::error!(%error, "reputation statistics refresh failed"),
+                    Err(error) => {
+                        tracing::error!(error = %error.for_log(), "reputation statistics refresh failed")
+                    }
                     _ => {}
                 }
                 refresh_at = tokio::time::Instant::now() + Duration::from_secs(30);
@@ -109,7 +111,7 @@ impl ReputationWorker {
                     Some(wait)
                 }
                 Err(error) => {
-                    tracing::error!(%error, "reputation consumer pass error");
+                    tracing::error!(error = %error.for_log(), "reputation consumer pass error");
                     Some(self.settings.poll_max)
                 }
             };

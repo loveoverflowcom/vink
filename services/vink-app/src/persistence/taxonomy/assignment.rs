@@ -18,9 +18,9 @@ use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 use super::super::PgStore;
-use super::super::discussion::{integrity, read_snapshot};
-use super::super::postgres::classify;
+use super::super::error::{classify, integrity};
 use super::super::principal::locked_standing;
+use super::super::snapshot::read_snapshot;
 use super::{SlotRow, TagRow, catalog_rows, facet_name, ids_of, tags_from_slots};
 use crate::application::ports::{
     PublicTagFacts, PublicTagStore, StoreError, StoredWorkTags, WorkTagStore,

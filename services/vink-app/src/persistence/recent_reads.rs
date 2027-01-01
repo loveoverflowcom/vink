@@ -1,8 +1,9 @@
 use super::{
     PgStore,
-    discussion::read_snapshot,
-    postgres::{classify, decorative_excerpt, parse_account_kind},
+    error::classify,
+    postgres::{decorative_excerpt, parse_account_kind},
     saved_works::{command_access, require_live_owner},
+    snapshot::read_snapshot,
 };
 use crate::{
     application::{

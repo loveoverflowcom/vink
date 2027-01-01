@@ -8,8 +8,9 @@ use crate::application::moderation::{ModerationActionError as Error, StaffPerson
 use crate::domain::discussion::body::CommentFormat;
 use crate::domain::ids::{CommentId, PrincipalId, WorkId};
 use crate::domain::moderation::authority::{ReviewActor, ReviewTarget};
-use crate::persistence::discussion::{read_snapshot, stored_format};
-use crate::persistence::postgres::{classify, integrity};
+use crate::persistence::discussion::stored_format;
+use crate::persistence::error::{classify, integrity};
+use crate::persistence::snapshot::read_snapshot;
 
 /// Comment `$1` while it is public or hidden after publication, under a readable work. Pending,
 /// rejected and removed comments never match. `post_review_version` and the Staff read share it,

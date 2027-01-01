@@ -3,13 +3,14 @@ use sqlx::types::Json;
 use sqlx::{PgConnection, Postgres, Transaction};
 use uuid::Uuid;
 
+use super::error::integrity;
 use super::{
     PgStore,
     discovery::{CardRow, project_cards},
-    discussion::read_snapshot,
+    error::classify,
     handle::ready,
-    postgres::classify,
     principal::require_active,
+    snapshot::read_snapshot,
 };
 use crate::application::discovery::summaries;
 use crate::application::handle::{AuthorRef, Resolution};
@@ -235,13 +236,12 @@ impl PgStore {
                 tx.commit().await.map_err(classify)?;
                 Some(BotSubmissionCounts {
                     new_works_remaining_today: u32::from(!quota.used_today),
-                    pending_reviews: u32::try_from(quota.pending).map_err(|_| {
-                        super::postgres::integrity("bot pending reviews", quota.pending)
-                    })?,
+                    pending_reviews: u32::try_from(quota.pending)
+                        .map_err(|_| integrity("bot pending reviews", quota.pending))?,
                     max_pending_reviews: BotSubmissionQuota::MAX_PENDING,
                 })
             }
-            None => return Err(super::postgres::integrity("stored principal kind", kind)),
+            None => return Err(integrity("stored principal kind", kind)),
         };
         Ok(AccountIdentity {
             bot_submissions,

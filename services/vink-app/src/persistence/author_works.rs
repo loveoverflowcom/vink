@@ -5,15 +5,16 @@
 //! unavailable.
 use super::{
     PgStore,
-    discussion::read_snapshot,
-    postgres::{classify, integrity, label, title},
+    error::{classify, integrity},
+    postgres::{decorative_excerpt, label, title},
+    snapshot::read_snapshot,
 };
 use crate::application::{
     author_works::{AuthorTabCounts, AuthorWorkSummary, CurrentPublicSummary, PublicationSummary},
     ports::{AuthorWorkStore, StoreError},
 };
 use crate::domain::{
-    document::{DocumentData, public_excerpt},
+    document::DocumentData,
     draft::DraftVersion,
     draft_query::{AuthorWorkStatus, DeskTab, DraftPosition, DraftSearch, DraftSort},
     ids::{PrincipalId, RevisionId, WorkId},
@@ -253,8 +254,7 @@ impl Row {
         let excerpt = self
             .draft_document
             .clone()
-            .and_then(|document| super::postgres::content(document, &self.title).ok())
-            .and_then(|content| public_excerpt(&content));
+            .and_then(|document| decorative_excerpt(document, &self.title));
         let consistent = self.pointer_revision_id == self.public_revision_id
             && (self.public_revision_id.is_none()
                 || (self.audience.as_deref() == Some("public")

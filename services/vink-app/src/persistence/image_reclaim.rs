@@ -16,7 +16,7 @@ use sqlx::{PgConnection, PgPool};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::postgres::{classify, integrity};
+use super::error::{classify, integrity};
 use super::work_images::{count, digest};
 use crate::application::ports::StoreError;
 use crate::domain::document::{Document, DocumentData};
