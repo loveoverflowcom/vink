@@ -442,7 +442,10 @@ a {
 #account-deletion-dialog .vk-ui-dialog__context { color: var(--vk-on-surface); }
 #account-deletion-dialog .vk-ui-dialog__actions { padding-block-start: 0; }
 /* The two method labels line up with the fields; every other action fills the card. */
-#account-deletion-dialog .vk-deletion-methods { margin-inline-start: calc(-1 * var(--vk-space-3)); }
+#account-deletion-dialog .vk-deletion-methods {
+  /* The mobile gutter stays in px even when text and spacing double. */
+  margin-inline-start: max(calc(-1 * var(--vk-space-3)), calc(var(--vk-size-focus-ring) + var(--vk-size-focus-offset) - var(--vk-overlay-gutter)));
+}
 #account-deletion-dialog :is(form, .vk-ui-dialog__actions) .vk-ui-action:has(> .vk-ui-button) {
   flex: 1 1 100%;
   min-inline-size: 0;
