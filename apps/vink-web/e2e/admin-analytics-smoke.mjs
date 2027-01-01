@@ -296,30 +296,76 @@ async function waitOn(page, expression, what, timeout) {
 const SETTLED = "document.getElementById('analytics-period-facts')?.dataset.reading === 'false'";
 const shown = (period) => `${SETTLED} && document.getElementById('analytics-blocks')?.dataset.period === '${period}'`;
 
+/** The page shows one tab of blocks at a time. */
+const TAB_BLOCKS = {
+  works: ['analytics-views', 'analytics-content'], community: ['analytics-responses', 'analytics-members'], search: ['analytics-search'],
+};
+const TABS = Object.keys(TAB_BLOCKS);
+async function openTab(page, tab) {
+  await page.click(`#analytics-tab-${tab}`);
+  await waitOn(page, `document.getElementById('analytics-tab-${tab}')?.getAttribute('aria-selected') === 'true' &&
+    document.getElementById('analytics-panel')?.getAttribute('aria-labelledby') === 'analytics-tab-${tab}'`, `tab ${tab}`);
+}
+/** `read` on each tab in turn, leaving the first open; once when one notice replaces the tabs. */
+async function everyTab(page, read) {
+  if (!(await page.eval("Boolean(document.getElementById('analytics-tabs'))"))) return [await read()];
+  const seen = [];
+  for (const tab of TABS) {
+    await openTab(page, tab);
+    seen.push(await read(tab));
+  }
+  await openTab(page, TABS[0]);
+  return seen;
+}
+
 // #1032: a Top table with rows is a <table>, without rows a tile; both carry the state and the
-// number of rows drawn.
-const tiles = (page) => page.eval(`Object.fromEntries([...document.querySelectorAll('#analytics-blocks .vk-admin-metric, table#analytics-responses-top-endorsed, table#analytics-responses-top-commented')].map((tile) => [tile.id, {
-  state: tile.dataset.state ?? null, value: tile.dataset.value ?? null,
-  rows: tile.dataset.rows === undefined ? null : Number(tile.dataset.rows),
-  numerator: tile.dataset.numerator ?? null, denominator: tile.dataset.denominator ?? null,
-  value_text: tile.querySelector('.vk-admin-metric__value')?.textContent.trim() ?? '',
-  kind: tile.querySelector('.vk-admin-metric__value')?.dataset.kind ?? null,
-  change: tile.querySelector('.vk-admin-metric__change')?.textContent.trim() ?? null,
-  notes: [...tile.querySelectorAll('.vk-admin-metric__note')].map((n) => n.textContent.trim()),
-}]))`);
+// number of rows drawn. `said` is what the number's block says for all its numbers, then its own
+// notes. `off` names each block whose numbers are replaced by one reason, its own or its tab's.
+const tiles = async (page) => {
+  const seen = await everyTab(page, async (tab) => ({ tab, ...await page.eval(`({
+    notice: document.getElementById('analytics-off')?.dataset.reason ?? null,
+    off: Object.fromEntries([...document.querySelectorAll('#analytics-blocks [data-off]')].map((block) => [block.id, block.dataset.off])),
+    tiles: Object.fromEntries([...document.querySelectorAll('#analytics-blocks .vk-admin-metric, table#analytics-responses-top-endorsed, table#analytics-responses-top-commented')].map((tile) => {
+      const text = (nodes) => [...nodes].map((n) => n.textContent.trim());
+      const notes = text(tile.tagName === 'TABLE' ? tile.parentElement.querySelectorAll(':scope > p') : tile.querySelectorAll('.vk-admin-metric__note'));
+      return [tile.id, {
+        state: tile.dataset.state ?? null, value: tile.dataset.value ?? null,
+        rows: tile.dataset.rows === undefined ? null : Number(tile.dataset.rows),
+        numerator: tile.dataset.numerator ?? null, denominator: tile.dataset.denominator ?? null,
+        value_text: tile.querySelector('.vk-admin-metric__value')?.textContent.trim() ?? '',
+        kind: tile.querySelector('.vk-admin-metric__value')?.dataset.kind ?? null,
+        change: tile.querySelector('.vk-admin-metric__change')?.textContent.trim() ?? null,
+        notes, said: [...text(tile.closest('section').querySelectorAll('.vk-admin-analytics__fresh > p')), ...notes],
+      }];
+    })),
+  })`) }));
+  for (const one of seen) {
+    if (one.notice) for (const block of one.tab ? TAB_BLOCKS[one.tab] : Object.values(TAB_BLOCKS).flat()) one.off[block] = one.notice;
+  }
+  return { ...Object.assign({}, ...seen.map((one) => one.tiles)), off: Object.assign({}, ...seen.map((one) => one.off)) };
+};
 const dayRows = (page) => page.eval(`[...document.querySelectorAll('#analytics-views-days tbody tr')].map((row) => ({
   day: row.dataset.day, state: row.dataset.state, value: row.dataset.value ?? null,
   label: row.querySelector('th')?.textContent.trim(), cell: row.querySelector('td')?.textContent.trim(),
 }))`);
-const facts = (page) => page.eval("document.getElementById('analytics-period-facts')?.innerText.trim() ?? ''");
+const facts = (page) => page.eval(`['analytics-period-days', 'analytics-period-compared']
+  .map((id) => document.getElementById(id)?.textContent.trim() ?? '').join(' | ')`);
 /** #1031: a group table as the page draws it: its state, and its rows when it has some. */
 const groupTables = (page) => page.eval(`Object.fromEntries(['analytics-views-form', 'analytics-views-theme'].map((id) => {
   const el = document.getElementById(id);
   return [id, el && { state: el.dataset.state, rows: [...el.querySelectorAll('tbody tr')].map((row) => ({
     kind: row.dataset.kind, state: row.dataset.state, value: row.dataset.value ?? null,
-    label: row.querySelector('th')?.textContent.trim(), cell: row.querySelector('td')?.textContent.trim(),
+    label: row.querySelector('th')?.textContent.trim(),
+    number: [...row.querySelector('td').childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.data).join('').trim(),
   })) }];
 }))`);
+/** What stands on the page when every number is switched off for one reason. */
+const offNotice = (page) => page.eval(`({
+  text: document.getElementById('analytics-off')?.textContent.trim() ?? '',
+  tiles: document.querySelectorAll('#analytics-blocks :is(.vk-admin-metric, table)').length,
+  tabs: Boolean(document.getElementById('analytics-tabs')),
+  reading: document.getElementById('analytics-blocks')?.dataset.period ?? null,
+})`);
 const coverageNote = (page) => page.eval("document.querySelector('#analytics-content-new-works [data-note=coverage]')?.textContent.trim() ?? null");
 
 /** Đọc lại, then wait for that read to settle (the facts region flips `data-reading`). */
@@ -340,6 +386,7 @@ async function choose(page, period) {
 }
 
 const vnDay = (day) => day.split('-').reverse().join('/');
+const nextDay = (day) => new Date(Date.parse(`${day}T00:00:00Z`) + 86400e3).toISOString().slice(0, 10);
 const pad = (n) => String(n).padStart(2, '0');
 /** RFC 3339 instant → "HH:MM, DD/MM/YYYY" in Vietnam time (UTC+7, no daylight saving). */
 const vnTime = (instant) => {
@@ -351,7 +398,19 @@ const VALUE_STATES = ['observed', 'partial', 'stale'];
 const ACCOUNTS = 'analytics-members-new-accounts';
 // #1035: the serving App samples its own searches; the search block has its own source.
 const SEARCH_TILES = ['analytics-search-empty', 'analytics-search-dropped'];
-const searchGroupRows = (page) => page.eval("document.getElementById('analytics-search-groups')?.dataset.rows ?? null");
+const searchGroupRows = async (page) => {
+  await openTab(page, 'search');
+  const rows = await page.eval("document.getElementById('analytics-search-groups')?.dataset.rows ?? null");
+  await openTab(page, TABS[0]);
+  return rows;
+};
+/** The Thấm of a work's row in Top Thấm, or null without one; the block itself must be there. */
+const endorsedRow = async (page, work) => {
+  await openTab(page, 'community');
+  const value = await page.eval(`document.getElementById('analytics-responses-top-endorsed').querySelector('tr[data-work="${work}"]')?.dataset.value ?? null`);
+  await openTab(page, TABS[0]);
+  return value;
+};
 const CONTRIBUTOR_COUNTS = ['analytics-members-dau', 'analytics-members-wau', 'analytics-members-mau'];
 const CONTRIBUTOR_RATES = ['analytics-members-return-1', 'analytics-members-return-7', 'analytics-members-return-30'];
 
@@ -396,10 +455,21 @@ const API_TILES = {
  * dictionary's words otherwise (ANL-INV-02 on the page). */
 function sameTiles(ui, api, label, check) {
   const wrong = [];
+  // One reason may stand for a block only when every number there is switched off for it.
+  const replaced = (id) => ui.off[id.split('-').slice(0, 2).join('-')];
+  const offFor = (status, reason) => status.state === 'disabled' && (status.reason ?? reason) === reason;
+  const asOf = (status) => (status.as_of ? `ập nhật lúc ${vnTime(status.as_of)}` : null);
   for (const [id, of] of Object.entries(API_TILES)) {
     const cell = of(api);
     const tile = ui[id];
     const state = cell.status.state;
+    if (replaced(id)) {
+      if (tile || !offFor(cell.status, replaced(id))) wrong.push(`${id}: replaced by ${replaced(id)} while ${state}`);
+      continue;
+    }
+    // Shared once per block or said by the number itself, the last word on freshness is its own.
+    if (tile && asOf(cell.status) && !tile.said.filter((line) => /ập nhật lúc/.test(line)).at(-1)?.endsWith(asOf(cell.status)))
+      wrong.push(`${id}: ${JSON.stringify(tile.said)} does not say ${asOf(cell.status)}`);
     if (!tile || tile.state !== state) { wrong.push(`${id}: ${tile?.state} ≠ ${state}`); continue; }
     // #1032: a Top table draws exactly the rows the App sent while its state shows values.
     if (cell.top !== undefined && VALUE_STATES.includes(state) && tile.rows !== cell.top.length)
@@ -411,9 +481,12 @@ function sameTiles(ui, api, label, check) {
   }
   const site = ui['analytics-views-site'];
   const s = api.views.site;
-  if (site?.state !== s.status.state) wrong.push(`site: ${site?.state} ≠ ${s.status.state}`);
+  if (replaced('analytics-views-site')) {
+    if (site || ![s, api.views.by_form, api.views.by_theme, ...api.views.days.map((d) => d.views)]
+      .every((cell) => offFor(cell.status, replaced('analytics-views-site')))) wrong.push('site: replaced while not switched off');
+  } else if (site?.state !== s.status.state) wrong.push(`site: ${site?.state} ≠ ${s.status.state}`);
   else if (VALUE_STATES.includes(s.status.state)) {
-    if (site.value !== String(s.value) || site.value_text !== `${viCount(s.value)} lượt xem`) wrong.push(`site ${JSON.stringify(site)} ≠ ${s.value}`);
+    if (site.value !== String(s.value) || site.value_text !== `${viCount(s.value)} lượt`) wrong.push(`site ${JSON.stringify(site)} ≠ ${s.value}`);
   } else if (site.value !== null || /\d/.test(site.value_text) || site.value_text !== LABELS[s.status.state]) wrong.push(`site ${JSON.stringify(site)}`);
   check(wrong.length === 0, `#1030 ${label}: every tile shows the App's state; digits only for observed/partial/stale (${wrong.join('; ') || 'ok'})`);
 }
@@ -425,6 +498,7 @@ function sameGroups(tables, api, label, check) {
   for (const [id, table] of [['analytics-views-form', api.views.by_form], ['analytics-views-theme', api.views.by_theme]]) {
     const ui = tables[id];
     const rows = table.groups ?? [];
+    if (!ui && table.status.state === 'disabled' && rows.length === 0) continue; // sameTiles checks what replaces it
     if (!ui || ui.state !== table.status.state) { wrong.push(`${id}: ${ui?.state} ≠ ${table.status.state}`); continue; }
     if (ui.rows.length !== rows.length) { wrong.push(`${id}: ${ui.rows.length} rows ≠ ${rows.length}`); continue; }
     rows.forEach((row, i) => {
@@ -432,7 +506,7 @@ function sameGroups(tables, api, label, check) {
       const value = VALUE_STATES.includes(row.views.status.state) ? String(row.views.value) : null;
       const name = row.kind === 'tag' ? row.label : row.kind === 'unclassified' ? 'Chưa phân loại' : 'Các thể loại ẩn vì mẫu nhỏ';
       if (drawn.kind !== row.kind || drawn.value !== value || drawn.label !== name ||
-          (value !== null && !drawn.cell.startsWith(`${viCount(Number(value))} lượt xem`)))
+          drawn.number !== (value === null ? LABELS[row.views.status.state] : viCount(Number(value))))
         wrong.push(`${id}[${i}]: ${JSON.stringify(drawn)}`);
     });
     if (!VALUE_STATES.includes(table.status.state) && rows.length) wrong.push(`${id}: rows beside ${table.status.state}`);
@@ -479,19 +553,22 @@ async function noOverflow(page, label, check) {
   try {
     for (const text of ['', '200%']) {
       await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(text)}`);
-      for (const width of [320, 390, 834, 1440]) {
-        await page.viewport(width, 844);
-        await frame(page);
-        const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
-        if (!fits) failures.push(`${width}px${text ? ' ' + text : ''} [${(await overflowing(page)).join(' ')}]`);
-      }
+      await everyTab(page, async (tab = 'notice') => {
+        await page.eval("document.querySelectorAll('#analytics-blocks details').forEach((fold) => { fold.open = true; })");
+        for (const width of [320, 390, 834, 1440]) {
+          await page.viewport(width, 844);
+          await frame(page);
+          const fits = await page.eval(`innerWidth === ${width} && document.documentElement.scrollWidth <= innerWidth`);
+          if (!fits) failures.push(`${tab} ${width}px${text ? ' ' + text : ''} [${(await overflowing(page)).join(' ')}]`);
+        }
+      });
     }
   } finally {
     await page.eval("document.documentElement.style.fontSize = ''");
     await page.viewport(width0, height0);
     await frame(page);
   }
-  check(failures.length === 0, `#1030 AC-02 ${label}: no horizontal scroll at 320/390/834/1440 px with 100% and 200% text (${failures.join(', ') || 'ok'})`);
+  check(failures.length === 0, `#1030 AC-02 ${label}: no tab scrolls sideways at 320/390/834/1440 px with 100% and 200% text, every disclosure open (${failures.join(', ') || 'ok'})`);
 }
 
 async function storageIsEmpty(page) {
@@ -703,7 +780,7 @@ async function productToStaff(product, staff, logDir, cli, check) {
 
   await workerUntil(logDir, { VINK_WORKER_ANALYTICS: 'enabled' },
     (s) => s.responses && s.responses !== before && candidate() === '1', 'the new endorsement rollup');
-  const row = () => staff.eval(`document.querySelector('#analytics-responses-top-endorsed tr[data-work="${work}"]')?.dataset.value ?? null`);
+  const row = () => endorsedRow(staff, work);
   await readAgain(staff, '30d');
   check(await row() === '1', '#1036: Admin renders the Product endorsement after the worker pass');
 
@@ -768,7 +845,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     let ui = await tiles(staff);
     check(api.views.site.status.state === 'unavailable' && api.views.site.status.reason === 'source_lock' &&
       ui['analytics-views-site'].value_text === 'Không đọc được nguồn' &&
-      ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
+      ui['analytics-views-site'].said.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.'),
     '#1030 AC-03: a source that failed before any pass reads “Không đọc được nguồn” with its reason');
     check(ui[ACCOUNTS]?.state === 'observed' && ui[ACCOUNTS].value === String(api.members.new_accounts.value) &&
       BLOCK_TILES.content.every((id) => ui[id]?.state === 'unavailable' && ui[id].value_text === 'Không đọc được nguồn') &&
@@ -804,7 +881,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     const week = sourceDays(api.first_day, api.last_day);
     const weekTotal = [...week.values()].reduce((a, b) => a + b, 0);
     check(['observed', 'stale'].includes(api.views.site.status.state) && api.views.site.value === weekTotal &&
-      ui['analytics-views-site'].value === String(weekTotal) && ui['analytics-views-site'].value_text === `${viCount(weekTotal)} lượt xem`,
+      ui['analytics-views-site'].value === String(weekTotal) && ui['analytics-views-site'].value_text === `${viCount(weekTotal)} lượt`,
     `#1030 AC-02: 7 days shows ${weekTotal} views, the sum of the owner’s per-day views (SQL)`);
     sameTiles(ui, api, '7 days', check);
     sameGroups(await groupTables(staff), api, '7 days', check);
@@ -821,16 +898,16 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     `#1031: older works still read equal SQL (${content7.old})`);
     const rows7 = await dayRows(staff);
     check(rows7.length === 7 && rows7.every((row) => week.has(row.day) && row.value === String(week.get(row.day)) &&
-      row.cell.startsWith(viCount(week.get(row.day))) && row.label === vnDay(row.day)),
+      row.cell === viCount(week.get(row.day)) && row.label === vnDay(row.day)),
     '#1030 AC-02: the 7 days are a table, each day equal to SQL, dated DD/MM/YYYY');
     check(api.views.site.change?.comparison === 'previous_incomplete' &&
       ui['analytics-views-site'].change === 'Không so sánh: kỳ trước chưa trọn hoặc chưa thu',
     '#1030: a previous period that is not whole is not compared, and the page says why');
     const asOf = api.views.site.status.as_of;
-    check(Boolean(asOf) && ui['analytics-views-site'].notes.some((n) => n.endsWith(`cập nhật lúc ${vnTime(asOf)} (giờ Việt Nam)`) || n === `Cập nhật lúc ${vnTime(asOf)} (giờ Việt Nam)`),
+    check(Boolean(asOf) && ui['analytics-views-site'].said.some((n) => n.endsWith(`ập nhật lúc ${vnTime(asOf)}`)),
       `#1030 AC-02: the update time is the source watermark in Vietnam time (${vnTime(asOf)})`);
     const period7 = await facts(staff);
-    check(period7.startsWith(`7 ngày: ${vnDay(api.first_day)} – ${vnDay(api.last_day)}. So với ${vnDay(api.previous_first_day)} – ${vnDay(api.previous_last_day)}.`),
+    check(period7 === `7 ngày: ${vnDay(api.first_day)} – ${vnDay(api.last_day)} | So với ${vnDay(api.previous_first_day)} – ${vnDay(api.previous_last_day)}`,
       `#1030 AC-02: the period line names its days and the period compared (${period7})`);
 
     // ---- AC-04: an old period's late answer is dropped ------------------------------------------
@@ -854,8 +931,9 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     const monthTotal = [...month.values()].reduce((a, b) => a + b, 0);
     const status = api.views.site.status;
     check(status.state === 'partial' && api.views.site.value === monthTotal && ui['analytics-views-site'].value === String(monthTotal) &&
-      ui['analytics-views-site'].notes[0] === `Thiếu một phần: chỉ phủ từ ${vnTime(status.covered_from)} đến trước ${vnTime(status.covered_until)} (giờ Việt Nam)`,
-    `#1030 AC-02: 30 days is partial, names its half-open coverage and equals SQL (${monthTotal})`);
+      vnTime(status.covered_until) === `00:00, ${vnDay(nextDay(api.last_day))}` &&
+      ui['analytics-views-site'].notes[0] === `Thiếu một phần: chỉ có số từ ${vnTime(status.covered_from).replace(/^00:00, /, '')}`,
+    `#1030 AC-02: 30 days is partial to the end of the period, says where its numbers start and equals SQL (${monthTotal})`);
     // #1033: DAU/WAU/MAU of the windows ending on the period's last day equal SQL.
     const back = (days) => new Date(Date.parse(`${api.last_day}T00:00:00Z`) - days * 86400000).toISOString().slice(0, 10);
     const counted = { dau: sourceContributors(api.last_day, api.last_day), wau: sourceContributors(back(6), api.last_day),
@@ -870,7 +948,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       const d = apiDays.get(row.day);
       if (!d || d.status.state !== row.state) return true;
       if (VALUE_STATES.includes(row.state)) return row.value !== String(month.get(row.day)) || d.value !== month.get(row.day) ||
-        (row.state === 'partial') !== row.cell.endsWith('· thiếu một phần');
+        (row.state === 'partial') !== row.cell.startsWith('thiếu một phần · ');
       return row.value !== null || row.cell !== LABELS[row.state];
     });
     check(rows30.length === 30 && badDays.length === 0 && rows30.some((r) => r.state === 'not_collected') && rows30.some((r) => r.state === 'partial'),
@@ -885,7 +963,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     const today = sourceDays(api.first_day, api.last_day).get(api.first_day);
     check(VALUE_STATES.includes(api.views.site.status.state) && api.views.site.value === today &&
       ui['analytics-views-site'].change === 'Tạm tính, không so sánh' &&
-      (await facts(staff)).startsWith(`Hôm nay ${vnDay(api.first_day)}, tạm tính`),
+      (await facts(staff)) === `Hôm nay: ${vnDay(api.first_day)} | Tạm tính tới mốc cập nhật của từng nguồn, không so sánh`,
     `#1030 AC-02: Hôm nay is provisional, not compared, and equals today's SQL sum (${today})`);
 
     // ---- AC-02: keyboard from Hệ thống at 390 px and 200% text --------------------------------
@@ -899,11 +977,11 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       await waitOn(staff, `location.pathname === '/system/analytics' && ${shown('7d')}`, 'keyboard opens Thống kê');
       const focusPath = [];
       const active = () => staff.eval('document.activeElement?.id || document.activeElement?.tagName');
+      const tabTo = async () => { await staff.key('Tab'); focusPath.push(await active()); };
       focusPath.push(await active());
-      await staff.key('Tab');
-      focusPath.push(await active());
-      await staff.key('Tab');
-      focusPath.push(await active());
+      await tabTo();
+      await tabTo();
+      await tabTo();
       await staff.key('ArrowRight');
       await waitOn(staff, shown('30d'), 'arrow chooses 30 days');
       focusPath.push(await active());
@@ -912,10 +990,16 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
       await staff.key('ArrowLeft');
       await staff.key('ArrowLeft');
       await waitOn(staff, shown('7d'), 'arrows come back to 7 days');
-      await staff.key('Tab');
+      await tabTo();
+      await staff.key('ArrowRight');
+      await waitOn(staff, "Boolean(document.getElementById('analytics-responses')) && !document.getElementById('analytics-views')", 'arrow opens Cộng đồng');
       focusPath.push(await active());
-      check(JSON.stringify(focusPath) === JSON.stringify(['main', 'analytics-back', 'analytics-period-7d', 'analytics-period-30d', 'analytics-read']),
-        `#1030 AC-02: keyboard reaches back link, period radios (arrows switch the period) and Đọc lại in order (${focusPath.join(' → ')})`);
+      check(JSON.stringify(focusPath) === JSON.stringify(['main', 'analytics-back', 'analytics-read', 'analytics-period-7d', 'analytics-period-30d',
+        'analytics-tab-works', 'analytics-tab-community']),
+        `#1030 AC-02: keyboard reaches back link, Đọc lại, period radios and tabs in order; arrows switch the period and the tab (${focusPath.join(' → ')})`);
+      await staff.key('ArrowLeft');
+      await waitOn(staff, "Boolean(document.getElementById('analytics-views'))", 'arrow comes back to Tác phẩm');
+      await staff.eval("document.getElementById('analytics-read').focus()");
       await staff.key('Enter');
       await waitOn(staff, shown('7d'), 'Đọc lại by keyboard');
       const fits = await staff.eval('document.documentElement.scrollWidth <= innerWidth');
@@ -968,8 +1052,8 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     const lateStatus = api.views.site.status;
     check(lateStatus.state === 'stale' && lateStatus.reason === 'source_lock' && ui['analytics-views-site'].state === 'stale' &&
       ui['analytics-views-site'].value === String(weekTotal) &&
-      ui['analytics-views-site'].notes.includes(`Số cũ, cập nhật lúc ${vnTime(lateStatus.as_of)} (giờ Việt Nam)`) &&
-      ui['analytics-views-site'].notes.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.') &&
+      ui['analytics-views-site'].said.includes(`Số cũ, cập nhật lúc ${vnTime(lateStatus.as_of)}`) &&
+      ui['analytics-views-site'].said.includes('Lượt tổng hợp gần nhất không lấy được khóa kịp.') &&
       ui['analytics-content-new-works'].state === 'stale' && api.views.by_form.status.state === 'stale',
     '#1030 AC-03: a late source keeps its number, says “Số cũ, cập nhật lúc …” and names the failed pass; other blocks unchanged');
     await capture(staff, 'thong-ke-7d-stale', check);
@@ -989,9 +1073,11 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     ui = await tiles(staff);
     sameTiles(ui, api, '30 days, job off', check);
     sameGroups(await groupTables(staff), api, '30 days, job off', check);
-    check(ui['analytics-views-site'].value_text === 'Đang tắt' && ui['analytics-views-site'].notes.includes('Job tổng hợp đang tắt.') &&
-      (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")).includes('Đang tắt ở cả 30 ngày'),
-    '#1030 AC-03: a job switched off reads “Đang tắt” with its reason, the 30 days in one sentence');
+    const jobOff = await offNotice(staff);
+    check(['analytics-views', 'analytics-content', 'analytics-responses'].every((block) => ui.off[block] === 'job_disabled') &&
+      !ui.off['analytics-search'] && ui['analytics-search-empty'] && jobOff.tiles === 0 && jobOff.tabs === true && jobOff.reading === '30d' &&
+      jobOff.text.includes('Tổng hợp số liệu đang tắt') && jobOff.text.includes(`Lần cập nhật gần nhất: ${vnTime(api.views.site.status.as_of)}.`),
+    `#1030 AC-03: a job switched off is one notice per tab with its reason and last update, no number; search keeps its own source (${JSON.stringify({ ...jobOff, off: ui.off })})`);
     await capture(staff, 'thong-ke-job-disabled', check);
 
     // Rebuild from the owners, including the Thấm committed during downtime.
@@ -1005,7 +1091,7 @@ async function servingPhase({ page, args, check, openPage, ctx }) {
     check(top.status.state === 'observed' && top.top.length === 1 && top.top[0].work_id === other &&
       top.top[0].value === 1 && api.views.site.value === expected && expected < monthTotal &&
       sql("SELECT work_id FROM analytics_top_works WHERE board='endorsed'") === other &&
-      await staff.eval(`document.querySelector('#analytics-responses-top-endorsed tr[data-work="${other}"]')?.dataset.value === '1'`),
+      await endorsedRow(staff, other) === '1',
     '#1036: restart catches up the new endorsement and drops the old candidate and hidden views');
     sameTiles(await tiles(staff), api, '30 days after restart', check);
 
@@ -1057,12 +1143,11 @@ async function offPhase({ page, check, openPage, ctx }) {
     const ui = await tiles(staff);
     sameTiles(ui, api, `${period}, serving off`, check);
     sameGroups(await groupTables(staff), api, `${period}, serving off`, check);
-    const days = api.views.days.length;
-    check(api.views.site.status.reason === 'serving_disabled' && ui['analytics-views-site'].value_text === 'Đang tắt' &&
-      ui['analytics-views-site'].notes.includes('Máy chủ đang tắt phục vụ số Thống kê.') &&
-      (await staff.eval("document.getElementById('analytics-views-days')?.textContent.trim()")) ===
-        `Lượt xem theo ngày${days === 1 ? `Đang tắt (${vnDay(api.views.days[0].day)})` : `Đang tắt ở cả ${days} ngày`}`,
-    `#1030 AC-03 ${period}: VINK_STAFF_ANALYTICS=disabled reads “Đang tắt” with its reason, no number`);
+    const servingOff = await offNotice(staff);
+    check(api.views.site.status.reason === 'serving_disabled' && Object.values(TAB_BLOCKS).flat().every((block) => ui.off[block] === 'serving_disabled') &&
+      servingOff.tiles === 0 && servingOff.tabs === false && servingOff.reading === period && !/\d/.test(servingOff.text) &&
+      servingOff.text.includes('Máy chủ đang tắt phục vụ số Thống kê'),
+    `#1030 AC-03 ${period}: VINK_STAFF_ANALYTICS=disabled is one notice with its reason, no number and no tab (${JSON.stringify(servingOff)})`);
     const link = await staff.eval(`(() => {
       const a = document.querySelector('#analytics-traffic a');
       return a && { href: a.getAttribute('href'), target: a.target, rel: a.rel, text: a.textContent.trim(),
