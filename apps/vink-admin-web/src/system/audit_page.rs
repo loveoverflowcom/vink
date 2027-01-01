@@ -8,9 +8,9 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp, day_heading};
 use vink_ui::{
-    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ChoiceOption,
-    ContentRegion, Heading, HeadingLevel, Icon, IconName, ListEnd, Problem, ProblemKind,
-    RecoveryIntent, Select, SkeletonShape,
+    ActionState, Avatar, AvatarKind, AvatarSize, Button, ButtonVariant, ContentRegion, Heading,
+    HeadingLevel, IconButton, IconName, ListEnd, Menu, MenuItem, Problem, ProblemKind,
+    RecoveryIntent, SkeletonShape,
 };
 
 use super::AuditStore;
@@ -32,7 +32,6 @@ pub fn AuditLogPage() -> impl IntoView {
     let list = store.list;
     let filter = store.filter;
     let actor_error = RwSignal::new(None::<&'static str>);
-    let filters_open = RwSignal::new(false);
 
     let region_state = Signal::derive(move || {
         let filtered = store.applied.with(|q| q.is_filtered());
@@ -59,6 +58,7 @@ pub fn AuditLogPage() -> impl IntoView {
             }
         })
     });
+    let count = Signal::derive(move || list.with(|l| l.summary("sự kiện", l.items.len())));
     let problem = Signal::derive(move || {
         let failed = list.with(|l| l.failed())?;
         let mut p = match failed {
@@ -117,17 +117,27 @@ pub fn AuditLogPage() -> impl IntoView {
             ActionState::Enabled
         }
     });
+    let reload_state = Signal::derive(move || {
+        if reading.get() {
+            ActionState::pending("Đang đọc")
+        } else {
+            ActionState::Enabled
+        }
+    });
     let heading = day_heading();
     let days = Memo::new(move |_| list.with(|l| audit_days(&l.items, heading)));
 
     // Only another person rebuilds the picker, never a letter typed into it.
     let actor = Memo::new(move |_| filter.with(|f| f.actor.clone()));
-    let is_set = |set: bool| set.then_some("true");
 
-    let choices = |table: &[(&str, &str)]| -> Vec<ChoiceOption> {
-        table
-            .iter()
-            .map(|(key, label)| ChoiceOption::new(*key, *label))
+    // The empty key is the choice that filters nothing.
+    let choices = |any: &str, table: &[(&str, &str)]| -> Vec<MenuItem<Option<String>>> {
+        std::iter::once(MenuItem::new("", any, None))
+            .chain(
+                table
+                    .iter()
+                    .map(|(key, label)| MenuItem::new(*key, *label, Some((*key).to_owned()))),
+            )
             .collect()
     };
 
@@ -135,22 +145,17 @@ pub fn AuditLogPage() -> impl IntoView {
         <section id="audit-page" class="vk-admin-page" aria-labelledby="admin-page-title">
             <header class="vk-admin-page__header">
                 <vink_ui::BackLink href="/system" label="Hệ thống" attr:id="audit-back" />
-                <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
-                    <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
+                <div class="vk-admin-page__header vk-admin-page__header--action">
+                    <div id="audit-heading" class="vk-admin-focus-anchor" tabindex="-1">
+                        <Heading level=HeadingLevel::H1 id="admin-page-title">"Nhật ký"</Heading>
+                    </div>
+                    // `apply`, not `refresh`: “Hôm nay” is another day after midnight.
+                    <IconButton id="audit-reload" icon=IconName::Refresh label="Đọc lại"
+                        state=reload_state on_press=move |()| store.apply() />
                 </div>
             </header>
 
-            // Only a narrow page folds the filters away; CSS shows them at once on a wide one.
-            <div class="vk-admin-filters-toggle">
-                <Button id="audit-filters-toggle" variant=ButtonVariant::Text
-                    controls="audit-filters" expanded=filters_open
-                    on_press=move |()| filters_open.update(|open| *open = !*open)>
-                    <span>"Lọc nhật ký"</span>
-                    <Icon name=IconName::ExpandMore />
-                </Button>
-            </div>
-            <form id="audit-filters" class="vk-admin-filters" aria-label="Lọc nhật ký"
-                data-open=move || filters_open.get().to_string()
+            <form id="audit-filters" class="vk-admin-queue-tools" aria-label="Lọc nhật ký"
                 // Only Enter in the name field gets here: choosing is what filters.
                 on:submit=move |ev| {
                     ev.prevent_default();
@@ -170,33 +175,40 @@ pub fn AuditLogPage() -> impl IntoView {
                         f.actor = person.clone();
                         f.actor_text.clear();
                     })) />
-                <div class="vk-admin-filter"
-                    data-active=move || is_set(filter.with(|f| f.action_kind.is_some()))>
-                    <Select id="audit-action" label="Hành động" placeholder="Mọi hành động"
-                        options=choices(ACTIONS)
-                        value=Signal::derive(move || filter.with(|f| f.action_kind.clone()))
-                        on_change=Callback::new(move |v: Option<String>| {
-                            choose(&|f| f.action_kind = v.clone())
+                <div class="vk-admin-work-filters">
+                    <Menu id="audit-action" label="Hành động" icon=IconName::FilterList chip=true
+                        items=choices("Mọi hành động", ACTIONS)
+                        text=Signal::derive(move || filter.with(|f| {
+                            f.action_kind.as_deref().map(action_label).unwrap_or_default()
+                        }))
+                        selected=Signal::derive(move || filter.with(|f| f.action_kind.clone().unwrap_or_default()))
+                        on_select=Callback::new(move |kind: Option<String>| {
+                            choose(&|f| f.action_kind = kind.clone())
                         }) />
-                </div>
-                <div class="vk-admin-filter"
-                    data-active=move || is_set(filter.with(|f| f.target_type.is_some()))>
-                    <Select id="audit-target" label="Loại đối tượng" placeholder="Mọi đối tượng"
-                        options=choices(TARGETS)
-                        value=Signal::derive(move || filter.with(|f| f.target_type.clone()))
-                        on_change=Callback::new(move |v: Option<String>| {
-                            choose(&|f| f.target_type = v.clone())
+                    <Menu id="audit-target" label="Đối tượng" icon=IconName::DescriptionOutline chip=true
+                        items=choices("Mọi đối tượng", TARGETS)
+                        text=Signal::derive(move || filter.with(|f| {
+                            f.target_type.as_deref().map(target_label).unwrap_or_default()
+                        }))
+                        selected=Signal::derive(move || filter.with(|f| f.target_type.clone().unwrap_or_default()))
+                        on_select=Callback::new(move |kind: Option<String>| {
+                            choose(&|f| f.target_type = kind.clone())
                         }) />
+                    <DayPicker id="audit-days" label="Ngày"
+                        days=Signal::derive(move || filter.with(|f| f.days))
+                        on_change=Callback::new(move |days: DayFilter| choose(&|f| f.days = days)) />
+                    <Show when=move || filtered.get()>
+                        <Button id="audit-reset" variant=ButtonVariant::Text
+                            on_press=move |_| reset()>"Xóa bộ lọc"</Button>
+                    </Show>
                 </div>
-                <DayPicker id="audit-days" label="Ngày"
-                    days=Signal::derive(move || filter.with(|f| f.days))
-                    on_change=Callback::new(move |days: DayFilter| choose(&|f| f.days = days)) />
-                <Show when=move || filtered.get()>
-                    <Button id="audit-reset" variant=ButtonVariant::Text
-                        on_press=move |_| reset()>"Xóa bộ lọc"</Button>
-                </Show>
             </form>
 
+            // The status line below says it in full to assistive technology.
+            <p id="audit-count" class="vk-admin-queue-count" aria-hidden="true"
+                hidden=move || count.with(String::is_empty)>
+                {move || count.get()}
+            </p>
             <p id="audit-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
                 {move || summary.get()}
             </p>
@@ -247,11 +259,12 @@ pub fn AuditLogPage() -> impl IntoView {
                         />
                     </div>
                     <div id="audit-more" class="vk-admin-more">
+                        <crate::MoreFailed failed=Signal::derive(move || list.with(|l| l.more_failed())) />
                         <Show
                             when=move || has_more.get()
                             fallback=move || view! {
                                 <Show when=move || loaded.get()>
-                                    <ListEnd label="Đã hết nhật ký khớp bộ lọc." />
+                                    <ListEnd label="Đã hết danh sách" />
                                 </Show>
                             }
                         >

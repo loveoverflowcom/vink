@@ -63,8 +63,8 @@ pub mod tokens;
 pub mod values;
 
 pub use action::{
-    ActionState, ActionSurface, BackLink, Button, ButtonKind, ButtonVariant, FilterChip,
-    IconButton, Link, LinkButton, LinkTarget, LinkVariant,
+    ActionState, ActionSurface, BackLink, Button, ButtonKind, ButtonVariant, DropdownChip,
+    FilterChip, IconButton, Link, LinkButton, LinkTarget, LinkVariant,
 };
 pub use confirm::{ConfirmDialog, ConfirmTone};
 pub use feedback::{

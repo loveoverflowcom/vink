@@ -1,5 +1,7 @@
 //! Which item takes focus next in a widget with one tab stop (menu, tabs). Pure index arithmetic.
 
+use unicode_normalization::UnicodeNormalization;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     Next,
@@ -47,9 +49,57 @@ impl Step {
     }
 }
 
+/// The item a typed letter asks for: the next label that starts with it, going around. Tone
+/// marks, case and the bar of “đ” make no difference. `None` for a key that is not one letter.
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+pub(crate) fn by_letter(
+    labels: impl Iterator<Item = String>,
+    key: &str,
+    current: Option<usize>,
+) -> Option<usize> {
+    let mut typed = key.chars();
+    let (Some(letter), None) = (typed.next().filter(|c| c.is_alphanumeric()), typed.next()) else {
+        return None;
+    };
+    let letter = plain(letter);
+    let hits: Vec<usize> = labels
+        .enumerate()
+        .filter(|(_, label)| label.trim_start().chars().next().map(plain) == Some(letter))
+        .map(|(at, _)| at)
+        .collect();
+    hits.iter()
+        .copied()
+        .find(|at| current.is_none_or(|current| *at > current))
+        .or_else(|| hits.first().copied())
+}
+
+#[cfg_attr(not(any(target_arch = "wasm32", test)), allow(dead_code))]
+fn plain(letter: char) -> char {
+    match UnicodeNormalization::nfd(std::iter::once(letter)).next() {
+        Some('đ' | 'Đ') => 'd',
+        Some(base) => base.to_lowercase().next().unwrap_or(base),
+        None => letter,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_letter_goes_around_the_labels_that_start_with_it() {
+        let to = |key: &str, current| {
+            let labels = ["Mọi hành động", "Duyệt", "Ẩn", "Đổi chế độ", "Dừng"];
+            by_letter(labels.into_iter().map(str::to_owned), key, current)
+        };
+        assert_eq!(to("d", None), Some(1));
+        assert_eq!(to("D", Some(1)), Some(3), "đ counts as d");
+        assert_eq!(to("đ", Some(4)), Some(1), "around to the first");
+        assert_eq!(to("a", Some(3)), Some(2), "a tone mark is no other letter");
+        for key in ["x", "Enter", " ", ""] {
+            assert_eq!(to(key, Some(0)), None, "{key:?}");
+        }
+    }
 
     #[test]
     fn movement_wraps_and_starts_from_the_requested_edge() {

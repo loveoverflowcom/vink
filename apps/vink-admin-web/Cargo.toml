@@ -38,4 +38,4 @@ vink-patterns = { path = "../../packages/ui-system/patterns/leptos", features = 
 vink-intl = { path = "../../packages/vink-intl" }
 time.workspace = true
 gloo-net = { version = "0.7.0", default-features = false, features = ["http", "json"] }
-web-sys = { version = "0.3.107", features = ["AbortSignal", "Clipboard", "Document", "Element", "FocusOptions", "History", "HtmlElement", "Navigator", "RequestCache", "RequestCredentials", "RequestMode", "Selection", "Window"] }
+web-sys = { version = "0.3.107", features = ["AbortSignal", "Clipboard", "Document", "Element", "FocusOptions", "History", "HtmlElement", "Navigator", "RequestCache", "RequestCredentials", "RequestMode", "ScrollIntoViewOptions", "ScrollLogicalPosition", "Selection", "Window"] }

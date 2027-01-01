@@ -64,6 +64,39 @@ fn waiting_rows_visible(region: Signal<vink_ui::RegionState>) -> Signal<bool> {
     vink_ui::use_loading_gate(waiting, vink_ui::Clock::Browser).visible
 }
 
+/// The next page of a list did not come. It stands over “Tải thêm”, which asks again and keeps
+/// the focus it had.
+#[component]
+fn MoreFailed(#[prop(into)] failed: Signal<bool>) -> impl IntoView {
+    // The line pushes the button down; keep it on screen for a person who is still on it.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        if failed.get() {
+            request_animation_frame(|| {
+                if let Some(button) = document().active_element()
+                    && matches!(button.closest(".vk-admin-more"), Ok(Some(_)))
+                {
+                    let options = web_sys::ScrollIntoViewOptions::new();
+                    options.set_block(web_sys::ScrollLogicalPosition::Nearest);
+                    button.scroll_into_view_with_scroll_into_view_options(&options);
+                }
+            });
+        }
+    });
+    const MESSAGE: &str = "Chưa tải thêm được. Bấm “Tải thêm” để thử lại.";
+    view! {
+        // Always mounted: a status that arrives together with its text may not be read.
+        <p class="vk-ui-visually-hidden" role="status">{move || failed.get().then_some(MESSAGE)}</p>
+        <Show when=move || failed.get()>
+            <vink_ui::InlineNotice
+                tone=vink_ui::Tone::Error
+                message=MESSAGE
+                announce=vink_ui::Announce::Off
+            />
+        </Show>
+    }
+}
+
 /// The shared back link to a list. A plain click runs `on_back`, which can restore the row and
 /// filters the person left; a modified click keeps the browser's own link behaviour.
 #[component]

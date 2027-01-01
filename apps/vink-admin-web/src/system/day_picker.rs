@@ -6,7 +6,10 @@
 
 use leptos::ev;
 use leptos::prelude::*;
-use vink_ui::{Button, ButtonVariant, Icon, IconName, IconSize, TextField, TextInput};
+use vink_ui::{
+    Button, ButtonVariant, DropdownChip, FieldVariant, Icon, IconName, IconSize, TextField,
+    TextInput,
+};
 
 use super::state::{DayErrors, DayFilter, RecentDays, typed_day};
 
@@ -72,10 +75,12 @@ pub fn DayPicker(
                         on_change.run(value);
                         close();
                     }>
+                    <span class="vk-ui-menu__check" aria-hidden="true">
+                        <Show when=move || days.get() == value>
+                            <Icon name=IconName::Check size=IconSize::Small />
+                        </Show>
+                    </span>
                     <span>{label}</span>
-                    <Show when=move || days.get() == value>
-                        <Icon name=IconName::Check size=IconSize::Small />
-                    </Show>
                 </Button>
             }
         };
@@ -104,15 +109,15 @@ pub fn DayPicker(
                             }
                         }
                     }>
-                    <TextField id=format!("{id}-from") label="Từ ngày" placeholder="2026-12-26"
-                        autocomplete="off" value=from
+                    <TextField id=format!("{id}-from") label="Từ ngày" placeholder="NN/TT/NNNN"
+                        variant=FieldVariant::Underline autocomplete="off" value=from
                         error=Signal::derive(move || errors.get().from.map(str::to_owned))
                         on_input=move |input: TextInput| {
                             from.set(input.value);
                             typed();
                         } />
-                    <TextField id=format!("{id}-until") label="Đến hết ngày" placeholder="2026-12-26"
-                        autocomplete="off" value=until
+                    <TextField id=format!("{id}-until") label="Đến hết ngày" placeholder="NN/TT/NNNN"
+                        variant=FieldVariant::Underline autocomplete="off" value=until
                         error=Signal::derive(move || errors.get().until.map(str::to_owned))
                         on_input=move |input: TextInput| {
                             until.set(input.value);
@@ -125,7 +130,6 @@ pub fn DayPicker(
 
     view! {
         <div class="vk-admin-day-picker" node_ref=root
-            data-active=move || (days.get() != DayFilter::Any).then_some("true")
             on:keydown=move |event| {
                 if event.key() == "Escape" && open.get_untracked() {
                     event.prevent_default();
@@ -140,14 +144,12 @@ pub fn DayPicker(
                     open.set(false);
                 }
             }>
-            <Button id=id variant=ButtonVariant::Text controls=format!("{id}-panel") expanded=open
-                on_press=move |()| toggle()>
-                <span>
-                    <span class="vk-ui-visually-hidden">{label}": "</span>
-                    {move || days.get().label()}
-                </span>
-                <Icon name=IconName::ExpandMore size=IconSize::Small />
-            </Button>
+            <DropdownChip id label icon=IconName::Schedule controls=format!("{id}-panel") expanded=open
+                value=Signal::derive(move || {
+                    let days = days.get();
+                    (days != DayFilter::Any).then(|| days.label())
+                })
+                on_press=move |()| toggle() />
             <Show when=move || open.get()>{panel()}</Show>
         </div>
     }

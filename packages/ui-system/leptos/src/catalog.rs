@@ -288,7 +288,7 @@ pub const ENTRIES: &[CatalogEntry] = &[
         id: "action.menu",
         family: "action",
         label: "Menu thao tác",
-        summary: "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới.",
+        summary: "Nút ⋮ mở danh sách thao tác neo theo nút, có mục nguy hiểm và mục chưa dùng được; tự lật lên khi thiếu chỗ phía dưới. Nút có thể là chip lọc mở danh sách lựa chọn.",
         scenarios: &[
             Scenario {
                 id: "default",
@@ -297,6 +297,10 @@ pub const ENTRIES: &[CatalogEntry] = &[
             Scenario {
                 id: "options",
                 label: "Tùy chọn tuyển tập",
+            },
+            Scenario {
+                id: "filter",
+                label: "Chip lọc mở danh sách",
             },
         ],
         leptos: "implemented-unverified",

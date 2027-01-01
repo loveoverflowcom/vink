@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 
-use vink_ui::{Content, EmptyKind, IconName, Phase, ProblemKind, RegionState};
+use vink_ui::{Content, EmptyKind, IconName, Phase, ProblemKind, RecoveryIntent, RegionState};
 
 use crate::api::{self, Failure, ModerationSource};
 pub use crate::subject::InFlightGuard;
@@ -134,6 +134,15 @@ impl<T> QueueTabState<T> {
         self.failed
     }
 
+    /// The next page did not come, and asking again can help. The rows on screen are still good, so
+    /// the page says it beside “Tải thêm”, where the person is, not above the first row.
+    pub fn more_failed(&self) -> bool {
+        self.loaded
+            && self
+                .failed
+                .is_some_and(|kind| kind.allows(RecoveryIntent::Retry))
+    }
+
     pub fn has_more(&self) -> bool {
         self.next_cursor.is_some()
     }
@@ -253,7 +262,7 @@ impl<T> QueueTabState<T> {
         };
         let phase = if self.reading() {
             Phase::LOADING
-        } else if let Some(kind) = self.failed {
+        } else if let Some(kind) = self.failed.filter(|_| !self.more_failed()) {
             Phase::Failed(kind)
         } else if content == Content::Absent {
             Phase::LOADING
@@ -265,8 +274,7 @@ impl<T> QueueTabState<T> {
 
     /// The one line above the rows: how many are shown, with “+” while more pages remain.
     /// Empty when the region below already says there is nothing or that the read failed.
-    pub fn summary(&self, tab: QueueTab, visible_count: usize) -> String {
-        let noun = tab.noun_plural();
+    pub fn summary(&self, noun: &str, visible_count: usize) -> String {
         if visible_count > 0 {
             let more = if self.has_more() { "+" } else { "" };
             format!("{visible_count}{more} {noun}")
@@ -924,7 +932,10 @@ mod tests {
     #[test]
     fn queue_tab_state_drops_stale_reads_dedupes_and_handles_authority_change() {
         let mut q = QueueTabState::<api::CaseSummary>::default();
-        assert_eq!(q.summary(QueueTab::Works, 0), "Đang tải tác phẩm…");
+        assert_eq!(
+            q.summary(QueueTab::Works.noun_plural(), 0),
+            "Đang tải tác phẩm…"
+        );
         let stale_ticket = q.begin_refresh();
         let fresh_ticket = q.begin_refresh();
 
@@ -959,8 +970,17 @@ mod tests {
         assert!(!q.reading());
         assert_eq!(q.items.len(), 1);
         // More pages remain, so the count is a floor; a filter without a match adds no line.
-        assert_eq!(q.summary(QueueTab::Works, 1), "1+ tác phẩm");
-        assert_eq!(q.summary(QueueTab::Works, 0), "");
+        assert_eq!(q.summary(QueueTab::Works.noun_plural(), 1), "1+ tác phẩm");
+        assert_eq!(q.summary(QueueTab::Works.noun_plural(), 0), "");
+
+        // A next page that fails leaves the rows alone; only its own line says so.
+        let failed_ticket = q.begin_more().expect("a page that fails");
+        q.complete_page(&failed_ticket, Err(Failure::Network), |c| &c.id);
+        assert!(q.more_failed() && q.items.len() == 1);
+        assert_eq!(
+            q.region(1, false),
+            RegionState::new(Content::PRESENT, Phase::Idle)
+        );
 
         // Page 2 with matching authority_key deduplicates overlapping item.
         let p2_ticket = q.begin_more().expect("page 2");
@@ -998,7 +1018,7 @@ mod tests {
             ),
             ReadOutcome::Applied
         );
-        assert_eq!(q.summary(QueueTab::Works, 1), "1 tác phẩm");
+        assert_eq!(q.summary(QueueTab::Works.noun_plural(), 1), "1 tác phẩm");
         assert!(q.authority_changed);
         assert_eq!(
             q.items.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
