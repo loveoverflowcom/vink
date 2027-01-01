@@ -30,9 +30,13 @@ use super::moderation_write::{
 };
 use super::principal::{require_active, require_active_reviewer, stored_kind};
 use super::snapshot::{queue_snapshot, read_snapshot};
-use crate::application::moderation::{ModerationActionError, case_refusal_to_action_error};
+use crate::application::moderation::{
+    ConcludeWorkCase, ModerationActionError, VerifiedCaseImages, WorkCaseConclusionStore,
+    case_refusal_to_action_error,
+};
 use crate::application::ports::StoreError;
 use crate::application::profile::AvatarRef;
+use crate::application::work_images::RevisionImages;
 use crate::domain::document::DocumentData;
 use crate::domain::ids::{CaseId, GrantId, GroupId, PrincipalId, RevisionId, WorkId};
 use crate::domain::moderation::authority::{
@@ -751,7 +755,7 @@ pub struct NoteRecord {
 /// A case with the exact submitted snapshot the reviewer decides on.
 #[derive(Debug, Clone)]
 pub struct CaseDetail {
-    pub images: super::RevisionImages,
+    pub images: RevisionImages,
     pub id: CaseId,
     pub subject_kind: String,
     pub work_id: WorkId,
@@ -891,7 +895,7 @@ pub async fn get_case_detail(
 
     let images = match r.revision_id {
         Some(id) => super::work_images::revision_images(&mut tx, r.work_id, id).await?,
-        None => super::RevisionImages::default(),
+        None => RevisionImages::default(),
     };
     tx.commit().await.map_err(classify)?;
     Ok((
@@ -1164,6 +1168,10 @@ pub async fn open_intervention_case(
 /// Conclude a work-revision case in one commit (MOD-11..13): the work prefix of the lock order,
 /// the standing fence, the locked case, the core's conclusion against the decision read in this
 /// commit, then decision, history, pointers, job states and the case.
+///
+/// This direct persistence entry carries no verified image proof and refuses approvals of
+/// illustrated revisions (`images_not_reviewable`). Callers that may approve illustrated works
+/// must go through [`crate::application::Vink::conclude_work_case`].
 pub async fn conclude_case(
     pool: &PgPool,
     reviewer: ReviewActor,
@@ -1186,28 +1194,116 @@ pub async fn conclude_case(
     .await
 }
 
-/// The caller has loaded every object through the authorized case read. The
-/// transaction must still match those exact digests, the case and its authority.
-pub async fn approve_checked_case(
-    pool: &PgPool,
-    reviewer: ReviewActor,
-    case_id: CaseId,
-    expected: CaseVersion,
-    images: &super::RevisionImages,
-    reason: Option<DecisionReason>,
-    now: OffsetDateTime,
-) -> Result<AdminTransition, ModerationActionError> {
-    let tx = pool.begin().await.map_err(classify)?;
-    conclude_in(
-        tx,
-        reviewer,
-        case_id,
-        expected,
-        (CaseVerdict::Approve, Some(images)),
-        reason,
-        now,
-    )
-    .await
+impl WorkCaseConclusionStore for super::PgStore {
+    async fn case_images_for_approval(
+        &self,
+        reviewer: ReviewActor,
+        case_id: CaseId,
+        expected_version: CaseVersion,
+        now: OffsetDateTime,
+    ) -> Result<Option<RevisionImages>, ModerationActionError> {
+        let actor = reviewer.principal();
+        let mut tx = read_snapshot(self.pool()).await?;
+        let db_now: OffsetDateTime = query_scalar("SELECT transaction_timestamp()")
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(classify)?;
+        let now = now.max(db_now);
+        let directory = review_directory(&mut tx, reviewer).await?;
+        if !directory.has_any_capability(actor, ReviewCapability::Works, now) {
+            return Ok(None);
+        }
+        match visible_case(&mut tx, reviewer, case_id).await {
+            Ok(_) => {}
+            Err(ModerationActionError::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        }
+
+        #[derive(sqlx::FromRow)]
+        struct TargetRow {
+            work_id: Uuid,
+            revision_id: Uuid,
+            target_content_owner: Uuid,
+            target_work_owner: Uuid,
+            claimed_basis_kind: Option<String>,
+            content_digest: Option<String>,
+            revision_hash: Option<String>,
+        }
+
+        let row: Option<TargetRow> = query_as(
+            "SELECT c.work_id, t.revision_id, c.target_content_owner, c.target_work_owner,
+                    c.claimed_basis_kind, c.content_digest, r.content_hash AS revision_hash
+               FROM moderation_cases c
+               JOIN work_review_targets t ON t.work_id = c.work_id AND t.revision_id = c.revision_id
+                    AND t.owner_id = c.target_work_owner AND t.owner_id = c.target_content_owner
+                    AND t.content_hash = c.content_digest
+                    AND (t.readable OR t.submitted) AND t.decision_version = c.decision_version
+               JOIN revisions r ON r.work_id = t.work_id AND r.id = t.revision_id
+              WHERE c.id = $1 AND c.subject_kind = 'work_revision'
+                AND c.state = 'claimed' AND c.claimed_by = $2 AND c.version = $3",
+        )
+        .bind(case_id.as_uuid())
+        .bind(actor.as_uuid())
+        .bind(expected_version.get())
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(classify)?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        if matches!(reviewer, ReviewActor::Moderator(_))
+            && row.claimed_basis_kind.as_deref() == Some("admin")
+        {
+            return Ok(None);
+        }
+        if directory
+            .resolve(
+                actor,
+                &ReviewTarget {
+                    capability: ReviewCapability::Works,
+                    work: WorkId::from_uuid(row.work_id),
+                    content_owner: PrincipalId::from_uuid(row.target_content_owner),
+                    work_owner: PrincipalId::from_uuid(row.target_work_owner),
+                },
+                now,
+            )
+            .is_err()
+        {
+            return Ok(None);
+        }
+        if row.content_digest.is_some() && row.revision_hash != row.content_digest {
+            return Err(integrity("case digest does not match its revision", case_id).into());
+        }
+        let images =
+            super::work_images::revision_images(&mut tx, row.work_id, row.revision_id).await?;
+        tx.commit().await.map_err(classify)?;
+        if images.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(images))
+    }
+
+    async fn conclude_work_case(
+        &self,
+        reviewer: ReviewActor,
+        command: &ConcludeWorkCase,
+        verified_images: Option<&VerifiedCaseImages>,
+    ) -> Result<AdminTransition, ModerationActionError> {
+        let tx = self.pool().begin().await.map_err(classify)?;
+        conclude_in(
+            tx,
+            reviewer,
+            command.case_id,
+            command.expected_version,
+            (
+                command.verdict,
+                verified_images.map(VerifiedCaseImages::images),
+            ),
+            command.reason.clone(),
+            command.now,
+        )
+        .await
+    }
 }
 
 async fn conclude_in(
@@ -1215,7 +1311,7 @@ async fn conclude_in(
     reviewer: ReviewActor,
     case_id: CaseId,
     expected_case_version: CaseVersion,
-    (verdict, checked): (CaseVerdict, Option<&super::RevisionImages>),
+    (verdict, checked): (CaseVerdict, Option<&RevisionImages>),
     reason: Option<DecisionReason>,
     now: OffsetDateTime,
 ) -> Result<AdminTransition, ModerationActionError> {

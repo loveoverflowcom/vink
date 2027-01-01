@@ -8,12 +8,14 @@
 
 use super::ports::{BoundPrincipal, StoreError};
 use super::profile::{AvatarRef, DELETED_AUTHOR_LABEL};
-use crate::domain::ids::{EvaluationId, RevisionId, WorkId};
-use crate::domain::moderation::case::CaseRefusal;
+use super::work_images::{ImageVerifier, RevisionImages};
+use crate::domain::ids::{CaseId, EvaluationId, RevisionId, WorkId};
+use crate::domain::moderation::authority::ReviewActor;
+use crate::domain::moderation::case::{CaseRefusal, CaseVerdict, CaseVersion};
 use crate::domain::moderation::{
-    AdminAuthority, AdminDecision, AdminTransition, AuthorModerationTransition, EvaluationTicket,
-    EvaluationTransition, EvaluatorCapability, EvaluatorResult, ModerationError, ReviewLevel,
-    WorkModeration,
+    AdminAuthority, AdminDecision, AdminTransition, AuthorModerationTransition, DecisionReason,
+    EvaluationTicket, EvaluationTransition, EvaluatorCapability, EvaluatorResult, ModerationError,
+    ReviewLevel, WorkModeration,
 };
 pub use crate::domain::moderation::{
     CanonicalEvaluatorScript, CanonicalEvaluatorVectors, CanonicalScriptResult,
@@ -304,5 +306,123 @@ impl<S: PostPublicationStore> super::Vink<S> {
         command: UnpublishWork,
     ) -> Result<i64, ModerationActionError> {
         self.store().unpublish_work(reviewer, command).await
+    }
+}
+
+/// Command to conclude a claimed work-revision moderation case (MOD-11..13, MOD-17, WR-08).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConcludeWorkCase {
+    pub case_id: CaseId,
+    pub expected_version: CaseVersion,
+    pub verdict: CaseVerdict,
+    pub reason: Option<DecisionReason>,
+    pub now: time::OffsetDateTime,
+}
+
+/// Witness that every linked image of an open work-revision case had its stored bytes read and
+/// matched against its recorded digest outside any database transaction.
+///
+/// Only [`super::Vink::conclude_work_case`] constructs this value; callers outside this module
+/// cannot pass unverified [`RevisionImages`] to [`WorkCaseConclusionStore::conclude_work_case`]:
+/// ```compile_fail
+/// use vink_app_core::application::moderation::VerifiedCaseImages;
+/// use vink_app_core::application::work_images::RevisionImages;
+/// let forged = VerifiedCaseImages(RevisionImages::default());
+/// ```
+/// Lawful twin: [`RevisionImages`] is readable for inspection, while conclusions enter through
+/// [`super::Vink::conclude_work_case`].
+/// ```
+/// use vink_app_core::application::moderation::VerifiedCaseImages;
+/// use vink_app_core::application::work_images::RevisionImages;
+/// let images = RevisionImages::default();
+/// assert!(images.is_empty());
+/// fn accepts(_: Option<&VerifiedCaseImages>) {}
+/// accepts(None);
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VerifiedCaseImages(RevisionImages);
+
+impl VerifiedCaseImages {
+    pub(crate) fn images(&self) -> &RevisionImages {
+        &self.0
+    }
+}
+
+/// Persistence port for concluding a work-revision moderation case.
+///
+/// Reading linked images and committing the verdict stay apart so no database lock is held while
+/// waiting on object storage. [`Self::case_images_for_approval`] returns `Ok(None)` when the
+/// revision has no linked images or when the commit step should produce the authoritative refusal
+/// (closed case, expired claim requeue, standing fence or hidden review level).
+/// [`Self::conclude_work_case`] takes the lock order, re-checks authority, version and image links
+/// against `verified_images`, and refuses illustrated approval whenever `verified_images` is
+/// absent or differs from the locked rows.
+pub trait WorkCaseConclusionStore: Send + Sync {
+    fn case_images_for_approval(
+        &self,
+        reviewer: ReviewActor,
+        case_id: CaseId,
+        expected_version: CaseVersion,
+        now: time::OffsetDateTime,
+    ) -> impl std::future::Future<Output = Result<Option<RevisionImages>, ModerationActionError>> + Send;
+
+    fn conclude_work_case(
+        &self,
+        reviewer: ReviewActor,
+        command: &ConcludeWorkCase,
+        verified_images: Option<&VerifiedCaseImages>,
+    ) -> impl std::future::Future<Output = Result<AdminTransition, ModerationActionError>> + Send;
+}
+
+impl<S: WorkCaseConclusionStore> super::Vink<S> {
+    /// Conclude a work-revision case from Product, Staff or any direct caller.
+    ///
+    /// Image bytes are verified strictly outside any database transaction when approving with an
+    /// active [`ImageVerifier`]. Rejections and text-only works never touch object storage, and
+    /// missing storage fails closed on illustrated approvals inside the commit transaction.
+    pub async fn conclude_work_case<V: ImageVerifier>(
+        &self,
+        reviewer: ReviewActor,
+        command: ConcludeWorkCase,
+        images: Option<&V>,
+    ) -> Result<AdminTransition, ModerationActionError> {
+        if command.verdict == CaseVerdict::Approve
+            && command
+                .reason
+                .as_ref()
+                .and_then(DecisionReason::kind)
+                .is_some()
+        {
+            return Err(ModerationActionError::ValidationFailed("reason_kind"));
+        }
+        let verified = if command.verdict == CaseVerdict::Approve
+            && let Some(verifier) = images
+        {
+            match self
+                .store()
+                .case_images_for_approval(
+                    reviewer,
+                    command.case_id,
+                    command.expected_version,
+                    command.now,
+                )
+                .await?
+            {
+                Some(revision_images) => {
+                    for image in revision_images.readable() {
+                        verifier.verify_image(image).await.map_err(|_| {
+                            ModerationActionError::Conflict("images_not_reviewable")
+                        })?;
+                    }
+                    Some(VerifiedCaseImages(revision_images))
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
+        self.store()
+            .conclude_work_case(reviewer, &command, verified.as_ref())
+            .await
     }
 }

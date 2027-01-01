@@ -436,3 +436,812 @@ async fn review_images_hide_existing_bytes_at_admin_level_on_product(pool: PgPoo
     let staff = path.replace("/api/v1/", "/api/v1/staff/");
     assert_eq!(bytes(app, &staff, OTHER, 200).await, original);
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn expired_appointment_requeues_and_suspended_reviewer_keeps_code_with_image_files(
+    pool: PgPool,
+) {
+    use vink_app::domain::principal::SuspensionReason;
+
+    let host = host(&pool).await;
+    let app = &host.app;
+    let _asset = prepare(&host).await;
+    let (_, snap) = command_on(app, "snapshots", capture()).await;
+    let revision = snap["revision_id"].as_str().unwrap();
+    let (status, _) = command_on(
+        app,
+        "publication/request-public",
+        json!({"command_key":"gui-anh-het-han-1489","expected_generation":2,"revision_id":revision}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let case: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE revision_id=$1")
+        .bind(Uuid::parse_str(revision).unwrap())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let grant = appoint(&pool, OTHER.unwrap()).await;
+    let path = format!("/api/v1/moderation/works/cases/{case}");
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{path}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Suspended reviewer gets `principal_suspended` even when image storage is enabled.
+    suspend_principal(
+        &pool,
+        PrincipalId::from_uuid(OTHER.unwrap()),
+        &SuspensionReason::parse("Đình chỉ kiểm thử #1489").unwrap(),
+    )
+    .await
+    .unwrap();
+    let (status, _, raw) = call(
+        app,
+        "POST",
+        &format!("{path}/conclude"),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{raw}");
+    assert_eq!(
+        serde_json::from_str::<Value>(&raw).unwrap()["error"]["code"],
+        "principal_suspended",
+        "{raw}"
+    );
+    reinstate_principal(&pool, PrincipalId::from_uuid(OTHER.unwrap()))
+        .await
+        .unwrap();
+
+    // MOD-12: an expired appointment must return the claimed case to `queued` on approve too.
+    sqlx::query(
+        "UPDATE moderation_grants SET expires_at = now() - interval '1 second' WHERE id=$1",
+    )
+    .bind(grant)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, _, raw) = call(
+        app,
+        "POST",
+        &format!("{path}/conclude"),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{raw}");
+    let state: (String, i64, Option<Uuid>) =
+        sqlx::query_as("SELECT state, version, claimed_by FROM moderation_cases WHERE id=$1")
+            .bind(case)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(state, ("queued".into(), 3, None));
+}
+
+async fn submit_illustrated_case(
+    host: &Host,
+    pool: &PgPool,
+    draft_version: i64,
+    generation: i64,
+    suffix: &str,
+) -> (String, Uuid, Uuid, i64) {
+    let asset = ready(host, OWNER, WORK, &format!("gui-anh-{suffix}")).await;
+    let source = format!("# Bài {suffix}\n\n{}\n\nĐoạn kết.", image("Ảnh", &asset));
+    assert_eq!(
+        save_text(&host.app, draft_version, &source).await.0,
+        StatusCode::OK
+    );
+    let (status, snap) = command_on(
+        &host.app,
+        "snapshots",
+        json!({
+            "command_key": format!("chup-{suffix}"),
+            "expected_draft_version": draft_version + 1,
+            "expected_metadata_version": 1,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{snap}");
+    let revision = Uuid::parse_str(snap["revision_id"].as_str().unwrap()).unwrap();
+    let (status, answer) = command_on(
+        &host.app,
+        "publication/request-public",
+        json!({
+            "command_key": format!("gui-{suffix}"),
+            "expected_generation": generation,
+            "revision_id": revision,
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    let case: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE revision_id=$1")
+        .bind(revision)
+        .fetch_one(pool)
+        .await
+        .unwrap();
+    (
+        asset,
+        revision,
+        case,
+        answer["generation"].as_i64().unwrap(),
+    )
+}
+
+async fn decision_history(pool: &PgPool, revision: Uuid) -> Vec<(i64, String)> {
+    sqlx::query_as(
+        "SELECT decision_version, moderation FROM work_revision_decision_history
+          WHERE revision_id = $1 ORDER BY decision_version",
+    )
+    .bind(revision)
+    .fetch_all(pool)
+    .await
+    .unwrap()
+}
+
+async fn current_public_revision(pool: &PgPool, work: Uuid) -> Option<Uuid> {
+    sqlx::query_scalar("SELECT revision_id FROM publications WHERE work_id = $1")
+        .bind(work)
+        .fetch_optional(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn direct_use_case_concludes_illustrated_and_rejects_without_storage_or_bytes(pool: PgPool) {
+    use time::OffsetDateTime;
+    use vink_app::application::moderation::{ConcludeWorkCase, ModerationActionError};
+    use vink_app::domain::ids::CaseId;
+    use vink_app::domain::moderation::DecisionReason;
+    use vink_app::domain::moderation::authority::ReviewActor;
+    use vink_app::domain::moderation::case::{CaseVerdict, CaseVersion};
+
+    let host = host(&pool).await;
+    let initial_public = current_public_revision(&pool, WORK).await;
+    let (asset, rev1, case1, gen1) = submit_illustrated_case(&host, &pool, 1, 2, "uc-1").await;
+    appoint(&pool, OTHER.unwrap()).await;
+    let reviewer = ReviewActor::Moderator(PrincipalId::from_uuid(OTHER.unwrap()));
+    assert_eq!(
+        call(
+            &host.app,
+            "POST",
+            &format!("/api/v1/moderation/works/cases/{case1}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    let vink = Vink::new(PgStore::new(pool.clone()).with_image_review(true));
+    let files = ImageFiles::new(host.store.clone());
+    let approve = || ConcludeWorkCase {
+        case_id: CaseId::from_uuid(case1),
+        expected_version: CaseVersion::new(2).unwrap(),
+        verdict: CaseVerdict::Approve,
+        reason: Some(DecisionReason::parse("Đã kiểm tra qua use case").unwrap()),
+        now: OffsetDateTime::now_utc(),
+    };
+
+    // Without storage, illustrated approval fails closed and writes no decision.
+    assert_eq!(
+        vink.conclude_work_case::<ImageFiles>(reviewer, approve(), None)
+            .await
+            .unwrap_err(),
+        ModerationActionError::Conflict("images_not_reviewable")
+    );
+    assert_eq!(decision_history(&pool, rev1).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+
+    // Missing, tampered and temporarily unavailable storage bytes all refuse without writing.
+    let object = object_of(&pool, &asset).await;
+    let original = host.store.read(&object).unwrap();
+    host.store.delete(&object).unwrap();
+    assert_eq!(
+        vink.conclude_work_case(reviewer, approve(), Some(&files))
+            .await
+            .unwrap_err(),
+        ModerationActionError::Conflict("images_not_reviewable")
+    );
+    host.store.put_new(&object, b"sai-byte").unwrap();
+    assert_eq!(
+        vink.conclude_work_case(reviewer, approve(), Some(&files))
+            .await
+            .unwrap_err(),
+        ModerationActionError::Conflict("images_not_reviewable")
+    );
+    host.store.delete(&object).unwrap();
+    host.store.put_new(&object, &original).unwrap();
+    host.store.unreadable.store(1, Ordering::SeqCst);
+    assert_eq!(
+        vink.conclude_work_case(reviewer, approve(), Some(&files))
+            .await
+            .unwrap_err(),
+        ModerationActionError::Conflict("images_not_reviewable")
+    );
+    assert_eq!(decision_history(&pool, rev1).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+
+    // Once valid bytes are readable, the direct use case commits exactly one approval.
+    vink.conclude_work_case(reviewer, approve(), Some(&files))
+        .await
+        .unwrap();
+    assert_eq!(
+        decision_history(&pool, rev1).await,
+        [(1, "pending".into()), (2, "approved".into())]
+    );
+    assert_eq!(current_public_revision(&pool, WORK).await, Some(rev1));
+
+    // Rejection works without storage and even when the object bytes are gone.
+    let (asset2, rev2, case2, _) = submit_illustrated_case(&host, &pool, 2, gen1, "uc-2").await;
+    assert_eq!(
+        call(
+            &host.app,
+            "POST",
+            &format!("/api/v1/moderation/works/cases/{case2}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    host.store.delete(&object_of(&pool, &asset2).await).unwrap();
+    vink.conclude_work_case::<ImageFiles>(
+        reviewer,
+        ConcludeWorkCase {
+            case_id: CaseId::from_uuid(case2),
+            expected_version: CaseVersion::new(2).unwrap(),
+            verdict: CaseVerdict::Reject,
+            reason: Some(DecisionReason::parse("Từ chối khi thiếu kho").unwrap()),
+            now: OffsetDateTime::now_utc(),
+        },
+        None,
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        decision_history(&pool, rev2).await,
+        [(1, "pending".into()), (2, "rejected".into())]
+    );
+    assert_eq!(current_public_revision(&pool, WORK).await, Some(rev1));
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn concurrent_changes_during_storage_read_prevent_wrong_approval(pool: PgPool) {
+    let host = host(&pool).await;
+    let app = &host.app;
+    let admin = Uuid::now_v7();
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Quản trị #1489')")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    crate::work_moderation::seat_admin(&pool, admin).await;
+    appoint(&pool, OTHER.unwrap()).await;
+
+    let initial_public = current_public_revision(&pool, WORK).await;
+
+    // 1. Product Moderator loses appointment while bytes are being read outside DB locks.
+    let (_asset1, rev1, case1, gen1) =
+        submit_illustrated_case(&host, &pool, 1, 2, "race-revoke").await;
+    let case1_path = format!("/api/v1/moderation/works/cases/{case1}");
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{case1_path}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let case1_conclude = format!("{case1_path}/conclude");
+    let ((status, _, body), ()) = tokio::join!(
+        call(
+            app,
+            "POST",
+            &case1_conclude,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            vink_app::persistence::revoke_moderator(&pool, PrincipalId::from_uuid(OTHER.unwrap()))
+                .await
+                .unwrap();
+            resume.send(()).unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(decision_history(&pool, rev1).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+
+    // 2. Staff Admin loses seat while reading bytes on Staff route.
+    let staff_case1 = format!("/api/v1/staff/moderation/works/cases/{case1}");
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{staff_case1}/claim"),
+            Some(admin),
+            Some(STAFF_ORIGIN),
+            Some(json!({"expected_version": 3})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let staff_case1_conclude = format!("{staff_case1}/conclude");
+    let ((status, _, body), ()) = tokio::join!(
+        call(
+            app,
+            "POST",
+            &staff_case1_conclude,
+            Some(admin),
+            Some(STAFF_ORIGIN),
+            Some(json!({"expected_version": 4, "verdict": "approved", "reason": "Ổn"})),
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            vink_app::persistence::moderation::remove_admin_seat(
+                &mut pool.acquire().await.unwrap(),
+                "test",
+                PrincipalId::from_uuid(admin),
+                Some("gỡ ghế giữa chừng"),
+            )
+            .await
+            .unwrap();
+            resume.send(()).unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
+    assert_eq!(decision_history(&pool, rev1).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+    crate::work_moderation::seat_admin(&pool, admin).await;
+    appoint(&pool, OTHER.unwrap()).await;
+
+    // 3. Competing Staff takeover + rejection lands while Product Moderator is reading bytes.
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{case1_path}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 5})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let ((status, _, body), ()) = tokio::join!(
+        call(
+            app,
+            "POST",
+            &case1_conclude,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 6, "verdict": "approved", "reason": "Ổn"})),
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(
+                call(
+                    app,
+                    "POST",
+                    &format!("{staff_case1}/takeover"),
+                    Some(admin),
+                    Some(STAFF_ORIGIN),
+                    Some(json!({"expected_version": 6, "reason": "Admin tiếp quản"})),
+                )
+                .await
+                .0,
+                StatusCode::OK
+            );
+            assert_eq!(
+                call(
+                    app,
+                    "POST",
+                    &format!("{staff_case1}/conclude"),
+                    Some(admin),
+                    Some(STAFF_ORIGIN),
+                    Some(
+                        json!({"expected_version": 7, "verdict": "rejected", "reason": "Chưa đạt"})
+                    ),
+                )
+                .await
+                .0,
+                StatusCode::OK
+            );
+            resume.send(()).unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "case_closed", "{body}");
+    assert_eq!(
+        decision_history(&pool, rev1).await,
+        [(1, "pending".into()), (2, "rejected".into())]
+    );
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+
+    // 4. Author submits a newer revision while bytes of the older case are being verified.
+    let (_asset2, rev2, case2, gen2) =
+        submit_illustrated_case(&host, &pool, 2, gen1, "race-supersede").await;
+    let case2_path = format!("/api/v1/moderation/works/cases/{case2}");
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{case2_path}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let case2_conclude = format!("{case2_path}/conclude");
+    let ((status, _, body), (asset3, rev3, case3, _gen3)) = tokio::join!(
+        call(
+            app,
+            "POST",
+            &case2_conclude,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            let newer = submit_illustrated_case(&host, &pool, 3, gen2, "race-newer").await;
+            resume.send(()).unwrap();
+            newer
+        }
+    );
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(json(&body)["error"]["code"], "case_closed", "{body}");
+    assert_eq!(decision_history(&pool, rev2).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+
+    // 5. Work review floor rises to `admin` between byte check and commit lock -> Product commit
+    //    hides the case with 404 (MOD-15) and writes no decision.
+    let _ = asset3;
+    let case3_path = format!("/api/v1/moderation/works/cases/{case3}");
+    assert_eq!(
+        call(
+            app,
+            "POST",
+            &format!("{case3_path}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (started, wait) = tokio::sync::oneshot::channel();
+    let (resume, release) = std::sync::mpsc::channel();
+    *host.store.pause_read.lock().unwrap() = Some((started, release));
+    let case3_conclude = format!("{case3_path}/conclude");
+    let ((status, _, body), ()) = tokio::join!(
+        call(
+            app,
+            "POST",
+            &case3_conclude,
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+        ),
+        async {
+            tokio::time::timeout(Duration::from_secs(10), wait)
+                .await
+                .unwrap()
+                .unwrap();
+            sqlx::query(
+                "UPDATE work_publications SET min_review_level = 'admin' WHERE work_id = $1",
+            )
+            .bind(WORK)
+            .execute(&pool)
+            .await
+            .unwrap();
+            resume.send(()).unwrap();
+        }
+    );
+    assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
+    assert_eq!(decision_history(&pool, rev3).await, [(1, "pending".into())]);
+    assert_eq!(current_public_revision(&pool, WORK).await, initial_public);
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn product_staff_and_suspended_bot_conclude_policy_with_and_without_image_files(
+    pool: PgPool,
+) {
+    use vink_app::domain::moderation::ReviewLevel;
+    use vink_app::domain::principal::SuspensionReason;
+
+    let host = host(&pool).await;
+    let app_with_files = &host.app;
+    let app_without_files = app_with(&pool, None, None);
+    let admin = Uuid::now_v7();
+    sqlx::query("INSERT INTO principals (id, display_name) VALUES ($1, 'Quản trị Staff')")
+        .bind(admin)
+        .execute(&pool)
+        .await
+        .unwrap();
+    crate::work_moderation::seat_admin(&pool, admin).await;
+    appoint(&pool, OTHER.unwrap()).await;
+
+    // 1. Illustrated work: fails closed without image_files, succeeds via Staff with image_files.
+    let (_asset, rev_img, case_img, _gen) =
+        submit_illustrated_case(&host, &pool, 1, 2, "staff-img").await;
+    let staff_img = format!("/api/v1/staff/moderation/works/cases/{case_img}");
+    assert_eq!(
+        call(
+            app_with_files,
+            "POST",
+            &format!("{staff_img}/claim"),
+            Some(admin),
+            Some(STAFF_ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (status, _, body) = call(
+        &app_without_files,
+        "POST",
+        &format!("{staff_img}/conclude"),
+        Some(admin),
+        Some(STAFF_ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Thiếu kho"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{body}");
+    assert_eq!(
+        json(&body)["error"]["code"],
+        "images_not_reviewable",
+        "{body}"
+    );
+    assert_eq!(
+        decision_history(&pool, rev_img).await,
+        [(1, "pending".into())]
+    );
+
+    let (status, _, body) = call(
+        app_with_files,
+        "POST",
+        &format!("{staff_img}/conclude"),
+        Some(admin),
+        Some(STAFF_ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Staff đã kiểm ảnh"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(current_public_revision(&pool, WORK).await, Some(rev_img));
+
+    // 2. Bot submissions on Product and Staff with image_files enabled: hidden admin level and
+    //    suspended bot hold apply identically through the shared use case.
+    let bot = PrincipalId::from_uuid(Uuid::now_v7());
+    let mut create_bot = pool.begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO principals (id, display_name, kind) VALUES ($1, 'Bot kiểm thử', 'bot')",
+    )
+    .bind(bot.as_uuid())
+    .execute(&mut *create_bot)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO principal_bindings (principal_id, authority, subject_id)
+         VALUES ($1, 'vink-automation', $2)",
+    )
+    .bind(bot.as_uuid())
+    .bind(Uuid::now_v7().to_string())
+    .execute(&mut *create_bot)
+    .await
+    .unwrap();
+    create_bot.commit().await.unwrap();
+    let vink = Vink::new(PgStore::new(pool.clone()).with_image_review(true));
+    let submit_bot = async |level: ReviewLevel, key: &str| {
+        let work = WorkId::from_uuid(Uuid::now_v7());
+        vink.create_draft(
+            Some(bot),
+            work,
+            DocumentData {
+                format: "markdown".into(),
+                source: format!("# Bài bot {key}\n\nNội dung chữ."),
+            },
+        )
+        .await
+        .unwrap();
+        let snap = vink
+            .capture_snapshot(Some(bot), work, &format!("snap-bot-1489-{key}"), 1, 1)
+            .await
+            .unwrap();
+        vink.request_public_with_level(
+            Some(bot),
+            work,
+            &format!("pub-bot-1489-{key}"),
+            snap.revision_id,
+            1,
+            level,
+        )
+        .await
+        .unwrap();
+        let case: Uuid = sqlx::query_scalar("SELECT id FROM moderation_cases WHERE revision_id=$1")
+            .bind(snap.revision_id.as_uuid())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        (work, snap.revision_id, case)
+    };
+    let (low_work, low_rev, low_case) = submit_bot(ReviewLevel::Moderator, "low").await;
+    sqlx::query(
+        "UPDATE work_publications SET bot_first_submitted_at = bot_first_submitted_at - interval '2 days' WHERE work_id = $1",
+    )
+    .bind(low_work.as_uuid())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (high_work, high_rev, high_case) = submit_bot(ReviewLevel::Admin, "high").await;
+
+    let low_product = format!("/api/v1/moderation/works/cases/{low_case}");
+    let high_product = format!("/api/v1/moderation/works/cases/{high_case}");
+    let high_staff = format!("/api/v1/staff/moderation/works/cases/{high_case}");
+
+    assert_eq!(
+        call(
+            app_with_files,
+            "POST",
+            &format!("{low_product}/claim"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        call(
+            app_with_files,
+            "POST",
+            &format!("{high_staff}/claim"),
+            Some(admin),
+            Some(STAFF_ORIGIN),
+            Some(json!({"expected_version": 1})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Product Moderator cannot discover or conclude an Admin-level bot case even with storage on.
+    assert_eq!(
+        call(
+            app_with_files,
+            "POST",
+            &format!("{high_product}/conclude"),
+            OTHER,
+            Some(ORIGIN),
+            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Thử"})),
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // Suspending the bot blocks approval on both Product and Staff without writing, while keeping
+    // rejection available.
+    suspend_principal(
+        &pool,
+        bot,
+        &SuspensionReason::parse("Đình chỉ bot #1489").unwrap(),
+    )
+    .await
+    .unwrap();
+    for (url, actor, origin) in [
+        (format!("{low_product}/conclude"), OTHER, ORIGIN),
+        (format!("{high_staff}/conclude"), Some(admin), STAFF_ORIGIN),
+    ] {
+        let (status, _, body) = call(
+            app_with_files,
+            "POST",
+            &url,
+            actor,
+            Some(origin),
+            Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Ổn"})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::CONFLICT, "{url}: {body}");
+        assert_eq!(json(&body)["error"]["code"], "author_suspended", "{body}");
+    }
+    assert_eq!(
+        decision_history(&pool, low_rev.as_uuid()).await,
+        [(1, "pending".into())]
+    );
+    assert_eq!(
+        decision_history(&pool, high_rev.as_uuid()).await,
+        [(1, "pending".into())]
+    );
+    assert_eq!(
+        current_public_revision(&pool, low_work.as_uuid()).await,
+        None
+    );
+    assert_eq!(
+        current_public_revision(&pool, high_work.as_uuid()).await,
+        None
+    );
+
+    // Rejection of a suspended bot's case still succeeds, and text-only approval works without
+    // image_files once reinstated.
+    let (status, _, body) = call(
+        app_with_files,
+        "POST",
+        &format!("{low_product}/conclude"),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "rejected", "reason": "Từ chối bot"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    reinstate_principal(&pool, bot).await.unwrap();
+    let (status, _, body) = call(
+        &app_without_files,
+        "POST",
+        &format!("{high_staff}/conclude"),
+        Some(admin),
+        Some(STAFF_ORIGIN),
+        Some(json!({"expected_version": 2, "verdict": "approved", "reason": "Duyệt chữ không cần kho"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    assert_eq!(
+        current_public_revision(&pool, high_work.as_uuid()).await,
+        Some(high_rev.as_uuid())
+    );
+}

@@ -181,8 +181,19 @@ async fn reader_images_follow_only_the_pointer(pool: PgPool) {
     deny(app, &b.url(), &tag).await;
     let c = submit(&host, &pool, 3, b.generation).await;
     let d = submit(&host, &pool, 4, c.generation).await;
-    // A superseded intent closes review. A late approval cannot change the pointer.
-    assert_eq!(c.verdict(app, "approved").await, 404);
+    // A superseded intent closes review. A late approval cannot change the pointer and now
+    // reports the same `409 case_closed` conflict as rejections and text-only conclusions (#1489).
+    let (status, _, raw) = call(
+        app,
+        "POST",
+        &format!("{}/conclude", c.case),
+        OTHER,
+        Some(ORIGIN),
+        Some(json!({"expected_version":2,"verdict":"approved","reason":"Đã đối chiếu ảnh"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT, "{raw}");
+    assert_eq!(json(&raw)["error"]["code"], "case_closed", "{raw}");
     deny(app, &c.url(), &tag).await;
     assert_eq!(a.current(app).await, tag);
     assert_eq!(d.verdict(app, "approved").await, 200);

@@ -18,7 +18,9 @@ use vink_media::image::{
 };
 use vink_media::{ContentDigest, LocalFsConfig, LocalFsStore, MediaStore, ObjectKey, StoreError};
 
-use crate::application::work_images::{ImageVault, KeepError, ReadableImage, ReceivedImage};
+use crate::application::work_images::{
+    ImageReadError, ImageVault, ImageVerifier, KeepError, ReadableImage, ReceivedImage,
+};
 use crate::domain::ids::PrincipalId;
 use crate::domain::work_image::{ImageFacts, Rejection, Sha256Digest, UploadLimits};
 
@@ -86,6 +88,18 @@ impl ImageFiles {
             tracing::error!("media store task failed");
             LoadError::Unavailable
         })?
+    }
+}
+
+impl ImageVerifier for ImageFiles {
+    async fn verify_image(&self, image: ReadableImage) -> Result<(), ImageReadError> {
+        self.load(image)
+            .await
+            .map(|_| ())
+            .map_err(|error| match error {
+                LoadError::Unavailable => ImageReadError::Unavailable,
+                LoadError::Lost => ImageReadError::Lost,
+            })
     }
 }
 

@@ -17,7 +17,9 @@ use super::error::{classify, integrity};
 use super::moderation_write::lock_work;
 use super::principal::require_active;
 use crate::application::ports::StoreError;
-use crate::application::work_images::{DraftImageStore, Reservation, WorkImageStore};
+use crate::application::work_images::{
+    DraftImageStore, ReadableImage, Reservation, RevisionImages, WorkImageStore,
+};
 use crate::domain::ids::{AssetId, PrincipalId, WorkId};
 use crate::domain::work_image::{
     Admission, DeclaredImage, ImageFacts, ImageReferences, LinkedImage, Refusal, Rejection,
@@ -247,32 +249,6 @@ pub(super) async fn link_images(
     Ok(())
 }
 
-/// Resolved in the same read snapshot as the authorized manuscript. Object keys
-/// and digests never enter a wire type. No public constructor by revision id.
-#[derive(Clone, Default, PartialEq, Eq)]
-pub struct RevisionImages(Vec<(LinkedImage, crate::application::work_images::ReadableImage)>);
-
-impl std::fmt::Debug for RevisionImages {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_tuple("RevisionImages")
-            .field(&self.0.len())
-            .finish()
-    }
-}
-
-impl RevisionImages {
-    pub fn links(&self) -> impl Iterator<Item = &LinkedImage> {
-        self.0.iter().map(|(link, _)| link)
-    }
-
-    pub fn image(&self, asset: AssetId) -> Option<crate::application::work_images::ReadableImage> {
-        self.0
-            .iter()
-            .find(|(link, _)| link.asset == asset)
-            .map(|(_, image)| *image)
-    }
-}
-
 pub(super) async fn revision_images(
     conn: &mut PgConnection,
     work: Uuid,
@@ -288,25 +264,25 @@ pub(super) async fn revision_images(
     .fetch_all(conn)
     .await
     .map_err(classify)?;
-    let mut images = RevisionImages::default();
+    let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
         let UploadState::Ready(facts) = row.upload()?.state else {
             return Err(integrity("revision image not ready", row.id));
         };
-        images.0.push((
+        entries.push((
             LinkedImage {
                 asset: AssetId::from_uuid(row.id),
                 width: facts.width,
                 height: facts.height,
                 bytes: facts.bytes,
             },
-            crate::application::work_images::ReadableImage {
+            ReadableImage {
                 object: row.object_key,
                 facts,
             },
         ));
     }
-    Ok(images)
+    Ok(RevisionImages::from_resolved(entries))
 }
 
 impl PgStore {

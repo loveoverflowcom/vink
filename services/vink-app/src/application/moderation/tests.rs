@@ -389,3 +389,306 @@ fn deletion_authority_uses_the_owner_and_standing_and_is_terminal() {
         )))
     );
 }
+
+#[tokio::test]
+async fn conclude_work_case_verifies_images_before_commit_and_keeps_refusals_strict() {
+    use std::sync::{Arc, Mutex};
+
+    use time::OffsetDateTime;
+    use uuid::Uuid;
+
+    use crate::application::Vink;
+    use crate::application::work_images::{
+        ImageReadError, ImageVerifier, ReadableImage, RevisionImages,
+    };
+    use crate::domain::ids::{AssetId, CaseId};
+    use crate::domain::moderation::authority::ReviewActor;
+    use crate::domain::moderation::case::{CaseVerdict, CaseVersion};
+    use crate::domain::moderation::{
+        AdminOutcome, AdminTransition, DecisionReason, WorkRejectionKind,
+    };
+    use crate::domain::publication::{Effects, PointerEffect};
+    use crate::domain::work_image::{ImageFacts, LinkedImage, Sha256Digest};
+
+    #[derive(Clone)]
+    struct FakeStore {
+        read_images: Option<RevisionImages>,
+        commit_error: Option<ModerationActionError>,
+        require_verified: bool,
+        events: Arc<Mutex<Vec<String>>>,
+        last_verified: Arc<Mutex<Option<RevisionImages>>>,
+    }
+
+    impl FakeStore {
+        fn new(read_images: Option<RevisionImages>, require_verified: bool) -> Self {
+            Self {
+                read_images,
+                commit_error: None,
+                require_verified,
+                events: Arc::new(Mutex::new(Vec::new())),
+                last_verified: Arc::new(Mutex::new(None)),
+            }
+        }
+    }
+
+    impl WorkCaseConclusionStore for FakeStore {
+        async fn case_images_for_approval(
+            &self,
+            _reviewer: ReviewActor,
+            _case_id: CaseId,
+            _expected_version: CaseVersion,
+            _now: OffsetDateTime,
+        ) -> Result<Option<RevisionImages>, ModerationActionError> {
+            self.events.lock().unwrap().push("read_images".into());
+            Ok(self.read_images.clone())
+        }
+
+        async fn conclude_work_case(
+            &self,
+            _reviewer: ReviewActor,
+            command: &ConcludeWorkCase,
+            verified_images: Option<&VerifiedCaseImages>,
+        ) -> Result<AdminTransition, ModerationActionError> {
+            let count = verified_images.map_or(0, |v| v.images().links().count());
+            self.events
+                .lock()
+                .unwrap()
+                .push(format!("commit:{:?}:{count}", command.verdict));
+            *self.last_verified.lock().unwrap() = verified_images.map(|v| v.images().clone());
+            if let Some(error) = &self.commit_error {
+                return Err(error.clone());
+            }
+            if command.verdict == CaseVerdict::Approve
+                && self.require_verified
+                && verified_images.is_none()
+            {
+                return Err(ModerationActionError::Conflict("images_not_reviewable"));
+            }
+            Ok(AdminTransition {
+                publication: Publication::new(work(1), owner()),
+                moderation: WorkModeration::new(work(1)),
+                outcome: AdminOutcome::Published,
+                effects: Effects {
+                    evaluation: None,
+                    pointer: PointerEffect::Unchanged,
+                },
+            })
+        }
+    }
+
+    struct FakeVerifier {
+        fail_on: Option<(Uuid, ImageReadError)>,
+        events: Arc<Mutex<Vec<String>>>,
+    }
+
+    impl ImageVerifier for FakeVerifier {
+        async fn verify_image(&self, image: ReadableImage) -> Result<(), ImageReadError> {
+            self.events
+                .lock()
+                .unwrap()
+                .push(format!("verify:{}", image.object));
+            if let Some((target, error)) = self.fail_on
+                && target == image.object
+            {
+                return Err(error);
+            }
+            Ok(())
+        }
+    }
+
+    fn make_image(n: u128) -> (LinkedImage, ReadableImage) {
+        let asset = AssetId::from_uuid(Uuid::from_u128(n));
+        let facts = ImageFacts {
+            bytes: 42,
+            width: 100,
+            height: 80,
+            digest: Sha256Digest([n as u8; 32]),
+        };
+        (
+            LinkedImage {
+                asset,
+                width: facts.width,
+                height: facts.height,
+                bytes: facts.bytes,
+            },
+            ReadableImage {
+                object: Uuid::from_u128(100 + n),
+                facts,
+            },
+        )
+    }
+
+    let reviewer = ReviewActor::Moderator(admin());
+    let case_id = CaseId::from_uuid(Uuid::from_u128(7));
+    let version = CaseVersion::new(2).unwrap();
+    let now = OffsetDateTime::UNIX_EPOCH;
+    let two_images = RevisionImages::from_resolved(vec![make_image(1), make_image(2)]);
+
+    // 1. Illustrated approval verifies every image strictly between snapshot read and commit.
+    let store = FakeStore::new(Some(two_images.clone()), true);
+    let verifier = FakeVerifier {
+        fail_on: None,
+        events: Arc::clone(&store.events),
+    };
+    let vink = Vink::new(store.clone());
+    vink.conclude_work_case(
+        reviewer,
+        ConcludeWorkCase {
+            case_id,
+            expected_version: version,
+            verdict: CaseVerdict::Approve,
+            reason: None,
+            now,
+        },
+        Some(&verifier),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        *store.events.lock().unwrap(),
+        vec![
+            "read_images".to_string(),
+            format!("verify:{}", Uuid::from_u128(101)),
+            format!("verify:{}", Uuid::from_u128(102)),
+            "commit:Approve:2".to_string(),
+        ]
+    );
+    assert_eq!(
+        *store.last_verified.lock().unwrap(),
+        Some(two_images.clone())
+    );
+
+    // 2. Both Lost and Unavailable stop before commit and map to `images_not_reviewable`.
+    for error in [ImageReadError::Lost, ImageReadError::Unavailable] {
+        let store = FakeStore::new(Some(two_images.clone()), true);
+        let verifier = FakeVerifier {
+            fail_on: Some((Uuid::from_u128(102), error)),
+            events: Arc::clone(&store.events),
+        };
+        let err = Vink::new(store.clone())
+            .conclude_work_case(
+                reviewer,
+                ConcludeWorkCase {
+                    case_id,
+                    expected_version: version,
+                    verdict: CaseVerdict::Approve,
+                    reason: None,
+                    now,
+                },
+                Some(&verifier),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            err,
+            ModerationActionError::Conflict("images_not_reviewable")
+        );
+        assert_eq!(
+            *store.events.lock().unwrap(),
+            vec![
+                "read_images".to_string(),
+                format!("verify:{}", Uuid::from_u128(101)),
+                format!("verify:{}", Uuid::from_u128(102)),
+            ],
+            "failed image verification must never enter commit"
+        );
+    }
+
+    // 3. Absent storage skips pre-read and fails closed on illustrated approvals inside commit.
+    let store = FakeStore::new(Some(two_images.clone()), true);
+    let err = Vink::new(store.clone())
+        .conclude_work_case::<FakeVerifier>(
+            reviewer,
+            ConcludeWorkCase {
+                case_id,
+                expected_version: version,
+                verdict: CaseVerdict::Approve,
+                reason: None,
+                now,
+            },
+            None,
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(
+        err,
+        ModerationActionError::Conflict("images_not_reviewable")
+    );
+    assert_eq!(*store.events.lock().unwrap(), vec!["commit:Approve:0"]);
+
+    // 4. Reject skips both image snapshot read and byte verification, even with a failing store.
+    let store = FakeStore::new(Some(two_images.clone()), true);
+    let verifier = FakeVerifier {
+        fail_on: Some((Uuid::from_u128(101), ImageReadError::Lost)),
+        events: Arc::clone(&store.events),
+    };
+    Vink::new(store.clone())
+        .conclude_work_case(
+            reviewer,
+            ConcludeWorkCase {
+                case_id,
+                expected_version: version,
+                verdict: CaseVerdict::Reject,
+                reason: Some(reason("Không đạt")),
+                now,
+            },
+            Some(&verifier),
+        )
+        .await
+        .unwrap();
+    assert_eq!(*store.events.lock().unwrap(), vec!["commit:Reject:0"]);
+
+    // 5. Text-only / ineligible pre-read (`Ok(None)`) skips storage I/O and reaches commit so
+    //    authoritative refusals (MOD-12 requeue, standing fence, case_closed) run unchanged.
+    let mut store = FakeStore::new(None, false);
+    store.commit_error = Some(ModerationActionError::Suspended);
+    let verifier = FakeVerifier {
+        fail_on: Some((Uuid::from_u128(101), ImageReadError::Lost)),
+        events: Arc::clone(&store.events),
+    };
+    let err = Vink::new(store.clone())
+        .conclude_work_case(
+            reviewer,
+            ConcludeWorkCase {
+                case_id,
+                expected_version: version,
+                verdict: CaseVerdict::Approve,
+                reason: None,
+                now,
+            },
+            Some(&verifier),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, ModerationActionError::Suspended);
+    assert_eq!(
+        *store.events.lock().unwrap(),
+        vec!["read_images", "commit:Approve:0"]
+    );
+
+    // 6. A classified rejection kind on Approve is refused before any read or storage I/O.
+    let store = FakeStore::new(Some(two_images), true);
+    let verifier = FakeVerifier {
+        fail_on: None,
+        events: Arc::clone(&store.events),
+    };
+    let classified = DecisionReason::parse("Sai loại")
+        .unwrap()
+        .classified(Some(WorkRejectionKind::Editorial));
+    let err = Vink::new(store.clone())
+        .conclude_work_case(
+            reviewer,
+            ConcludeWorkCase {
+                case_id,
+                expected_version: version,
+                verdict: CaseVerdict::Approve,
+                reason: Some(classified),
+                now,
+            },
+            Some(&verifier),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(err, ModerationActionError::ValidationFailed("reason_kind"));
+    assert!(store.events.lock().unwrap().is_empty());
+}
