@@ -1412,6 +1412,18 @@ async function sharedChoices(page) {
   check((await active()) === 'confirm-sample-cancel', 'ConfirmDialog: the safe choice takes focus');
   await page.key('Escape');
   check((await active()) === 'confirm-open' && (await page.log()).includes('state.confirm-dialog → hủy'), 'ConfirmDialog: Escape cancels and returns focus');
+  // A question taller than the window opens at its title, not at a button below the fold.
+  await page.viewport(390, 260);
+  await page.eval(`document.documentElement.style.fontSize = '200%'`);
+  await page.click('#confirm-open');
+  await page.settle();
+  const tall = await page.eval(`(() => { const dialog = document.getElementById('confirm-sample');
+    return { focus: document.activeElement.id, top: dialog.scrollTop, scrolls: dialog.scrollHeight > dialog.clientHeight }; })()`);
+  check(tall.scrolls && tall.focus === 'confirm-sample-title' && tall.top === 0,
+    `ConfirmDialog: a question that must scroll opens at its title ${JSON.stringify(tall)}`);
+  await page.key('Escape');
+  await page.eval(`document.documentElement.style.removeProperty('font-size')`);
+  await page.viewport(1440);
   await page.click('#confirm-open');
   const confirmations = async () => (await page.log()).split('state.confirm-dialog → xác nhận').length - 1;
   const answered = await confirmations();

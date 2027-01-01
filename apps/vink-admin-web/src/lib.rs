@@ -20,6 +20,7 @@ use vink_ui::{
 
 pub mod api;
 mod ask;
+mod ask_dialog;
 mod drafts;
 mod feedback;
 mod identity;

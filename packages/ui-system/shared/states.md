@@ -213,9 +213,10 @@ Tên dùng chung; Leptos không tiền tố (`StatePanel`), CMP tiền tố `Vin
 
 Web `ConfirmDialog { id, open, title, consequence?, described_by?, confirm_label, cancel_label, tone, cancel_variant, icon?, state,
 dismiss, cancel_id?, confirm_id?, on_confirm, on_cancel, children? }` (#1369) là `Dialog` với một câu hỏi và hai nút.
-Vai trò luôn là `AlertDialog`; nút hủy đứng trước và nhận focus, kiểu Text trừ khi thiết kế của miền chọn
+Vai trò luôn là `AlertDialog`; nút hủy đứng trước và nhận focus, trừ khi nội dung dài hơn scrollport thì focus ở tiêu đề
+như `Dialog`. Nút hủy kiểu Text trừ khi thiết kế của miền chọn
 kiểu khác qua `cancel_variant`; `ConfirmTone::Danger` đổi nút xác
-nhận sang Danger. Khi `state` pending, hai nút khóa và Escape hay bấm ngoài không đóng; `Disabled` chỉ khóa
+nhận và ô icon sang Danger; `tone` và `icon` nhận giá trị hoặc signal. Khi `state` pending, hai nút khóa và Escape hay bấm ngoài không đóng; `Disabled` chỉ khóa
 nút xác nhận. Nơi gọi đóng hộp hoặc chuyển sang pending trong `on_confirm`. Luồng nhiều bước (xóa bài, rời
 trang khi còn chữ) giữ `Dialog` riêng. CMP ghép `VinkDialog` với hai nút. `described_by` trỏ tới id của một phần tử
 trong `children` để trình đọc màn hình đọc phần đó sau câu hỏi, ví dụ nhãn Bot khi bỏ theo dõi. `consequence` được ưu tiên.

@@ -16,7 +16,8 @@ pub enum ConfirmTone {
     Danger,
 }
 
-/// An alert dialog with the safe choice first and focused. While `state` is pending both buttons
+/// An alert dialog with the safe choice first and focused; when the question does not fit, it opens
+/// at its title instead, never at a button out of sight. While `state` is pending both buttons
 /// are held and neither Escape nor an outside press closes it. A press confirms once: the caller
 /// closes the dialog or turns `state` pending inside `on_confirm`, and either stops the next press.
 #[component]
@@ -33,13 +34,13 @@ pub fn ConfirmDialog(
     described_by: Option<String>,
     #[prop(into)] confirm_label: Signal<String>,
     #[prop(into)] cancel_label: Signal<String>,
-    #[prop(optional)] tone: ConfirmTone,
+    #[prop(optional, into)] tone: Signal<ConfirmTone>,
     /// Text unless the owning design gives the safe choice more weight.
     #[prop(default = ButtonVariant::Text)]
     cancel_variant: ButtonVariant,
     /// A decorative icon above the title.
     #[prop(optional, into)]
-    icon: Option<IconName>,
+    icon: MaybeProp<IconName>,
     /// Pending while the action is sent; disabled when it cannot run but may still be cancelled.
     #[prop(optional, into)]
     state: Signal<ActionState>,
@@ -62,10 +63,14 @@ pub fn ConfirmDialog(
     });
     let cancel_id = cancel_id.unwrap_or_else(|| format!("{id}-cancel"));
     let confirm_id = confirm_id.unwrap_or_else(|| format!("{id}-confirm"));
-    let (variant, icon_tone) = match tone {
-        ConfirmTone::Standard => (ButtonVariant::Filled, DialogIconTone::Neutral),
-        ConfirmTone::Danger => (ButtonVariant::Danger, DialogIconTone::Danger),
-    };
+    let variant = Signal::derive(move || match tone.get() {
+        ConfirmTone::Standard => ButtonVariant::Filled,
+        ConfirmTone::Danger => ButtonVariant::Danger,
+    });
+    let icon_tone = Signal::derive(move || match tone.get() {
+        ConfirmTone::Standard => DialogIconTone::Neutral,
+        ConfirmTone::Danger => DialogIconTone::Danger,
+    });
     let confirm = move |()| {
         if open.get_untracked() && state.with_untracked(ActionState::is_enabled) {
             on_confirm.run(());
@@ -82,7 +87,7 @@ pub fn ConfirmDialog(
         .on_dismiss(move |_: DismissReason| on_cancel.run(()))
         .actions(move || {
             view! {
-                <Button id=cancel_id.clone() variant=cancel_variant autofocus=true state=held
+                <Button id=cancel_id.clone() variant=cancel_variant state=held
                     on_press=on_cancel>{move || cancel_label.get()}</Button>
                 <Button id=confirm_id.clone() variant state on_press=confirm>
                     {move || confirm_label.get()}
@@ -114,7 +119,7 @@ mod tests {
     }
 
     #[test]
-    fn the_safe_choice_comes_first_and_takes_focus() {
+    fn the_safe_choice_comes_first_and_long_questions_may_open_at_the_title() {
         for (tone, class) in [
             (ConfirmTone::Standard, "vk-ui-button--filled"),
             (ConfirmTone::Danger, "vk-ui-button--danger"),
@@ -125,8 +130,9 @@ mod tests {
             let cancel = html.find("id=\"ask-cancel\"").unwrap();
             let confirm = html.find("id=\"ask-confirm\"").unwrap();
             assert!(cancel < confirm, "{html}");
-            assert_eq!(html.matches("autofocus").count(), 1, "{html}");
-            assert!(html[..confirm].contains("autofocus"), "{html}");
+            // Dialog focuses the first action, or the title when the content overflows. An
+            // `autofocus` here would win over both.
+            assert!(!html.contains("autofocus"), "{html}");
             assert!(
                 html[cancel..confirm].contains("vk-ui-button--text"),
                 "{html}"
@@ -134,6 +140,34 @@ mod tests {
             assert!(html[confirm..].contains(class), "{html}");
             assert!(!html.contains("aria-busy"), "{html}");
         }
+    }
+
+    #[test]
+    fn one_dialog_can_follow_the_question_it_asks() {
+        let html = |danger: bool| {
+            render(move || {
+                let tone = Signal::derive(move || {
+                    if danger {
+                        ConfirmTone::Danger
+                    } else {
+                        ConfirmTone::Standard
+                    }
+                });
+                let icon = Signal::derive(move || danger.then_some(IconName::Warning));
+                view! {
+                    <ConfirmDialog id="ask" open=false title="Dừng?" confirm_label="Dừng"
+                        cancel_label="Hủy" tone icon on_confirm=|()| {} on_cancel=|()| {} />
+                }
+                .into_any()
+            })
+        };
+        let stop = html(true);
+        assert!(stop.contains("vk-ui-dialog__icon"), "{stop}");
+        assert!(stop.contains("data-tone=\"danger\""), "{stop}");
+        assert!(stop.contains("vk-ui-button--danger"), "{stop}");
+        let change = html(false);
+        assert!(!change.contains("vk-ui-dialog__icon"), "{change}");
+        assert!(change.contains("vk-ui-button--filled"), "{change}");
     }
 
     #[test]

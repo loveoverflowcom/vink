@@ -229,6 +229,8 @@ body {
   gap: var(--vk-space-2);
   overflow-x: clip;
 }
+/* Admin names its dialogs in the interface font; the reading font stays with what people wrote. */
+.vk-admin [role="alertdialog"] .vk-ui-dialog__title,
 #reauth-dialog .vk-ui-dialog__title {
   font-family: var(--vk-type-page-title-font);
   font-size: var(--vk-type-page-title-size);
@@ -1830,8 +1832,16 @@ body {
 .vk-ui-dialog:has(.vk-admin-char-count) .vk-ui-field__required { display: none; }
 /* The shared tonal fill all but matches a light dialog (1.02:1), so tint the surface itself. */
 .vk-admin .vk-ui-dialog { --vk-action-tonal-container: color-mix(in srgb, var(--vk-primary) 12%, transparent); }
-/* Only the emergency stop carries the warning tile. */
-#automation-confirm:has(#automation-confirm-body:not([data-intent="paused"])) .vk-ui-dialog__icon { display: none; }
+/* Twice the text on a phone: a name as long as “Moderator?” still fits one line of the dialog. */
+.vk-admin [role="alertdialog"] .vk-ui-dialog__title { font-size: min(var(--vk-type-page-title-size), 12cqi); }
+/* What a confirmation shows above its field stands clear of it. */
+.vk-admin [role="alertdialog"] .vk-ui-dialog__content:not(:empty) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-6);
+  padding-block-start: var(--vk-space-1);
+}
+#automation-confirm-body { display: contents; }
 
 /* Short choices in one quiet row; they wrap together when a name would not fit. */
 .vk-admin-options {

@@ -374,7 +374,7 @@ r1 (#836, #882). Chủ sản phẩm duyệt ngày 27/12/2026 bằng câu “Duy�
 | [05 · Hộp thoại, xác thực, trạng thái](https://drive.google.com/drive/folders/1EP4atU1d_rm0nTUFSuTbkUjVvToBBj77) | `93bf5e7f11d677ae4283408c49757be0909975a61b127db08ef036dd8cba3564` |
 
 Caller: [`pages.rs`](../../../apps/vink-admin-web/src/pages.rs), [`members/profile_page.rs`](../../../apps/vink-admin-web/src/members/profile_page.rs),
-[`system/`](../../../apps/vink-admin-web/src/system/mod.rs), [`ask.rs`](../../../apps/vink-admin-web/src/ask.rs), [`reauth.rs`](../../../apps/vink-admin-web/src/reauth.rs),
+[`system/`](../../../apps/vink-admin-web/src/system/mod.rs), [`ask.rs`](../../../apps/vink-admin-web/src/ask.rs), [`ask_dialog.rs`](../../../apps/vink-admin-web/src/ask_dialog.rs), [`reauth.rs`](../../../apps/vink-admin-web/src/reauth.rs),
 [`drafts.rs`](../../../apps/vink-admin-web/src/drafts.rs), [`lib.rs`](../../../apps/vink-admin-web/src/lib.rs).
 
 ```text
@@ -489,6 +489,9 @@ Vùng bấm cao ít nhất 48 px. Phím mũi tên đổi lựa chọn, dấu g�
 Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích (`RadioGroup` kiểu `Tiles`): ba thẻ nối liền, thẻ đang chọn bo tròn
 mọi góc và đậm hơn. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
+Mọi hộp xác nhận dùng chung một khung (`AskConfirm` trên `ConfirmDialog`). Tiêu đề dùng chữ giao diện (vai trò `page-title`). Ô nhập
+kiểu gạch chân, mở một dòng rồi cao dần theo chữ, tối đa tám dòng; ô `#appeal-message` ở trang phản đối dùng cùng ô này. Hộp mở ở nút
+“Hủy”; khi nội dung dài hơn khung nhìn thì mở ở tiêu đề.
 “Hủy” ở mọi hộp thoại, kể cả xác thực lại, dùng `Tonal` với nền pha 12% `primary` vào mặt hộp thoại, vì `secondary-container`
 gần trùng nền hộp thoại sáng. Nút xác nhận vẫn là nút nổi nhất.
 

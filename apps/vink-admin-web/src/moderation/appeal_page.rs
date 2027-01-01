@@ -10,13 +10,14 @@ use vink_ui::{
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, AskField, LoadErrorView, LoadProblem, StaleBanner,
+    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
     WorkHistorySection,
 };
 use super::state::appeal_state_label;
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, AppealVerdict, Failure};
 use crate::ask::{APPEAL_MESSAGE, Ask};
+use crate::ask_dialog::AskField;
 use crate::drafts::Drafts;
 use crate::reauth::Reauth;
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
