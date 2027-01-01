@@ -978,6 +978,14 @@ async function components(page) {
   check((await page.log()).includes('radio genre = van-xuoi'), 'RadioGroup: arrow keys move the native selection');
   await page.click('#review-mode-human-detail');
   check((await page.log()).includes('tiles review-mode = human'), 'RadioGroup tiles: the whole tile is the target');
+  const shape = await page.eval(`(() => { const tiles = [...document.querySelectorAll('.vk-ui-tiles')].find((group) => group.querySelector(':checked'));
+    const radii = (tile) => { const s = getComputedStyle(tile); return [s.borderTopLeftRadius, s.borderTopRightRadius, s.borderBottomRightRadius, s.borderBottomLeftRadius].join(); };
+    const read = () => { [...tiles.children].forEach((tile) => tile.getAnimations().forEach((a) => a.finish())); return [...tiles.children].map(radii).join(' | '); };
+    const input = [...tiles.querySelectorAll('input')], was = input.find((radio) => radio.checked), before = read();
+    const moved = input.some((radio) => { radio.checked = true; return read() !== before; });
+    was.checked = true;
+    return { moved, before }; })()`);
+  check(!shape.moved, `RadioGroup tiles: choosing a tile keeps every shape ${JSON.stringify(shape)}`);
   await page.key('ArrowUp');
   const tile = await page.eval(`(() => {
     const radio = document.getElementById('review-mode-hybrid'), box = radio.closest('label');

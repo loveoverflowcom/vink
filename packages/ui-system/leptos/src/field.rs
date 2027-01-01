@@ -1225,7 +1225,7 @@ pub enum RadioVariant {
     /// covers enlarged text). Each tile keeps its option icon; the chosen one adds a check.
     Segmented,
     /// Full-width tiles joined into one shape, for options that need a sentence each
-    /// ([`ChoiceOption::with_detail`]). The chosen tile rounds out and takes the selected colour.
+    /// ([`ChoiceOption::with_detail`]). The chosen tile takes the selected colour and keeps its shape.
     Tiles,
 }
 
