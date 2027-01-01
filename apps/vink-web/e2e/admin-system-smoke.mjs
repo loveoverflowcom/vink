@@ -521,10 +521,13 @@ async function crossGroupQualification(staff, staff2, reporter, { origin, accoun
   check(true, '#883 browser Back restores focus to the feedback row');
 
   await group('system', "location.pathname === '/system' && " + q('#system-status-facts'));
+  // The facts are on the page before their first read answers.
+  await staff.waitFor("document.querySelector('#system-status-facts')?.dataset.read === 'ready'", 'Hệ thống has read its facts');
   const status = await call(staff2, STATUS);
+  const shown = await staff.eval("document.querySelector('#system-status-facts').dataset.version");
   check(status.status === 200 && status.body.automation.version === paused.body.version + 1 &&
-    await staff.eval(`document.querySelector('#system-status-facts')?.dataset.version === '${status.body.automation.version}'`),
-    '#883 Hệ thống reads the same saved automation version');
+    shown === String(status.body.automation.version),
+    '#883 Hệ thống reads the same saved automation version ' + JSON.stringify({ paused: paused.body.version, saved: status.body?.automation?.version, shown }));
   await captureAdmin(staff, 'he-thong', check);
 
   await staff.click('#system-audit-link');
@@ -835,6 +838,7 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     await staff.key('Enter');
     await staff.waitFor("location.pathname === '/system' && Boolean(document.getElementById('system-status-facts'))", 'keyboard opens Hệ thống');
     check(true, '#882 AC-04: the rail moves between groups with the keyboard');
+    await staff.waitFor("document.getElementById('system-status-facts')?.dataset.read === 'ready'", 'the facts have been read');
     const status = (await call(staff, STATUS)).body;
     const facts = await staff.eval(`(() => { const d = document.getElementById('system-status-facts').dataset; return {
       mode: d.mode, version: Number(d.version), dead: Number(d.outboxDead),
