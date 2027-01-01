@@ -225,10 +225,20 @@ impl Session {
         command: Command,
         complete: impl FnOnce(Result<Reply, AuthError>) + 'static,
     ) {
+        self.dispatch_on_start(epoch, command, || {}, complete);
+    }
+
+    fn dispatch_on_start(
+        self,
+        epoch: u64,
+        command: Command,
+        started: impl FnOnce(),
+        complete: impl FnOnce(Result<Reply, AuthError>) + 'static,
+    ) {
         #[cfg(feature = "browser")]
-        browser::dispatch(self, epoch, command, complete);
+        browser::dispatch(self, epoch, command, started, complete);
         #[cfg(not(feature = "browser"))]
-        let _ = (epoch, command.operation(), complete);
+        let _ = (epoch, command.operation(), started, complete);
     }
 
     fn verified_email(

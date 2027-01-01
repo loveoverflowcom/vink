@@ -18,6 +18,7 @@ import { authorProfiles } from './author-profile-smoke.mjs';
 import { avatarPicker } from './avatar-picker-smoke.mjs';
 import { EDITOR_READY, HYDRATED, STANDING, account, autofillEmail, checkEmailSignInIme, checkRetiredSettings, cookies, fabricate, fill, mailedCode, openAccount, q, registrationChallenge, registrationProof, signIn, signOut } from './auth-smoke.mjs';
 import { deskGuest } from './desk-empty-smoke.mjs';
+import { requestBody } from './protobuf-request.mjs';
 import { captureRequest, holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
 import { nativeAuthorMetrics } from './work-view-author.mjs';
@@ -1908,6 +1909,14 @@ async function deletionSessionChange(page, check, base, bCookie, bId, email) {
   await focus.finish(false, true);
   check(await page.eval(`${password}.value === 'keep-on-focus'`), 'ordinary focus preserves input after readback');
 
+  const blocked = await holdAnswer(page, 'GET', path);
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  check(await blocked.held() === 200, '#1503 a real session check blocks dispatch');
+  await page.eval(`${password}.form.requestSubmit()`);
+  await blocked.finish(false, true);
+  check(posts.count() === 0 && await page.eval(`!${q('#account-deletion-result')} && ${password}.value === ''`),
+    '#1503 blocked submit created no confirmation or result');
+
   await setSession(page, bCookie, base);
   const delayed = await holdAnswer(page, 'GET', path);
   await announce(page);
@@ -1995,6 +2004,161 @@ async function deletionLostAnswer(page, check, base, bCookie) {
   check(posts.count() === 1 && reads.count() === 2, 'lost ACK → 409 → accepted issued one confirmation and two lookups');
   posts.close();
   reads.close();
+}
+
+// Compare only the operation field in memory. Never retain a request, proof or cookie.
+function deletionTraffic(page) {
+  const posts = captureRequest(page, 'POST', deletionConfirm);
+  const reads = captureRequest(page, 'POST', deletionStatus);
+  const id = { 1: ['operation_id', 'string'] };
+  let operation;
+  let matched = 0;
+  const statuses = [];
+  const listener = event => {
+    if (event.sessionId !== page.sessionId) return;
+    if (event.method === 'Network.responseReceived') {
+      const { response } = event.params;
+      if (new URL(response.url).pathname === deletionStatus) statuses.push(response.status);
+    }
+    if (event.method !== 'Network.requestWillBeSent') return;
+    const { request } = event.params;
+    if (request.method !== 'POST') return;
+    const path = new URL(request.url).pathname;
+    if (path === deletionConfirm) {
+      const body = requestBody(request, { 1: ['proof', id], 2: ['proof', id] });
+      operation = (body?.proof ?? body)?.operation_id;
+    } else if (path === deletionStatus && operation && requestBody(request, id)?.operation_id === operation) {
+      matched++;
+    }
+  };
+  page.cdp.listeners.push(listener);
+  return {
+    matches: (...expected) => posts.count() === 1 && reads.count() === expected.length &&
+      matched === expected.length && statuses.length === expected.length &&
+      expected.every((status, i) => statuses[i] === status),
+    close() {
+      posts.close();
+      reads.close();
+      page.cdp.listeners = page.cdp.listeners.filter(item => item !== listener);
+    },
+  };
+}
+
+// The server has already answered. Change the real session while Chrome is still holding the ACK.
+async function deletionInFlight(page, check, base, bCookie, bId, route, email, pen) {
+  const aba = route === 'A → B → A';
+  const guest = route === 'A → guest';
+  const path = '/api/v1/auth/session';
+  const aId = aba && (await read(page, path)).data.principal_id;
+  const aCookie = aba && (await cookies(page, base))[sessionCookie];
+  const traffic = deletionTraffic(page);
+  const unknown = `${deletionResultFocus} && ${contains('Chưa nhận được kết quả xóa tài khoản')} &&
+    !${q('#delete-account-form')} && !${q('#account-delete-password, #account-delete-code')} &&
+    ${q('#check-account-deletion')}?.getAttribute('aria-disabled') === 'true'`;
+  const conflict = `${q('#account-deletion-result')}?.innerText === 'Vink chưa tìm thấy yêu cầu xóa này.' &&
+    ${q('#check-account-deletion')}?.dataset.state === 'enabled' && ${q('#restart-account-deletion')}`;
+  const answer = await holdAnswer(page, 'POST', deletionConfirm);
+  await page.click(guest ? '#confirm-account-deletion-code' : '#confirm-account-deletion-password');
+  check(await answer.held() === (aba ? 401 : 200), `#1503 ${route} held a real confirmation response`);
+  // A second submit event must not replace the admitted operation.
+  if (!guest) await fill(page, '#account-delete-password', 'second-submit');
+  await page.eval(`${q('#delete-account-form form')}.requestSubmit()`);
+  if (guest) await page.send('Network.deleteCookies', { name: sessionCookie, url: base });
+  else await setSession(page, bCookie, base);
+  await announce(page);
+  await page.waitFor(unknown, `#1503 ${route} immediately closes the dialog and focuses the uncertain result`);
+  const current = (await read(page, path)).data;
+  check(guest ? current.state === 'anonymous' : current.principal_id === bId, `#1503 ${route} switched session`);
+  const noPreviousName = `!document.body.innerText.includes(${JSON.stringify(pen)})`;
+  await page.waitFor(`${noPreviousName} && ${unknown}`, `#1503 ${route} shell cleared A before delivery`);
+  if (aba) {
+    await setSession(page, aCookie, base);
+    await announce(page);
+    check((await read(page, path)).data.principal_id === aId, '#1503 returned to A before the refusal');
+  }
+  check(traffic.matches() && await page.eval(unknown), `#1503 ${route} no replay or lookup while busy`);
+  if (guest) {
+    // A late 200 must not settle the result while the new session cannot be confirmed.
+    await page.send('Network.setBlockedURLs', { urls: [base + path + '*'] });
+    try {
+      await answer.finish(false, true);
+      await page.waitFor(`${q('#auth-session-retry')} && ${unknown}`, '#1503 stale success cannot bypass session recovery');
+      check(traffic.matches(), '#1503 no status before session confirmation, even after the lane drains');
+    } finally {
+      await page.send('Network.setBlockedURLs', { urls: [] });
+    }
+    await page.click('#auth-session-retry');
+  } else {
+    await answer.finish(!aba, true);
+  }
+  if (!guest) {
+    await page.waitFor(conflict, `#1503 ${route} real 409 keeps the lookup and restart actions`);
+    check(traffic.matches(409), `#1503 ${route} one confirmation, one matching status 409`);
+    check(await page.eval(`!${q('#delete-account-form')} && !${contains('Mật khẩu chưa đúng.')}`),
+      `#1503 ${route} no stale form or refusal`);
+    check(await page.eval(`!document.body.innerText.includes(${JSON.stringify(email)})`),
+      `#1503 ${route} no address`);
+    // After ABA the signed-in shell legitimately identifies A again. The result never does.
+    check(await page.eval(`!${contains(pen)} && ${aba ? "!document.body.innerText.includes('Tác giả mới')" : noPreviousName}`),
+      `#1503 ${route} no previous account in the shell or name in the result`);
+    if (aba) {
+      await page.click('#restart-account-deletion');
+      await page.waitFor(`document.activeElement?.id === 'open-account-deletion'`, '#1503 restart restores focus');
+      check(traffic.matches(409), '#1503 restart did not replay the refused confirmation');
+      traffic.close();
+      return;
+    }
+    await page.send('Network.deleteCookies', { name: sessionCookie, url: base });
+    await announce(page);
+    await page.waitFor(`${STANDING} === 'anonymous' && ${conflict}`, '#1503 guest can retry after 409');
+    await page.click('#check-account-deletion');
+  }
+  await page.waitFor(`${deletionResultFocus} && ${contains('Tài khoản đã được xóa vĩnh viễn')}`,
+    `#1503 ${route} the permitted lookup resolves the deletion`);
+  check(guest ? traffic.matches(200) : traffic.matches(409, 200),
+    `#1503 ${route} one confirmation, matching status ${guest ? '200' : '409 → 200'}`);
+  traffic.close();
+}
+
+async function deletionRaces(page, openPage, check, args, bCookie, bId) {
+  for (const guest of [false, true]) {
+    const isolated = await page.cdp.send('Target.createBrowserContext');
+    try {
+      const tab = await openPage(isolated.browserContextId);
+      const email = randomUUID() + '@example.test';
+      const pen = guest ? 'Chuyển sang khách' : 'Đổi phiên khi xóa';
+      const seen = new Set();
+      await openAccount(tab, args.base, 'anonymous');
+      await tab.click('#use-registration');
+      await registrationProof(tab, args.outbox, email, seen);
+      await registrationPassword(tab, SECRET_A);
+      await tab.click(REGISTER + '-submit');
+      await setPenName(tab, pen);
+      await tab.goto(args.base + '/settings/account/delete');
+      await tab.waitFor(`${STANDING} === 'active' && ${q('#open-account-deletion')}`, '#1503 signed-in deletion');
+      await tab.click('#open-account-deletion');
+      if (guest) {
+        await tab.click('#account-delete-with-email');
+        await fill(tab, '#account-delete-email', email);
+        await tab.click('#send-account-deletion-code');
+        await tab.waitFor(q('#account-delete-code'), '#1503 deletion code issued');
+        await fill(tab, '#account-delete-code', await mailedCode(args.outbox, email, seen));
+      } else {
+        await fill(tab, '#account-delete-password', 'mot-mat-khau-sai');
+        await deletionInFlight(tab, check, args.base, bCookie, bId, 'A → B → A', email, pen);
+        await tab.click('#open-account-deletion');
+        await fill(tab, '#account-delete-password', SECRET_A);
+      }
+      await deletionInFlight(tab, check, args.base, bCookie, bId, guest ? 'A → guest' : 'A → B', email, pen);
+      await tab.reload();
+      await tab.waitFor(`${STANDING} === 'anonymous' && ${q('#open-account-deletion')}`, '#1503 reload starts fresh');
+      check(!tab.errors.length && await tab.eval(`!${q('#account-deletion-result')}`),
+        '#1503 no script errors or receipt after reload');
+    } finally {
+      await page.cdp.send('Target.disposeBrowserContext', isolated);
+    }
+  }
+  await page.send('Page.bringToFront');
 }
 
 export async function accountDeletion(page, { args, check, openPage }) {
@@ -2142,6 +2306,13 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await setSession(page, bCookie, base);
   await openAccount(page, base, 'active');
   check((await read(page, '/api/v1/auth/session')).data.principal_id === replacement, 'B remains active after A’s deletion');
+  await deletionRaces(page, openPage, check, args, bCookie, replacement);
+  // The two original members and the two race fixtures share one loopback network.
+  // Give the next registration journey a separate window in this disposable App only.
+  const registrations = db(`
+    WITH prior AS (DELETE FROM auth_rate_limits WHERE bucket = 'password.register' RETURNING hits)
+    SELECT COALESCE(sum(hits), 0) FROM prior`);
+  check(registrations === '4', '#1503 exactly four registrations in the scratch setup, deletion limits unchanged');
   // AC-05: session expires mid-deletion -> switches to 2 fields with guidance and deletes nothing.
   await page.goto(base + deletePath);
   await page.waitFor(q('#open-account-deletion'), 'AC-05 deletion page while signed in');
