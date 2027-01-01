@@ -1,0 +1,72 @@
+schema_version = 1
+title = "Nét"
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Nét (Sketches), bài đọc ngắn theo từng khung do Vink biên tập."
+decision_domains = ["sketches"]
+
+[[section]]
+kind = "requirement"
+title = "21. Nét (Sketches)"
+context = "../../product/requirements.md#21-nét-sketches"
+
+[[section.requirement]]
+id = "SKT-01"
+title = "Nét khác tác phẩm và tuyển chọn"
+source_note = "VDR-SKETCHES@r1 A1, B3, B4 · #1510"
+statement = "Nét là nội dung do Vink biên tập, giúp người đọc nhận ra một thủ pháp văn chương rồi thử dùng. Nét không phải `Work`, tuyển tập hay Tạp Chí. Nét không có Thấm, nhận xét, Lưu bài, Ấn và không vào xếp hạng. Trong bản thử, Nét chưa dẫn tới bài của thành viên."
+acceptance = "Giao diện tiếng Việt ghi **Nét**, kể cả tên cho trình đọc màn hình. Nét không xuất hiện trong danh sách tác phẩm, Top 100, hồ sơ tác giả hay số liệu Lượt xem. [ED-02](../discovery/README.md#ed-02) và USER-10 giữ nguyên trạng thái hoãn."
+
+[[section.requirement]]
+id = "SKT-02"
+title = "Quyền tạo, duyệt và đăng"
+source_note = "VDR-SKETCHES@r1 A2, A3, B5, B9 · #1510"
+statement = "Admin và Moderator còn bổ nhiệm tạo và sửa Nét. Chỉ Admin duyệt và đăng. Tạm thời Admin được tự duyệt Nét do chính mình soạn. Thành viên, khách và bot không tạo, sửa hay đăng được. Sửa một Nét đã đăng cần Admin duyệt lại, bản cũ vẫn hiện trong lúc chờ."
+exceptions = ["Quyền tự duyệt chỉ áp cho Nét. Quy tắc tự né khi duyệt tác phẩm và nhận xét giữ nguyên theo [MOD-11](../moderation/README.md#mod-11) và [MOD-13](../moderation/README.md#mod-13)."]
+acceptance = "Moderator gửi Nét nhưng không đăng được. Bổ nhiệm hết hạn hoặc bị thu hồi thì lệnh tạo, sửa kế tiếp bị từ chối. Thành viên, khách và token bot bị từ chối ở mọi lệnh ghi. Bản sửa bị trả lại không thay bản đang công khai."
+design_proposal = "Moderator soạn ở khu vực `/moderation` của Product. Admin duyệt trong Vink Admin, vì Moderator chỉ có bổ nhiệm Product không vào được Vink Admin theo [MOD-13](../moderation/README.md#mod-13)."
+
+[[section.requirement]]
+id = "SKT-03"
+title = "Nội dung, nguồn và thẻ"
+source_note = "VDR-SKETCHES@r1 A5, B8 · #1510"
+statement = "Mỗi Nét gồm các khung chữ có thứ tự, nguồn và đúng một lời mời ở cuối. Tác phẩm được dẫn đặt ngay trong Nét sau khi kiểm quyền, toàn văn nếu ngắn hoặc một đoạn trích. Người soạn phân loại bằng thẻ. Không khóa cứng nhóm nội dung hay tỷ lệ giữa các nhóm. Cuối Nét ghi nguồn, Ban biên tập Vink, phần AI hỗ trợ và lối báo sai sót."
+acceptance = "Đổi hoặc thêm thẻ không cần sửa mã trình đọc. Nét thiếu nguồn bắt buộc không đăng được. Chữ giữ nguyên dấu tiếng Việt, xuống dòng và khổ thơ ở cả hai cách đọc. Bộ lọc chỉ hiện khi ít nhất hai thẻ có bài."
+design_proposal = "Khi lưu trong PostgreSQL, ưu tiên dùng lại danh mục thẻ theo `TagId`. Quyền tạo Nét không kèm quyền tạo thẻ mới, theo [TAG-FR-01](../discovery/README.md#tag-fr-01)."
+
+[[section.requirement]]
+id = "SKT-04"
+title = "Đọc công khai và chia sẻ"
+source_note = "VDR-SKETCHES@r1 A2, A6 · #1510"
+statement = "Ai cũng đọc được Nét đang công khai, không cần đăng nhập. Người đọc tự lật từng khung hoặc chọn đọc liền. Link chia sẻ hiện đúng nhan đề và mô tả của bài."
+acceptance = "HTML đầu tiên từ máy chủ có đủ chữ, nguồn, lời mời cuối, nhan đề và mô tả riêng, kể cả khi tắt JavaScript. Trình đọc không tự chuyển khung và không chặn cuộn dọc, chọn chữ hay phóng to. Bàn phím và trình đọc màn hình đi hết được các khung."
+design_proposal = "URL `/sketches/:id/:slug`. Bản SPA ở [#504](https://github.com/loveoverflowcom/vink/issues/504) chỉ gắn canonical và `og:url` cho trang động, nên phải xử lý route Nét trước khi chuyển Web sang Pages."
+
+[[section.requirement]]
+id = "SKT-05"
+title = "Điểm vào ở Khám phá"
+source_note = "VDR-SKETCHES@r1 B7 · #1510"
+statement = "Bản thử có tối đa 6 Nét trong một khối ở trang đầu Khám phá, chế độ Tất cả, khi chưa tìm hoặc lọc. Khối có dòng phụ “Bài đọc ngắn về nghề viết”. Chưa có tab riêng."
+acceptance = "Trên điện thoại khối hiện 2 Nét và có lối vào các Nét còn lại. Khối rỗng hoặc lỗi thì ẩn, danh sách tác phẩm vẫn tải, giữ nguyên thứ tự và phân trang."
+
+[[section.requirement]]
+id = "SKT-06"
+title = "Viết thử không mất ngữ cảnh"
+source_note = "VDR-SKETCHES@r1 B4 · #1510"
+statement = "Mọi Nét trong bản thử kết bằng **Viết thử**, mở trang viết mới kèm đề bài. Khách đăng nhập xong vẫn tới trang viết đó và còn thấy đề bài."
+acceptance = "Mở Viết thử không tạo bản nháp, không ghi đè nháp đang có và không gửi bài. Quay lại từ trang viết trả về đúng Nét và đúng khung."
+implementation_scope = "Chưa có. `safe_internal_next` chưa nhận `/desk/new`, và Bàn viết đưa khách về `/desk` sau khi đăng nhập"
+
+[[section.requirement]]
+id = "SKT-07"
+title = "Rút và đăng lại"
+source_note = "VDR-SKETCHES@r1 A4, B6 · #1510"
+statement = "Admin rút được mọi Nét. Moderator được rút khẩn cấp một Nét đang công khai nhưng không đăng lại được. Đăng lại cần Admin duyệt. Mỗi lần rút có lý do và được ghi nhật ký."
+exceptions = ["Trước khi có màn hình cho Moderator, người vận hành rút bằng danh sách ở App. Việc rút không chờ bản phát hành mã kế."]
+acceptance = "Sau khi rút, URL trực tiếp, danh sách, ảnh, metadata, bộ nhớ đệm và sitemap ngừng phục vụ Nét đó. Quay lại bản phát hành cũ không làm Nét đã rút hiện lại."
+
+[[section.requirement]]
+id = "SKT-08"
+title = "Đo và điều kiện đi tiếp"
+source_note = "VDR-SKETCHES@r1 B1, B2 · #1510"
+statement = "Đếm ba số tổng theo ngày Việt Nam cho từng Nét: mở, đọc hết, bấm tiếp. Không lưu người đọc, IP, mã thiết bị hay URL nguồn. Xóa sau 90 ngày. Phép đếm tách khỏi [Thống kê quản trị](../analytics/README.md#anl-12), [Lượt xem](../work-views/README.md#view-01) và [Ấn](../reputation/README.md#rep-01). Trong buổi thử 8 người, làm tiếp bản khung khi ít nhất 6 người nhắc lại đúng ý chính và ít nhất 5 người thích bản khung hơn."
+exceptions = ["Các ngưỡng 300 lượt mở, 50% đọc hết và 8% bấm tiếp là đề xuất ở #1510, cần chốt trước khi thử công khai."]
+acceptance = "Lùi khung, đổi cách đọc hoặc hydrate không làm tăng số trong cùng một lần đọc. Khám phá, Reader và Bàn viết không thêm request hay truy vấn vì phép đếm. Khi không đo được thì ghi “Chưa có dữ liệu”, không thay bằng 0."

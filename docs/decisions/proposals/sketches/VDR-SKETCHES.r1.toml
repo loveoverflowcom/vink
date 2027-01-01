@@ -1,0 +1,53 @@
+version = 1
+id = "VDR-SKETCHES"
+revision = 1
+
+[content]
+kind = "product"
+domain = "sketches"
+title = "Nét: bài đọc ngắn theo từng khung do Vink biên tập"
+resolution = """
+Phần A ghi điều chủ sản phẩm đã trả lời về #1510 ngày 01/01/2027. Phần B là lựa chọn được giao hoặc đề xuất bổ sung. Ký revision này là đồng ý cả hai phần. Muốn khác một điểm thì viết revision mới trước khi ký.
+
+A. Chủ sản phẩm đã trả lời
+A1. Tên tiếng Việt là Nét, tên tiếng Anh là Sketches.
+A2. Admin và Moderator còn bổ nhiệm tạo Nét. Thành viên, khách và bot không tạo được. Thành viên và khách đọc được.
+A3. Chỉ Admin duyệt và đăng. Tạm thời Admin được tự duyệt Nét do chính mình soạn.
+A4. Moderator được rút khẩn cấp một Nét đang công khai, không được đăng lại. Đăng lại cần Admin duyệt.
+A5. Tác phẩm dùng trong Nét đặt ngay trong Nét sau khi kiểm quyền, gồm toàn văn nếu ngắn hoặc một đoạn trích. Phân loại bằng thẻ hoặc bộ lọc, không khóa cứng nhóm nội dung hay tỷ lệ giữa các nhóm.
+A6. Link chia sẻ của Nét hiện đúng nhan đề và mô tả của bài.
+
+B. Lựa chọn được giao và đề xuất
+B1. Được giao quyết cách đo. Đếm ba số tổng theo ngày cho từng Nét: mở, đọc hết, bấm tiếp. Không lưu người đọc, IP, mã thiết bị hay URL nguồn. Xóa sau 90 ngày. Phép đếm thuộc Nét, tách khỏi Thống kê quản trị, Lượt xem tác phẩm và Ấn.
+B2. Được giao quyết điều kiện dừng bản khung. Trong buổi thử 8 người, làm tiếp khi ít nhất 6 người nhắc lại đúng ý chính của bài đọc dạng khung và ít nhất 5 người thích bản khung hơn. Không đạt thì giữ bản chữ.
+B3. Nét là nội dung do Vink biên tập, không phải tác phẩm (Work), tuyển tập hay Tạp Chí. Nét không có Thấm, nhận xét, Lưu bài, Ấn và không vào xếp hạng. USER-10 và ED-02 giữ nguyên trạng thái hoãn.
+B4. Trong bản thử, mọi Nét kết bằng Viết thử và chưa dẫn tới bài của thành viên. Dẫn tới bài thành viên là một dạng tuyển chọn nên cần quyết định riêng.
+B5. Sửa một Nét đã đăng phải được Admin duyệt lại. Bản cũ vẫn hiện trong lúc chờ.
+B6. Rút bài cần lý do và được ghi nhật ký. Trước khi có màn hình cho Moderator, người vận hành rút bằng danh sách ở App mà không chờ bản phát hành mã kế.
+B7. Bản thử không có tin tức, tab riêng, lướt vô hạn, tự chuyển khung, âm thanh và ứng dụng di động. Giao diện bản thử chỉ có tiếng Việt.
+B8. Cuối Nét ghi nguồn, Ban biên tập Vink, phần AI hỗ trợ và lối báo sai sót.
+B9. Quyền tự duyệt ở A3 chỉ áp cho Nét. Quy tắc tự né khi duyệt tác phẩm và nhận xét giữ nguyên.
+"""
+rationale = """
+Vink cần nội dung đáng đọc ngay khi cộng đồng còn ít bài, và một lời mời viết cụ thể. Nét gắn hai việc đó trong một bài ngắn. Người có trách nhiệm soạn và một người duyệt cuối giữ chất lượng mà không mở thêm luồng đăng cho thành viên.
+Đánh đổi: chỉ Admin duyệt nên bài có thể phải chờ. Admin tự duyệt bài của mình thì nhanh hơn nhưng thiếu người đối chiếu trích dẫn, nên đây là quy tắc tạm. Moderator chỉ có bổ nhiệm Product không vào Vink Admin theo MOD-13, nên soạn ở Product và duyệt ở Vink Admin.
+Buổi thử 8 người chỉ đủ để quyết định có thử tiếp, chưa chứng minh bản khung giúp nhớ tốt hơn. Các ngưỡng 300 lượt mở, 50% đọc hết và 8% bấm tiếp ở #1510 vẫn là đề xuất, chốt trước khi thử công khai.
+Bỏ phương án cho Moderator tự đăng vì chủ sản phẩm muốn duyệt từng bài. Bỏ phương án đăng tác phẩm kinh điển thành Work dưới một tài khoản, vì trang đọc chỉ ghi tên tài khoản đăng và ghi nhận sẽ tính cho tài khoản đó.
+"""
+requires = ["ADM-01@r3"]
+related_ids = [
+    "ED-01",
+    "ED-02",
+    "MOD-11",
+    "MOD-13",
+    "SKT-01",
+    "SKT-02",
+    "SKT-03",
+    "SKT-04",
+    "SKT-05",
+    "SKT-06",
+    "SKT-07",
+    "SKT-08",
+    "TAG-FR-01",
+    "USER-10",
+]

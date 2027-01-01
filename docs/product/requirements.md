@@ -431,3 +431,13 @@ Q01–Q11 của epic là quyết định phạm vi theo ủy quyền ngày 09/12
 Yêu cầu và điều kiện liên quan: [Thống kê quản trị (ANL-01…ANL-12)](../domains/analytics/README.md#anl-01) · [từ điển metric](../domains/analytics/metric-dictionary.md) · [registry triển khai](../domains/analytics/implementation.md).
 
 **Ngoài R1:** nhập số Cloudflare, funnel nối nguồn với đăng ký, “ngọc ẩn”, độ sâu đọc (R2/R3 của epic).
+
+## 21. Nét (Sketches)
+
+[EPIC #1510](https://github.com/loveoverflowcom/vink/issues/1510) · Nét là bài đọc ngắn theo từng khung do Vink biên tập. Mỗi bài giúp người đọc nhận ra một thủ pháp văn chương rồi mời họ viết thử. Admin và Moderator tạo, chỉ Admin duyệt và đăng, mọi người đều đọc được. Nét không phải tác phẩm của thành viên và không thay Tạp Chí đang hoãn.
+
+Các câu trả lời của chủ sản phẩm ngày 01/01/2027 được ghi trong [VDR-SKETCHES@r1](../decisions/proposals/sketches/VDR-SKETCHES.r1.toml) (`PENDING` tới khi chủ sản phẩm ký đúng revision). Chưa có mã. Mốc đầu tiên là thử 6 bản chữ.
+
+Yêu cầu và điều kiện liên quan: [Nét (SKT-01…SKT-08)](../domains/sketches/README.md#skt-01) · [đặc tả bản thử](../domains/sketches/specification.md).
+
+**Ngoài bản thử:** tin tức, tab riêng, lướt vô hạn, tự chuyển khung, âm thanh, ứng dụng di động và dẫn tới bài của thành viên.
