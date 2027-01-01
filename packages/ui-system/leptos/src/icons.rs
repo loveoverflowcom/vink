@@ -36,6 +36,8 @@ pub enum IconName {
     ChatBubbleOutline,
     /// Chip đang chọn, xác nhận
     Check,
+    /// Cuối hàng hoặc thẻ dẫn sang trang khác
+    ChevronRight,
     /// Xóa chữ, đóng
     Close,
     /// Sao chép nháp
@@ -181,7 +183,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 84] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::GroupFilled, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 85] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::ChevronRight, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::GroupFilled, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -198,6 +200,7 @@ impl IconName {
             Self::ChatBubble => "chat-bubble",
             Self::ChatBubbleOutline => "chat-bubble-outline",
             Self::Check => "check",
+            Self::ChevronRight => "chevron-right",
             Self::Close => "close",
             Self::ContentCopy => "content-copy",
             Self::DarkModeOutline => "dark-mode-outline",
@@ -287,6 +290,7 @@ impl IconName {
             Self::ChatBubble => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2z",
             Self::ChatBubbleOutline => "M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z",
             Self::Check => "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z",
+            Self::ChevronRight => "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z",
             Self::Close => "M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z",
             Self::ContentCopy => "M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm3 4H8c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h11c1.1 0 2-.9 2-2V7c0-1.1-.9-2-2-2zm0 16H8V7h11v14z",
             Self::DarkModeOutline => "M9.37,5.51C9.19,6.15,9.1,6.82,9.1,7.5c0,4.08,3.32,7.4,7.4,7.4c0.68,0,1.35-0.09,1.99-0.27C17.45,17.19,14.93,19,12,19 c-3.86,0-7-3.14-7-7C5,9.07,6.81,6.55,9.37,5.51z M12,3c-4.97,0-9,4.03-9,9s4.03,9,9,9s9-4.03,9-9c0-0.46-0.04-0.92-0.1-1.36 c-0.98,1.37-2.58,2.26-4.4,2.26c-2.98,0-5.4-2.42-5.4-5.4c0-1.81,0.89-3.42,2.26-4.4C12.92,3.04,12.46,3,12,3L12,3z",
@@ -376,6 +380,7 @@ impl IconName {
             Self::ChatBubble => "src/communication/chat_bubble/materialicons/24px.svg",
             Self::ChatBubbleOutline => "src/communication/chat_bubble_outline/materialicons/24px.svg",
             Self::Check => "src/navigation/check/materialicons/24px.svg",
+            Self::ChevronRight => "src/navigation/chevron_right/materialicons/24px.svg",
             Self::Close => "src/navigation/close/materialicons/24px.svg",
             Self::ContentCopy => "src/content/content_copy/materialicons/24px.svg",
             Self::DarkModeOutline => "src/device/dark_mode/materialiconsoutlined/24px.svg",

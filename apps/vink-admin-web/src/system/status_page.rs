@@ -4,8 +4,8 @@
 use leptos::prelude::*;
 use vink_patterns::{TimeMode, Timestamp};
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, InlineNotice, Stack,
-    Surface, SurfaceTone, Tone,
+    ActionState, Button, ButtonVariant, Heading, HeadingLevel, Icon, IconName, IconSize,
+    InlineNotice, Stack, Surface, SurfaceTone, Tone,
 };
 
 use super::state::{UNREAD, evaluator_fact, policy_key, policy_label, readiness_key};
@@ -26,8 +26,8 @@ pub fn SystemPage() -> impl IntoView {
                 <StatusCard desk />
             </div>
             <nav class="vk-admin-system-tools" aria-label="Công cụ hệ thống">
-                <SystemLink id="system-audit-link" href="/system/audit-log">"Nhật ký quản trị"</SystemLink>
-                <SystemLink id="system-analytics-link" href="/system/analytics">"Thống kê"</SystemLink>
+                <SystemLink id="system-audit-link" href="/system/audit-log" icon=IconName::History>"Nhật ký quản trị"</SystemLink>
+                <SystemLink id="system-analytics-link" href="/system/analytics" icon=IconName::TrendingUp>"Thống kê"</SystemLink>
             </nav>
             <AutomationDialog desk />
         </section>
@@ -52,7 +52,7 @@ fn SessionCard() -> impl IntoView {
                 {move || failure.get().map(|message| view! { <InlineNotice tone=Tone::Error message /> })}
                 {move || match session.gate.get() {
                     Gate::Active { times, .. } => view! {
-                        <dl class="vk-admin-pairs" id="staff-session-facts">
+                        <dl class="vk-admin-facts vk-admin-facts--rows vk-admin-system-facts" id="staff-session-facts">
                             <div>
                                 <dt>"Xác thực gần nhất"</dt>
                                 <dd id="staff-authenticated-at"><Timestamp instant=times.authenticated_at mode=TimeMode::Day /></dd>
@@ -160,12 +160,18 @@ fn StatusCard(desk: AutomationDesk) -> impl IntoView {
         )
     };
     let policy = fact(|s| {
-        let label = s.automation.work_review_policy.map_or(UNREAD, policy_label);
-        match s.automation.mode.as_str() {
-            "paused" => format!("{label}, đang dừng"),
-            "enabled" => format!("{label}, đang chạy"),
-            _ => label.to_owned(),
-        }
+        s.automation
+            .work_review_policy
+            .map_or(UNREAD, policy_label)
+            .to_owned()
+    });
+    // A mode the App did not name as either gets no label, never a guess.
+    let running = Memo::new(move |_| {
+        status.with(|s| match s.as_ref()?.automation.mode.as_str() {
+            "paused" => Some(("danger", IconName::Warning, "Đang dừng")),
+            "enabled" => Some(("ok", IconName::Check, "Đang chạy")),
+            _ => None,
+        })
     });
     let evaluator = fact(|s| evaluator_fact(s.automation.evaluator_readiness).to_owned());
     let dead = fact(|s| s.outbox_dead_count.to_string());
@@ -179,10 +185,9 @@ fn StatusCard(desk: AutomationDesk) -> impl IntoView {
 
     view! {
         <Surface tone=SurfaceTone::Low padding=vink_ui::Space::S6 radius=vink_ui::Radius::Lg label="Vận hành">
-            <div id="system-status">
-            <Stack gap=vink_ui::Space::S4>
+            <Stack gap=vink_ui::Space::S4 attr:id="system-status">
                 <Heading level=HeadingLevel::H2>"Vận hành"</Heading>
-                <dl class="vk-admin-pairs" id="system-status-facts" aria-live="polite"
+                <dl class="vk-admin-facts vk-admin-facts--rows vk-admin-system-facts" id="system-status-facts" aria-live="polite"
                     data-read=move || if failed.get() { "failed" } else if status.with(Option::is_some) { "ready" } else { "reading" }
                     data-mode=move || status.with(|s| s.as_ref().map(|s| s.automation.mode.clone()))
                     data-version=move || status.with(|s| s.as_ref().map(|s| s.automation.version))
@@ -191,7 +196,14 @@ fn StatusCard(desk: AutomationDesk) -> impl IntoView {
                     <dt>"Chế độ duyệt tác phẩm"</dt>
                     <dd id="system-automation-policy"
                         data-policy=move || status.with(|s| s.as_ref().map(|s| s.automation.work_review_policy.map_or("unknown", policy_key)))>
-                        {policy}
+                        <span>{policy}</span>
+                        {move || running.get().map(|(kind, icon, label)| view! {
+                            " "
+                            <span id="system-automation-mode" class="vk-admin-pill" data-kind=kind>
+                                <Icon name=icon size=IconSize::Small />
+                                {label}
+                            </span>
+                        })}
                     </dd>
                     </div>
                     <div>
@@ -228,17 +240,22 @@ fn StatusCard(desk: AutomationDesk) -> impl IntoView {
                     })}
                 </div>
             </Stack>
-            </div>
         </Surface>
     }
 }
 
 #[component]
-fn SystemLink(id: &'static str, href: &'static str, children: Children) -> impl IntoView {
+fn SystemLink(
+    id: &'static str,
+    href: &'static str,
+    icon: IconName,
+    children: Children,
+) -> impl IntoView {
     view! {
         <a class="vk-admin-system-link" id=id href=href>
-            {children()}
-            <vink_ui::Icon name=IconName::ExpandMore />
+            <Icon name=icon />
+            <span>{children()}</span>
+            <Icon name=IconName::ChevronRight />
         </a>
     }
 }

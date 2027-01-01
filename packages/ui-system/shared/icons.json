@@ -98,6 +98,13 @@
       "use": "Lỗi field, tóm tắt lỗi",
       "path": "M11 15h2v2h-2zm0-8h2v6h-2zm.99-5C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8z"
     },
+    "chevron-right": {
+      "variant": "single",
+      "upstream": "src/navigation/chevron_right/materialicons/24px.svg",
+      "sha256": "927f3948559fc75c26f4f84ec09bd1eec1e92f5ddafbea26e4a821d06c2d0dc1",
+      "use": "Cuối hàng hoặc thẻ dẫn sang trang khác",
+      "path": "M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"
+    },
     "expand-more": {
       "variant": "single",
       "upstream": "src/navigation/expand_more/materialicons/24px.svg",

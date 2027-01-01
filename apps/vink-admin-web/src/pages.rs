@@ -104,7 +104,7 @@ pub fn Overview() -> impl IntoView {
                                 </span>
                             })}
                             <span class="vk-admin-group-card__chevron" aria-hidden="true">
-                                <vink_ui::Icon name=IconName::ExpandMore />
+                                <vink_ui::Icon name=IconName::ChevronRight />
                             </span>
                         </a>
                     </li>
