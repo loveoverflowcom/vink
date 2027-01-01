@@ -409,7 +409,7 @@ Region #main — cuộn chính, trong shell bốn nhóm
       Menu #audit-action, #audit-target — một lựa chọn, mục đầu là “Mọi hành động”, “Mọi đối tượng”
       Panel #audit-days-panel — “Mọi ngày”, “Hôm nay”, “7 ngày qua”, “30 ngày qua”, rồi hai ô “Từ ngày”, “Đến hết ngày”
       Nút #audit-reset “Xóa bộ lọc” — chỉ khi đang lọc
-    Region #audit-results — #audit-list: mỗi ngày một tiêu đề (“Hôm nay”, “Hôm qua”, “24/12/2026”) và các hàng phẳng ngăn bằng nét 1 px
+    Region #audit-results — #audit-list: mỗi ngày một tiêu đề (“Hôm nay”, “Hôm qua”, “24/12/2026”) và các hàng phẳng ngăn bằng nét 1 px. Ngày theo kiểu `section`, nổi hơn tên việc; giờ theo cỡ `label`, nhạt hơn
       Hàng — giờ | việc, người thực hiện kèm vai trò | đối tượng | nhãn kết quả khi có, sát mép phải. Khi hẹp: nhãn đứng ngay sau tên việc, đối tượng xuống dòng dưới
     Text #audit-count “25+ sự kiện” trên danh sách. #audit-summary nói đủ câu cho trình đọc màn hình
     “Tải thêm” ở cuối; trang kế lỗi thì báo ngay trên nút này

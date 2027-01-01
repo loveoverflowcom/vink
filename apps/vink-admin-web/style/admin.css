@@ -901,16 +901,17 @@ body {
 
 #audit-results .vk-admin-page-state { padding-block-start: var(--vk-space-4); }
 
-/* One day: its name, then flat rows on the page as in the other lists. */
-.vk-admin-audit-day + .vk-admin-audit-day { margin-block-start: var(--vk-space-6); }
+/* One day: its name, then flat rows on the page as in the other lists. The name outranks what
+ * the rows say, and the time beside them is quieter still. */
+.vk-admin-audit-day + .vk-admin-audit-day { margin-block-start: var(--vk-space-8); }
 
 .vk-admin-audit-day__title {
   margin: 0 0 var(--vk-space-1);
-  color: var(--vk-on-surface-variant);
-  font-family: var(--vk-type-label-font);
-  font-size: var(--vk-type-label-size);
-  font-weight: var(--vk-type-label-weight);
-  line-height: var(--vk-type-label-line-height);
+  color: var(--vk-on-surface);
+  font-family: var(--vk-type-section-font);
+  font-size: var(--vk-type-section-size);
+  font-weight: var(--vk-type-section-weight);
+  line-height: var(--vk-type-section-line-height);
 }
 
 .vk-admin-audit-day__rows {
@@ -929,7 +930,13 @@ body {
 }
 .vk-admin-audit-row + .vk-admin-audit-row { border-block-start: 1px solid var(--vk-outline-variant); }
 
-.vk-admin-audit-row__time { color: var(--vk-on-surface-variant); font-variant-numeric: tabular-nums; }
+.vk-admin-audit-row__time {
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-label-size);
+  font-variant-numeric: tabular-nums;
+}
+.vk-admin-audit-row__time,
+.vk-admin-audit-row__what { align-self: baseline; }
 
 .vk-admin-audit-row__what,
 .vk-admin-audit-row__target {
@@ -982,6 +989,7 @@ body {
   .vk-admin-audit-row__result { grid-row: 1 / span 2; }
   .vk-admin-audit-row__action > strong,
   .vk-admin-audit-row__who { grid-column: 2; min-inline-size: 0; }
+  .vk-admin-audit-row__action > strong { align-self: baseline; }
   .vk-admin-audit-row__target { grid-column: 3; }
   .vk-admin-audit-row__result { grid-column: 4; justify-self: end; }
 }
