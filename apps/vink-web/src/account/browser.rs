@@ -271,6 +271,7 @@ pub(super) fn dispatch(
     session: Session,
     epoch: u64,
     command: Command,
+    started: impl FnOnce(),
     complete: impl FnOnce(Result<Reply, AuthError>) + 'static,
 ) {
     let operation = command.operation();
@@ -307,6 +308,8 @@ pub(super) fn dispatch(
     else {
         return;
     };
+    // Only admitted writes may leave a recovery handle with their page.
+    started();
     spawn_local(async move {
         let outcome = send(command).await;
         let error = outcome.as_ref().err().cloned();

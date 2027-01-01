@@ -29,12 +29,47 @@ pub(crate) enum DeletionStage {
     Deleted,
 }
 
+// Owned by the page, never the epoch-scoped form. Only the operation ID survives a switch.
+enum DeletionAttempt {
+    Idle,
+    Sending { epoch: u64, id: String },
+    Lookup(String),
+}
+
+impl DeletionAttempt {
+    fn interrupted(&self, current: u64) -> bool {
+        matches!(self, Self::Sending { epoch, .. } if *epoch != current)
+    }
+
+    fn lookup_id(&self, current: u64) -> Option<&str> {
+        match self {
+            Self::Sending { epoch, id } if *epoch != current => Some(id),
+            Self::Lookup(id) => Some(id),
+            _ => None,
+        }
+    }
+
+    // Called only for a ticket still owned by the submitting form.
+    fn finish(&mut self, result: &Result<Reply, AuthError>) {
+        if let Self::Sending { id, .. } = self {
+            *self = match result {
+                Ok(Reply::Deletion(_)) => Self::Lookup(std::mem::take(id)),
+                Err(error) if error.uncertain() => Self::Lookup(std::mem::take(id)),
+                _ => Self::Idle,
+            };
+        }
+    }
+}
+
 #[component]
 pub(in crate::account) fn AccountDeletion() -> impl IntoView {
     let session = Session::current();
     let now = use_clock();
     let open = RwSignal::new(false);
-    let receipt = RwSignal::<Option<String>>::new(None);
+    let attempt = RwSignal::new(DeletionAttempt::Idle);
+    let receipt = Memo::new(move |_| {
+        attempt.with(|state| state.lookup_id(session.epoch.get()).map(str::to_owned))
+    });
     let stage = RwSignal::<Option<DeletionStage>>::new(None);
     let error = RwSignal::<Option<AuthError>>::new(None);
     let session_expired_midway = RwSignal::new(false);
@@ -46,7 +81,7 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
                 crate::session::Standing::Active(_) | crate::session::Standing::NeedsPrincipal
             )
         {
-            receipt.set(None);
+            attempt.set(DeletionAttempt::Idle);
             stage.set(None);
             open.set(false);
             error.set(None);
@@ -109,13 +144,14 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
         }
     });
     let status_action = session.action(Operation::DeletionStatus, now);
-    let check = move |_| {
+    let check = move || {
         let Some(id) = receipt.get_untracked() else {
             return;
         };
-        session.dispatch(
+        session.dispatch_on_start(
             session.epoch.get_untracked(),
-            Command::DeletionStatus(id),
+            Command::DeletionStatus(id.clone()),
+            move || attempt.set(DeletionAttempt::Lookup(id)),
             move |result| match result {
                 Ok(Reply::Deletion(next)) => {
                     let _ = stage.try_set(Some(next));
@@ -128,6 +164,16 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
             },
         );
     };
+    // A switch fences the confirmation, even A → B → A. Reconcile once after the
+    // write drains and the new session is confirmed. A 409 leaves retries to the user.
+    Effect::new(move |_| {
+        if attempt.with(|state| state.interrupted(session.epoch.get()))
+            && available()
+            && status_action.with(ActionState::is_enabled)
+        {
+            check();
+        }
+    });
     view! {
         <div class="vk-account-setting">
             <Show when=move || available() && receipt.with(Option::is_none)>
@@ -161,7 +207,7 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
                 {move || {
                     let epoch = session.epoch.get();
                     (available() && showing.get()).then(|| view! {
-                        <DeletionForm epoch now receipt stage error session_expired_midway />
+                        <DeletionForm epoch now attempt stage error session_expired_midway />
                     })
                 }}
             </Dialog>
@@ -178,12 +224,12 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
                             <p class="vk-account-error" role="alert">{failure.message()}</p>
                         })}
                         <Button id="check-account-deletion" variant=ButtonVariant::Tonal state=status_action
-                            on_press=check>"Kiểm tra kết quả"</Button>
+                            on_press=move |_| check()>"Kiểm tra kết quả"</Button>
                         <Show when=move || not_found.get()>
                             <Button id="restart-account-deletion" variant=ButtonVariant::Text state=idle
                                 on_press=move |_| {
                                     close();
-                                    receipt.set(None);
+                                    attempt.set(DeletionAttempt::Idle);
                                     #[cfg(feature = "browser")]
                                     request_animation_frame(move || {
                                         if open.try_get_untracked() == Some(false) {
@@ -203,7 +249,7 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
 fn DeletionForm(
     epoch: u64,
     now: ReadSignal<Millis>,
-    receipt: RwSignal<Option<String>>,
+    attempt: RwSignal<DeletionAttempt>,
     stage: RwSignal<Option<DeletionStage>>,
     error: RwSignal<Option<AuthError>>,
     session_expired_midway: RwSignal<bool>,
@@ -261,41 +307,46 @@ fn DeletionForm(
             error.set(Some(AuthError::Network));
             return;
         };
-        session.dispatch(
+        session.dispatch_on_start(
             epoch,
             Command::ConfirmDeletion(DeletionProof {
                 operation_id: id.clone(),
                 method,
             }),
-            move |result| match result {
-                Ok(Reply::Deletion(next)) => {
-                    let _ = session_expired_midway.try_set(false);
-                    let _ = stage.try_set(Some(next));
-                    let _ = error.try_set(None);
-                    let _ = receipt.try_set(Some(id));
-                }
-                Err(failure) if failure.uncertain() => {
-                    let _ = session_expired_midway.try_set(false);
-                    let _ = error.try_set(None);
-                    let _ = receipt.try_set(Some(id));
-                }
-                Err(reason @ (AuthError::InvalidEmail | AuthError::Unauthenticated))
-                    if sent_without_email =>
-                {
-                    let _ = error.try_set(None);
-                    let _ = session_expired_midway.try_set(true);
-                    // The auth lane already rereads the session after a 401.
-                    if reason == AuthError::InvalidEmail {
-                        session.refresh();
+            move || {
+                error.set(None);
+                attempt.set(DeletionAttempt::Sending { epoch, id });
+            },
+            move |result| {
+                let _ = attempt.try_update(|state| state.finish(&result));
+                match result {
+                    Ok(Reply::Deletion(next)) => {
+                        let _ = session_expired_midway.try_set(false);
+                        let _ = stage.try_set(Some(next));
+                        let _ = error.try_set(None);
                     }
-                }
-                Err(failure) => {
-                    if failure == AuthError::InvalidCredentials {
-                        password.focus();
+                    Err(failure) if failure.uncertain() => {
+                        let _ = session_expired_midway.try_set(false);
+                        let _ = error.try_set(None);
                     }
-                    let _ = error.try_set(Some(failure));
+                    Err(reason @ (AuthError::InvalidEmail | AuthError::Unauthenticated))
+                        if sent_without_email =>
+                    {
+                        let _ = error.try_set(None);
+                        let _ = session_expired_midway.try_set(true);
+                        // The auth lane already rereads the session after a 401.
+                        if reason == AuthError::InvalidEmail {
+                            session.refresh();
+                        }
+                    }
+                    Err(failure) => {
+                        if failure == AuthError::InvalidCredentials {
+                            password.focus();
+                        }
+                        let _ = error.try_set(Some(failure));
+                    }
+                    _ => {}
                 }
-                _ => {}
             },
         );
     };
@@ -562,6 +613,44 @@ mod tests {
     use super::*;
     use crate::contract::CurrentAccount;
     use crate::session::Standing;
+
+    #[test]
+    fn deletion_switch_recovers_only_an_admitted_attempt_across_epochs() {
+        let mut attempt = DeletionAttempt::Idle;
+        assert!(attempt.lookup_id(1).is_none());
+        attempt = DeletionAttempt::Sending {
+            epoch: 1,
+            id: "first".into(),
+        };
+        assert!(attempt.lookup_id(1).is_none());
+        for epoch in [2, 3] {
+            assert!(attempt.interrupted(epoch));
+            assert!(attempt.lookup_id(epoch) == Some("first"));
+        }
+        attempt = DeletionAttempt::Lookup("first".into());
+        assert!(!attempt.interrupted(3));
+        assert!(attempt.lookup_id(4) == Some("first"));
+    }
+
+    #[test]
+    fn deletion_current_reply_discards_a_refusal_but_preserves_a_lost_ack() {
+        for (reply, keep) in [
+            (Err(AuthError::InvalidCredentials), false),
+            (Err(AuthError::CodeRejected), false),
+            (Err(AuthError::ChallengeClosed), false),
+            (Err(AuthError::Network), true),
+            (Ok(Reply::Deletion(DeletionStage::Accepted)), true),
+        ] {
+            let mut attempt = DeletionAttempt::Sending {
+                epoch: 1,
+                id: "first".into(),
+            };
+            attempt.finish(&reply);
+            assert_eq!(attempt.lookup_id(1).is_some(), keep);
+            assert_eq!(attempt.lookup_id(2).is_some(), keep);
+            assert!(!attempt.interrupted(2));
+        }
+    }
 
     #[test]
     fn deletion_session_detection_and_error_copy_match_spec() {
