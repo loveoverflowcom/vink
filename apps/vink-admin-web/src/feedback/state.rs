@@ -52,8 +52,8 @@ impl InboxTab {
         }
     }
 
-    /// What the inbox holds. Nobody is invited to write here, so never the pen.
-    pub const fn empty_icon(self) -> IconName {
+    /// The tab and its empty inbox. Nobody is invited to write here, so never the pen.
+    pub const fn icon(self) -> IconName {
         match self {
             Self::Feedback => IconName::Mail,
             Self::Escalated => IconName::FlagOutline,
@@ -128,6 +128,17 @@ impl StatusFilter {
             Self::Actioned => "Đã xử lý",
             Self::ContentChanged => "Nội dung đã thay đổi",
             Self::Dismissed => "Đã bỏ qua",
+        }
+    }
+
+    /// Leading icon of the chip until the check mark replaces it. Decorative.
+    pub const fn icon(self) -> IconName {
+        match self {
+            Self::All => IconName::FilterList,
+            Self::Open => IconName::Schedule,
+            Self::Actioned => IconName::DoneAll,
+            Self::ContentChanged => IconName::History,
+            Self::Dismissed => IconName::Block,
         }
     }
 

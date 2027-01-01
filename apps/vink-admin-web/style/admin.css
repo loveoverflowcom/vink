@@ -1562,14 +1562,6 @@ body {
   gap: var(--vk-space-2);
 }
 
-.vk-admin-queue-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2) var(--vk-space-4);
-}
-
 .vk-admin-row__title--reading {
   font-family: var(--vk-font-reading);
   font-size: 1.125rem;
@@ -1830,15 +1822,6 @@ body {
 .vk-admin-divider {
   border-block-start: 1px solid var(--vk-outline-variant);
   padding-block-start: var(--vk-space-4);
-}
-
-.vk-admin-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--vk-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 
 /* R3 05: fields and choices inside a dialog are lighter than the dialog. */
@@ -3102,10 +3085,10 @@ body {
   color: var(--vk-on-primary-container);
 }
 
-/* A narrow page keeps three equal tabs on one line with the icon above the name. */
+/* A narrow page keeps equal tabs on one line with the icon above the name. */
 @media (max-width: 40rem) {
-  #mod-tabs .vk-ui-action { flex: 1 1 0; }
-  #mod-tabs .vk-ui-tab {
+  :is(#mod-tabs, #fb-tabs) .vk-ui-action { flex: 1 1 0; }
+  :is(#mod-tabs, #fb-tabs) .vk-ui-tab {
     flex-direction: column;
     gap: var(--vk-space-1);
     inline-size: 100%;
