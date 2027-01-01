@@ -471,10 +471,10 @@ async fn eligible_action_decisions(
     let Some(observed) = row.observed_version else {
         return Ok(Vec::new());
     };
-    let rows: Vec<(i64, String, Option<Uuid>, Option<String>, OffsetDateTime)> =
-        if let Some(comment) = row.comment_id {
-            query_as(
-                "SELECT d.version,
+    type EligibleDecisionRow = (i64, String, Option<Uuid>, Option<String>, OffsetDateTime);
+    let rows: Vec<EligibleDecisionRow> = if let Some(comment) = row.comment_id {
+        query_as(
+            "SELECT d.version,
                         d.action,
                         d.moderator_id,
                         CASE d.authority_kind WHEN 'admin' THEN 'admin' ELSE 'moderator' END,
@@ -485,17 +485,17 @@ async fn eligible_action_decisions(
                    AND d.action IN ('hide', 'remove')
                    AND ($3::bigint IS NULL OR d.version = $3)
                  ORDER BY d.version DESC LIMIT $4",
-            )
-            .bind(comment)
-            .bind(observed)
-            .bind(requested)
-            .bind(limit)
-            .fetch_all(conn)
-            .await
-            .map_err(classify)?
-        } else if row.kind == "content_work" {
-            query_as(
-                "SELECT h.decision_version,
+        )
+        .bind(comment)
+        .bind(observed)
+        .bind(requested)
+        .bind(limit)
+        .fetch_all(conn)
+        .await
+        .map_err(classify)?
+    } else if row.kind == "content_work" {
+        query_as(
+            "SELECT h.decision_version,
                         CASE WHEN h.is_correction THEN 'correction' ELSE 'unpublish' END,
                         h.actor_id,
                         h.provenance_kind,
@@ -508,18 +508,18 @@ async fn eligible_action_decisions(
                    AND h.provenance_kind IN ('admin', 'moderator')
                    AND ($4::bigint IS NULL OR h.decision_version = $4)
                  ORDER BY h.decision_version DESC LIMIT $5",
-            )
-            .bind(row.work_id)
-            .bind(row.revision_id)
-            .bind(observed)
-            .bind(requested)
-            .bind(limit)
-            .fetch_all(conn)
-            .await
-            .map_err(classify)?
-        } else {
-            return Ok(Vec::new());
-        };
+        )
+        .bind(row.work_id)
+        .bind(row.revision_id)
+        .bind(observed)
+        .bind(requested)
+        .bind(limit)
+        .fetch_all(conn)
+        .await
+        .map_err(classify)?
+    } else {
+        return Ok(Vec::new());
+    };
     Ok(rows
         .into_iter()
         .map(
