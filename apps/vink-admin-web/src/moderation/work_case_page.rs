@@ -968,7 +968,7 @@ pub fn WorkCasePage() -> impl IntoView {
                                                     <span class="vk-admin-row__handle">"Xem bản đang công khai & sửa sai"</span>
                                                 </span>
                                                 <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                    <Icon name=IconName::ExpandMore />
+                                                    <Icon name=IconName::ChevronRight />
                                                 </span>
                                             </a>
                                         </Stack>

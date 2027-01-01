@@ -131,7 +131,7 @@ fn feedback_row(
                     </div>
                 </div>
                 <span class="vk-admin-row__chevron" aria-hidden="true">
-                    <Icon name=IconName::ExpandMore />
+                    <Icon name=IconName::ChevronRight />
                 </span>
             </div>
         </li>

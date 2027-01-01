@@ -858,6 +858,19 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
       facts.dead === status.outbox_dead_count && facts.signIn === String(status.staff.sign_in_enabled) &&
       facts.deadText === String(status.outbox_dead_count),
       '#882 AC-03: Hệ thống shows the operational facts the App reports');
+    const page = await staff.eval(`(() => {
+      const box = (el) => el.getBoundingClientRect(), near = (a, b) => Math.abs(a - b) < 1;
+      const cards = [...document.querySelectorAll('.vk-admin-system-grid > *')], mode = document.getElementById('system-automation-mode');
+      const actions = cards.map((card) => box(card.querySelector('.vk-admin-actions button')).bottom);
+      return { beside: near(box(cards[0]).top, box(cards[1]).top), level: near(box(cards[0]).bottom, box(cards[1]).bottom) && near(...actions),
+        mode: [mode?.dataset.kind, mode?.textContent.trim(), Boolean(mode?.querySelector('svg'))].join(),
+        links: [...document.querySelectorAll('.vk-admin-system-link')].map((link) => [link.textContent.trim(), ...[...link.querySelectorAll('svg')].map((svg) => svg.dataset.icon)].join()) };
+    })()`);
+    check(page.beside && page.level, 'Hệ thống: the two cards share one height and one line of buttons ' + JSON.stringify(page));
+    check(page.mode === (status.automation.mode === 'paused' ? 'danger,Đang dừng,true' : 'ok,Đang chạy,true'),
+      'Hệ thống: a label with an icon says whether automation runs ' + page.mode);
+    check(page.links.join(' | ') === 'Nhật ký quản trị,history,chevron-right | Thống kê,trending-up,chevron-right',
+      'Hệ thống: each way out has its icon and one arrow ' + page.links.join(' | '));
     check(binaryAnswer(reads, STATUS, 200), '#882 AC-03: system status negotiates Protobuf with no-store');
 
     // Complete sign-in timestamps the response locally. Reload so both sides use

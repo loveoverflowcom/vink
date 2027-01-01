@@ -268,7 +268,7 @@ pub fn MembersPage() -> impl IntoView {
                                             </span>
                                             </span>
                                             <span class="vk-admin-row__chevron" aria-hidden="true">
-                                                <Icon name=IconName::ExpandMore />
+                                                <Icon name=IconName::ChevronRight />
                                             </span>
                                         </a>
                                     </li>

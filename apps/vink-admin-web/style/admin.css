@@ -419,7 +419,6 @@ body {
   display: inline-flex;
   grid-column: 3;
   grid-row: 1 / span 2;
-  transform: rotate(-90deg);
 }
 
 /* A state that takes the whole page: icon, title, at most one sentence, the way out. */
@@ -711,37 +710,77 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* R3 04-07: fit both panels when there is room after the rail and text enlargement. */
+/* R3 04-07: fit both panels when there is room after the rail and text enlargement. Side by side
+ * they share one height and their buttons share one line. */
 .vk-admin-system-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
-  align-items: start;
   gap: var(--vk-space-4);
   overflow-wrap: anywhere;
 }
+.vk-admin-system-grid > .vk-ui-surface { display: grid; }
+.vk-admin-system-grid .vk-admin-actions { margin-block-start: auto; }
+/* Twice the text on a phone: whole words inside a button. */
+.vk-admin-system-grid .vk-ui-button--tonal { padding-inline: min(var(--vk-space-6), 7vw); }
 
+/* Name and value on one line; the value goes under its name when they do not fit. */
+.vk-admin-system-facts { gap: 0; }
+.vk-admin-system-facts > div {
+  align-items: center;
+  gap: 0 var(--vk-space-4);
+  box-sizing: border-box;
+  min-block-size: var(--vk-size-hit-target);
+  padding-block: var(--vk-space-1);
+}
+.vk-admin-system-facts dt {
+  font-size: var(--vk-type-label-size);
+  line-height: var(--vk-type-label-line-height);
+}
+.vk-admin-system-facts dd {
+  margin-block-end: 0;
+  font-weight: var(--vk-type-label-weight);
+  text-align: start;
+}
+#system-automation-policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--vk-space-1) var(--vk-space-2);
+}
+#system-automation-mode { gap: var(--vk-space-1); }
+
+/* The ways out are one connected group, like the tiles of a RadioGroup. */
 .vk-admin-system-tools {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--vk-space-2);
+  gap: 2px;
 }
 
 .vk-admin-system-link {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--vk-space-2);
-  min-block-size: 56px;
+  gap: min(var(--vk-space-4), 5vw);
+  min-block-size: 64px;
   box-sizing: border-box;
-  padding: var(--vk-space-2) var(--vk-space-6);
-  border-radius: var(--vk-radius-lg);
+  padding: var(--vk-space-2) min(var(--vk-space-6), 8vw);
+  border-radius: 4px;
   background: var(--vk-surface-container-low);
   color: var(--vk-on-surface);
-  font-weight: 600;
+  font-weight: var(--vk-type-label-weight);
   text-decoration: none;
 }
+.vk-admin-system-link:first-child {
+  border-start-start-radius: var(--vk-radius-lg);
+  border-start-end-radius: var(--vk-radius-lg);
+}
+.vk-admin-system-link:last-child {
+  border-end-start-radius: var(--vk-radius-lg);
+  border-end-end-radius: var(--vk-radius-lg);
+}
 
-.vk-admin-system-link > svg { transform: rotate(-90deg); }
+.vk-admin-system-link > svg { color: var(--vk-on-surface-variant); }
+.vk-admin-system-link > span { min-inline-size: 0; }
+.vk-admin-system-link > svg:last-child { margin-inline-start: auto; }
 .vk-admin-system-link:hover { background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover)); }
 .vk-admin-system-link:focus-visible {
   outline: 2px solid var(--vk-focus-ring);
@@ -1111,11 +1150,10 @@ body {
   display: inline-flex;
   flex: none;
   color: var(--vk-on-surface-variant);
-  transform: rotate(-90deg);
 }
 
 .vk-admin-row__chevron:dir(rtl) {
-  transform: rotate(90deg);
+  transform: scaleX(-1);
 }
 
 /* A live region that says nothing yet leaves no gap. */
@@ -3183,7 +3221,7 @@ body {
  * a negative margin would make the block wider than its container. */
 .vk-admin-ref > .vk-admin-ref__summary path { transform: translateX(6px); }
 .vk-admin-ref[open] > .vk-admin-ref__summary path { transform: translateX(-6px); }
-.vk-admin-case-area--pub .vk-admin-row__chevron path { transform: translateY(8px); }
+.vk-admin-case-area--pub .vk-admin-row__chevron path { transform: translateX(8px); }
 
 .vk-admin-case-area--pub .vk-admin-row {
   padding-inline: 0;

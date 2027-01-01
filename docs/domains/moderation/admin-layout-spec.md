@@ -402,6 +402,10 @@ Region #main — cuộn chính, trong shell bốn nhóm
     Card “Phiên của bạn” — ảnh, tên, @địa chỉ, “Xác thực gần nhất”, “Phiên hết hạn”, “Xác thực lại”, “Đăng xuất”
     Card “Vận hành” — #system-status-facts: “Chế độ duyệt tác phẩm”, “Bộ đánh giá”, “Việc nền bị lỗi”,
       “Đăng nhập quản trị mới”; nút #system-policy “Đổi chế độ duyệt” mở hộp thoại; “Thử lại” khi đọc lỗi
+      Cạnh tên chế độ có nhãn #system-automation-mode “Đang chạy” (success) hoặc “Đang dừng” (error), có biểu tượng; chưa rõ thì không có nhãn.
+      Khi đang dừng, trang này không có “Chạy lại”; nút đó ở Tổng quan và Kiểm duyệt & AI
+    Hai thẻ cạnh nhau cao bằng nhau, hàng nút thẳng nhau. Mỗi dữ kiện một dòng: tên bên trái, giá trị bên phải; thiếu chỗ thì giá trị xuống dưới tên
+    Nav “Công cụ hệ thống” — hai hàng nối liền, mỗi hàng có biểu tượng, tên và mũi tên: “Nhật ký quản trị” · “Thống kê”
     Nav “Công cụ hệ thống” — hai dòng liên kết “Nhật ký quản trị”, “Thống kê”
   Page #audit-page — BackLink “Hệ thống”; H1 “Nhật ký” … IconButton #audit-reload “Đọc lại”
     Form #audit-filters — luôn hiện: ô tìm #audit-actor (chọn người) cao 56px, rồi ba chip mở danh sách “Hành động”, “Đối tượng”, “Ngày”; thiếu chỗ thì chip xuống dòng. Chip đang lọc hiện giá trị đã chọn, dấu ✓ và màu đã chọn
