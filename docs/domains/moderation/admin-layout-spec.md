@@ -172,9 +172,10 @@ Screen #admin — trong vùng cuộn #adm-main
       ẩn thân bài và nêu rõ lý do giới hạn đọc
     Surface #work-case-actions — hành động theo trạng thái:
       - Khi có ca mở: Nhận ca | Trả ca | Tiếp quản (Admin, lý do bắt buộc) | Chuyển Admin | Ghi chú nội bộ | Kết luận (Duyệt · Từ chối có lý do)
-      - Khi đang công khai: Hậu kiểm “Thu hồi bản công khai” (unpublish đúng revision_id + decision_version, lý do bắt buộc)
+      - Khi đang công khai: Hậu kiểm “Thu hồi bản công khai” (unpublish đúng revision_id + decision_version, lý do bắt buộc);
+        `DangerTonal` rộng hết thẻ, dưới đường kẻ và một câu nói rõ phần nào của tác giả được giữ
       - Khi quyết định đã chốt & không có phản đối mở: “Sửa sai chủ động” (Duyệt · Từ chối, lý do bắt buộc, xác thực 5 phút)
-      InlineNotice #work-action-notice — kết quả cạnh hành động, cảnh báo xung đột hoặc chưa rõ + nút Đọc lại
+      InlineNotice #work-action-notice — kết quả cạnh hành động; xung đột hoặc chưa rõ thì chỉ hiện ở #work-stale-notice
     Surface #work-history — Lịch sử một tác phẩm theo từng revision và decision_version
       List #work-history-list — nhóm theo revision (r1, r2, r3…), từng dòng ghi: hành động/kết quả, nguồn
         (AI thật + model | Mock bootstrap #536 — không phải AI thật | Người duyệt + actor_id/grant_id | Hệ thống | Thiếu bằng chứng cũ),
@@ -196,13 +197,15 @@ Screen #admin — trong vùng cuộn #adm-main
       + version CAS hiện hành + cờ tự né
     InlineNotice #comment-stale-notice — khi version nhận xét đã đổi: khóa quyết định, yêu cầu “Đọc lại”
     Surface #comment-body — nội dung nhận xét (che khi đã xóa theo chính sách) + ngữ cảnh root/reply
-    Surface #comment-actions — hành động theo trạng thái:
-      - Hàng chờ (pending): “Duyệt” (approve) | “Từ chối” (reject, lý do bắt buộc) | “Gỡ bỏ” (remove, lý do bắt buộc)
+    Surface #comment-actions — “Quyết định kiểm duyệt”, hành động theo trạng thái:
+      - Hàng chờ (pending): “Duyệt” (Filled) | “Từ chối” (Tonal, lý do bắt buộc) chia đều một hàng; dưới đường kẻ là
+        “Gỡ bỏ” (`DangerTonal`, rộng hết thẻ, lý do bắt buộc)
       - Đã duyệt (approved): Hậu kiểm “Ẩn nhận xét” (hide, lý do bắt buộc)
       - Đã ẩn do hậu kiểm (rejected, removed=false): “Khôi phục nhận xét” (restore theo OP-03 A / VDR-MODERATION-COMMENT-RESTORE@r1,
         lý do bắt buộc; tạo event mới, không ghi đè event ẩn trước)
       - Tác giả tự gỡ (removed=true): InlineNotice giải thích “Tác giả đã tự gỡ; theo OP-03 A không khôi phục” và không có nút khôi phục
-      InlineNotice #comment-notice — kết quả cạnh hành động / xung đột / chưa rõ + nút Đọc lại
+      InlineNotice #comment-notice — kết quả cạnh hành động; xung đột hoặc chưa rõ thì chỉ hiện ở #comment-stale-notice
+    Surface “Thông tin nhận xét” — ngay dưới #comment-actions: tác phẩm, phiên bản, tác giả, “Thông tin đối chiếu”
     Surface #comment-history — Lịch sử nhận xét theo moderation_version (admit, approve, reject, hide, restore, remove, hold),
       nguồn, actor/grant, missing_legacy_evidence, lý do và lời nhắn
 
@@ -216,16 +219,21 @@ Hierarchy: vùng cấu hình & công tắc khẩn cấp MOD-14 luôn tách khỏ
   cảnh báo phiên bản cũ (`stale`) đứng ngay trên nội dung và hành động; vị trí lý do bắt buộc nằm cố định trong dialog
   xác nhận (ngay dưới tóm tắt hậu quả), tách biệt với ô ghi chú nội bộ ca và bảng lịch sử đọc-only ở cuối trang.
 Sizing: nội dung tối đa 64 rem; ID/hash dùng `.vk-admin-code` (`overflow-wrap: anywhere`); nút hành động `flex-wrap` không tràn ngang.
+  Thẻ thông tin ở cột phải dùng `.vk-admin-facts--rows`: tên bên trái, giá trị sát mép phải, mã rút gọn luôn trên một dòng;
+  khi thiếu chỗ cả giá trị xuống dưới tên. Thẻ bo `Radius::Lg` như Thành viên.
+  Nút ở các trang chi tiết không có viền: Filled cho hành động chính, Tonal cho hành động phụ, `DangerTonal` cho bước đầu phá hủy, Text cho lối phụ.
 Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; thẻ cấu hình Works & MOD-14 chuyển từ hàng ngang sang xếp dọc;
   nhóm nút hành động và hàng lịch sử xuống dòng tự nhiên, giữ đủ mục tiêu chạm ≥ 44 px.
-Scroll: cuộn chính ở `#adm-main`; vào chi tiết từ hàng chờ lưu `scroll_top` và `focus` hàng đã mở để `Back` trả đúng chỗ.
+Scroll: từ 60 rem ngang và 40 rem cao, cột phải của trang Tác phẩm và Nhận xét ghim cách mép trên `--vk-space-6`. Trang ca không ghim
+  vì cột phải có form và ghi chú, thường cao hơn cửa sổ. Cuộn chính ở `#adm-main`; vào chi tiết từ hàng chờ lưu `scroll_top` và `focus` hàng đã mở để `Back` trả đúng chỗ.
 Overlays: `#mod-action-dialog` dùng `AlertDialog`, Escape đóng khi không đang gửi; đóng trả focus về nút trigger trên trang chi tiết.
 Themes: sáng/tối dùng token role (`--vk-error-container`, `--vk-warning-container`, `--vk-success-container`, `--vk-secondary-container`);
   phân biệt nguồn AI thật vs Mock #536 vs Người vs Hệ thống vs Thiếu bằng chứng cũ bằng chữ và biểu tượng, không chỉ màu.
 States & Interaction:
   - Phiên bản đã đổi (xung đột 409): đóng dialog xác nhận (không tự gửi lại với phiên bản mới), bật cờ `stale`, khóa các nút quyết định,
-    hiện `InlineNotice` cảnh báo kèm nút “Đọc lại”; bấm “Đọc lại” nạp snapshot + version + lịch sử mới rồi mới mở lại nút quyết định.
-  - Mất kết nối khi ghi (`Uncertain`): không tự gửi lại; hiện `InlineNotice` cảnh báo + nút “Đọc lại”.
+    hiện một `InlineNotice` ở `#*-stale-notice` nói điều máy chủ báo, kèm nút “Đọc lại”; trong thẻ hành động chỉ có một dòng
+    “Đọc lại để quyết định tiếp.” mà mọi nút bị khóa cùng trỏ tới; bấm “Đọc lại” nạp snapshot + version + lịch sử mới rồi mới mở lại nút quyết định.
+  - Mất kết nối khi ghi (`Uncertain`): không tự gửi lại; cũng dùng `#*-stale-notice`, câu báo là “Chưa rõ … đã lưu hay chưa”.
   - Bấm `Back` trình duyệt hoặc BackLink “Kiểm duyệt & AI”: khôi phục bộ lọc loại mục, `q`, số trang đã tải, `scroll_top` và focus hàng vừa mở.
 Accessibility: mỗi trang có đúng một H1 (`#moderation-heading`, `#work-heading`, `#appeal-heading`, `#comment-heading`, `tabindex="-1"`),
   focus chuyển có chủ đích khi điều hướng hoặc `Back`, không tự cướp focus khi đọc lại hoàn tất hay khi phản hồi muộn bị bỏ qua.
@@ -750,7 +758,7 @@ Screen #admin-shell — rail (rộng) hoặc TopBar + BottomNavigation (hẹp); 
         (tabindex -1). Một câu mô tả: số tổng hợp toàn site, ngày và giờ theo giờ Việt Nam (UTC+7),
         không gắn với người đọc hay một bài
       Region #analytics-controls — RadioGroup Segmented #analytics-period “Kỳ”: 7 ngày (mặc định) · 30 ngày ·
-        Hôm nay · tạm tính; nút Outlined “Đọc lại” (#analytics-read)
+        Hôm nay · tạm tính; nút Tonal “Đọc lại” (#analytics-read)
       Region #analytics-period-facts (role=status, polite) — kỳ đang hiện: ngày đầu–cuối và kỳ so sánh,
         hoặc “tạm tính, không so sánh”. Khi đang đọc: “Đang đọc số liệu {kỳ}…”
       Region #analytics-problem — InlineNotice khi cả lần đọc lỗi (mạng, 429, 503, 422) kèm “Thử lại”
@@ -996,7 +1004,9 @@ Chủ sản phẩm đã duyệt [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions
   - Khóa chính, quyền, lịch sử và URL vẫn neo theo `principal_id` (UUID).
 - **Khối gập “Thông tin đối chiếu” và sao chép một chạm:**
   - Mã đầy đủ 36 ký tự của thành viên, tác phẩm, bản gửi (revision), nhận xét, báo cáo, ca kiểm duyệt và phản đối đặt trong `<details class="vk-admin-ref">` gập sẵn mang nhãn “Thông tin đối chiếu”.
+  - Trong thẻ, khối gập không có nền và không thụt vào: chữ và mũi tên thẳng mép các dòng phía trên. Khi đứng riêng trên nền trang, khối là một thẻ với padding ngang bằng các thẻ khác. Cả hai chỗ phân cấp bằng cỡ và màu chữ.
   - Ở ca thường và ca bot, liên kết “Mở trang Tác phẩm” nằm ngoài khối gập. Người dùng mở được tác phẩm ngay cả khi khối còn đóng.
+  - Mã rút gọn đứng ngoài khối gập, như bản công khai ở trang Tác phẩm, dùng `CopyableId`: nút chỉ có biểu tượng 14 px, vùng chạm bằng một điều khiển đầy đủ, sao chép mã đủ 36 ký tự. Biểu tượng đổi thành dấu tích khi xong; chỉ lỗi mới hiện chữ.
   - Mỗi dòng mã có nút “Sao chép” (`CopyButton`, vùng chạm ≥ 44 px) kèm vùng `role="status" aria-live="polite"` báo kết quả mà không cướp focus.
 - **Một hàm rút gọn `short_id` duy nhất:**
   - Mọi nơi trong Vink Admin bắt buộc hiện mã rút gọn dùng chung `apps/vink-admin-web/src/identity.rs::short_id`, lấy **8 ký tự cuối ngẫu nhiên** có tiền tố `…` (`…xxxxxxxx`) để hai UUIDv7 tạo cùng mili giây vẫn phân biệt được.

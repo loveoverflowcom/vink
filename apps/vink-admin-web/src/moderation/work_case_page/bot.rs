@@ -182,7 +182,7 @@ fn notes(case: &api::CaseDetail, ui: Controls, editable: bool) -> impl IntoView 
                             } />
                         <p class="vk-admin-char-count">{move || ui.note_count.get()}</p>
                         <Button id="work-note-submit" kind=ButtonKind::Submit
-                            variant=ButtonVariant::Outlined state=ui.btn_state>"Lưu ghi chú"</Button>
+                            variant=ButtonVariant::Tonal state=ui.btn_state>"Lưu ghi chú"</Button>
                     </form>
                 })}
             </div>

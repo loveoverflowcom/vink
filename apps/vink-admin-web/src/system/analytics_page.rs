@@ -98,7 +98,7 @@ pub fn AnalyticsPage() -> impl IntoView {
                     })
                 />
                 <div class="vk-admin-actions">
-                    <Button id="analytics-read" variant=ButtonVariant::Outlined leading=IconName::Refresh
+                    <Button id="analytics-read" variant=ButtonVariant::Tonal leading=IconName::Refresh
                         state=read_state on_press=move |_| read()>"Đọc lại"</Button>
                 </div>
             </div>

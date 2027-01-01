@@ -71,16 +71,20 @@ pub enum ButtonVariant {
     Outlined,
     Text,
     Danger,
+    /// The first step of a destructive action that opens a confirmation, when it needs a button's
+    /// full shape. `Danger` stays for the last confirming button.
+    DangerTonal,
     DangerText,
 }
 
 impl ButtonVariant {
-    pub const ALL: [ButtonVariant; 6] = [
+    pub const ALL: [ButtonVariant; 7] = [
         Self::Filled,
         Self::Tonal,
         Self::Outlined,
         Self::Text,
         Self::Danger,
+        Self::DangerTonal,
         Self::DangerText,
     ];
 
@@ -103,6 +107,9 @@ impl ButtonVariant {
             Self::Danger => {
                 "vk-ui-button vk-ui-button--danger relative box-border inline-flex items-center gap-vk-2"
             }
+            Self::DangerTonal => {
+                "vk-ui-button vk-ui-button--danger-tonal relative box-border inline-flex items-center gap-vk-2"
+            }
             Self::DangerText => {
                 "vk-ui-button vk-ui-button--danger-text relative box-border inline-flex items-center gap-vk-2"
             }
@@ -116,6 +123,7 @@ impl ButtonVariant {
             Self::Outlined => "outlined",
             Self::Text => "text",
             Self::Danger => "danger",
+            Self::DangerTonal => "danger-tonal",
             Self::DangerText => "danger-text",
         }
     }
@@ -230,7 +238,7 @@ pub fn Button(
     let has_leading = leading.is_some() || leading_mark.is_some();
     let loading_tone = move || match variant.get() {
         ButtonVariant::Filled => LoadingTone::OnPrimary,
-        ButtonVariant::Danger => LoadingTone::Inherit,
+        ButtonVariant::Danger | ButtonVariant::DangerTonal => LoadingTone::Inherit,
         _ => LoadingTone::Lavender,
     };
     let pending = move || state.with(ActionState::is_pending);

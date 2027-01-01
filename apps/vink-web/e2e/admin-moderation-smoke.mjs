@@ -409,6 +409,10 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `Boolean(document.querySelector('#work-stale-notice button')) && document.querySelector('#work-case-claim')?.getAttribute('aria-disabled') === 'true'`,
     'staff2 stale claim hits 409 and locks actions with StaleBanner',
   );
+  check(await staff2.eval(`document.querySelectorAll('#work-case-page .vk-ui-notice').length === 1 &&
+    document.querySelector('#work-case-claim').getAttribute('aria-describedby').includes('work-case-stale-note') &&
+    document.querySelector('#work-case-stale-note').getBoundingClientRect().height > 0`),
+    'a conflict is told once, and the locked button points at the visible reason in its card');
   await staff2.click('#work-stale-notice button');
   await staff2.waitFor(
     `!document.querySelector('#work-stale-notice button') && document.querySelector('#work-case-version')?.textContent.trim() === 'v2' && Boolean(document.querySelector('#work-case-takeover'))`,
@@ -629,6 +633,14 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
   await staff.click('#work-case-to-work');
   await staff.waitFor(`location.pathname === '/moderation/works/${workA}' && Boolean(document.querySelector('#work-unpublish-btn'))`,
     'workA offers post-review unpublish');
+  check(await staff.eval(`(() => {
+    const code = document.querySelector('#work-public-revision');
+    const button = document.querySelector('#work-unpublish-btn');
+    const card = button.closest('.vk-admin-divider').getBoundingClientRect();
+    const box = button.getBoundingClientRect();
+    return code.getClientRects().length === 1 && Math.abs(box.width - card.width) < 1 &&
+      document.querySelectorAll('#work-page .vk-ui-button--danger').length === 0;
+  })()`), 'the public revision stays on one line and the withdrawal fills its card without a solid red');
   check(true, '#1445 open the work from its closed case without expanding references');
   await staff.click('#work-unpublish-btn');
   await submitReasonDialog(staff, 'Hậu kiểm rút hiển thị công khai #880.', {
@@ -723,6 +735,14 @@ export async function adminModerationPhase(page, { args, check, openPage }) {
     `location.pathname === '/moderation/comments/${c1Id}' && Boolean(document.querySelector('#comment-approve')) && document.querySelector('#comment-body-text')?.textContent.includes('Nhận xét c1')`,
     'c1 opens from comment queue with body and approve CTA',
   );
+  check(await staff.eval(`(() => {
+    const [approve, reject, remove, facts] = ['#comment-approve', '#comment-reject', '#comment-remove', '#comment-facts']
+      .map((id) => document.querySelector(id).getBoundingClientRect());
+    return Math.abs(approve.width - reject.width) < 1 && Math.abs(approve.top - reject.top) < 1 &&
+      remove.top > approve.bottom && remove.width > approve.width * 2 && facts.top > remove.bottom &&
+      facts.left > document.querySelector('#comment-history').getBoundingClientRect().right &&
+      document.querySelectorAll('#comment-mod-page .vk-ui-button--danger').length === 0;
+  })()`), 'Duyệt and Từ chối share a row, Gỡ bỏ stands below them, and the facts follow in the same column');
   await staff.click('#comment-approve');
   await staff.waitFor(
     `document.querySelector('#comment-status')?.textContent.includes('Đã duyệt') && Boolean(document.querySelector('#comment-hide'))`,

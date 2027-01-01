@@ -370,7 +370,7 @@ pub fn AppealPage() -> impl IntoView {
                 <crate::BackToList id="appeal-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="appeal-reload"
-                    variant=ButtonVariant::Outlined
+                    variant=ButtonVariant::Tonal
                     leading=IconName::Refresh
                     state=Signal::derive(move || {
                         if loading.get() {
@@ -442,7 +442,7 @@ pub fn AppealPage() -> impl IntoView {
                         <div class="vk-admin-detail-grid">
                             <div class="vk-admin-detail-area--evidence">
                                 <Stack gap=Space::S4>
-                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Bản gửi duyệt">
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Bản gửi duyệt">
                                         <section id="appeal-snapshot" aria-labelledby="appeal-snapshot-title">
                                             <Stack gap=Space::S3>
                                                 <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-snapshot-title">
@@ -456,7 +456,7 @@ pub fn AppealPage() -> impl IntoView {
                                         </section>
                                     </Surface>
 
-                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Chi tiết phản đối">
+                                    <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Chi tiết phản đối">
                                         <Stack gap=Space::S3>
                                             <dl class="vk-admin-facts">
                                                 <dt>"Tác phẩm"</dt>
@@ -497,7 +497,7 @@ pub fn AppealPage() -> impl IntoView {
                             </div>
 
                             <div class="vk-admin-detail-area--actions">
-                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Md label="Kết luận phản đối">
+                                <Surface tone=SurfaceTone::Low padding=Space::S6 radius=Radius::Lg label="Kết luận phản đối">
                                     <section id="appeal-decision" aria-labelledby="appeal-decision-title">
                                         <Stack gap=Space::S4>
                                             <Heading level=HeadingLevel::H2 role=TypeRole::Title id="appeal-decision-title">

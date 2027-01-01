@@ -27,7 +27,7 @@ pub const GROUPS: [Group; 4] = [
         key: "members",
         href: "/members",
         label: "Thành viên",
-        icon: IconName::Person,
+        icon: IconName::Group,
     },
     Group {
         key: "feedback",

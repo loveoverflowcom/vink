@@ -731,7 +731,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 <Show when=move || !stale.get()>
                 <Button
                     id="fb-reload-detail"
-                    variant=ButtonVariant::Outlined
+                    variant=ButtonVariant::Tonal
                     leading=IconName::Refresh
                     state=Signal::derive(move || {
                         if loading.get() {
@@ -762,7 +762,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                         </div>
                         <InlineNotice tone=Tone::Error message />
                         <div class="vk-admin-actions">
-                            <Button id="fb-read-retry" variant=ButtonVariant::Outlined leading=IconName::Refresh
+                            <Button id="fb-read-retry" variant=ButtonVariant::Tonal leading=IconName::Refresh
                                 on_press=move |_| reload()>"Thử lại"</Button>
                             <Button variant=ButtonVariant::Text leading=IconName::ArrowBack
                                 on_press=move |_| go_back()>"Về hộp phản hồi"</Button>
