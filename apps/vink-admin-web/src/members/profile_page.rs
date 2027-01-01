@@ -20,7 +20,7 @@ use crate::api::{self, Failure};
 use crate::ask::{Ask, BOT_HOLDS_NO_ROLE};
 use crate::drafts::{Drafts, dialog_key};
 use crate::identity::{BotLabel, avatar_image};
-use crate::moderation::shared::{AskField, OptionCard, OptionCards};
+use crate::moderation::shared::{AskField, OptionRow};
 use crate::pages::PageState;
 use crate::reauth::Reauth;
 use crate::session::Answer;
@@ -261,7 +261,7 @@ impl ProfileDesk {
                 p.as_ref()
                     .is_some_and(|m| m.appointment_expires_at.is_some())
             });
-            let offered: Vec<_> = self.terms().into_iter().map(|term| term.key).collect();
+            let offered: Vec<_> = self.terms().into_iter().map(|(key, _)| key).collect();
             let wanted = if had_end { "90d" } else { "indefinite" };
             // A term too short to extend this one is not offered; the next longer one is.
             let term = [wanted, "365d", "indefinite"]
@@ -273,17 +273,11 @@ impl ProfileDesk {
         self.dialog.set(Some((action, ask)));
     }
 
-    fn terms(self) -> Vec<OptionCard> {
+    fn terms(self) -> Vec<(&'static str, &'static str)> {
         let current = self
             .profile
             .with_untracked(|p| p.as_ref().and_then(|m| m.appointment_expires_at.clone()));
-        terms_after(current.as_deref(), now_unix_seconds())
-            .map(|(key, label)| OptionCard {
-                key,
-                label,
-                detail: "",
-            })
-            .collect()
+        terms_after(current.as_deref(), now_unix_seconds()).collect()
     }
 
     fn submit(self, reason: String) {
@@ -919,10 +913,9 @@ fn ActionDialog(desk: ProfileDesk) -> impl IntoView {
                     <InlineNotice tone=Tone::Error message />
                 })}
                 {move || has_term.get().then(|| view! {
-                    <OptionCards
+                    <OptionRow
                         id="member-action-term"
                         legend="Thời hạn"
-                        inline=true
                         options=desk.terms()
                         value=desk.term
                         disabled=busy

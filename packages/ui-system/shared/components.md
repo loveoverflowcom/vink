@@ -85,7 +85,7 @@ Field #field
   Help #help                   — gợi ý (id `{id}-help`)
   Error #error                 — icon + chữ khi error khác rỗng (id `{id}-error`)
 Choice (Checkbox | Switch) #choice — <label> bọc input + chữ: một target, một handler
-RadioGroup #group              — <fieldset><legend> + các Radio; help/error như Field; Web Segmented: hàng nút nối, radio id {id}-{value}
+RadioGroup #group              — <fieldset><legend> + các Radio; help/error như Field; Web Segmented: hàng nút nối, radio id {id}-{value}; Tiles: thẻ nối liền, mỗi thẻ có câu giải thích
 FormSummary #summary           — tóm tắt lỗi do caller cấp, link tới `#{field-id}`
 
 Icon #icon                     — SVG/vector từ registry; trang trí (ẩn) | có nhãn
@@ -320,7 +320,7 @@ Tên dùng chung; Leptos viết `snake_case` và component không tiền tố (`
 | `SearchBar` (Web) | `label`, `value`, `help?`, `mode`, `placeholder?` (mặc định là nhãn), `compact_placeholder?`, `name?`, `clear_href?`, `clear_available`, `clear_id?`, `leading?`, `submit_at_end` | `on_input`; `on_submit(String)`; `on_clear` | Form, URL, truy vấn. Tên nút xóa: “Xóa tìm kiếm” khi có `clear_href`, “Xóa chữ tìm” khi không |
 | `SearchField` | như TextField + nút xóa khi có chữ | `on_input`; `on_submit(String)` (Web: Enter ngoài composition; CMP: hành động Search của IME) | Tìm kiếm, debounce |
 | `Checkbox` / `Switch` | `label`, `checked`, `help?`, `error?` (Checkbox); Web: `id`, `disabled`; CMP: `enabled` | `on_change(bool)` ×1 | Read-only (không có trên choice native) |
-| `RadioGroup` | `legend`, `options: [ChoiceOption]`, `value: String?`, `help?`, `error?`, `required`; Web: `id`, `disabled`, `variant` (`Standard` \| `Segmented`, #778), `described_by?`, children ghi chú; CMP: `enabled` | `on_change(String)` ×1 | Read-only |
+| `RadioGroup` | `legend`, `options: [ChoiceOption]`, `value: String?`, `help?`, `error?`, `required`; Web: `id`, `disabled`, `variant` (`Standard` \| `Segmented`, #778 \| `Tiles`), `legend_hidden`, `ChoiceOption.detail` chỉ hiện ở `Tiles` và là mô tả của radio, `described_by?`, children ghi chú; CMP: `enabled`, `variant` (`Standard` \| `Tiles`), chưa có `detail` | `on_change(String)` ×1 | Read-only |
 | `Select` | `label`, `options`, `value: String?`, `placeholder`, `help?`, `error?`, `required`; Web: `id`, `disabled`, `variant: Standard / Inset16` (geometry only); CMP: `enabled` | `on_change(String?)` | Tìm trong danh sách, chọn nhiều. Web `<select>` native, CMP menu Material |
 | `FormSummary` | `title`, `items: [(field_id, message)]` | Web: link `#field_id` rồi focus field; CMP: `onSelect(field_id)` để host focus | Tự gom lỗi |
 | `Icon` | `name: IconName`, `label: String?`, `size: IconSize` | — | Icon tự vẽ cho action đã có icon |

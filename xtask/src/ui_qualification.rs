@@ -307,8 +307,8 @@ pub fn check(root: &Path, problems: &mut Vec<String>) {
 
 const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/src"];
 
-/// The one control a product still draws itself, by file and tag. `OptionCards` puts a description
-/// under each radio, which `RadioGroup` cannot; it leaves this list when vink-ui offers that.
+/// The one control a product still draws itself, by file and tag. `OptionRow` lets several short
+/// names wrap together, which `RadioGroup` cannot; it leaves this list when vink-ui offers that.
 const NATIVE_CONTROL: (&str, &str) = (
     "apps/vink-admin-web/src/moderation/shared.rs",
     "<input type=\"radio\" id=input.clone() name=id",

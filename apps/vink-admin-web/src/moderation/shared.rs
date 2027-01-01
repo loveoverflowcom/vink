@@ -142,45 +142,30 @@ pub fn AskField(
     }
 }
 
-/// One choice of [`OptionCards`]: its key, its name and, when needed, what it means.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OptionCard {
-    pub key: &'static str,
-    pub label: &'static str,
-    pub detail: &'static str,
-}
-
-/// Native radios inside a dialog: filled cards one below the other, or with `inline` one row of
-/// short names. Each radio has the id `{id}-{key}`.
+/// Native radios inside a dialog as one row of short names that wraps, given as `(key, label)`.
+/// Each radio has the id `{id}-{key}`. Options that need a sentence use
+/// [`vink_ui::RadioVariant::Tiles`].
 #[component]
-pub fn OptionCards(
+pub fn OptionRow(
     id: &'static str,
     legend: &'static str,
-    /// The dialog title already names the choice.
-    #[prop(optional)]
-    legend_hidden: bool,
-    /// Short names without a detail share one row and wrap together.
-    #[prop(optional)]
-    inline: bool,
-    options: Vec<OptionCard>,
+    options: Vec<(&'static str, &'static str)>,
     #[prop(into)] value: Signal<Option<String>>,
     #[prop(into)] disabled: Signal<bool>,
     on_change: Callback<&'static str>,
 ) -> impl IntoView {
     view! {
-        <fieldset id=id class="vk-admin-options" data-inline=inline.then_some("true")>
-            <legend class=if legend_hidden { "vk-ui-visually-hidden" } else { "vk-ui-field__label" }>{legend}</legend>
-            {options.into_iter().map(|OptionCard { key, label, detail }| {
+        <fieldset id=id class="vk-admin-options">
+            <legend class="vk-ui-field__label">{legend}</legend>
+            {options.into_iter().map(|(key, label)| {
                 let input = format!("{id}-{key}");
-                let detail_id = (!detail.is_empty()).then(|| format!("{input}-detail"));
                 view! {
                     <label class="vk-admin-option" for=input.clone()>
-                        <input type="radio" id=input.clone() name=id value=key aria-describedby=detail_id.clone()
+                        <input type="radio" id=input.clone() name=id value=key
                             prop:checked=move || value.with(|v| v.as_deref() == Some(key))
                             disabled=disabled
                             on:change=move |_| on_change.run(key) />
                         <span class="vk-admin-option__label">{label}</span>
-                        {detail_id.map(|id| view! { <span class="vk-admin-option__detail" id=id aria-hidden="true">{detail}</span> })}
                     </label>
                 }
             }).collect_view()}

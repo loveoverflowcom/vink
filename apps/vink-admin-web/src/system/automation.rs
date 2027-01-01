@@ -6,8 +6,9 @@
 
 use leptos::prelude::*;
 use vink_ui::{
-    ActionState, Button, ButtonVariant, Dialog, DialogRole, DismissPolicy, DismissReason, Icon,
-    IconName, IconSize, InlineNotice, RecoveryAction, RecoveryIntent, Space, Stack, Tone,
+    ActionState, Button, ButtonVariant, ChoiceOption, Dialog, DialogRole, DismissPolicy,
+    DismissReason, Icon, IconName, IconSize, InlineNotice, RadioGroup, RadioVariant,
+    RecoveryAction, RecoveryIntent, Space, Stack, Tone,
 };
 
 use super::state::{
@@ -17,7 +18,7 @@ use super::state::{
 use crate::api::{self, Automation, Failure};
 use crate::ask::{AUTOMATION_REASON as REASON, Ask};
 use crate::drafts::{Drafts, dialog_key};
-use crate::moderation::shared::{AskField, OptionCard, OptionCards};
+use crate::moderation::shared::AskField;
 use crate::reauth::Reauth;
 use crate::session::AdminSession;
 
@@ -449,23 +450,23 @@ pub fn AutomationDialog(desk: AutomationDesk) -> impl IntoView {
                 data-step-up=move || confirm.get().map(|i| if i.requires_step_up() { "true" } else { "false" })>
                 <Stack gap=Space::S3>
                     {move || (ask.get() == Some(Ask::ReviewPolicy)).then(|| view! {
-                        <OptionCards
+                        <RadioGroup
                             id="automation-policy-option"
                             legend="Chế độ duyệt tác phẩm"
                             legend_hidden=true
-                            options=DIALOG_POLICIES.into_iter().map(|policy| OptionCard {
-                                key: policy_key(policy),
-                                label: policy_label(policy),
-                                detail: policy_help(policy),
+                            variant=RadioVariant::Tiles
+                            options=DIALOG_POLICIES.into_iter().map(|policy| {
+                                ChoiceOption::new(policy_key(policy), policy_label(policy))
+                                    .with_detail(policy_help(policy))
                             }).collect()
                             value=Signal::derive(move || confirm.with(|intent| match intent {
                                 Some(AutomationIntent::Policy(policy)) => Some(policy_key(*policy).to_owned()),
                                 _ => None,
                             }))
                             disabled=pending
-                            on_change=Callback::new(move |key: &'static str| {
-                                confirm.set(parse_policy(key).map(AutomationIntent::Policy));
-                            })
+                            on_change=move |key: String| {
+                                confirm.set(parse_policy(&key).map(AutomationIntent::Policy));
+                            }
                         />
                     })}
                     <AskField id="automation-reason" field=REASON text error />

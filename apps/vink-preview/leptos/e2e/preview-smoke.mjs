@@ -976,6 +976,25 @@ async function components(page) {
   await page.eval(`document.querySelector('input[name=genre]:checked').focus()`);
   await page.key('ArrowDown');
   check((await page.log()).includes('radio genre = van-xuoi'), 'RadioGroup: arrow keys move the native selection');
+  await page.click('#review-mode-human-detail');
+  check((await page.log()).includes('tiles review-mode = human'), 'RadioGroup tiles: the whole tile is the target');
+  await page.key('ArrowUp');
+  const tile = await page.eval(`(() => {
+    const radio = document.getElementById('review-mode-hybrid'), box = radio.closest('label');
+    return { checked: radio.checked, focused: document.activeElement === radio,
+      described: document.getElementById(radio.getAttribute('aria-describedby'))?.textContent,
+      ring: getComputedStyle(box).outlineStyle, height: box.getBoundingClientRect().height };
+  })()`);
+  check(tile.checked && tile.focused && tile.described === 'AI xét trước, người duyệt xem bài cần xem thêm.' && tile.ring === 'solid' && tile.height >= 48,
+    `RadioGroup tiles: arrow keys move focus and choice, each with its sentence ${JSON.stringify(tile)}`);
+  for (const [theme, label] of [['dark', 'Tối'], ['light', 'Sáng']]) {
+    await page.choose('theme', label);
+    await page.settle();
+    // Tiles fade between colours; a ratio read halfway belongs to neither theme.
+    await page.eval(`Promise.all([...document.querySelectorAll('#review-mode .vk-ui-tile')].flatMap((tile) => tile.getAnimations()).map((a) => a.finished))`);
+    const contrast = await lowestContrast(page, '#review-mode .vk-ui-choice__label, #review-mode .vk-ui-tile__detail');
+    check(contrast >= 4.5, `RadioGroup tiles: ${theme} text contrast ${contrast.toFixed(2)}:1`);
+  }
 
   for (const [entry, scenario] of [['field.text-field', 'default'], ['field.text-area', 'invalid'], ['field.select', 'invalid'], ['field.form', 'invalid'], ['composition.nested', 'default']]) {
     await page.open(entry, scenario);
