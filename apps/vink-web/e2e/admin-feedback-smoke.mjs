@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { Wire, call, post, enter, enterAdmin } from './publication-author-smoke.mjs';
-import { setInput, staffSignInFull, submitPublicWork } from './admin-moderation-smoke.mjs';
+import { ageStaffSessions } from './staff-session.mjs';
+import { adminReauthDialog, setInput, staffSignInFull, submitPublicWork } from './admin-moderation-smoke.mjs';
 
 const frame = (page) => page.eval('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
@@ -586,7 +587,7 @@ async function caseRoundTrip(staff, origin, mod, reporter, work, bot, check) {
   check(true, '#1459 AC-05: real withdrawal through ' + (bot ? 'bot' : 'member') + ' case returns to the same report');
 }
 
-async function resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, base, check }) {
+async function resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, admin1Account, ctx, base, check }) {
   const { workId, revisionId } = await submitPublicWork(author, base, '[Mẫu] Kết luận báo cáo', 'Bản đầu tiên để kiểm tra kết luận.');
   const work = '/api/v1/works/' + workId;
   const approve = async (revision) => {
@@ -676,8 +677,19 @@ async function resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1
 
   const correction = await escalateContent(mod, admin2Product, 'content_work', workId);
   const before = await openModeration(staff, origin, correction, '/moderation/works/' + workId);
-  await confirmReason(staff, '#work-correct-reject-' + next, 'Sửa sai và rút đúng bản bị báo cáo.');
-  await staff.waitFor("document.querySelector('#work-action-notice')?.textContent.includes('Đã đổi quyết định thành từ chối')", 'correction committed');
+  check(ageStaffSessions(10) >= 1, 'Staff sign-in predates the five-minute correction window');
+  const correctPath = `/api/v1/staff/moderation/works/${workId}/revisions/${next}/corrections`;
+  const correctionWire = new Wire(staff);
+  try {
+    await confirmReason(staff, '#work-correct-reject-' + next, 'Sửa sai và rút đúng bản bị báo cáo.');
+    await adminReauthDialog(staff, admin1Account, ctx);
+    await staff.waitFor("document.querySelector('#work-action-notice')?.textContent.includes('Đã đổi quyết định thành từ chối')", 'correction committed');
+    assert.deepEqual(correctionWire.responses.filter(r => r.path === correctPath).map(r => r.status), [403, 200],
+      'one refusal before MFA and one accepted correction afterwards');
+    assert.equal(correctionWire.count('POST', correctPath), 2);
+  } finally {
+    await correctionWire.close();
+  }
   await returnToReport(staff, correction, '#work-back', before);
   await staff.waitFor("document.querySelector('#fb-candidates')?.textContent.includes('Đã rút bản bị báo cáo (sửa sai)')", 'correction in eligible decisions');
   assert.ok(await staff.eval(`document.querySelector('#fb-candidates').dataset.count === '1'
@@ -1194,6 +1206,42 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     await lostConflict.close();
   }
 
+  // Leave before a real resolution arrives. The existing inbox must change without
+  // a list reload, and the sent reason must not come back as an unwritten draft.
+  const sentId = 'bbbbbbbb-0000-4000-8000-000000000005';
+  const sentRow = '#fb-item-' + sentId;
+  const sentPath = feedbackPath + '/' + sentId + '/resolve';
+  await staff.goto(origin + '/feedback');
+  await staff.waitFor(q(sentRow), 'report for a late resolution');
+  await staff.click(sentRow);
+  await staff.waitFor(q('#fb-resolve-reason'), 'open report before late resolution');
+  const sentWire = new Wire(staff);
+  try {
+    sentWire.holdResponse = { method: 'POST', suffix: sentPath };
+    await sentWire.enable(['*' + sentPath]);
+    await setInput(staff, '#fb-resolve-reason', 'Lý do đã ghi khi vừa rời trang.');
+    await staff.click('#fb-action-actioned');
+    await sentWire.heldAnswer();
+    await staff.click('#fb-back');
+    await staff.waitFor(q(sentRow), 'back in the loaded inbox before the answer');
+    const status = `document.querySelector('[data-fb-item="${sentId}"]')?.dataset.fbStatus`;
+    assert.notEqual(await staff.eval(status), 'actioned');
+    await sentWire.releaseAnswer();
+    await call(staff, '/api/v1/staff/auth/session');
+    await frame(staff);
+    const patched = await staff.eval(status);
+    assert.equal(sentWire.count('GET', feedbackPath), 0);
+    assert.equal(sentWire.count('POST', sentPath), 1);
+    await staff.click(sentRow);
+    await staff.waitFor("document.querySelector('#fb-status')?.dataset.fbStatus === 'actioned'", 'server confirmed resolution');
+    const kept = await staff.eval("Boolean(document.querySelector('#fb-unsent-draft, #fb-draft-note, #fb-conflict-unwritten'))");
+    assert.deepEqual({ patched, kept }, { patched: 'actioned', kept: false },
+      'late resolution patches the inbox and forgets only the sent reason');
+    check(true, 'late resolution updates the cached row and leaves no false draft');
+  } finally {
+    await sentWire.close();
+  }
+
   // Hold the real GET of an open report, leave via the inbox, then reopen the same ID
   // after a second Staff session closes it. The first answer must stay discarded.
   const lateId = 'bbbbbbbb-0000-4000-8000-000000000004';
@@ -1252,7 +1300,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
   const bot = await botWork(staff, revisionId);
   await caseRoundTrip(staff, origin, mod, admin2Product, bot, true, check);
 
-  await resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, base, check });
+  await resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1Product, admin2Product, admin1Account, ctx, base, check });
 
   // ---- AC-03: 404 and lost seat remove data the session may no longer read -------------------
   await staff.goto(origin + `/feedback/accounts/${workReport}`);

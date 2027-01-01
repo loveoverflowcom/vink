@@ -2,15 +2,16 @@
 //! `/moderation/works/:work_id`, `/moderation/appeals/:appeal_id`,
 //! `/moderation/comments/:comment_id`).
 //!
-//! Covers CHOICE-01 per-source cursor pagination + `authority_key` checks, in-flight write gating,
-//! reason/note validation matching `services/vink-app` domain rules, revision-scoped work history
-//! grouping, provenance badges, and comment OP-03 A lifecycle derivation.
+//! Covers CHOICE-01 per-source cursor pagination + `authority_key` checks, reason/note validation
+//! matching `services/vink-app` domain rules, revision-scoped work history grouping, provenance
+//! badges, and comment OP-03 A lifecycle derivation.
 
 use std::collections::{BTreeMap, HashSet};
 
 use vink_ui::{Content, EmptyKind, IconName, Phase, ProblemKind, RegionState};
 
 use crate::api::{self, Failure, ModerationSource};
+pub use crate::subject::InFlightGuard;
 
 pub const MAX_DECISION_REASON: usize = 240;
 pub const MAX_COMMENT_REASON: usize = 500;
@@ -282,50 +283,6 @@ pub struct QueuePageData<T> {
     pub next_cursor: Option<String>,
     pub authority_key: Option<String>,
     pub pending_total: Option<i64>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct WriteTicket {
-    seq: u64,
-    pub subject: String,
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct InFlightGuard {
-    next: u64,
-    open: Option<WriteTicket>,
-}
-
-impl InFlightGuard {
-    pub fn begin(&mut self, subject: &str) -> Option<WriteTicket> {
-        if self.open.is_some() {
-            return None;
-        }
-        self.next += 1;
-        let ticket = WriteTicket {
-            seq: self.next,
-            subject: subject.into(),
-        };
-        self.open = Some(ticket.clone());
-        Some(ticket)
-    }
-
-    pub fn busy(&self) -> bool {
-        self.open.is_some()
-    }
-
-    pub fn finish(&mut self, ticket: &WriteTicket) -> bool {
-        if self.open.as_ref() == Some(ticket) {
-            self.open = None;
-            true
-        } else {
-            false
-        }
-    }
-
-    pub fn clear(&mut self) {
-        self.open = None;
-    }
 }
 
 /// Validates a Work/Appeal decision reason (`DecisionReason::parse` in `services/vink-app`).
@@ -1145,17 +1102,6 @@ mod tests {
                 ..
             }
         ));
-    }
-
-    #[test]
-    fn in_flight_guard_blocks_double_clicks() {
-        let mut guard = InFlightGuard::default();
-        let t1 = guard.begin("case-1").expect("first acquire");
-        assert!(guard.busy());
-        assert!(guard.begin("case-1").is_none());
-        assert!(guard.finish(&t1));
-        assert!(!guard.busy());
-        assert!(guard.begin("case-1").is_some());
     }
 
     #[test]

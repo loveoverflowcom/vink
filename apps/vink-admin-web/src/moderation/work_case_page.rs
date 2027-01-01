@@ -17,16 +17,17 @@ use super::shared::{
     WorkHistorySection,
 };
 use super::state::{
-    CaseConclusionError, InFlightGuard, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_origin_label,
+    CaseConclusionError, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_origin_label,
     case_state_label, decision_request, group_work_history, internal_note_error,
 };
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CaseVerdict, Failure};
 use crate::ask::Ask;
-use crate::drafts::Drafts;
+use crate::drafts::{Drafts, dialog_key};
 use crate::feedback::FeedbackStore;
 use crate::feedback::state::with_report_return;
 use crate::session::Gate;
+use crate::subject::{Landed, SubjectPage};
 
 fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
     let mut approval = ChoiceOption::new("approve", "Công khai bản gửi này");
@@ -39,6 +40,11 @@ fn decision_options(illustrated: bool) -> Vec<ChoiceOption> {
 
 fn place(case_id: &str) -> String {
     format!("/moderation/cases/{case_id}")
+}
+
+/// Where the text of a field written on the page itself is kept.
+fn field_key(case_id: &str, field: &str) -> String {
+    format!("{}#{field}", place(case_id))
 }
 
 // An intervention can also target an already public revision. Only that exact
@@ -82,9 +88,7 @@ pub fn WorkCasePage() -> impl IntoView {
     let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
-    let in_flight = RwSignal::new(InFlightGuard::default());
-    // A read is applied only if it is still the latest one for this page (ABA-safe).
-    let read_seq = StoredValue::new(0_u64);
+    let page = SubjectPage::new(store.session, case_id);
 
     let note_input = RwSignal::new(String::new());
     let note_error = RwSignal::new(None::<String>);
@@ -99,27 +103,24 @@ pub fn WorkCasePage() -> impl IntoView {
     let kind_error = RwSignal::new(None::<String>);
     let raised = RwSignal::new(false);
     let history_failed = RwSignal::new(false);
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let busy = page.busy();
     let locked = Signal::derive(move || stale.get() || busy.get() || loading.get());
 
     let drafts = Drafts::get();
     let dialog_spec = RwSignal::new(None::<Ask>);
     // Unsent text of this case returns after signing in again; the effect below must not clear it.
-    let kept = move |field: &'static str| {
-        Signal::derive(move || Some(format!("{}#{field}", place(&case_id.get()))))
-    };
+    let kept =
+        move |field: &'static str| Signal::derive(move || Some(field_key(&case_id.get(), field)));
     drafts.keep(kept("note"), note_input);
     drafts.keep(kept("message"), reason_input);
 
     let load_case = move |cid: String, focus: Option<&'static str>| {
-        if cid.is_empty() || busy.get_untracked() {
+        if page.is_busy() {
             return;
         }
-        let Some(scope) = store.session.scope() else {
+        let Some(ticket) = page.begin_read(&cid) else {
             return;
         };
-        let seq = read_seq.get_value() + 1;
-        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if focus.is_some()
@@ -130,11 +131,7 @@ pub fn WorkCasePage() -> impl IntoView {
         }
         leptos::task::spawn_local(async move {
             let reply = case_with_public_target(&cid).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || case_id.get_untracked() != cid
-                || read_seq.get_value() != seq
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             if let Err(ref err) = reply
@@ -196,11 +193,7 @@ pub fn WorkCasePage() -> impl IntoView {
                 crate::focus_target(id);
             }
             let reply = api::get_work_history(&work_id).await;
-            if history.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || case_id.get_untracked() != cid
-                || read_seq.get_value() != seq
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             match reply {
@@ -225,7 +218,7 @@ pub fn WorkCasePage() -> impl IntoView {
         choice_error.set(None);
         reason_error.set(None);
         dialog_spec.set(None);
-        in_flight.update(InFlightGuard::clear);
+        page.open_subject();
         load_case(cid, None);
     });
 
@@ -235,6 +228,7 @@ pub fn WorkCasePage() -> impl IntoView {
         });
     };
 
+    // Only for a write that landed on this page.
     let finish_write = move |cid: String, result: Result<String, Failure>, close_dialog: bool| {
         if close_dialog {
             dialog_spec.set(None);
@@ -246,7 +240,6 @@ pub fn WorkCasePage() -> impl IntoView {
         match result {
             Ok(msg) => {
                 stale.set(false);
-                drafts.forget_dialogs(&place(&cid));
                 action_notice.set(Some(ActionNotice {
                     tone: Tone::Success,
                     message: msg,
@@ -320,29 +313,20 @@ pub fn WorkCasePage() -> impl IntoView {
             && matches!(case.state.as_str(), "claimed" | "queued" | "escalated"))
         .then_some(case)
     };
-    let finish = move |ticket: &super::state::WriteTicket, cid: &str| {
-        case_id.get_untracked() == cid && in_flight.try_update(|g| g.finish(ticket)) == Some(true)
-    };
 
     let run_claim = move |_| {
         let Some(case) = writable() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         let cid = case.id.clone();
         let ver = case.version;
         leptos::task::spawn_local(async move {
             let reply = api::claim_work_case(&cid, ver).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if !finish(&ticket, &cid) {
+            if page.land(&write, &reply) != Landed::Here {
                 return;
             }
             let mapped = reply.map(|_| "Đã nhận duyệt bài này.".to_owned());
@@ -354,21 +338,20 @@ pub fn WorkCasePage() -> impl IntoView {
         let Some(case) = writable() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         let cid = case.id.clone();
         let ver = case.version;
+        let unsent = reason_input.get_untracked();
         leptos::task::spawn_local(async move {
             let reply = api::release_work_case(&cid, ver).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
+            let landed = page.land(&write, &reply);
+            if reply.is_ok() && landed != Landed::Dropped {
+                drafts.forget_sent(&field_key(&cid, "message"), &unsent);
             }
-            if !finish(&ticket, &cid) {
+            if landed != Landed::Here {
                 return;
             }
             if reply.is_ok() {
@@ -394,21 +377,15 @@ pub fn WorkCasePage() -> impl IntoView {
         let Some(case) = writable() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         let cid = case.id.clone();
         let ver = case.version;
         leptos::task::spawn_local(async move {
             let reply = api::escalate_work_case(&cid, ver).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if !finish(&ticket, &cid) {
+            if page.land(&write, &reply) != Landed::Here {
                 return;
             }
             let mapped = reply.map(|_| "Đã chuyển cho Admin.".to_owned());
@@ -451,25 +428,23 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
                 Err(CaseConclusionError::Blocked) => return,
             };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         let cid = case.id.clone();
         let verdict = request.verdict;
         leptos::task::spawn_local(async move {
             let reply = api::conclude_work_case(&cid, request).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
+            let landed = page.land(&write, &reply);
+            if reply.is_ok() && landed != Landed::Dropped {
+                store.evict_case(&cid);
+                drafts.forget_sent(&field_key(&cid, "message"), &raw_reason);
             }
-            if !finish(&ticket, &cid) {
+            if landed != Landed::Here {
                 return;
             }
             if reply.is_ok() {
-                store.evict_case(&cid);
                 if reason_input.get_untracked() == raw_reason {
                     reason_input.set(String::new());
                 }
@@ -496,21 +471,16 @@ pub fn WorkCasePage() -> impl IntoView {
         else {
             return;
         };
-        let (Some(holder), Some(scope)) = (holder, store.session.scope()) else {
+        let Some(holder) = holder else {
             dialog_spec.set(Some(Ask::TakeOver(None)));
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&cid));
-        let Some(ticket) = ticket else { return };
+        let Some(write) = page.begin_write(&cid) else {
+            return;
+        };
         leptos::task::spawn_local(async move {
             let reply = api::find_member_by_id(&holder).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            let mut current = false;
-            in_flight.update(|g| current = g.finish(&ticket));
-            if !current || case_id.get_untracked() != cid {
+            if page.land(&write, &reply) != Landed::Here {
                 return;
             }
             match reply {
@@ -534,22 +504,20 @@ pub fn WorkCasePage() -> impl IntoView {
         let Some(case) = writable() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         let cid = case.id.clone();
         let ver = case.version;
         leptos::task::spawn_local(async move {
-            let mapped = api::takeover_work_case(&cid, ver, reason)
+            let mapped = api::takeover_work_case(&cid, ver, reason.clone())
                 .await
                 .map(|_| "Đã tiếp quản bài này.".to_owned());
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
+            let landed = page.land(&write, &mapped);
+            if mapped.is_ok() && landed != Landed::Dropped {
+                drafts.forget_sent(&dialog_key(&place(&cid), &Ask::TakeOver(None)), &reason);
             }
-            if !finish(&ticket, &cid) {
+            if landed != Landed::Here {
                 return;
             }
             finish_write(cid, mapped, true);
@@ -566,22 +534,20 @@ pub fn WorkCasePage() -> impl IntoView {
             note_error.set(Some(msg.into()));
             return;
         }
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&case.id) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&case.id));
-        let Some(ticket) = ticket else { return };
         note_error.set(None);
         let cid = case.id.clone();
         let ver = case.version;
         let cleaned = raw.trim().to_string();
         leptos::task::spawn_local(async move {
             let reply = api::add_work_case_note(&cid, ver, cleaned).await;
-            if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                return;
+            let landed = page.land(&write, &reply);
+            if reply.is_ok() && landed != Landed::Dropped {
+                drafts.forget_sent(&field_key(&cid, "note"), &raw);
             }
-            if !finish(&ticket, &cid) {
+            if landed != Landed::Here {
                 return;
             }
             if reply.is_ok() && note_input.get_untracked() == raw {

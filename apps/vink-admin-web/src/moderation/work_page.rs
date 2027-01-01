@@ -13,14 +13,15 @@ use super::shared::{
     ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
     WorkHistorySection,
 };
-use super::state::{InFlightGuard, group_work_history, outcome_label};
+use super::state::{group_work_history, outcome_label};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CorrectionVerdict, Failure};
 use crate::ask::Ask;
-use crate::drafts::Drafts;
+use crate::drafts::{Drafts, dialog_key};
 use crate::feedback::FeedbackStore;
 use crate::feedback::state::with_report_return;
 use crate::reauth::Reauth;
+use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone)]
 enum WorkDialogOp {
@@ -72,23 +73,16 @@ pub fn WorkPage() -> impl IntoView {
     let load_error = RwSignal::new(None::<LoadProblem>);
     let stale = RwSignal::new(false);
     let action_notice = RwSignal::new(None::<ActionNotice>);
-    let in_flight = RwSignal::new(InFlightGuard::default());
-    // A read is applied only if it is still the latest one for this page (ABA-safe).
-    let read_seq = StoredValue::new(0_u64);
+    let page = SubjectPage::new(store.session, work_id);
 
     let drafts = Drafts::get();
     let dialog_spec = RwSignal::new(None::<Ask>);
     let dialog_op = StoredValue::new(None::<WorkDialogOp>);
 
     let load_work = move |wid: String, clear_notice: bool| {
-        if wid.is_empty() {
-            return;
-        }
-        let Some(scope) = store.session.scope() else {
+        let Some(ticket) = page.begin_read(&wid) else {
             return;
         };
-        let seq = read_seq.get_value() + 1;
-        read_seq.set_value(seq);
         loading.set(true);
         load_error.set(None);
         if clear_notice {
@@ -97,10 +91,7 @@ pub fn WorkPage() -> impl IntoView {
         leptos::task::spawn_local(async move {
             let (hist_reply, pr_reply) =
                 futures_join(api::get_work_history(&wid), api::get_work_post_review(&wid)).await;
-            if loading.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || read_seq.get_value() != seq
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             if let Err(ref err) = hist_reply
@@ -139,7 +130,7 @@ pub fn WorkPage() -> impl IntoView {
         action_notice.set(None);
         load_error.set(None);
         dialog_spec.set(None);
-        in_flight.update(InFlightGuard::clear);
+        page.open_subject();
         load_work(wid, true);
     });
 
@@ -149,38 +140,53 @@ pub fn WorkPage() -> impl IntoView {
         });
     };
 
-    let settle_write = move |wid: String, outcome: Result<String, Failure>| match outcome {
-        Ok(msg) => {
-            stale.set(false);
-            drafts.forget_dialogs(&place(&wid));
-            action_notice.set(Some(ActionNotice {
-                tone: Tone::Success,
-                message: msg,
-                reconcile: false,
-            }));
-            load_work(wid, false);
+    // Closes the write. Its page shows the outcome; a page left meanwhile only loses what was sent.
+    let settle_write = move |write: SubjectWrite,
+                             outcome: Result<String, Failure>,
+                             sent: Option<(Ask, String)>| {
+        let landed = page.land(&write, &outcome);
+        if outcome.is_ok()
+            && landed != Landed::Dropped
+            && let Some((ask, reason)) = sent
+        {
+            drafts.forget_sent(&dialog_key(&place(write.subject()), &ask), &reason);
         }
-        Err(err) if err.ends_session() => {
-            store.session.refused(&err);
+        if landed != Landed::Here {
+            return;
         }
-        Err(err) if err.write_outcome_uncertain() => {
-            stale.set(true);
-            action_notice.set(Some(ActionNotice {
+        dialog_spec.set(None);
+        match outcome {
+            Ok(msg) => {
+                stale.set(false);
+                action_notice.set(Some(ActionNotice {
+                    tone: Tone::Success,
+                    message: msg,
+                    reconcile: false,
+                }));
+                load_work(write.subject().to_owned(), false);
+            }
+            Err(err) if err.ends_session() => {
+                store.session.refused(&err);
+            }
+            Err(err) if err.write_outcome_uncertain() => {
+                stale.set(true);
+                action_notice.set(Some(ActionNotice {
                     tone: Tone::Warning,
                     message: "Chưa rõ thao tác trên tác phẩm đã lưu hay chưa. Bấm “Đọc lại” để kiểm tra lịch sử và con trỏ.".into(),
                     reconcile: true,
                 }));
-        }
-        Err(err) => {
-            let lock = err.is_stale_lock();
-            if lock {
-                stale.set(true);
             }
-            action_notice.set(Some(ActionNotice {
-                tone: if lock { Tone::Warning } else { Tone::Error },
-                message: err.message(),
-                reconcile: lock,
-            }));
+            Err(err) => {
+                let lock = err.is_stale_lock();
+                if lock {
+                    stale.set(true);
+                }
+                action_notice.set(Some(ActionNotice {
+                    tone: if lock { Tone::Warning } else { Tone::Error },
+                    message: err.message(),
+                    reconcile: lock,
+                }));
+            }
         }
     };
 
@@ -189,12 +195,9 @@ pub fn WorkPage() -> impl IntoView {
         let Some(op) = dialog_op.get_value() else {
             return;
         };
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&wid) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&wid));
-        let Some(ticket) = ticket else { return };
 
         match op {
             WorkDialogOp::Unpublish {
@@ -206,18 +209,14 @@ pub fn WorkPage() -> impl IntoView {
                         &wid,
                         expected_revision_id,
                         expected_decision_version,
-                        reason,
+                        reason.clone(),
                     )
                     .await;
-                    if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                        return;
-                    }
-                    in_flight.update(|g| {
-                        g.finish(&ticket);
-                    });
-                    dialog_spec.set(None);
-                    let mapped = reply.map(|_| "Đã thu hồi bản công khai.".to_owned());
-                    settle_write(wid, mapped);
+                    settle_write(
+                        write,
+                        reply.map(|_| "Đã thu hồi bản công khai.".to_owned()),
+                        Some((Ask::Unpublish, reason)),
+                    );
                 });
             }
             WorkDialogOp::Correct {
@@ -246,63 +245,41 @@ pub fn WorkPage() -> impl IntoView {
                         reason,
                     )
                     .await;
-                    if in_flight.is_disposed() || store.session.scope().as_ref() != Some(&scope) {
-                        return;
-                    }
-                    in_flight.update(|g| {
-                        g.finish(&ticket);
-                    });
-                    dialog_spec.set(None);
                     if reply.as_ref().err() != Some(&Failure::Reauthenticate) {
-                        let mapped = reply.map(corrected);
-                        settle_write(wid, mapped);
+                        settle_write(write, reply.map(corrected), Some((ask, pending.reason)));
                         return;
                     }
+                    if page.finish(&write) != Landed::Here {
+                        return;
+                    }
+                    dialog_spec.set(None);
                     reauth.request(
                         &task,
                         act,
                         Callback::new(move |_| {
-                            let Some(scope) = store.session.scope() else {
-                                return;
-                            };
                             let cmd = pending.clone();
-                            let mut replay_ticket = None;
-                            in_flight.update(|g| replay_ticket = g.begin(&cmd.work_id));
-                            let Some(replay_ticket) = replay_ticket else {
+                            let ask = ask.clone();
+                            let Some(check) = page.begin_write(&cmd.work_id) else {
                                 return;
                             };
                             leptos::task::spawn_local(async move {
-                                let latest = api::get_work_history(&cmd.work_id).await;
-                                if in_flight.is_disposed()
-                                    || store.session.scope().as_ref() != Some(&scope)
-                                {
+                                let latest = match api::get_work_history(&cmd.work_id).await {
+                                    Ok(latest) => latest,
+                                    Err(err) => return settle_write(check, Err(err), None),
+                                };
+                                // Nothing was sent yet: a page left meanwhile sends nothing.
+                                if page.finish(&check) != Landed::Here {
                                     return;
                                 }
-                                let still_matches = match latest {
-                                    Ok(ref h) => {
-                                        let groups = group_work_history(&h.events);
-                                        groups.iter().any(|g| {
-                                            g.revision_id == cmd.revision_id
-                                                && g.latest_decision_version
-                                                    == cmd.expected_decision_version
-                                                && g.open_appeal_id.is_none()
-                                        })
-                                    }
-                                    Err(err) => {
-                                        in_flight.update(|g| {
-                                            g.finish(&replay_ticket);
-                                        });
-                                        settle_write(cmd.work_id, Err(err));
-                                        return;
-                                    }
-                                };
-                                if !still_matches {
-                                    in_flight.update(|g| {
-                                        g.finish(&replay_ticket);
+                                let still_matches =
+                                    group_work_history(&latest.events).iter().any(|g| {
+                                        g.revision_id == cmd.revision_id
+                                            && g.latest_decision_version
+                                                == cmd.expected_decision_version
+                                            && g.open_appeal_id.is_none()
                                     });
-                                    if let Ok(h) = latest {
-                                        history.set(Some(h));
-                                    }
+                                if !still_matches {
+                                    history.set(Some(latest));
                                     stale.set(true);
                                     action_notice.set(Some(ActionNotice {
                                         tone: Tone::Warning,
@@ -311,24 +288,18 @@ pub fn WorkPage() -> impl IntoView {
                                     }));
                                     return;
                                 }
+                                let Some(write) = page.begin_write(&cmd.work_id) else {
+                                    return;
+                                };
                                 let replay = api::correct_work(
                                     &cmd.work_id,
                                     &cmd.revision_id,
                                     cmd.expected_decision_version,
                                     cmd.verdict,
-                                    cmd.reason,
+                                    cmd.reason.clone(),
                                 )
                                 .await;
-                                if in_flight.is_disposed()
-                                    || store.session.scope().as_ref() != Some(&scope)
-                                {
-                                    return;
-                                }
-                                in_flight.update(|g| {
-                                    g.finish(&replay_ticket);
-                                });
-                                let mapped = replay.map(corrected);
-                                settle_write(cmd.work_id, mapped);
+                                settle_write(write, replay.map(corrected), Some((ask, cmd.reason)));
                             });
                         }),
                     );
@@ -339,36 +310,27 @@ pub fn WorkPage() -> impl IntoView {
 
     let open_case_for_revision = move |rev_id: String| {
         let wid = work_id.get_untracked();
-        let Some(scope) = store.session.scope() else {
+        let Some(write) = page.begin_write(&wid) else {
             return;
         };
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&wid));
-        let Some(ticket) = ticket else { return };
         action_notice.set(None);
         leptos::task::spawn_local(async move {
-            let reply = api::open_work_case(&wid, &rev_id).await;
-            if in_flight.is_disposed()
-                || store.session.scope().as_ref() != Some(&scope)
-                || work_id.with_untracked(|current| current != &wid)
-                || in_flight.try_update(|g| g.finish(&ticket)) != Some(true)
-            {
+            let opened = match api::open_work_case(&wid, &rev_id).await {
+                Ok(opened) => opened,
+                Err(err) => return settle_write(write, Err(err), None),
+            };
+            if page.finish(&write) != Landed::Here {
                 return;
             }
-            match reply {
-                Ok(opened) => {
-                    let target = with_report_return(
-                        &format!("/moderation/cases/{}", opened.case_id),
-                        return_report.get_untracked().as_deref(),
-                    );
-                    navigate.with_value(|nav| nav(&target, Default::default()));
-                }
-                Err(err) => settle_write(wid, Err(err)),
-            }
+            let target = with_report_return(
+                &format!("/moderation/cases/{}", opened.case_id),
+                return_report.get_untracked().as_deref(),
+            );
+            navigate.with_value(|nav| nav(&target, Default::default()));
         });
     };
 
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let busy = page.busy();
     let locked = Signal::derive(move || stale.get() || busy.get());
 
     let btn_state = Signal::derive(move || {

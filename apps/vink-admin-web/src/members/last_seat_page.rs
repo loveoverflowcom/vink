@@ -290,6 +290,14 @@ pub fn LastSeatPage() -> impl IntoView {
         }
     };
 
+    // Changing the route can replace the flow even when the same member and session return.
+    let refused = move |id: &str, ticket| {
+        store
+            .flow
+            .try_update(|o| o.for_target(id).is_some_and(|f| f.refused(ticket)))
+            == Some(true)
+    };
+
     let send_credentials = move || {
         let id = principal_id.get_untracked();
         let Some(secret) = password_node.get_untracked().map(|input| input.value()) else {
@@ -322,6 +330,9 @@ pub fn LastSeatPage() -> impl IntoView {
             {
                 return;
             }
+            if reply.is_err() && !refused(&id, ticket) {
+                return;
+            }
             match reply {
                 Ok(sent) => {
                     let mut applied = false;
@@ -344,11 +355,6 @@ pub fn LastSeatPage() -> impl IntoView {
                 }
                 Err(Failure::Reauthenticate) => {
                     password.set(String::new());
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     let id_retry = id.clone();
                     reauth.request("Thu hồi ghế Admin cuối", "Xác nhận", Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
@@ -370,30 +376,15 @@ pub fn LastSeatPage() -> impl IntoView {
                     store.session.refused(&err);
                 }
                 Err(Failure::NotLastSeat) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     stale_basis.set(true);
                     notice.set(Some((Tone::Warning, Failure::NotLastSeat.message())));
                 }
                 Err(Failure::InvalidCredentials) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     password.set(String::new());
                     credentials_err.set(Some(Failure::InvalidCredentials.message()));
                     crate::focus_target("last-seat-password");
                 }
                 Err(err) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     notice.set(Some((Tone::Error, err.message())));
                 }
             }
@@ -443,9 +434,11 @@ pub fn LastSeatPage() -> impl IntoView {
         };
         let Some(ticket) = ticket else { return };
 
+        let visit = reads.with_value(SubjectReads::generation);
         leptos::task::spawn_local(async move {
             let seats_res = api::list_admin_seats().await;
-            if loading.is_disposed()
+            // Never delete a seat on the basis of an earlier visit's check.
+            if reads.try_with_value(SubjectReads::generation) != Some(visit)
                 || store.session.scope().as_ref() != Some(&scope)
                 || principal_id.get_untracked() != id
             {
@@ -454,11 +447,9 @@ pub fn LastSeatPage() -> impl IntoView {
             let current_seats = match seats_res {
                 Ok(seats) => seats,
                 Err(err) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
+                    if !refused(&id, ticket) {
+                        return;
+                    }
                     if err.ends_session() {
                         store.session.refused(&err);
                     } else {
@@ -475,11 +466,9 @@ pub fn LastSeatPage() -> impl IntoView {
                     .is_some_and(|f| f.basis_holds(&current_seats))
             });
             if !basis_ok {
-                store.flow.update(|o| {
-                    if let Some(f) = o.for_target(&id) {
-                        f.refused(ticket);
-                    }
-                });
+                if !refused(&id, ticket) {
+                    return;
+                }
                 stale_basis.set(true);
                 code.set(String::new());
                 notice.set(Some((
@@ -497,6 +486,9 @@ pub fn LastSeatPage() -> impl IntoView {
                 || store.session.scope().as_ref() != Some(&scope)
                 || principal_id.get_untracked() != id
             {
+                return;
+            }
+            if del_reply.is_err() && !refused(&id, ticket) {
                 return;
             }
             match del_reply {
@@ -532,20 +524,10 @@ pub fn LastSeatPage() -> impl IntoView {
                     }
                 }
                 Err(Failure::CodeRejected) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     code_err.set(Some(Failure::CodeRejected.message()));
                 }
                 Err(Failure::Reauthenticate) => {
                     code.set(String::new());
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     let id_retry = id.clone();
                     reauth.request("Thu hồi ghế Admin cuối", "Xác nhận", Callback::new(move |_| {
                         let Some(new_scope) = store.session.scope() else {
@@ -578,11 +560,6 @@ pub fn LastSeatPage() -> impl IntoView {
                     )));
                 }
                 Err(err @ (Failure::NotLastSeat | Failure::LastSeatConfirmationRequired)) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     stale_basis.set(true);
                     code.set(String::new());
                     notice.set(Some((Tone::Warning, err.message())));
@@ -591,11 +568,6 @@ pub fn LastSeatPage() -> impl IntoView {
                     store.session.refused(&err);
                 }
                 Err(err) if err.write_outcome_uncertain() => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     uncertain.set(true);
                     notice.set(Some((
                         Tone::Warning,
@@ -604,11 +576,6 @@ pub fn LastSeatPage() -> impl IntoView {
                     )));
                 }
                 Err(err) => {
-                    store.flow.update(|o| {
-                        if let Some(f) = o.for_target(&id) {
-                            f.refused(ticket);
-                        }
-                    });
                     notice.set(Some((Tone::Error, err.message())));
                 }
             }

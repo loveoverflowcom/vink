@@ -816,6 +816,7 @@ async fn migration_defaults_existing_works_flags_old_binary_and_refuses_unsafe_b
             WORK_REJECTION_KIND_MIGRATION,
             BOT_SUBMISSION_MIGRATION,
             ANALYTICS_MEMBERS_MIGRATION,
+            REPORT_CONTENT_CHANGED_MIGRATION,
         ]
     );
     assert_eq!(

@@ -474,6 +474,7 @@ async fn the_migration_removes_a_bot_from_open_boards_without_a_gap(pool: PgPool
             WORK_REJECTION_KIND_MIGRATION,
             BOT_SUBMISSION_MIGRATION,
             ANALYTICS_MEMBERS_MIGRATION,
+            REPORT_CONTENT_CHANGED_MIGRATION,
         ]
     );
     assert_eq!(bot_rows(&pool, bot).await, 0);
