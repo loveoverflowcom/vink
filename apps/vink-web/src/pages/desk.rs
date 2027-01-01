@@ -2376,8 +2376,11 @@ fn Editor(draft: Draft) -> impl IntoView {
     });
     let stage = move || leave.with(|g| g.pending().map(|intent| intent.stage));
     // Reads as “Đã lưu” only while the server has confirmed everything on the page.
-    let shows_saved =
-        Memo::new(move |_| saved_hint.get() && slot_state.get() == SaveSlotState::Saved);
+    let shows_saved = Memo::new(move |_| {
+        saved_hint.get()
+            && slot_state.get() == SaveSlotState::Saved
+            && session.with(|s| !s.pictures.has_unsaved())
+    });
     let top_button = Memo::new(move |_| {
         slot_view.with(|slot| {
             project_top_button(
@@ -2398,16 +2401,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             return;
         };
         match button.action {
-            Action::Draft => {
-                save_manual();
-                if session.with_untracked(|s| {
-                    s.in_flight().is_empty()
-                        && !s.text.has_unsaved_text()
-                        && s.pictures.unlinked() > 0
-                }) {
-                    save();
-                }
-            }
+            Action::Draft => save_manual(),
             Action::Submit => {
                 if session.with_untracked(|s| s.text.is_empty()) {
                     // Nothing to keep and nothing to send: the readout says what to do.
