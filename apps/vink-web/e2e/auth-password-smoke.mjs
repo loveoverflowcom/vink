@@ -202,6 +202,14 @@ async function expiredDesk(page, {base, check, openPage}) {
   }
 }
 
+const announce = (target) => target.eval(`(() => {
+  const channel = new BroadcastChannel('vink-session');
+  channel.postMessage('changed');
+  channel.close();
+})()`);
+const setSession = (target, cookie, base) => target.send('Network.setCookie', {name: cookie.name, value: cookie.value,
+  url: base, path: '/', secure: true, httpOnly: true, sameSite: cookie.sameSite});
+
 // #492: Bàn viết asks the session once (the answer carries the account), then lists. A session
 // that changes mid-way, a suspended principal and a second tab never show another account's works.
 async function deskSessionChain(page, { base, check, openPage, other, titleA, titleB, principalB }) {
@@ -221,13 +229,6 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
     of('/api/v1/author/works').length === 1 && works.start >= session.end,
     '#492 one session read carries the account; the list starts only after it answered');
 
-  const announce = (target) => target.eval(`(() => {
-    const channel = new BroadcastChannel('vink-session');
-    channel.postMessage('changed');
-    channel.close();
-  })()`);
-  const setSession = (target, cookie) => target.send('Network.setCookie', {name: cookie.name, value: cookie.value,
-    url: base, path: '/', secure: true, httpOnly: true, sameSite: cookie.sameSite});
   const aCookie = (await cookies(page, base))[sessionCookie];
   const bCookie = (await cookies(other, base))[sessionCookie];
   const tab = await openPage();
@@ -237,7 +238,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
     const late = await holdAnswer(tab, 'GET', '/api/v1/auth/session');
     await tab.eval("window.dispatchEvent(new Event('focus'))");
     check(await late.held() === 200, '#492 the second tab holds a real Active answer for A');
-    await setSession(page, bCookie);
+    await setSession(page, bCookie, base);
     await announce(page);
     await tab.waitFor(only(titleB, titleA), '#492 the second tab lists B’s works after the change signal');
     await page.waitFor(only(titleB, titleA), '#492 the first tab lists B’s works after the change signal');
@@ -259,7 +260,7 @@ async function deskSessionChain(page, { base, check, openPage, other, titleA, ti
   } finally {
     await tab.send('Page.close').catch(() => {});
   }
-  await setSession(page, aCookie);
+  await setSession(page, aCookie, base);
   await announce(page);
   await page.waitFor(only(titleA, titleB), '#492 A returns to the shared browser with only A’s works');
 }
@@ -1773,10 +1774,31 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(other.errors.length === 0 && tab.errors.length === 0, 'no console exceptions in the extra password tabs');
 }
 
+// Use native Tab, including the reverse path back to the method buttons.
+// scrollWidth alone misses a negative start margin and the painted outline.
+async function deletionKeyboard(page, check, stops, scene, forced = false) {
+  await page.eval(`${q('#account-deletion-dialog-title')}.focus()`);
+  for (const shift of [false, true]) {
+    for (const id of shift ? stops.slice(0, -1).reverse() : stops) {
+      await page.key('Tab', shift ? 8 : 0);
+      check(await page.eval(`document.activeElement?.id === ${JSON.stringify(id)} &&
+        ${q('#account-deletion-dialog')}.contains(document.activeElement)`),
+        `${scene} ${shift ? 'Shift+Tab' : 'Tab'} reaches ${id}`);
+    }
+  }
+  check(await page.eval(`(() => {
+    const el = document.activeElement, style = getComputedStyle(el);
+    const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+    const r = el.getBoundingClientRect(), box = el.closest('.vk-ui-dialog__panel').getBoundingClientRect();
+    return matchMedia('(forced-colors: active)').matches === ${forced} &&
+      el.matches(':focus-visible') && ring > 0 && r.left - ring >= box.left && r.right + ring <= box.right;
+  })()`), `${scene} the first method and its visible focus ring fit inside the modal`);
+}
+
 async function deletionLayout(page, check, guest) {
   const stops = ['account-delete-with-password', 'account-delete-with-email'];
   if (guest) stops.push('account-delete-password-email');
-  stops.push('account-delete-password', 'account-delete-password-reveal', 'confirm-account-deletion-password');
+  stops.push('account-delete-password', 'account-delete-password-reveal', 'confirm-account-deletion-password', 'cancel-account-deletion');
   const state = guest ? 'guest' : 'member';
   const [w, h, font] = await page.eval('[innerWidth, innerHeight, document.documentElement.style.fontSize]');
   try {
@@ -1788,7 +1810,7 @@ async function deletionLayout(page, check, guest) {
         await page.eval(`document.documentElement.style.fontSize = '${scale}%'`);
         await page.waitFor(APPEARANCE_SETTLED, 'deletion appearance settles');
         check(await page.eval(`(() => {
-          const form = document.querySelector('#delete-account-form');
+          const form = document.querySelector('#account-deletion-dialog');
           return form.scrollWidth <= form.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1 &&
             [...form.querySelectorAll('button,input')].every(el => {
               const r = el.getBoundingClientRect();
@@ -1797,24 +1819,35 @@ async function deletionLayout(page, check, guest) {
             });
         })()`), `AC-08 ${scene} fields and actions fit`);
         if (scale === 200) {
-          await checkKeyboardPath(page, check, stops, scene);
+          if (width === 320) {
+            await deletionKeyboard(page, check, stops, scene);
+            const scheme = { name: 'prefers-color-scheme', value: theme };
+            await page.send('Emulation.setEmulatedMedia', { features: [scheme, { name: 'forced-colors', value: 'active' }] });
+            await deletionKeyboard(page, check, stops, scene + '-forced', true);
+            await page.capture(scene + '-forced', {
+              scenario: 'account-deletion', textScale: scale, textScaleLane: 'dom-override-geometry-only',
+              requiredTargets: ['#account-delete-with-password'], emulatedColorScheme: theme,
+              boundary: 'native Identity + App + scratch PostgreSQL',
+            });
+            await page.send('Emulation.setEmulatedMedia', { features: [scheme] });
+          } else {
+            await checkKeyboardPath(page, check, stops, scene);
+          }
         }
         if (scale === 200 || width === 390) {
-          // The page introduction can fill the viewport. Capture the proof itself.
+          // Enlarged text can scroll the popup. Capture the proof itself.
           const fields = ['#account-delete-password', '#confirm-account-deletion-password'];
           if (guest) fields.unshift('#account-delete-password-email');
           const visible = await page.eval(`(() => {
             document.querySelector('#account-delete-password').scrollIntoView({ block: 'center', behavior: 'instant' });
-            const bar = document.querySelector('#bottom-navigation');
-            const bottom = bar?.getClientRects().length ? bar.getBoundingClientRect().top : innerHeight;
             return ${JSON.stringify(fields)}.every(selector => {
               const el = document.querySelector(selector);
               const r = el.getBoundingClientRect();
-              return r.top >= 0 && r.bottom <= bottom + 1 &&
+              return r.top >= 0 && r.bottom <= innerHeight + 1 &&
                 el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
             });
           })()`);
-          check(visible, `AC-08 ${scene} deletion fields and submit are visible above navigation`);
+          check(visible, `AC-08 ${scene} deletion fields and submit are visible in the popup`);
           await page.capture(scene, {
             scenario: 'account-deletion', textScale: scale, requiredTargets: fields,
             textScaleLane: scale === 100 ? 'default-100' : 'dom-override-geometry-only',
@@ -1828,6 +1861,140 @@ async function deletionLayout(page, check, guest) {
     await page.eval(`document.documentElement.style.fontSize = ${JSON.stringify(font)}`);
     await page.viewport(w, h);
   }
+}
+
+// The proof is a modal popup: one tonal trigger opens it, and only Hủy or Escape leaves it.
+async function deletionPopup(page, check) {
+  const opened = `${q('#account-deletion-dialog')}.matches(':modal')`;
+  check(await page.eval(`(() => {
+    const open = ${q('#open-account-deletion')}, cancel = ${q('#cancel-account-deletion')};
+    return ${opened} && open.classList.contains('vk-ui-button--tonal') && Boolean(open.querySelector('.vk-ui-icon[data-icon=warning]')) &&
+      open.getAttribute('aria-haspopup') === 'dialog' && cancel.classList.contains('vk-ui-button--tonal') &&
+      ${q('#account-delete-password-email')}.closest('.vk-ui-field--underline')?.querySelector('[data-icon=mail]') &&
+      ${q('#account-delete-password')}.closest('.vk-ui-field--underline')?.querySelector('[data-icon=lock-outline]') &&
+      ${q('#confirm-account-deletion-password')}.classList.contains('vk-ui-button--danger') &&
+      ${q('#account-delete-with-password')}.classList.contains('vk-ui-button--text') &&
+      ${q('#account-delete-with-email')}.classList.contains('vk-ui-button--text');
+  })()`), 'a tonal trigger with a warning icon opens the deletion popup');
+  await fill(page, '#account-delete-password', 'giu-lai-khi-bam-ngoai');
+  for (const type of ['mousePressed', 'mouseReleased']) {
+    await page.send('Input.dispatchMouseEvent', { type, x: 4, y: 4, button: 'left', clickCount: 1 });
+  }
+  check(await page.eval(`${opened} && ${q('#account-delete-password')}.value === 'giu-lai-khi-bam-ngoai'`),
+    'an outside click keeps the deletion popup and its input');
+  await page.key('Escape');
+  await page.waitFor(`!${q('#delete-account-form')} && !${opened} && document.activeElement?.id === 'open-account-deletion'`,
+    'Escape closes the deletion popup and restores focus');
+  await page.click('#open-account-deletion');
+  await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title' && ${q('#account-delete-password')}?.value === ''`,
+    'the reopened deletion popup starts empty');
+}
+
+const deletionResultFocus = `!${q('#account-deletion-dialog')}.open &&
+  ${q('#account-deletion-result')} === document.activeElement`;
+const deletionConfirm = '/api/v1/auth/account-deletion/confirm';
+const deletionStatus = '/api/v1/auth/account-deletion/status';
+
+async function deletionSessionChange(page, check, base, bCookie, bId, email) {
+  const path = '/api/v1/auth/session';
+  const password = q('#account-delete-password');
+  const aCookie = (await cookies(page, base))[sessionCookie];
+  const posts = captureRequest(page, 'POST', deletionConfirm);
+  await fill(page, '#account-delete-password', 'keep-on-focus');
+  const focus = await holdAnswer(page, 'GET', path);
+  await page.eval("window.dispatchEvent(new Event('focus'))");
+  check(await focus.held() === 200 && await page.eval(`!${password}.disabled && ${password}.value === 'keep-on-focus'`),
+    'ordinary tab focus keeps the field editable during the GET');
+  await focus.finish(false, true);
+  check(await page.eval(`${password}.value === 'keep-on-focus'`), 'ordinary focus preserves input after readback');
+
+  await setSession(page, bCookie, base);
+  const delayed = await holdAnswer(page, 'GET', path);
+  await announce(page);
+  check(await delayed.held() === 200, 'held the real session response for B');
+  await page.waitFor(`${password}?.disabled && ${password}.value === '' &&
+    ${q('#confirm-account-deletion-password')}.getAttribute('aria-disabled') === 'true'`,
+    'A → B clears and locks before B is known');
+  await page.send('Input.insertText', { text: 'cannot-enter' });
+  await delayed.finish(false, true);
+  await page.waitFor(`${password} && !${password}.disabled && ${password}.value === ''`, 'B starts empty');
+  check((await read(page, path)).data.principal_id === bId, 'B has a different real session');
+
+  await page.click('#account-delete-with-email');
+  await fill(page, '#account-delete-email', email);
+  await page.click('#send-account-deletion-code');
+  await page.waitFor(q('#account-delete-code'), 'B can start an email challenge');
+  await fill(page, '#account-delete-code', '123456');
+  await setSession(page, aCookie, base);
+  const outage = await fabricate(page, 'GET', path, 503, { error: { code: 'dependency_unavailable' } });
+  await announce(page);
+  await outage();
+  const retry = '#account-deletion-dialog #auth-session-retry';
+  await page.waitFor(`${q('#account-deletion-dialog')}.matches(':modal') &&
+    ${q(retry)}?.innerText.includes('Kiểm tra lại phiên') &&
+    !${q('#account-delete-code')} && ${password}?.disabled && ${password}.value === ''`,
+    '503 after a session signal discards the code and keeps retry inside the locked popup');
+  await page.click(retry);
+  await page.waitFor(`!${q(retry)} && ${password} && !${password}.disabled && ${password}.value === '' &&
+    ${q('#confirm-account-deletion-password')}.dataset.state === 'enabled'`, 'retry re-enables empty input for A');
+  check(posts.count() === 0, 'no deletion was submitted during either session change');
+  posts.close();
+}
+
+// Lose a refusal: the server has no receipt and restart must not replay the proof.
+async function deletionRestart(page, check) {
+  const posts = captureRequest(page, 'POST', deletionConfirm);
+  await fill(page, '#account-delete-password', 'mot-mat-khau-sai');
+  const refused = await holdAnswer(page, 'POST', deletionConfirm);
+  await page.click('#confirm-account-deletion-password');
+  check(await refused.held() === 401, 'the wrong proof was refused before losing the response');
+  await refused.finish(true);
+  await page.waitFor(`${deletionResultFocus} && ${q('#check-account-deletion')}?.dataset.state === 'enabled'`,
+    'lost refusal also gives the user a lookup');
+  await page.click('#check-account-deletion');
+  await page.waitFor(q('#restart-account-deletion'), 'no receipt offers restart');
+  await page.click('#restart-account-deletion');
+  await page.waitFor(`!${q('#account-deletion-result')} && !${q('#check-account-deletion')} &&
+    document.activeElement?.id === 'open-account-deletion'`, 'restart clears only the lookup and focuses the opener');
+  await page.click('#open-account-deletion');
+  await page.waitFor(`${q('#account-delete-password')}?.value === ''`, 'restart opens a fresh form');
+  check(posts.count() === 1, 'restart did not resubmit the confirmation');
+  posts.close();
+}
+
+// Drop a real 202 after Identity commits, then query the same operation as B and as a guest.
+async function deletionLostAnswer(page, check, base, bCookie) {
+  const posts = captureRequest(page, 'POST', deletionConfirm);
+  const reads = captureRequest(page, 'POST', deletionStatus);
+  const answer = await holdAnswer(page, 'POST', deletionConfirm);
+  await page.click('#confirm-account-deletion-password');
+  check(await answer.held() === 202, 'Identity accepted the deletion while App rolled back');
+  await answer.finish(true);
+  await page.waitFor(`${STANDING} === 'anonymous' && ${deletionResultFocus} && ${contains('Chưa nhận được kết quả xóa tài khoản')}`,
+    'the lost ACK closes the popup and focuses the uncertain result');
+  await setSession(page, bCookie, base);
+  await announce(page);
+  await page.waitFor(`${STANDING} === 'active' && ${q('#check-account-deletion')}?.dataset.state === 'enabled'`,
+    'the receipt remains available after B signs in');
+  const conflict = await holdAnswer(page, 'POST', deletionStatus);
+  await page.click('#check-account-deletion');
+  check(await conflict.held() === 409, 'the real status endpoint cannot match A’s operation to B');
+  await conflict.finish(false, true);
+  await page.waitFor(`!${q('#account-deletion-dialog')}.open && !${q('#delete-account-form')} &&
+    ${q('#account-deletion-result')}?.innerText === 'Vink chưa tìm thấy yêu cầu xóa này.' &&
+    ${q('#check-account-deletion')}?.innerText.includes('Kiểm tra kết quả') &&
+    ${q('#restart-account-deletion')}?.innerText.includes('Bắt đầu lại')`,
+    '409 preserves the lookup and offers an explicit restart without reopening');
+  await page.send('Network.deleteCookies', { name: sessionCookie, url: base });
+  await announce(page);
+  await page.waitFor(`${STANDING} === 'anonymous' && ${q('#check-account-deletion')}?.dataset.state === 'enabled'`,
+    'the guest may retry the same operation');
+  await page.click('#check-account-deletion');
+  await page.waitFor(`${deletionResultFocus} && ${contains('Yêu cầu đã được tiếp nhận')} && !${q('#restart-account-deletion')}`,
+    'the original receipt resolves after the 409');
+  check(posts.count() === 1 && reads.count() === 2, 'lost ACK → 409 → accepted issued one confirmation and two lookups');
+  posts.close();
+  reads.close();
 }
 
 export async function accountDeletion(page, { args, check, openPage }) {
@@ -1851,18 +2018,21 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.goto(base + deletePath);
   await page.waitFor(`${q('#page-account-deletion')} && ${q('#open-account-deletion')}`, '#848 signed-out deletion stays available outside Auth');
   await page.click('#open-account-deletion');
-  await page.waitFor(`document.activeElement?.id === 'account-deletion-warning' && ${q('#account-delete-password-email')} && ${q('#account-delete-password')}`,
+  await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title' && ${q('#account-delete-password-email')} && ${q('#account-delete-password')}`,
     'AC-05 signed-out deletion shows Email and Password and focuses warning');
+  await deletionPopup(page, check);
   await deletionLayout(page, check, true);
   await fill(page, '#account-delete-password-email', ownerEmail);
   await fill(page, '#account-delete-password', SECRET_A);
   await page.click('#account-delete-with-email');
   await page.waitFor(`${q('#account-delete-email')}?.value === ${JSON.stringify(ownerEmail)}`, 'deletion shares a valid email');
+  check(await page.eval(`Boolean(${q('#account-delete-email')}.closest('.vk-ui-field--underline')?.querySelector('[data-icon=mail]')) &&
+    ${q('#send-account-deletion-code')}.classList.contains('vk-ui-button--tonal')`), 'email method uses an underlined Mail field and tonal send');
   await fill(page, '#account-delete-email', '');
   await page.click('#account-delete-with-password');
   await page.waitFor(`${q('#account-delete-password-email')}?.value === '' && ${q('#account-delete-password')}?.value === ''`,
     'deletion never restores a cleared address or a password after changing methods');
-  await page.eval(`${q('#delete-account-form')}.querySelectorAll('button').forEach(button => { if (button.textContent.trim() === 'Hủy') button.focus(); })`);
+  await page.eval(`${q('#cancel-account-deletion')}.focus()`);
   await page.key('Enter');
   await page.waitFor(`!${q('#delete-account-form')} && document.activeElement?.id === 'open-account-deletion'`, 'Cancel dismisses proof and restores focus');
   check((await read(page, '/api/v1/auth/session')).data.state === 'anonymous', 'dedicated guest page grants no session');
@@ -1882,6 +2052,20 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await loginCredentials(other, ownerEmail, SECRET_A);
   await other.click(LOGIN + '-submit');
   await other.waitFor(`${STANDING} === 'active'`, 'second independent browser session');
+
+  // Create the next fixture early so A and B can both be active before the first deletion.
+  const replacementEmail = randomUUID() + '@example.test';
+  const isolated = await page.cdp.send('Target.createBrowserContext');
+  const second = await openPage(isolated.browserContextId);
+  await openAccount(second, base, 'anonymous');
+  await second.click('#use-registration');
+  await registrationProof(second, args.outbox, replacementEmail);
+  await registrationPassword(second, SECRET_A);
+  await second.click(REGISTER + '-submit');
+  const replacement = (await setPenName(second, 'Tác giả mới')).principal_id;
+  check(replacement && replacement !== principal, 'B is a distinct principal');
+  const bCookie = (await cookies(second, base))[sessionCookie];
+  await page.cdp.send('Target.disposeBrowserContext', isolated);
   await page.send('Page.bringToFront');
 
   const work = randomUUID();
@@ -1918,17 +2102,18 @@ export async function accountDeletion(page, { args, check, openPage }) {
     await ordinary('#718 Quản lý tài khoản mounts no proof controls before Xóa tài khoản');
     await goToDeletion('#account-deletion-link');
     await page.click('#open-account-deletion');
-    await page.waitFor(`document.activeElement?.id === 'account-deletion-warning'`, 'explicit opening focuses the warning');
+    await page.waitFor(`document.activeElement?.id === 'account-deletion-dialog-title'`, 'explicit opening focuses the warning');
     await deletionLayout(page, check, false);
+    await deletionSessionChange(page, check, base, bCookie, replacement, replacementEmail);
     check(await page.eval(`!${q('#account-delete-password-email')} && Boolean(${q('#account-delete-password')})`),
       'AC-05 signed-in deletion shows only Password');
     await fill(page, '#account-delete-password', 'mot-mat-khau-sai');
     await page.click('#confirm-account-deletion-password');
     await page.waitFor(`${q('#account-delete-password')}.getAttribute('aria-invalid') === 'true' && ${contains('Mật khẩu chưa đúng.')}`,
       'AC-05 wrong password while signed in shows field error and keeps account active');
+    await deletionRestart(page, check);
     await fill(page, '#account-delete-password', SECRET_A);
-    await page.click('#confirm-account-deletion-password');
-    await page.waitFor(`${STANDING} === 'anonymous' && ${contains('Yêu cầu đã được tiếp nhận')}`, 'revoked at Identity while App rolls back');
+    await deletionLostAnswer(page, check, base, bCookie);
     check((await read(other, '/api/v1/auth/session')).data.state === 'anonymous',
       'the other device lost its session before App recovered');
     check(db('SELECT count(*) FROM account_deletions') === '0', 'failed App transaction wrote no fence receipt');
@@ -1938,7 +2123,8 @@ export async function accountDeletion(page, { args, check, openPage }) {
   const deadline = Date.now() + 20000;
   while (Date.now() < deadline && db('SELECT count(*) FROM account_deletions') === '0') await sleep(150);
   await page.click('#check-account-deletion');
-  await page.waitFor(contains('Tài khoản đã được xóa vĩnh viễn'), 'background retry committed on the App and status reconciled');
+  await page.waitFor(`${deletionResultFocus} && ${contains('Tài khoản đã được xóa vĩnh viễn')}`,
+    'background retry committed and focus moves from the removed lookup to the final result');
   await page.eval('history.back()');
   await page.waitFor(`${q('#page-account-management')} && ${q('#account-management-help')} && !${q('#account-deletion-link')}`,
     '#718 Browser Back reaches Quản lý tài khoản as a guest, without member controls');
@@ -1953,15 +2139,9 @@ export async function accountDeletion(page, { args, check, openPage }) {
   const old = await fetch(`${base}/@${handle}`, { redirect: 'manual' });
   check(old.status === 410 && !old.headers.has('location'), 'the earlier Handle stays gone');
 
-  await openAccount(page, base, 'anonymous');
-  await page.click('#use-registration');
-  const replacementEmail = randomUUID() + '@example.test';
-  await registrationProof(page, args.outbox, replacementEmail);
-  await registrationPassword(page, SECRET_A);
-  await page.click(REGISTER + '-submit');
-  await setPenName(page, 'Tác giả mới');
-  const replacement = (await read(page, '/api/v1/auth/session')).data.principal_id;
-  check(replacement !== principal, 're-registering creates a different principal');
+  await setSession(page, bCookie, base);
+  await openAccount(page, base, 'active');
+  check((await read(page, '/api/v1/auth/session')).data.principal_id === replacement, 'B remains active after A’s deletion');
   // AC-05: session expires mid-deletion -> switches to 2 fields with guidance and deletes nothing.
   await page.goto(base + deletePath);
   await page.waitFor(q('#open-account-deletion'), 'AC-05 deletion page while signed in');
@@ -1983,7 +2163,7 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await page.waitFor(contains('Email hoặc mật khẩu không đúng.'), 'AC-05 signed-out password deletion wrong proof');
   await fill(page, '#account-delete-password', SECRET_A);
   await page.click('#confirm-account-deletion-password');
-  await page.waitFor(`${STANDING} === 'anonymous' && (${contains('đã được xóa vĩnh viễn')} || ${contains('đã được tiếp nhận')})`,
+  await page.waitFor(`${STANDING} === 'anonymous' && ${deletionResultFocus} && (${contains('đã được xóa vĩnh viễn')} || ${contains('đã được tiếp nhận')})`,
     'AC-05 signed-out two-field password deletion completes');
   await openAccount(page, base, 'anonymous');
 
@@ -2048,8 +2228,12 @@ export async function accountDeletion(page, { args, check, openPage }) {
   await fill(page, '#account-delete-email', email);
   await page.click('#send-account-deletion-code');
   await page.waitFor(q('#account-delete-code'), 'dedicated email OTP step');
+  check(await page.eval(`Boolean(${q('#account-delete-code')}.closest('.vk-ui-field--underline')) &&
+    ${q('#confirm-account-deletion-code')}.classList.contains('vk-ui-button--danger') &&
+    ${q('#delete-account-form form button[type=button]')}.classList.contains('vk-ui-button--text')`),
+    'OTP uses Underline with a danger confirmation and text resend');
   await fill(page, '#account-delete-code', await mailedCode(args.outbox, email, seen));
-  const answer = await holdAnswer(page, 'POST', '/api/v1/auth/account-deletion/confirm');
+  const answer = await holdAnswer(page, 'POST', deletionConfirm);
   await page.click('#confirm-account-deletion-code');
   check([200, 202].includes(await answer.held()), 'real email OTP was accepted for the suspended account');
   await answer.finish(true);

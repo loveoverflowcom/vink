@@ -416,7 +416,6 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
                 <Show when=move || session.standing.get() == Standing::Unavailable>
                     <Button variant=ButtonVariant::Tonal on_press=move |_| session.refresh()>"Kiểm tra lại"</Button>
                 </Show>
-                <SessionRetry />
             </div>
             <noscript><p class="vk-muted">"Xóa tài khoản cần JavaScript."</p></noscript>
         </div>

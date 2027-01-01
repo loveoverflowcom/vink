@@ -1,7 +1,9 @@
+use super::super::SessionRetry;
 use super::*;
 use crate::contract::{DeletionMethod, DeletionProof};
+use vink_ui::{Dialog, DismissPolicy};
 
-pub(super) const FIELD_VARIANT: FieldVariant = FieldVariant::AuthTonal;
+const DIALOG_TITLE: &str = "account-deletion-dialog-title";
 
 fn has_deletion_session(standing: &crate::session::Standing) -> bool {
     matches!(
@@ -79,6 +81,33 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
             ActionState::Enabled
         }
     });
+    let showing = Memo::new(move |_| {
+        open.get()
+            && receipt.with(Option::is_none)
+            && session.standing.get() != crate::session::Standing::Unavailable
+    });
+    let close = move || {
+        open.set(false);
+        error.set(None);
+        session_expired_midway.set(false);
+        was_signed_in.set(false);
+    };
+    // A lookup can miss a pending operation or one owned by another session.
+    let not_found = Memo::new(move |_| {
+        stage.with(Option::is_none) && error.get() == Some(AuthError::ChallengeClosed)
+    });
+    #[cfg(feature = "browser")]
+    Effect::new(move |_| {
+        if receipt.with(Option::is_some) {
+            stage.track();
+            // The rest of the page is inert until Dialog has actually closed.
+            request_animation_frame(move || {
+                if receipt.try_with_untracked(Option::is_some) == Some(true) {
+                    focus("account-deletion-result");
+                }
+            });
+        }
+    });
     let status_action = session.action(Operation::DeletionStatus, now);
     let check = move |_| {
         let Some(id) = receipt.get_untracked() else {
@@ -92,10 +121,6 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
                     let _ = stage.try_set(Some(next));
                     let _ = error.try_set(None);
                 }
-                Err(AuthError::ChallengeClosed) if stage.try_get_untracked() == Some(None) => {
-                    let _ = receipt.try_set(None);
-                    let _ = error.try_set(Some(AuthError::ChallengeClosed));
-                }
                 Err(failure) => {
                     let _ = error.try_set(Some(failure));
                 }
@@ -106,8 +131,8 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
     view! {
         <div class="vk-account-setting">
             <Show when=move || available() && receipt.with(Option::is_none)>
-                <Button id="open-account-deletion" variant=ButtonVariant::DangerText state=idle
-                    expanded=Signal::derive(move || open.get())
+                <Button id="open-account-deletion" variant=ButtonVariant::Tonal state=idle
+                    leading=IconName::Warning has_popup="dialog"
                     on_press=move |_| {
                         error.set(None);
                         session_expired_midway.set(false);
@@ -117,32 +142,56 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
                     "Xóa tài khoản"
                 </Button>
             </Show>
-            {move || {
-                let epoch = session.epoch.get();
-                (available() && open.get() && receipt.with(Option::is_none)).then(|| view! {
-                    <DeletionForm epoch now receipt stage error session_expired_midway
-                        close=Callback::new(move |()| {
-                            open.set(false);
-                            error.set(None);
-                            session_expired_midway.set(false);
-                            was_signed_in.set(false);
-                            focus("open-account-deletion");
-                        }) />
-                })
-            }}
+            <Show when=move || !showing.get()>
+                <SessionRetry />
+            </Show>
+            // An outside click must not drop a typed password or code.
+            <Dialog id="account-deletion-dialog" open=showing title="Xóa vĩnh viễn tài khoản" focus_title=true
+                context=Signal::stored("Tác phẩm và bản nháp sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục.".to_owned())
+                dismiss=DismissPolicy::EscapeOnly
+                block_dismiss=Signal::derive(move || !idle.with(ActionState::is_enabled))
+                on_dismiss=move |_| close()
+                actions=move || view! {
+                    <Button id="cancel-account-deletion" variant=ButtonVariant::Tonal state=idle
+                        on_press=move |_| close()>"Hủy"</Button>
+                }>
+                <Show when=move || showing.get()>
+                    <SessionRetry />
+                </Show>
+                {move || {
+                    let epoch = session.epoch.get();
+                    (available() && showing.get()).then(|| view! {
+                        <DeletionForm epoch now receipt stage error session_expired_midway />
+                    })
+                }}
+            </Dialog>
             <Show when=move || receipt.with(Option::is_some)>
                 <div class="vk-account-form">
-                    <p id="account-deletion-result" role="status">{move || match stage.get() {
+                    <p id="account-deletion-result" role="status" tabindex="-1">{move || match stage.get() {
                         Some(DeletionStage::Deleted) => "Tài khoản đã được xóa vĩnh viễn.",
                         Some(DeletionStage::Accepted) => "Yêu cầu đã được tiếp nhận. Bạn đã đăng xuất và Vink đang dọn dữ liệu.",
+                        None if not_found.get() => "Vink chưa tìm thấy yêu cầu xóa này.",
                         None => "Chưa nhận được kết quả xóa tài khoản.",
                     }}</p>
                     <Show when=move || stage.get() != Some(DeletionStage::Deleted)>
-                        {move || error.get().map(|failure| view! {
+                        {move || error.get().filter(|_| !not_found.get()).map(|failure| view! {
                             <p class="vk-account-error" role="alert">{failure.message()}</p>
                         })}
                         <Button id="check-account-deletion" variant=ButtonVariant::Tonal state=status_action
                             on_press=check>"Kiểm tra kết quả"</Button>
+                        <Show when=move || not_found.get()>
+                            <Button id="restart-account-deletion" variant=ButtonVariant::Text state=idle
+                                on_press=move |_| {
+                                    close();
+                                    receipt.set(None);
+                                    #[cfg(feature = "browser")]
+                                    request_animation_frame(move || {
+                                        if open.try_get_untracked() == Some(false) {
+                                            focus("open-account-deletion");
+                                        }
+                                    });
+                                }>"Bắt đầu lại"</Button>
+                        </Show>
                     </Show>
                 </div>
             </Show>
@@ -158,7 +207,6 @@ fn DeletionForm(
     stage: RwSignal<Option<DeletionStage>>,
     error: RwSignal<Option<AuthError>>,
     session_expired_midway: RwSignal<bool>,
-    close: Callback<()>,
 ) -> impl IntoView {
     let session = Session::current();
     let email_mode = RwSignal::new(false);
@@ -169,19 +217,33 @@ fn DeletionForm(
     let password = InputValue::new();
     let email = InputValue::new();
     let code = InputValue::new();
+    // An ordinary focus refresh checks the cookie too, but does not invalidate input.
+    let needs_check = Memo::new(move |_| session.auth.with(|gate| gate.needs_check()));
+    let mode = Signal::derive(move || {
+        if needs_check.get() {
+            FieldMode::Disabled
+        } else {
+            FieldMode::Editable
+        }
+    });
+    Effect::new(move |_| {
+        if needs_check.get() {
+            password.clear();
+            code.clear();
+        }
+    });
     let confirm_action = session.action(Operation::ConfirmDeletion, now);
     let challenge_action = session.action(Operation::DeletionChallenge, now);
     let needs_email = Memo::new(move |_| {
         !has_deletion_session(&session.standing.get()) || session_expired_midway.get()
     });
     let idle = Signal::derive(move || {
-        if session.auth.with(|gate| gate.active().is_some()) {
+        if needs_check.get() || session.auth.with(|gate| gate.active().is_some()) {
             ActionState::Disabled { reason: None }
         } else {
             ActionState::Enabled
         }
     });
-    let heading = NodeRef::<leptos::html::H2>::new();
     let focused_expired = StoredValue::new(false);
     Effect::new(move |_| {
         if session_expired_midway.get() && !email_mode.get() {
@@ -189,8 +251,9 @@ fn DeletionForm(
                 focused_expired.set_value(true);
                 identifier.focus_on_mount(true);
             }
-        } else if heading.get().is_some() && !focused_expired.get_value() {
-            focus("account-deletion-warning");
+        } else if !focused_expired.get_value() {
+            // The session can change under an open popup and replace the focused field.
+            focus(DIALOG_TITLE);
         }
     });
     let confirm = move |method: DeletionMethod, sent_without_email: bool| {
@@ -309,10 +372,8 @@ fn DeletionForm(
         })
     });
     view! {
-        <section id="delete-account-form" class="vk-account-form" aria-labelledby="account-deletion-warning">
-            <h2 id="account-deletion-warning" node_ref=heading tabindex="-1">"Xóa vĩnh viễn tài khoản"</h2>
-            <p>"Tác phẩm và bản nháp sẽ bị xóa. Bạn sẽ đăng xuất trên mọi thiết bị. Không thể khôi phục."</p>
-            <div class="vk-account-actions">
+        <div id="delete-account-form" class="vk-account-form">
+            <div class="vk-account-actions vk-deletion-methods">
                 <Button id="account-delete-with-password" variant=ButtonVariant::Text state=idle
                     on_press=move |_| switch_method(false)>"Dùng mật khẩu"</Button>
                 <Button id="account-delete-with-email" variant=ButtonVariant::Text state=idle
@@ -383,13 +444,14 @@ fn DeletionForm(
                                 id="account-delete-password-email"
                                 name="email"
                                 label="Email"
+                                leading=IconName::Mail
                                 kind=TextKind::Text
                                 inputmode="email"
                                 autocomplete="username"
                                 autocapitalize="none"
                                 autocorrect="off"
                                 spellcheck="false"
-                                variant=FIELD_VARIANT
+                                variant=FieldVariant::Underline mode=mode
                                 required=true
                                 input_ref=identifier.node
                                 value=initial_identifier
@@ -415,9 +477,10 @@ fn DeletionForm(
                             id="account-delete-password"
                             name="password"
                             label="Mật khẩu"
+                            leading=IconName::LockOutline
                             kind=TextKind::Password
                             autocomplete="current-password"
-                            variant=FIELD_VARIANT
+                            variant=FieldVariant::Underline mode=mode
                             reveal_password=true
                             required=true
                             input_ref=password.node
@@ -448,7 +511,7 @@ fn DeletionForm(
                     }>
                         <p role="status">"Nếu email đã được xác minh trên tài khoản, Vink sẽ gửi mã đến địa chỉ đó."</p>
                         <TextField id="account-delete-code" name="code" label="Mã 6 chữ số" required=true
-                            autocomplete="one-time-code" variant=FIELD_VARIANT
+                            autocomplete="one-time-code" variant=FieldVariant::Underline mode=mode
                             input_ref=code.node value=empty_value() on_input=code.edit()
                             error=field_error(code, error, |e| matches!(e, AuthError::CodeRejected | AuthError::InvalidCode)) />
                         <div class="vk-account-actions">
@@ -465,8 +528,9 @@ fn DeletionForm(
                 view! {
                     <form class="vk-account-form" method="post" on:submit=move |event| { event.prevent_default(); send(); }>
                         <TextField id="account-delete-email" name="email" label="Email đã xác minh"
+                            leading=IconName::Mail
                             kind=TextKind::Email required=true autocomplete="email" max_length=254
-                            variant=FIELD_VARIANT input_ref=email.node value=initial_email
+                            variant=FieldVariant::Underline mode=mode input_ref=email.node value=initial_email
                             on_input=email.edit() error=field_error(email, error, |e| *e == AuthError::InvalidEmail) />
                         <Button id="send-account-deletion-code" variant=ButtonVariant::Tonal kind=ButtonKind::Submit
                             state=challenge_action>"Gửi mã xác minh"</Button>
@@ -489,8 +553,7 @@ fn DeletionForm(
                     }.into_any()
                 }
             })}
-            <Button variant=ButtonVariant::Text state=idle on_press=move |_| close.run(())>"Hủy"</Button>
-        </section>
+        </div>
     }
 }
 

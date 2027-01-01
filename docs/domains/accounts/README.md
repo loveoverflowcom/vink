@@ -7,7 +7,7 @@ Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền T�
 
 ## Đặc tả chi tiết, thiết kế và triển khai
 
-- [LayoutSpec · Xóa tài khoản · R5](account-deletion-design.md)
+- [LayoutSpec · Xóa tài khoản · R6](account-deletion-design.md)
 - [Vòng đời xóa tài khoản](account-deletion.md)
 - [Tài khoản và Chỉnh hồ sơ R5](account-profile-design.md)
 - [LayoutSpec · Vink Admin · Xác thực và truy cập](admin-auth-design.md)
