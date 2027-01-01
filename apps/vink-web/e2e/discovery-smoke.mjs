@@ -149,6 +149,9 @@ async function invalidCursorRecovery(page, args, check) {
       && getComputedStyle(restart).textDecorationLine === 'none'
       && rect.width <= innerWidth && rect.height >= 44;
   })()`), 'bare invalid cursor has one usable recovery at 320px / 200%');
+  // The recovery links are server-rendered. Let each idle WASM bootstrap finish
+  // before navigating away or blocking the bundle for the next no-JS case.
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'bare invalid cursor hydrated');
   await page.goto(args.base + '/?q=mua&cursor=khong-hop-le');
   await page.waitFor("document.querySelector('#restart-public')", 'filtered invalid recovery');
   check(await page.eval(`(() => {
@@ -157,6 +160,7 @@ async function invalidCursorRecovery(page, args, check) {
     return first.getAttribute('href') === '/?q=mua' && clear.getAttribute('href') === '/'
       && clear.textContent.trim() === 'Xóa tìm kiếm' && (b.top >= a.bottom || a.right <= b.left);
   })()`), 'filtered cursor has two distinct usable native destinations');
+  await page.waitFor("document.documentElement.dataset.hydrated === 'true'", 'filtered invalid cursor hydrated');
   await page.viewport(1440);
 }
 
