@@ -479,6 +479,7 @@ async fn upgrade_leaves_old_decisions_untyped_and_checks_new_kinds(pool: PgPool)
             BOT_SUBMISSION_MIGRATION,
             ANALYTICS_MEMBERS_MIGRATION,
             REPORT_CONTENT_CHANGED_MIGRATION,
+            ESCALATED_REPORT_STATUS_MIGRATION,
         ]
     );
     let current: Option<String> =
