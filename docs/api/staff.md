@@ -631,7 +631,7 @@ Staff Admin và Origin Staff. Kết luận phiên bản hiện hành.
 
 ## `GET /api/v1/staff/moderation/reports`
 
-Staff Admin. Báo cáo nội dung đã được chuyển cấp.
+Staff Admin. Báo cáo nội dung đã được chuyển cấp. Lọc trước phân trang với status tùy chọn (all, open, actioned, content_changed, dismissed).
 
 - `staff.reports.queue` · reports · NEW · [mã nguồn](../../services/vink-app/src/http/reports.rs)
 - Bộ lọc test: `reports_queues_isolate_staff_and_enforce_recusal`

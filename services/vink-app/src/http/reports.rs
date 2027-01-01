@@ -17,14 +17,14 @@ use uuid::Uuid;
 use super::proto::{
     rfc3339, vink::staff::moderation::v1 as staff_mod_pb, vink::staff::reports::v1 as staff_pb,
 };
-use super::staff_emails::{self, MemberEmailStatus};
+use super::staff_emails::{self, MemberEmailStatus, ResolvedEmail};
 use super::wire::{FromProto, ToProto, WireBody, WireBodyRejection, Wired, required};
 use super::{Actor, ApiError, AppState, StaffAdmin, api::wire_body, client_network};
 use crate::application::{
     moderation::{ModerationActionError, StaffPerson},
     reports::{
-        EligibleDecision, ReportDetail, ReportEvent, ReportResolutionOptions, ReportSummary,
-        ReportTarget,
+        EligibleDecision, EscalatedStatus, ReportDetail, ReportEvent, ReportResolutionOptions,
+        ReportSummary, ReportTarget,
     },
 };
 use crate::domain::{
@@ -171,6 +171,7 @@ async fn submit(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct QueueParams {
+    status: Option<String>,
     cursor: Option<Uuid>,
     limit: Option<u32>,
 }
@@ -341,6 +342,8 @@ impl From<ReportSummary> for SummaryDto {
 
 #[derive(Serialize)]
 pub(super) struct QueueDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub supports_status_filter: Option<bool>,
     pub items: Vec<SummaryDto>,
     pub next_cursor: Option<Uuid>,
 }
@@ -363,14 +366,26 @@ async fn read_queue(
     if !(1..=50).contains(&limit) {
         return Err(invalid("limit"));
     }
+    let escalated = matches!(reviewer, ReportReviewer::Escalated(_));
+    let status = match params.status.as_deref() {
+        None => None,
+        Some(_) if !escalated => return Err(invalid("query")),
+        Some("all") => None,
+        Some("open") => Some(EscalatedStatus::Escalated),
+        Some("actioned") => Some(EscalatedStatus::Actioned),
+        Some("dismissed") => Some(EscalatedStatus::Dismissed),
+        Some("content_changed") => Some(EscalatedStatus::ContentChanged),
+        Some(_) => return Err(invalid("status")),
+    };
     let mut rows = state
         .vink
-        .report_queue(reviewer, params.cursor, i64::from(limit) + 1)
+        .report_queue(reviewer, status, params.cursor, i64::from(limit) + 1)
         .await?;
     let has_next = rows.len() > limit as usize;
     rows.truncate(limit as usize);
     let next_cursor = rows.last().filter(|_| has_next).map(|entry| entry.id);
     Ok(QueueDto {
+        supports_status_filter: escalated.then_some(true),
         items: rows.into_iter().map(SummaryDto::from).collect(),
         next_cursor,
     })
@@ -485,6 +500,15 @@ impl From<ReportResolutionOptions> for ResolutionOptionsDto {
 
 #[derive(Serialize)]
 pub(super) struct StaffDetailDto {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    work_author_email: Option<ResolvedEmail>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment_author_email: Option<ResolvedEmail>,
+    #[serde(
+        skip_serializing_if = "Option::is_none",
+        with = "time::serde::rfc3339::option"
+    )]
+    new_revision_published_at: Option<OffsetDateTime>,
     reporter_id: Uuid,
     #[serde(skip_serializing_if = "Option::is_none")]
     reporter: Option<StaffPerson>,
@@ -512,6 +536,9 @@ impl From<ReportDetail> for DetailDto {
             staff: row.staff.map(|staff| StaffDetailDto {
                 reporter_id: staff.reporter_id,
                 reporter: staff.reporter,
+                work_author_email: None,
+                comment_author_email: None,
+                new_revision_published_at: staff.new_revision_published_at,
                 reporter_email: None,
                 reporter_email_status: None,
                 details: staff.details,
@@ -662,8 +689,19 @@ impl ToProto for StaffWire<QueueDto> {
 
     fn to_proto(&self) -> Self::Proto {
         staff_pb::ReportQueue {
+            supports_status_filter: self.0.supports_status_filter,
             items: self.0.items.iter().map(Into::into).collect(),
             next_cursor: self.0.next_cursor.map(|id| id.to_string()),
+        }
+    }
+}
+
+impl From<&ResolvedEmail> for staff_pb::staff_report_data::AuthorEmail {
+    fn from(email: &ResolvedEmail) -> Self {
+        Self {
+            address: email.address.clone(),
+            status: staff_mod_pb::MemberEmailStatus::from(email.status) as i32,
+            is_bot: email.is_bot,
         }
     }
 }
@@ -679,6 +717,9 @@ impl ToProto for StaffWire<DetailDto> {
                 .staff
                 .as_ref()
                 .map(|staff| staff_pb::StaffReportData {
+                    work_author_email: staff.work_author_email.as_ref().map(Into::into),
+                    comment_author_email: staff.comment_author_email.as_ref().map(Into::into),
+                    new_revision_published_at: staff.new_revision_published_at.map(rfc3339),
                     reporter_id: staff.reporter_id.to_string(),
                     reporter: staff.reporter.as_ref().map(Into::into),
                     reporter_email: staff.reporter_email.clone(),
@@ -760,13 +801,28 @@ async fn staff_detail<const LANE: u8>(
     };
     let mut detail = read_detail(&state, reviewer, &raw).await?;
     if let Some(staff) = detail.staff.as_mut() {
-        let resolved =
-            staff_emails::resolve_for_staff_admin(&state, &parts, actor, &[staff.reporter_id])
-                .await?;
-        let email = resolved
-            .get(&staff.reporter_id)
-            .cloned()
-            .unwrap_or_else(staff_emails::ResolvedEmail::unavailable);
+        // Only identities in the disclosed projection may be enriched. Never recover
+        // an owner from work_id or an event when MOD-15 suppressed the target.
+        let target = detail.report.target.as_ref();
+        let work = target
+            .and_then(|t| t.work_author.as_ref())
+            .map(|p| p.principal_id);
+        let comment = target
+            .and_then(|t| t.comment_author.as_ref())
+            .map(|p| p.principal_id);
+        let mut ids = vec![staff.reporter_id];
+        ids.extend(work);
+        ids.extend(comment);
+        let resolved = staff_emails::resolve_for_staff_admin(&state, &parts, actor, &ids).await?;
+        let lookup = |id| {
+            resolved
+                .get(&id)
+                .cloned()
+                .unwrap_or_else(ResolvedEmail::unavailable)
+        };
+        staff.work_author_email = work.map(lookup);
+        staff.comment_author_email = comment.map(lookup);
+        let email = lookup(staff.reporter_id);
         staff.reporter_email = email.address;
         staff.reporter_email_status = Some(email.status);
     }
@@ -856,6 +912,7 @@ mod tests {
         comment.reason = "harassment".into();
         assert_eq!(
             json!(QueueDto {
+                supports_status_filter: None,
                 items: vec![comment],
                 next_cursor: Some(COMMENT_REPORT)
             }),
@@ -878,6 +935,9 @@ mod tests {
                 reporter: Some(named_reporter.clone()),
                 reporter_email: Some("ban-doc-thu@example.test".into()),
                 reporter_email_status: Some(MemberEmailStatus::Verified),
+                work_author_email: None,
+                comment_author_email: None,
+                new_revision_published_at: None,
                 details: Some("Xin kiểm tra quyền riêng tư".into()),
                 history: vec![],
                 resolution_options: ResolutionOptionsDto {
@@ -915,6 +975,9 @@ mod tests {
                 reporter: Some(named_reporter),
                 reporter_email: Some("ban-doc-thu@example.test".into()),
                 reporter_email_status: Some(MemberEmailStatus::Verified),
+                work_author_email: Some(ResolvedEmail::verified("tac-gia-thu@example.test".into())),
+                comment_author_email: None,
+                new_revision_published_at: None,
                 details: Some("Thông tin bổ sung".into()),
                 history: vec![EventDto {
                     version: 2,
@@ -948,6 +1011,7 @@ mod tests {
                 &detail,
             );
             let queue = StaffWire(QueueDto {
+                supports_status_filter: (lane == "escalated").then_some(true),
                 items: vec![detail.0.report],
                 next_cursor: None,
             });

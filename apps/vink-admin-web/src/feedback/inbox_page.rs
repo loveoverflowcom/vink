@@ -1,5 +1,5 @@
 //! `/feedback`: two lane tabs (`Phản hồi tài khoản`, `Báo cáo chuyển lên`), each with its own
-//! cursor (CHOICE-01). The status chips filter only the rows already loaded. Rows never carry
+//! cursor (CHOICE-01). Escalated reports negotiate server filtering. Rows never carry
 //! the reporter's identity or words, and never nest author links inside the report link.
 
 use leptos::prelude::*;
@@ -170,7 +170,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
         let count = visible.with(Vec::len);
         store
             .queue(tab)
-            .with(|q| super::state::summary(tab, q, count, f))
+            .with(|q| super::state::summary(tab, q, count, f, store.filters_on_server()))
     });
 
     let problem = Signal::derive(move || {
@@ -194,8 +194,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
     let empty = Signal::derive(move || {
         let tab = active_tab.get();
         let f = filter.get();
-        let raw_len = queue().with(|q| q.items.len());
-        if raw_len == 0 || f == StatusFilter::All {
+        if f == StatusFilter::All {
             PanelContent::empty(
                 EmptyKind::FirstUse,
                 format!("Hộp {} đang trống", tab.noun()),
@@ -219,7 +218,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
 
     let on_recover = Callback::new(move |intent: RecoveryIntent| match intent {
         RecoveryIntent::Retry => store.retry_active(),
-        RecoveryIntent::ClearFilter => filter.set(StatusFilter::All),
+        RecoveryIntent::ClearFilter => store.select_filter(StatusFilter::All),
         _ => {}
     });
 
@@ -277,13 +276,13 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                                 label=f.label()
                                 icon=f.icon()
                                 selected=Signal::derive(move || filter.get() == f)
-                                on_toggle=Callback::new(move |_| filter.set(f))
+                                on_toggle=Callback::new(move |_| store.select_filter(f))
                             />
                         })
                         .collect_view()}
                 </div>
                 <Show when=move || {
-                    show_filter_scope_note(
+                    !store.filters_on_server() && show_filter_scope_note(
                         filter.get(),
                         has_more.get(),
                         queue().with(|q| q.items.len()),

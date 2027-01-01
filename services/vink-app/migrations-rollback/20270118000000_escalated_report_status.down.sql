@@ -1,0 +1,1 @@
+DROP INDEX user_reports_escalated_status_queue;

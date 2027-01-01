@@ -22,6 +22,11 @@
     "work_public_path": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"
   },
   "staff": {
+    "work_author_email": {
+      "address": "tac-gia-thu@example.test",
+      "status": "verified",
+      "is_bot": false
+    },
     "reporter_id": "22222222-2222-4222-8222-222222222222",
     "reporter": {
       "principal_id": "22222222-2222-4222-8222-222222222222",

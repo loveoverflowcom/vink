@@ -126,6 +126,26 @@ pub fn ReportDetailPage() -> impl IntoView {
     }
 }
 
+fn author_email(
+    id: &'static str,
+    email: Option<api::ReportAuthorEmail>,
+    deleted: bool,
+) -> Option<impl IntoView> {
+    let email = email?;
+    let (state, text) = if email.is_bot && !deleted {
+        ("bot", "Bot · Không dùng email")
+    } else {
+        let display = email_display(
+            if deleted { "deleted" } else { "active" },
+            Some(email.status),
+            email.address.as_deref(),
+        );
+        (display.state_attr(), display.text())
+    };
+    let text = text.to_owned();
+    Some(view! { <span id=id class="vk-admin-profile-email" data-email-state=state>{text}</span> })
+}
+
 fn render_person_chip(
     person: PersonDisplay,
     role_label: Option<&'static str>,
@@ -845,6 +865,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 let target_work_author = tv.work_author;
                 let target_comment_author = tv.comment_author;
                 let target_public_url = tv.public_work_url;
+                let published_at = d.staff.new_revision_published_at.filter(|_| {
+                    lane == ReportLane::Escalated && !tv.is_comment && target_public_url.is_some()
+                });
                 let facts_work_label = if has_target {
                     "Mở kiểm duyệt tác phẩm".to_owned()
                 } else {
@@ -867,6 +890,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                     <span class="vk-admin-pill" data-kind=tone>{label}</span>
                                 })}
                             </div>
+                            {published_at.map(|ts| view! {
+                                <p id="fb-new-revision-time" class="vk-admin-summary">
+                                    "Tác giả đã đăng bản mới · "<Timestamp instant=ts mode=TimeMode::Absolute />
+                                </p>
+                            })}
                             {current_title_only.then(|| view! {
                                 <p id="fb-current-title-note" class="vk-admin-summary">"Tiêu đề hiện tại"</p>
                             })}
@@ -880,18 +908,24 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                             </div>
                             {(lane == ReportLane::Escalated && (target_work_author.is_some() || target_comment_author.is_some())).then(|| view! {
                                 <div id="fb-target-people" class="vk-admin-target-people">
-                                    {target_comment_author.map(|commenter| view! {
-                                        <div class="vk-admin-target-person">
-                                            <span class="vk-admin-summary">"Người viết nhận xét"</span>
-                                            {render_person_chip(commenter, None, false, None)}
-                                        </div>
+                                    {target_comment_author.map(|commenter| {
+                                        let email = author_email("fb-comment-author-email", d.staff.comment_author_email, commenter.is_deleted);
+                                        view! {
+                                            <div class="vk-admin-target-person">
+                                                <span class="vk-admin-summary">"Người viết nhận xét"</span>
+                                                {render_person_chip(commenter, None, false, None)}
+                                                {email}
+                                            </div>
+                                        }
                                     })}
                                     {target_work_author.map(|author| {
+                                        let email = author_email("fb-work-author-email", d.staff.work_author_email, author.is_deleted);
                                         let label = if tv.is_comment { "Tác giả bài viết" } else { "Tác giả" };
                                         view! {
                                             <div class="vk-admin-target-person">
                                                 <span class="vk-admin-summary">{label}</span>
                                                 {render_person_chip(author, None, false, None)}
+                                                {email}
                                             </div>
                                         }
                                     })}

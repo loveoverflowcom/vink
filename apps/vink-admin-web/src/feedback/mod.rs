@@ -1,7 +1,7 @@
 //! Phản hồi (`/feedback/*`, #881): Staff feedback about accounts, privacy and technical
 //! problems (`/api/v1/staff/feedback`) and content reports a Moderator escalated
 //! (`/api/v1/staff/moderation/reports`). CHOICE-01: one tab per lane with that lane's own
-//! cursor, because the App offers no merged order or filter (A-16). The App decides every
+//! cursor, without merging the two orders (A-16). The App decides every
 //! read and resolution; this module shows its record and submits intents.
 //!
 //! The store lives inside the signed-in shell, so ending the session, losing the seat or a
@@ -18,7 +18,7 @@ pub use inbox_page::FeedbackInboxPage;
 
 use crate::api::{self, ReportLane, StaffReportSummary};
 use crate::members::read_window_scroll_y;
-use crate::moderation::state::{QueuePageData, QueueReadTicket, QueueTabState};
+use crate::moderation::state::{QueuePageData, QueueReadTicket, QueueTabState, ReadOutcome};
 use crate::session::AdminSession;
 use state::{InboxTab, StatusFilter, item_dom_id};
 
@@ -29,6 +29,8 @@ pub struct FeedbackStore {
     pub session: AdminSession,
     pub active_tab: RwSignal<InboxTab>,
     pub filter: RwSignal<StatusFilter>,
+    // None until the App advertises server filtering on the unfiltered first page.
+    server_filter: RwSignal<Option<StatusFilter>>,
     pub feedback: RwSignal<QueueTabState<StaffReportSummary>>,
     pub escalated: RwSignal<QueueTabState<StaffReportSummary>>,
     pub return_restore: RwSignal<bool>,
@@ -41,6 +43,7 @@ impl FeedbackStore {
             session: AdminSession::get(),
             active_tab: RwSignal::new(InboxTab::default()),
             filter: RwSignal::new(StatusFilter::default()),
+            server_filter: RwSignal::new(None),
             feedback: RwSignal::new(QueueTabState::default()),
             escalated: RwSignal::new(QueueTabState::default()),
             return_restore: RwSignal::new(false),
@@ -70,10 +73,27 @@ impl FeedbackStore {
         self.ensure_loaded(tab);
     }
 
+    pub fn select_filter(self, filter: StatusFilter) {
+        if self.filter.get_untracked() != filter {
+            self.filter.set(filter);
+            self.ensure_loaded(self.active_tab.get_untracked());
+        }
+    }
+
+    pub fn filters_on_server(self) -> bool {
+        self.active_tab.get() == InboxTab::Escalated && self.server_filter.get().is_some()
+    }
+
     pub fn ensure_loaded(self, tab: InboxTab) {
-        if self
-            .queue(tab)
-            .with_untracked(|q| !q.loaded() && !q.reading())
+        let changed = tab == InboxTab::Escalated
+            && self
+                .server_filter
+                .get_untracked()
+                .is_some_and(|f| f != self.filter.get_untracked());
+        if changed
+            || self
+                .queue(tab)
+                .with_untracked(|q| !q.loaded() && !q.reading())
         {
             self.refresh(tab);
         }
@@ -116,9 +136,18 @@ impl FeedbackStore {
             return;
         };
         let queue = self.queue(tab);
+        let server = tab == InboxTab::Escalated && self.server_filter.get_untracked().is_some();
+        let filter = if server {
+            let filter = self.filter.get_untracked();
+            self.server_filter.set(Some(filter));
+            filter
+        } else {
+            StatusFilter::All
+        };
         leptos::task::spawn_local(async move {
+            let status = (filter != StatusFilter::All).then(|| filter.key());
             let reply =
-                api::list_staff_reports(tab.lane(), ticket.cursor.as_deref(), Some(PAGE_SIZE))
+                api::list_staff_reports(tab.lane(), ticket.cursor.as_deref(), PAGE_SIZE, status)
                     .await;
             if queue.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
                 return;
@@ -129,15 +158,27 @@ impl FeedbackStore {
                 self.session.refused(err);
                 return;
             }
+            let supports_filter = reply.as_ref().ok().map(|page| page.supports_status_filter);
             let mapped = reply.map(|page| QueuePageData {
                 items: page.items,
                 next_cursor: page.next_cursor,
                 authority_key: None,
                 pending_total: None,
             });
-            queue.update(|q| {
-                q.complete_page(&ticket, mapped, |r| &r.report_id);
-            });
+            let outcome = queue.try_update(|q| q.complete_page(&ticket, mapped, |r| &r.report_id));
+            if tab == InboxTab::Escalated
+                && outcome == Some(ReadOutcome::Applied)
+                && let Some(supported) = supports_filter
+            {
+                self.server_filter.set(supported.then_some(filter));
+                // A chip can be selected before the capability response arrives.
+                if supported
+                    && self.active_tab.get_untracked() == tab
+                    && self.filter.get_untracked() != filter
+                {
+                    self.refresh(tab);
+                }
+            }
         });
     }
 

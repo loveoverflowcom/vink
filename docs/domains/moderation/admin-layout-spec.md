@@ -281,7 +281,7 @@ Screen #admin — trong vùng cuộn #main
     Column #fb-queue-section — H2 “Hộp tiếp nhận theo luồng”
       Region #fb-tabs — Tabs có icon: Phản hồi tài khoản · Báo cáo chuyển lên; trang hẹp thì hai tab bằng nhau trên một hàng, icon trên nhãn
       Region #fb-status-filters (role=group, nhãn “Trạng thái”) — FilterChip có icon, màu như #mod-work-filters: Mọi trạng thái · Cần xử lý · Đã xử lý · Nội dung đã thay đổi (chỉ tab Báo cáo chuyển lên) · Đã bỏ qua
-      Notice #fb-filter-scope — chỉ hiện khi đang lọc khác “Mọi trạng thái”, có dữ liệu và còn trang chưa tải
+      Notice #fb-filter-scope — chỉ dùng ở Phản hồi tài khoản hoặc App cũ thiếu cờ lọc trên máy chủ. Chỉ hiện khi đang lọc khác “Mọi trạng thái”, có dữ liệu và còn trang chưa tải
       Region #fb-summary (visually-hidden, role=status khi có hàng, aria-live=polite) — tóm tắt số mục cho trình đọc màn hình
       Region #fb-results — ContentRegion: danh sách | đang tải | hộp trống (một tiêu đề căn giữa) | không khớp bộ lọc (“Xóa bộ lọc”) | lỗi có “Thử lại”
         List #fb-list (hàng phẳng ngăn bằng đường 1 px, không nền riêng) → ListItem [data-fb-item=id, data-fb-kind, data-fb-status] → `.vk-admin-row--feedback`:
@@ -293,9 +293,10 @@ Screen #admin — trong vùng cuộn #main
   Column #feedback-detail-page — chi tiết một phản hồi
     Region .vk-admin-backbar — BackLink về hộp phản hồi (#fb-back) + “Đọc lại phản hồi / báo cáo” (#fb-reload-detail)
     Region #fb-status — nhãn loại, nhãn trạng thái, nhãn trạng thái nội dung nếu có (không có “hồ sơ v…”)
+    Note #fb-new-revision-time — “Tác giả đã đăng bản mới” và giờ địa phương nếu chi tiết có thời điểm công khai bản khác và đích đọc hợp lệ
     Note #fb-current-title-note — “Tiêu đề hiện tại” khi `work_title_matches_reported_revision = false`
     Region #feedback-detail-heading — H1 tiêu đề nội dung (Literata khi có tiêu đề) hoặc “<loại> · <lý do>”
-    Region #fb-target-people (báo cáo nội dung khi được phép lộ) — tác giả bài viết / người viết nhận xét (ảnh, tên, `@địa chỉ`, liên kết hồ sơ; thiếu thì “Không rõ tác giả” / “Không rõ người viết”; đã xóa thì “Tài khoản đã xóa” không liên kết). Email tác giả chờ #1463.
+    Region #fb-target-people (báo cáo nội dung khi được phép lộ) — tác giả bài viết / người viết nhận xét (ảnh, tên, `@địa chỉ`, liên kết hồ sơ; thiếu thì “Không rõ tác giả” / “Không rõ người viết”; đã xóa thì “Tài khoản đã xóa” không liên kết). Mỗi người có email đã xác minh hoặc nhãn Bot, chưa có email, đã xóa, chưa đọc được. App cũ thiếu trường thì không thêm dòng.
     Action #fb-view-public-work — nút “Xem tác phẩm” mở `https://vink.forum/w/...` ở tab mới, chỉ hiện với `work_public_path` hợp lệ trỏ đúng tác phẩm. Trạng thái tác phẩm không rõ hoặc không công khai thì ẩn nút
     InlineNotice #fb-stale-notice — khi đọc lại sau 409 hoặc mất ACK bị lỗi: khóa quyết định, nút “Đọc lại báo cáo” (#fb-stale-reload)
     InlineNotice #fb-read-error — đọc chi tiết lỗi, nút “Thử lại”
@@ -329,6 +330,7 @@ Responsive: rộng/vừa/hẹp đổi rail ↔ thanh dưới như PR 1; hai nhó
 Scroll: cuộn chính theo cửa sổ; mở chi tiết lưu `scroll_y` và mục focus vào `fb_queue` để Back trả đúng chỗ.
 Themes: sáng/tối dùng token role `--vk-*` có sẵn; không chép mã màu viết thẳng.
 States & Interaction:
+  - Đổi trạng thái trên hàng chuyển lên với App hỗ trợ lọc thì đọc lại từ trang đầu. Bỏ kết quả cũ, kể cả khi quay về cùng bộ lọc. Hàng được xếp mới nhất trước theo lần gửi.
   - “Về danh sách” sau vòng kiểm duyệt mở lại danh sách báo cáo chuyển lên. Nếu hồ sơ đã được người khác đóng trong lúc đi kiểm duyệt, giữ riêng lý do chưa gửi trong thẻ sao chép.
   - Ghi thành công: cập nhật trạng thái tại chỗ, xóa nháp lý do của báo cáo, đọc lại hồ sơ và đưa focus về `#fb-resolution`.
   - Quay lại từ trang kiểm duyệt qua “Về báo cáo”: đọc lại hồ sơ không tải lại trang, giữ lý do viết dở trong bộ nhớ trang (`Drafts`) đúng tài khoản và đưa focus về `#fb-actions-heading`.
@@ -1012,7 +1014,7 @@ Chủ sản phẩm đã duyệt [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions
 
 - **Thứ bậc nhận diện (Thành viên và Phản hồi):**
   - Danh sách thành viên (`#members-list`), hồ sơ thành viên (`#profile-page`) và đầu trang chi tiết phản hồi (`#fb-reporter`) hiện **tên hiển thị** và **email đã xác minh** làm nhận diện chính. `@địa chỉ` do người dùng tự sửa nằm ở dòng phụ nhỏ và nhạt hơn. Khi chưa có địa chỉ, danh sách và hồ sơ ghi “Chưa có địa chỉ”. Chi tiết phản hồi bỏ phần này trên dòng thông tin hồ sơ.
-  - Với báo cáo chuyển lên Admin, email chỉ nhận diện người gửi trong phần riêng của Staff. Bản thân báo cáo, tác phẩm, bản gửi và nhận xét được đối chiếu bằng mã.
+  - Với báo cáo chuyển lên Admin, email nhận diện người gửi, tác giả và người viết nhận xét trong phần chi tiết riêng của Staff, theo quyền đọc hiện tại. Bản thân báo cáo, tác phẩm, bản gửi và nhận xét được đối chiếu bằng mã.
   - Không tạo hệ mã ngắn riêng kiểu `TV-7K3M`; không hiện UUID trên mặt chính để phân biệt thành viên.
 - **Bốn trạng thái email (`data-email-state`):**
   - `verified`: hiện địa chỉ email đã xác minh (màu chính `--vk-on-surface`, kèm nút sao chép trên hồ sơ `#profile-copy-email` và chi tiết phản hồi `#fb-copy-reporter-email`).
@@ -1048,7 +1050,7 @@ Chủ sản phẩm đã duyệt [`VDR-ADMIN-MEMBER-IDENTITY@r1`](../../decisions
 | A-12 | Staff API đọc riêng một nhận xét đang hiển thị hoặc đang ẩn do hậu kiểm: `GET /staff/moderation/comments/{id}` ([hợp đồng](admin-staff-contract.md)) | Đã đóng ở API (#1350); màn hình hiện nội dung ở lát 3 của Admin R3 (#1351) |
 | A-13 | `USER-05@r2` (Works AI/Human/Hybrid), `ADM-04@r3` và `O-15@r3` vẫn ở trạng thái `PENDING` chờ signoff dù code API #798/#799/#840/#843 đã có trên `develop`; riêng `VDR-MODERATION-COMMENT-RESTORE@r1` (OP-03 A) đã `PRODUCT_CONFIRMED` | Kiểm tra hiện trạng bằng `cargo xtask decision query` |
 | A-15 | Bộ đếm/lỗi lý do dùng đúng ngưỡng 1–240 ký tự một dòng cho các lệnh Staff Works/Automation/Appeal/Correction (`DecisionReason`) và 1–500 ký tự (cho phép xuống dòng) cho quyết định/ẩn/khôi phục nhận xét (`ModerationReason`) của App | Theo `services/vink-app` |
-| A-16 | Bản nháp r1 gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Máy chủ chỉ nhận `cursor`/`limit` (1–50, mặc định 20), trả mọi trạng thái theo `report_id` giảm dần và không có tham số loại hay trạng thái | #881 chọn CHOICE-01 hai tab theo luồng, mỗi tab một cursor; lọc trạng thái chỉ trên trang đã tải. Hộp gộp cần hợp đồng lọc/thứ tự từ #800 |
+| A-16 | Bản nháp r1 gộp hai luồng `GET /staff/feedback` và `GET /staff/moderation/reports` thành một danh sách và lọc loại/trạng thái trên client. Hai luồng xếp `report_id` giảm dần, nhận `cursor`/`limit` (1–50, mặc định 20) | #881 chọn CHOICE-01 hai tab theo luồng, mỗi tab một cursor; hàng chuyển lên lọc theo `status` trước phân trang (#1463). Phản hồi tài khoản và App cũ chỉ lọc phần đã tải. Hộp gộp cần hợp đồng lọc/thứ tự từ #800 |
 | A-17 | `reason` trong một mục `staff.history[]` được coi là có thể vắng (mục cũ); UI hiện “người thực hiện không ghi lý do” thay vì lỗi. Fixture hợp đồng luôn có `reason` | #881 giữ cách hiện này; nhãn loại, lý do, trạng thái hoặc kết luận chưa biết hiện giá trị thô |
 | A-18 | Staff API trả tên, địa chỉ và ảnh của người xử lý, người phản đối và người báo cáo ([hợp đồng](admin-staff-contract.md#danh-tính-người-xử-lý-1349)) | Đã đóng ở API (#1349). Hồ sơ, Hệ thống và Nhật ký hiện tên, ảnh (#1353); màn kiểm duyệt và phản hồi theo #1351, #1352 |
 | A-19 | Chi tiết không trả các phiên bản quyết định đã ghi trên đối tượng | #881 đọc lịch sử Works/nhận xét của đối tượng để gợi ý quyết định (vẫn cho nhập tay), liên kết sang `/moderation/works/:work_id` hoặc `/moderation/comments/:comment_id`; App kiểm lại ở commit (`report_decision_mismatch`). Luồng chuyển lên đã lọc tự né ở máy chủ; luồng phản hồi khóa kết luận khi người gửi là chính Admin |

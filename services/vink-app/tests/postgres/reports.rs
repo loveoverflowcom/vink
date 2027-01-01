@@ -1077,6 +1077,10 @@ async fn staff_member_emails_are_private_and_fail_soft_only_for_dependency_error
     use vink_app::identity::client::RpcCodec;
     const MEMBERS: &str = "/api/v1/staff/members";
     const EMAIL: &str = "staff-canary@example.test";
+    const AUTHOR: &str = "work-author-1463@example.test";
+    const WRITER: &str = "commenter-1463@example.test";
+    let author_subject = Uuid::now_v7();
+    let writer_subject = Uuid::now_v7();
     let initial = app(&pool).await;
     let admin = member(&pool).await;
     let moderator = member(&pool).await;
@@ -1107,6 +1111,26 @@ async fn staff_member_emails_are_private_and_fail_soft_only_for_dependency_error
             seen.fetch_add(1, Ordering::Relaxed);
             async move {
                 assert_eq!(body["credential"], format!("staff-{admin}"));
+                if mode.starts_with("authors-") {
+                    let ids = &body["subject_ids"];
+                    assert!(ids == &json!([subject, author_subject]) || ids == &json!([subject, author_subject, writer_subject]));
+                    if mode == "authors-outage" {
+                        return (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"error":{"code":"dependency_unavailable","message":WRITER}})));
+                    }
+                    let mut items = vec![
+                        json!({"subject_id":subject,"status":"verified","verified_email":EMAIL}),
+                        json!({"subject_id":author_subject,"status":"verified","verified_email":AUTHOR}),
+                    ];
+                    if ids.as_array().unwrap().len() == 3 {
+                        items.push(if mode == "authors-absent" {
+                            json!({"subject_id":writer_subject,"status":"absent"})
+                        } else {
+                            json!({"subject_id":writer_subject,"status":"verified","verified_email":WRITER})
+                        });
+                    }
+                    items.reverse();
+                    return (StatusCode::OK, Json(json!({"items":items})));
+                }
                 assert_eq!(body["subject_ids"], json!([subject]));
                 let mut item = json!({"subject_id":subject,"status":mode});
                 match mode {
@@ -1248,6 +1272,91 @@ async fn staff_member_emails_are_private_and_fail_soft_only_for_dependency_error
     .await;
     assert!(!audit["items"].as_array().unwrap().is_empty());
     assert!(!audit.to_string().contains(EMAIL));
+
+    let writer = member(&pool).await;
+    let comment = approved_comment(&app, &pool, sample_work(), writer, moderator).await;
+    let comment_report = report(
+        &app,
+        REPORTER,
+        content("email-comment-1463", "content_comment", comment.as_uuid()),
+    )
+    .await;
+    for (id, key) in [(OWNER, author_subject), (writer, writer_subject)] {
+        sqlx::query("INSERT INTO principal_bindings (principal_id,authority,subject_id) VALUES ($1,'vink-identity',$2)")
+            .bind(id).bind(key.to_string()).execute(&pool).await.unwrap();
+    }
+    let before = calls.load(Ordering::Relaxed);
+    for path in [PRODUCT.to_owned(), format!("{PRODUCT}/{comment_report}")] {
+        let (status, data) = report_call(&app, "GET", &path, moderator, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(!data.to_string().contains("email") && !data.to_string().contains("example.test"));
+        assert!(data.get("supports_status_filter").is_none() && data.get("staff").is_none());
+    }
+    post_action(
+        &app,
+        &format!("{PRODUCT}/{comment_report}/resolve"),
+        moderator,
+        outcome(1, "escalated", None),
+    )
+    .await;
+    for path in [ESCALATED.to_owned(), format!("{ESCALATED}?status=open")] {
+        let (status, data) = report_call(&app, "GET", &path, admin, None).await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(data["items"].as_array().unwrap().len(), 2);
+        assert!(!data.to_string().contains("email") && !data.to_string().contains("example.test"));
+    }
+    assert_eq!(calls.load(Ordering::Relaxed), before);
+    for (id, condition) in [
+        (work, "authors-verified"),
+        (comment_report, "authors-verified"),
+        (comment_report, "authors-absent"),
+        (comment_report, "authors-outage"),
+    ] {
+        mode.send_replace(condition);
+        let before = calls.load(Ordering::Relaxed);
+        let (log, subscriber) = test_trace();
+        let (status, data) = report_call(&app, "GET", &format!("{ESCALATED}/{id}"), admin, None)
+            .with_subscriber(subscriber)
+            .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(calls.load(Ordering::Relaxed), before + 1);
+        let logs = String::from_utf8(log.lock().unwrap().clone()).unwrap();
+        assert!(
+            ![EMAIL, AUTHOR, WRITER]
+                .iter()
+                .any(|address| logs.contains(address))
+        );
+        let staff = &data["staff"];
+        let outage = condition == "authors-outage";
+        assert!(data["target"]["work_author"]["display_name"].is_string());
+        assert_eq!(
+            staff["work_author_email"]["address"].as_str(),
+            (!outage).then_some(AUTHOR)
+        );
+        assert_eq!(
+            staff["work_author_email"]["status"],
+            if outage { "unavailable" } else { "verified" }
+        );
+        if id == work {
+            assert!(staff.get("comment_author_email").is_none());
+        } else {
+            assert!(data["target"]["comment_author"]["display_name"].is_string());
+            let email = &staff["comment_author_email"];
+            assert_eq!(email["is_bot"], false);
+            assert_eq!(
+                email["address"].as_str(),
+                (condition == "authors-verified").then_some(WRITER)
+            );
+            assert_eq!(
+                email["status"],
+                match condition {
+                    "authors-verified" => "verified",
+                    "authors-absent" => "absent",
+                    _ => "unavailable",
+                }
+            );
+        }
+    }
     for (condition, expected) in [
         ("credential_rejected", StatusCode::UNAUTHORIZED),
         ("account_disabled", StatusCode::FORBIDDEN),
@@ -1500,6 +1609,7 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     .await;
     assert_eq!(st, StatusCode::OK);
     let pb_detail = staff_reports::ReportDetail::decode(pb_bytes.as_slice()).unwrap();
+    assert!(pb_detail.staff.unwrap().new_revision_published_at.is_none());
     let pb_target = pb_detail.report.unwrap().target.unwrap();
     assert_eq!(
         pb_target.work_state(),
@@ -1522,6 +1632,20 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
     assert_eq!(detail["target"]["work_state"], "newer_revision_public");
     assert_eq!(detail["target"]["work_title"], "Mùa nắng trên phố mới");
+    let published: time::OffsetDateTime = sqlx::query_scalar(
+        "SELECT published_at FROM publications WHERE work_id=$1 AND revision_id=$2",
+    )
+    .bind(work_a.as_uuid())
+    .bind(rev_a2.as_uuid())
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        detail["staff"]["new_revision_published_at"],
+        published
+            .format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    );
     assert_eq!(
         detail["target"]["work_title_matches_reported_revision"],
         false
@@ -1550,6 +1674,7 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
     let (_, detail) =
         report_call(&app, "GET", &format!("{ESCALATED}/{prod_rep}"), admin, None).await;
     assert_eq!(detail["target"]["work_state"], "not_public");
+    assert!(detail["staff"].get("new_revision_published_at").is_none());
     assert!(detail["target"].get("work_public_path").is_none());
 
     // 2. Withdrawing reported revision then publishing a newer revision STILL reports
@@ -1888,6 +2013,13 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
             .unwrap();
         assert_eq!(row["target"], *target, "{rep}");
         assert_eq!(*target, json!({"work_state":"not_public"}), "{rep}");
+        for field in [
+            "work_author_email",
+            "comment_author_email",
+            "new_revision_published_at",
+        ] {
+            assert!(detail["staff"].get(field).is_none(), "{rep}: {field}");
+        }
     }
 
     // A stale public projection must not override an explicit private decision.
@@ -1913,6 +2045,8 @@ async fn reports_staff_work_target_states_titles_and_mod15_suppression(pool: PgP
         report_call(&app, "GET", &format!("{ESCALATED}/{rep_priv}"), admin, None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["target"], row["target"]);
+    assert!(detail["staff"].get("work_author_email").is_none());
+    assert!(detail["staff"].get("new_revision_published_at").is_none());
 }
 
 #[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
@@ -2063,13 +2197,26 @@ async fn reports_staff_queue_query_count_is_constant_for_1_and_25_rows(pool: PgP
     }
 
     // Warm up caches/connections before counting.
-    let (st, _) = report_call(&app, "GET", &format!("{ESCALATED}?limit=1"), admin, None).await;
+    let (st, _) = report_call(
+        &app,
+        "GET",
+        &format!("{ESCALATED}?status=open&limit=1"),
+        admin,
+        None,
+    )
+    .await;
     assert_eq!(st, StatusCode::OK);
 
     let (log_1, sub_1) = test_trace();
-    let (st_1, page_1) = report_call(&app, "GET", &format!("{ESCALATED}?limit=1"), admin, None)
-        .with_subscriber(sub_1)
-        .await;
+    let (st_1, page_1) = report_call(
+        &app,
+        "GET",
+        &format!("{ESCALATED}?status=open&limit=1"),
+        admin,
+        None,
+    )
+    .with_subscriber(sub_1)
+    .await;
     assert_eq!(st_1, StatusCode::OK);
     assert_eq!(page_1["items"].as_array().unwrap().len(), 1);
     let count_1 = String::from_utf8(log_1.lock().unwrap().clone())
@@ -2078,9 +2225,15 @@ async fn reports_staff_queue_query_count_is_constant_for_1_and_25_rows(pool: PgP
         .count();
 
     let (log_25, sub_25) = test_trace();
-    let (st_25, page_25) = report_call(&app, "GET", &format!("{ESCALATED}?limit=25"), admin, None)
-        .with_subscriber(sub_25)
-        .await;
+    let (st_25, page_25) = report_call(
+        &app,
+        "GET",
+        &format!("{ESCALATED}?status=open&limit=25"),
+        admin,
+        None,
+    )
+    .with_subscriber(sub_25)
+    .await;
     assert_eq!(st_25, StatusCode::OK);
     assert_eq!(page_25["items"].as_array().unwrap().len(), 25);
     let count_25 = String::from_utf8(log_25.lock().unwrap().clone())
@@ -3002,4 +3155,103 @@ async fn reports_content_changed_migration_rollback_refuses_once_used(pool: PgPo
             .contains("rollback would drop recorded content_changed report resolutions"),
         "unexpected rollback error: {err}"
     );
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn reports_staff_filter_precedes_limit_and_cursor(pool: PgPool) {
+    let app = app(&pool).await;
+    let admin = member(&pool).await;
+    seat(&pool, admin).await;
+    let mut ids = vec![];
+    for n in 0..55 {
+        let id = Uuid::now_v7();
+        let status = if n < 5 {
+            "escalated"
+        } else {
+            ["dismissed", "actioned", "content_changed"][n % 3]
+        };
+        sqlx::query("INSERT INTO user_reports
+            (id, reporter_id, kind, work_id, revision_id, observed_version, reason, status, version, escalated_at)
+            SELECT $1, $2, 'content_work', work_id, revision_id, 1, 'spam', $3, $4, clock_timestamp()
+            FROM publications WHERE work_id = $5")
+            .bind(id).bind(member(&pool).await).bind(status)
+            .bind(if n < 5 { 2_i64 } else { 3 }).bind(dev_seed::SAMPLE_WORK)
+            .execute(&pool).await.unwrap();
+        ids.push((id, status));
+    }
+    let page = |query: String| {
+        let app = &app;
+        async move {
+            let (status, body) =
+                report_call(app, "GET", &format!("{ESCALATED}?{query}"), admin, None).await;
+            assert_eq!(status, StatusCode::OK, "{body}");
+            body
+        }
+    };
+    let unfiltered = page("limit=50".into()).await;
+    let newest = unfiltered["items"].as_array().unwrap();
+    assert_eq!(newest.len(), 50);
+    assert!(newest.iter().all(|row| row["status"] != "escalated"));
+    assert!(unfiltered["next_cursor"].is_string());
+    let first = page("limit=2&status=open".into()).await;
+    assert_eq!(first["items"][0]["report_id"], ids[4].0.to_string());
+    assert_eq!(first["items"][1]["report_id"], ids[3].0.to_string());
+    assert_eq!(first["next_cursor"], ids[3].0.to_string());
+    // Closing the cursor row cannot shift the next page or invalidate its key.
+    post_action(
+        &app,
+        &format!("{ESCALATED}/{}/resolve", ids[3].0),
+        admin,
+        outcome(2, "dismissed", None),
+    )
+    .await;
+    ids[3].1 = "dismissed";
+    let next = page(format!("limit=3&status=open&cursor={}", ids[3].0)).await;
+    assert_eq!(next["items"].as_array().unwrap().len(), 3);
+    assert_eq!(next["items"][0]["report_id"], ids[2].0.to_string());
+    assert!(next["next_cursor"].is_null());
+    for filter in ["open", "dismissed", "actioned", "content_changed", "all"] {
+        let mut actual = vec![];
+        let mut suffix = String::new();
+        loop {
+            let data = page(format!("limit=4&status={filter}{suffix}")).await;
+            actual.extend(
+                data["items"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| r["report_id"].as_str().unwrap().to_owned()),
+            );
+            assert!(actual.len() <= ids.len());
+            let Some(cursor) = data["next_cursor"].as_str() else {
+                break;
+            };
+            suffix = format!("&cursor={cursor}");
+        }
+        let expected: Vec<_> = ids
+            .iter()
+            .rev()
+            .filter(|(_, s)| {
+                filter == "all"
+                    || *s
+                        == if filter == "open" {
+                            "escalated"
+                        } else {
+                            filter
+                        }
+            })
+            .map(|(id, _)| id.to_string())
+            .collect();
+        assert_eq!(actual, expected, "{filter}");
+    }
+    for path in [
+        format!("{ESCALATED}?status=other"),
+        format!("{ESCALATED}?status=open&status=all"),
+        format!("{PRODUCT}?status=open"),
+    ] {
+        assert_eq!(
+            report_call(&app, "GET", &path, admin, None).await.0,
+            StatusCode::UNPROCESSABLE_ENTITY
+        );
+    }
 }

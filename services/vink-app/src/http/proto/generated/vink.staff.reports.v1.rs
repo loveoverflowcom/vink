@@ -55,6 +55,9 @@ pub struct ReportQueue {
     pub items: ::prost::alloc::vec::Vec<ReportSummary>,
     #[prost(string, optional, tag = "2")]
     pub next_cursor: ::core::option::Option<::prost::alloc::string::String>,
+    /// Only the escalated queue accepts status. Absent on legacy servers.
+    #[prost(bool, optional, tag = "3")]
+    pub supports_status_filter: ::core::option::Option<bool>,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct ReportEvent {
@@ -125,6 +128,32 @@ pub struct StaffReportData {
     pub reporter_email_status: ::core::option::Option<i32>,
     #[prost(message, optional, tag = "7")]
     pub resolution_options: ::core::option::Option<ReportResolutionOptions>,
+    #[prost(message, optional, tag = "8")]
+    pub work_author_email: ::core::option::Option<staff_report_data::AuthorEmail>,
+    #[prost(message, optional, tag = "9")]
+    pub comment_author_email: ::core::option::Option<staff_report_data::AuthorEmail>,
+    /// RFC 3339 UTC of a different revision on the current readable pointer.
+    #[prost(string, optional, tag = "10")]
+    pub new_revision_published_at: ::core::option::Option<
+        ::prost::alloc::string::String,
+    >,
+}
+/// Nested message and enum types in `StaffReportData`.
+pub mod staff_report_data {
+    /// Kept outside ReportSummary and StaffPersonRef. Absent for undisclosed people.
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+    #[prost(skip_debug)]
+    pub struct AuthorEmail {
+        #[prost(string, optional, tag = "1")]
+        pub address: ::core::option::Option<::prost::alloc::string::String>,
+        #[prost(
+            enumeration = "super::super::super::moderation::v1::MemberEmailStatus",
+            tag = "2"
+        )]
+        pub status: i32,
+        #[prost(bool, tag = "3")]
+        pub is_bot: bool,
+    }
 }
 #[derive(Clone, PartialEq, ::prost::Message)]
 pub struct ReportDetail {

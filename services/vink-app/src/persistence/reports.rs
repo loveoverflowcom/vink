@@ -16,8 +16,8 @@ use super::principal::require_active;
 use crate::application::{
     moderation::ModerationActionError as Error,
     reports::{
-        EligibleDecision, ReportDetail, ReportEvent, ReportResolutionOptions, ReportStore,
-        ReportSummary, ReportTarget, StaffReportDetail,
+        EligibleDecision, EscalatedStatus, ReportDetail, ReportEvent, ReportResolutionOptions,
+        ReportStore, ReportSummary, ReportTarget, StaffReportDetail,
     },
 };
 use crate::domain::{
@@ -226,6 +226,7 @@ struct ReportTargetRow {
     title_revision_id: Option<Uuid>,
     public_title: Option<String>,
     public_revision_id: Option<Uuid>,
+    new_revision_published_at: Option<OffsetDateTime>,
     work_owner_id: Option<Uuid>,
     comment_author_id: Option<Uuid>,
     reported_revision_withdrawn: bool,
@@ -244,6 +245,9 @@ const SELECT_REPORT_TARGETS: &str = "
            title_rev.id AS title_revision_id,
            CASE WHEN pub.revision_id IS NOT NULL THEN title_rev.title END AS public_title,
            pub.revision_id AS public_revision_id,
+           CASE WHEN visible_work.id IS NOT NULL AND r.kind = 'content_work'
+                     AND pub.revision_id <> r.revision_id
+                THEN pub.published_at END AS new_revision_published_at,
            visible_work.owner_id AS work_owner_id,
            CASE WHEN visible_work.id IS NOT NULL AND r.kind = 'content_comment'
                 THEN c.author_id END AS comment_author_id,
@@ -407,23 +411,44 @@ fn build_report_targets(
 async fn select_reports(
     conn: &mut PgConnection,
     reviewer: ReportReviewer,
+    status: Option<EscalatedStatus>,
     after: Option<Uuid>,
     id: Option<Uuid>,
     limit: i64,
     lock: bool,
 ) -> Result<Vec<ReportRow>, Error> {
     let lock_clause = if lock { " FOR UPDATE OF r" } else { "" };
-    query_as(AssertSqlSafe(format!(
-        "{SELECT_REPORTS} ORDER BY r.id DESC LIMIT $5{lock_clause}"
+    // Keep the partial-index predicate explicit even for a generic prepared plan.
+    let filter = if status.is_some() {
+        " AND r.escalated_at IS NOT NULL AND r.status = $6"
+    } else {
+        ""
+    };
+    let seek = if after.is_some() {
+        " AND r.id < $3"
+    } else {
+        ""
+    };
+    let mut statement = query_as(AssertSqlSafe(format!(
+        "{SELECT_REPORTS}{filter}{seek} ORDER BY r.id DESC LIMIT $5{lock_clause}"
     )))
     .bind(reviewer.lane())
     .bind(reviewer.actor().principal().as_uuid())
     .bind(after)
     .bind(id)
-    .bind(limit)
-    .fetch_all(conn)
-    .await
-    .map_err(|error| classify(error).into())
+    .bind(limit);
+    if let Some(status) = status {
+        statement = statement.bind(match status {
+            EscalatedStatus::Escalated => "escalated",
+            EscalatedStatus::Actioned => "actioned",
+            EscalatedStatus::Dismissed => "dismissed",
+            EscalatedStatus::ContentChanged => "content_changed",
+        });
+    }
+    statement
+        .fetch_all(conn)
+        .await
+        .map_err(|error| classify(error).into())
 }
 
 async fn check_lane(
@@ -752,12 +777,13 @@ impl ReportStore for PgStore {
     async fn report_queue(
         &self,
         reviewer: ReportReviewer,
+        status: Option<EscalatedStatus>,
         after: Option<Uuid>,
         limit: i64,
     ) -> Result<Vec<ReportSummary>, Error> {
         let mut tx = self.pool().begin().await.map_err(classify)?;
         let directory = review_directory(&mut tx, reviewer).await?;
-        let rows = select_reports(&mut tx, reviewer, after, None, limit, false).await?;
+        let rows = select_reports(&mut tx, reviewer, status, after, None, limit, false).await?;
         let mut targets = if matches!(reviewer, ReportReviewer::Product(_)) {
             HashMap::new()
         } else {
@@ -792,7 +818,7 @@ impl ReportStore for PgStore {
             matches!(reviewer, ReportReviewer::Escalated(_)),
         )
         .await?;
-        let mut row = select_reports(&mut tx, reviewer, None, Some(id), 1, false)
+        let mut row = select_reports(&mut tx, reviewer, None, None, Some(id), 1, false)
             .await?
             .pop()
             .ok_or(Error::NotFound)?;
@@ -872,6 +898,9 @@ impl ReportStore for PgStore {
                     .chain(disclosed_people_ids(&target_rows)),
             )
             .await?;
+            let new_revision_published_at = target_rows
+                .first()
+                .and_then(|r| r.new_revision_published_at);
             let target = build_report_targets(target_rows, &people).remove(&row.id);
             for event in &mut history {
                 event.actor = people.get(Some(event.actor_id));
@@ -882,6 +911,7 @@ impl ReportStore for PgStore {
             (
                 target,
                 Some(StaffReportDetail {
+                    new_revision_published_at,
                     reporter_id: row.reporter_id,
                     reporter: people.get(Some(row.reporter_id)),
                     details: row.details.take(),
@@ -918,7 +948,7 @@ impl ReportStore for PgStore {
             ),
         )
         .await?;
-        let row = select_reports(&mut tx, reviewer, None, Some(id), 1, true)
+        let row = select_reports(&mut tx, reviewer, None, None, Some(id), 1, true)
             .await?
             .pop()
             .ok_or(Error::NotFound)?;
