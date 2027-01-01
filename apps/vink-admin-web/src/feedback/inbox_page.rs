@@ -327,6 +327,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                     // NoResults replaces the list, but the next page can still have matches.
                     <Show when=move || has_more.get() || visible.with(|rows| !rows.is_empty())>
                         <div id="fb-more" class="vk-admin-more">
+                            <crate::MoreFailed failed=Signal::derive(move || queue().with(|q| q.more_failed())) />
                             <Show
                                 when=move || has_more.get()
                                 fallback=move || view! {

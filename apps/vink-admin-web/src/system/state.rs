@@ -224,7 +224,7 @@ pub fn review_note(automation: &Automation) -> Option<&'static str> {
 pub const ACTIONS: &[(&str, &str)] = &[
     ("automation_paused", "Dừng tự động duyệt"),
     ("automation_resumed", "Bật lại tự động duyệt"),
-    ("work_policy_changed", "Đổi chế độ duyệt Works"),
+    ("work_policy_changed", "Đổi chế độ duyệt tác phẩm"),
     ("work_approved", "Duyệt tác phẩm"),
     ("work_rejected", "Từ chối tác phẩm"),
     ("work_escalated", "Chuyển cấp ca tác phẩm"),
@@ -414,14 +414,6 @@ impl DayFilter {
     }
 
     pub fn label(self) -> String {
-        let written = |day: Date| {
-            format!(
-                "{:02}/{:02}/{:04}",
-                day.day(),
-                u8::from(day.month()),
-                day.year()
-            )
-        };
         match self {
             Self::Any
             | Self::Between {
@@ -432,17 +424,17 @@ impl DayFilter {
             Self::Between {
                 from: Some(from),
                 until: Some(until),
-            } if from == until => written(from),
+            } if from == until => typed_day(from),
             Self::Between {
                 from: Some(from),
                 until: Some(until),
-            } => format!("{} – {}", written(from), written(until)),
+            } => format!("{} – {}", typed_day(from), typed_day(until)),
             Self::Between {
                 from: Some(from), ..
-            } => format!("Từ {}", written(from)),
+            } => format!("Từ {}", typed_day(from)),
             Self::Between {
                 until: Some(until), ..
-            } => format!("Đến {}", written(until)),
+            } => format!("Đến {}", typed_day(until)),
         }
     }
 
@@ -472,13 +464,13 @@ pub struct DayErrors {
     pub until: Option<&'static str>,
 }
 
-/// The day as the fields take it: `2026-12-26`.
+/// The day as the list, the filter and its fields write it: `26/12/2026`.
 pub fn typed_day(day: Date) -> String {
     format!(
-        "{:04}-{:02}-{:02}",
-        day.year(),
+        "{:02}/{:02}/{:04}",
+        day.day(),
         u8::from(day.month()),
-        day.day()
+        day.year()
     )
 }
 
@@ -488,24 +480,26 @@ fn parse_day(raw: &str, error: &mut Option<&'static str>) -> Option<Date> {
     }
     let day = read_day(raw);
     if day.is_none() {
-        *error = Some("Viết theo dạng 2026-12-26.");
+        *error = Some("Viết theo dạng 26/12/2026.");
     }
     day
 }
 
+/// `26/12/2026`, where the day and the month may have one digit. The year always has four, so a
+/// year still being typed is not a day yet.
 fn read_day(raw: &str) -> Option<Date> {
-    let bytes = raw.as_bytes();
-    if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
-        return None;
-    }
-    let number = |range: std::ops::Range<usize>| -> Option<u16> {
-        let part = raw.get(range)?;
-        part.bytes()
-            .all(|b| b.is_ascii_digit())
+    let number = |part: &str, digits: std::ops::RangeInclusive<usize>| -> Option<u16> {
+        (digits.contains(&part.len()) && part.bytes().all(|b| b.is_ascii_digit()))
             .then(|| part.parse().ok())
             .flatten()
     };
-    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let mut parts = raw.split('/');
+    let day = number(parts.next()?, 1..=2)?;
+    let month = number(parts.next()?, 1..=2)?;
+    let year = number(parts.next()?, 4..=4)?;
+    if parts.next().is_some() {
+        return None;
+    }
     if !(1970..=9998).contains(&year) {
         return None;
     }
@@ -565,7 +559,7 @@ impl AuditFilter {
             let at = start(day).to_offset(UtcOffset::UTC);
             Some(format!(
                 "{}T{:02}:{:02}:{:02}Z",
-                typed_day(at.date()),
+                at.date(),
                 at.hour(),
                 at.minute(),
                 at.second()
@@ -759,7 +753,7 @@ mod tests {
 
     #[test]
     fn audit_filter_builds_the_app_query_with_inclusive_viewer_days() {
-        let today = day("2026-12-30");
+        let today = day("30/12/2026");
         let filter = AuditFilter {
             actor: Some(PersonRef {
                 principal_id: "44444444-4444-4444-8444-44444444444a".into(),
@@ -772,7 +766,7 @@ mod tests {
             actor_text: "Bùi".into(),
             action_kind: Some("work_policy_changed".into()),
             target_type: Some("automation".into()),
-            days: DayFilter::parse("2026-11-30", " 2026-12-31 ").unwrap(),
+            days: DayFilter::parse("30/11/2026", " 31/12/2026 ").unwrap(),
         };
         assert_eq!(
             filter.query(today, start).path_query(Some("ab")),
@@ -793,11 +787,11 @@ mod tests {
 
     #[test]
     fn recent_days_count_today_and_follow_the_calendar() {
-        let today = day("2028-03-01");
+        let today = day("01/03/2028");
         for (recent, first) in [
-            (RecentDays::Today, "2028-03-01"),
-            (RecentDays::Week, "2028-02-24"),
-            (RecentDays::Month, "2028-02-01"),
+            (RecentDays::Today, "01/03/2028"),
+            (RecentDays::Week, "24/02/2028"),
+            (RecentDays::Month, "01/02/2028"),
         ] {
             assert_eq!(
                 DayFilter::Recent(recent).bounds(today),
@@ -818,22 +812,34 @@ mod tests {
 
     #[test]
     fn typed_days_are_refused_in_place_and_open_ends_are_named() {
-        let errors = DayFilter::parse("2027-02-29", "2026-13-01").unwrap_err();
+        let errors = DayFilter::parse("29/02/2027", "01/13/2026").unwrap_err();
         assert!(errors.from.is_some() && errors.until.is_some());
-        let reversed = DayFilter::parse("2026-12-04", "2026-12-03").unwrap_err();
+        let reversed = DayFilter::parse("04/12/2026", "03/12/2026").unwrap_err();
         assert!(reversed.from.is_none() && reversed.until.is_some());
-        assert!(DayFilter::parse("26/12/2026", "").is_err());
+        for wrong in [
+            "2026-12-26",
+            "26/12/20",
+            "26/12/2026/1",
+            "26/+2/2026",
+            "/12/2026",
+        ] {
+            assert!(DayFilter::parse(wrong, "").is_err(), "{wrong}");
+        }
+        assert_eq!(
+            DayFilter::parse("3/2/2026", ""),
+            DayFilter::parse("03/02/2026", "")
+        );
         assert_eq!(DayFilter::parse(" ", ""), Ok(DayFilter::Any));
         for (from, until, label) in [
             ("", "", "Mọi ngày"),
-            ("2026-12-20", "", "Từ 20/12/2026"),
-            ("", "2026-12-26", "Đến 26/12/2026"),
-            ("2026-12-26", "2026-12-26", "26/12/2026"),
-            ("2026-12-20", "2026-12-26", "20/12/2026 – 26/12/2026"),
+            ("20/12/2026", "", "Từ 20/12/2026"),
+            ("", "26/12/2026", "Đến 26/12/2026"),
+            ("26/12/2026", "26/12/2026", "26/12/2026"),
+            ("20/12/2026", "26/12/2026", "20/12/2026 – 26/12/2026"),
         ] {
             assert_eq!(DayFilter::parse(from, until).unwrap().label(), label);
         }
-        assert_eq!(typed_day(day("2026-02-03")), "2026-02-03");
+        assert_eq!(typed_day(day("03/02/2026")), "03/02/2026");
     }
 
     #[test]

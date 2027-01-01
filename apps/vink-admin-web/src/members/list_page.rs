@@ -278,6 +278,7 @@ pub fn MembersPage() -> impl IntoView {
                     </ul>
 
                     <div id="members-more" class="vk-admin-more">
+                        <crate::MoreFailed failed=Signal::derive(move || store.list.with(ListState::more_failed)) />
                         <Show
                             when=move || has_more.get()
                             fallback=move || {

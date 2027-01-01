@@ -3,7 +3,7 @@
 //! Product Web, #933), reauth replay validity, and the multi-step last-seat challenge lifecycle.
 
 use vink_read_lifecycle::{Intent, ReadOwner};
-use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RegionState};
+use vink_ui::{Content, EmptyKind, Phase, ProblemKind, RecoveryIntent, RegionState};
 
 use crate::api::{self, Failure};
 use crate::ask::Ask;
@@ -173,6 +173,15 @@ impl ListState {
         }
     }
 
+    /// The next page did not come, and asking again can help. The rows on screen are still good, so
+    /// the page says it beside “Tải thêm”, where the person is, not above the first row.
+    pub fn more_failed(&self) -> bool {
+        self.loaded
+            && self
+                .failed
+                .is_some_and(|kind| kind.allows(RecoveryIntent::Retry))
+    }
+
     pub fn region(&self) -> RegionState {
         let content = if !self.loaded && self.items.is_empty() {
             Content::Absent
@@ -187,7 +196,7 @@ impl ListState {
         };
         let phase = if self.reading() {
             Phase::LOADING
-        } else if let Some(kind) = self.failed {
+        } else if let Some(kind) = self.failed.filter(|_| !self.more_failed()) {
             Phase::Failed(kind)
         } else if content == Content::Absent {
             Phase::LOADING
@@ -1037,6 +1046,33 @@ mod tests {
         assert_eq!(
             rfc3339_after_days(1_796_356_800, 30),
             "2027-01-03T04:00:00Z"
+        );
+    }
+
+    #[test]
+    fn a_failed_first_page_fills_the_list_and_a_failed_next_page_does_not() {
+        let mut list = ListState::default();
+        let first = list.begin_search("").unwrap();
+        list.complete(&first, Err(Failure::Network));
+        assert!(!list.more_failed());
+        assert_eq!(
+            list.region(),
+            RegionState::new(Content::Absent, Phase::Failed(ProblemKind::Network))
+        );
+        let again = list.retry().unwrap();
+        list.complete(
+            &again,
+            Ok(api::MemberPage {
+                items: vec![sample_member("m1")],
+                next_cursor: Some("cur-2".into()),
+            }),
+        );
+        let more = list.begin_more().unwrap();
+        list.complete(&more, Err(Failure::Network));
+        assert!(list.more_failed());
+        assert_eq!(
+            list.region(),
+            RegionState::new(Content::PRESENT, Phase::Idle)
         );
     }
 

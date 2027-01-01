@@ -55,6 +55,7 @@ pub fn specimen(id: &str, scenario: &str) -> Option<AnyView> {
         "action.icon-button" => action_icon_button(scenario),
         "action.link" => action_link(scenario == "long-label"),
         "action.link-button" => action_link_button(scenario),
+        "action.menu" if scenario == "filter" => action_menu_filter(),
         "action.menu" => action_menu(scenario == "options"),
         "action.tabs" => action_tabs(scenario == "counts"),
         "action.filter-chip" => action_filter_chip(scenario),
@@ -643,6 +644,40 @@ fn text_logger(
             }
         ));
     }
+}
+
+fn action_menu_filter() -> AnyView {
+    let kind = RwSignal::new(String::new());
+    let names = [
+        ("", "Mọi thể loại"),
+        ("tho", "Thơ"),
+        ("van-xuoi", "Văn xuôi"),
+        ("ky", "Ký"),
+    ];
+    let items = names
+        .map(|(key, label)| MenuItem::new(key, label, key))
+        .to_vec();
+    let text = Signal::derive(move || {
+        kind.with(|kind| names.iter().find(|(key, _)| key == kind))
+            .map_or_else(String::new, |(_, label)| (*label).to_owned())
+    });
+    let open = RwSignal::new(false);
+    view! {
+        <Stack direction=Direction::Row gap=Space::S2 wrap=true>
+            <Menu id="filter-kind" label="Thể loại" icon=IconName::FilterList chip=true items text
+                selected=kind on_select=move |key: &'static str| {
+                    kind.set(key.into());
+                    log(format!("action.menu → {key:?}"));
+                } />
+            <vink_ui::DropdownChip id="filter-days" label="Ngày" icon=IconName::Schedule
+                controls="filter-days-panel" expanded=open value=Signal::stored(Some("7 ngày qua".to_owned()))
+                on_press=move |()| open.update(|open| *open = !*open) />
+        </Stack>
+        <div id="filter-days-panel" hidden=move || !open.get()>
+            <Text>"Khung do trang dựng [Mẫu]"</Text>
+        </div>
+    }
+    .into_any()
 }
 
 fn action_menu(options: bool) -> AnyView {

@@ -7,12 +7,14 @@
 
 use leptos::prelude::*;
 
-use crate::action::ActionSurface;
+use crate::action::{ActionSurface, dropdown_face, dropdown_name};
 use crate::icons::IconName;
 use crate::media::{Icon, IconSize};
 #[cfg(target_arch = "wasm32")]
 use crate::overlay::{self, Listener, Rule, hits, holds};
 use crate::roving::Step;
+#[cfg(target_arch = "wasm32")]
+use crate::roving::by_letter;
 
 /// Visual tone of one menu item. Danger marks a destructive or irreversible intent.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -126,6 +128,11 @@ impl RowLook {
 /// `icon` leads it) and its name reads “{label}: {text}”. With `selected`, the items are a single
 /// choice (`menuitemradio`): the item whose key matches is checked, opening focuses it, and the
 /// trigger exposes the key as `data-value`. The caller still owns the value.
+///
+/// With `chip` as well, the trigger is a filter chip: it shows `label` while `selected` is the
+/// empty key, which is the choice that filters nothing, and `text` with a check mark otherwise.
+///
+/// A letter moves to the next item that starts with it, whatever its tone mark.
 #[component]
 pub fn Menu<T>(
     /// Id of the `role="menu"` list; the trigger is `{id}-trigger`.
@@ -144,6 +151,7 @@ pub fn Menu<T>(
     /// Key of the checked item; turns the items into a single choice.
     #[prop(optional, into)]
     selected: Option<Signal<String>>,
+    #[prop(optional)] chip: bool,
 ) -> impl IntoView
 where
     T: Clone + Send + Sync + 'static,
@@ -243,6 +251,9 @@ where
             move_focus(list, step);
             #[cfg(not(target_arch = "wasm32"))]
             let _ = step;
+        } else if !(event.ctrl_key() || event.meta_key() || event.alt_key()) {
+            #[cfg(target_arch = "wasm32")]
+            focus_letter(list, &key);
         }
     };
     let on_focus_out = move |event: leptos::ev::FocusEvent| {
@@ -319,11 +330,17 @@ where
     };
     let controls = id.clone();
     let labelled_by = trigger_id.clone();
+    let filtering = Signal::derive(move || {
+        text.filter(|_| selected.is_some_and(|key| key.with(|key| !key.is_empty())))
+            .map(|text| text.get())
+    });
     let name = Signal::derive(move || match text {
-        Some(text) => format!("{}: {}", label.get(), text.get()),
+        Some(_) if chip => dropdown_name(&label.get(), filtering.get().as_deref()),
+        Some(text) => dropdown_name(&label.get(), Some(&text.get())),
         None => label.get(),
     });
     let face = match text {
+        Some(_) if chip => dropdown_face(label, filtering, leading).into_any(),
         Some(text) => view! {
             {leading.map(|name| view! {
                 <span class="vk-ui-menu__leading" aria-hidden="true"><Icon name size=IconSize::Small /></span>
@@ -340,7 +357,12 @@ where
                 type="button"
                 id=trigger_id
                 node_ref=trigger
-                class=if text.is_some() { "vk-ui-menu__trigger vk-ui-menu__trigger--text" } else { "vk-ui-icon-button vk-ui-menu__trigger" }
+                class=match text {
+                    Some(_) if chip => "vk-ui-chip vk-ui-menu__trigger",
+                    Some(_) => "vk-ui-menu__trigger vk-ui-menu__trigger--text",
+                    None => "vk-ui-icon-button vk-ui-menu__trigger",
+                }
+                data-selected=move || (chip && filtering.with(Option::is_some)).then_some("true")
                 data-surface=move || surface.get().id()
                 data-value=move || selected.map(|value| value.get())
                 aria-label=name
@@ -406,7 +428,28 @@ fn focus_item(list: &web_sys::HtmlElement, item: &web_sys::HtmlElement) {
 }
 
 #[cfg(target_arch = "wasm32")]
+fn focus_letter(list: NodeRef<leptos::html::Div>, key: &str) {
+    focus_where(list, |items, current| {
+        by_letter(
+            items
+                .iter()
+                .map(|item| item.text_content().unwrap_or_default()),
+            key,
+            current,
+        )
+    });
+}
+
+#[cfg(target_arch = "wasm32")]
 fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
+    focus_where(list, |items, current| step.target(items.len(), current));
+}
+
+#[cfg(target_arch = "wasm32")]
+fn focus_where(
+    list: NodeRef<leptos::html::Div>,
+    choose: impl FnOnce(&[web_sys::HtmlElement], Option<usize>) -> Option<usize>,
+) {
     use leptos::wasm_bindgen::JsCast;
     let Some(list) = list.try_get_untracked().flatten() else {
         return;
@@ -422,10 +465,7 @@ fn move_focus(list: NodeRef<leptos::html::Div>, step: Step) {
     let current = items
         .iter()
         .position(|item| active.as_ref() == Some(AsRef::<web_sys::Element>::as_ref(item)));
-    if let Some(target) = step
-        .target(items.len(), current)
-        .and_then(|at| items.get(at))
-    {
+    if let Some(target) = choose(&items, current).and_then(|at| items.get(at)) {
         focus_item(&list, target);
     }
 }
@@ -563,6 +603,38 @@ mod tests {
         assert_eq!(html.matches(r#"role="separator""#).count(), 1, "{html}");
         assert!(html.contains(r#"data-tone="danger""#), "{html}");
         assert!(!html.contains("style="), "strict style CSP: {html}");
+    }
+
+    #[test]
+    fn a_filter_chip_names_its_choice_only_while_it_filters() {
+        let html = |key: &'static str, text: &'static str| {
+            render(move || {
+                let items = vec![
+                    MenuItem::new("", "Mọi loại", None),
+                    MenuItem::new("tho", "Thơ", Some(1_u8)),
+                ];
+                view! {
+                    <Menu id="kind" label="Loại" icon=IconName::FilterList items=items on_select=|_| {}
+                        text=Signal::stored(text.to_string()) selected=Signal::stored(key.to_string())
+                        chip=true />
+                }
+                .into_any()
+            })
+        };
+        let idle = html("", "Mọi loại");
+        assert!(
+            idle.contains(r#"class="vk-ui-chip vk-ui-menu__trigger""#)
+                && idle.contains(r#"aria-label="Loại""#)
+                && !idle.contains("data-selected"),
+            "{idle}"
+        );
+        assert_eq!(idle.matches(r#"aria-checked="true""#).count(), 1, "{idle}");
+        let chosen = html("tho", "Thơ");
+        assert!(
+            chosen.contains(r#"aria-label="Loại: Thơ""#)
+                && chosen.contains(r#"data-selected="true""#),
+            "{chosen}"
+        );
     }
 
     #[test]

@@ -471,11 +471,23 @@
   color: var(--vk-on-surface-variant);
 }
 
-.vk-ui-chip[aria-pressed="true"] {
+.vk-ui-chip[aria-pressed="true"],
+.vk-ui-chip[data-selected="true"],
+.vk-ui-chip[aria-expanded="true"] {
   border-color: transparent;
   background-color: var(--vk-secondary-container);
   color: var(--vk-on-secondary-container);
 }
+
+/* A chip that opens choices ends with a caret. */
+.vk-ui-chip[aria-expanded] { padding-inline-end: var(--vk-space-2); }
+.vk-ui-chip__caret {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  transition: transform var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-chip[aria-expanded="true"] .vk-ui-chip__caret { transform: rotate(180deg); }
 
 .vk-ui-chip__check {
   display: inline-flex;

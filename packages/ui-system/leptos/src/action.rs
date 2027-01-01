@@ -557,10 +557,94 @@ pub fn FilterChip(
     }
 }
 
+/// A filter chip that opens its choices. It shows `label` until `value` names the choice in force,
+/// then a check mark and that value; its name keeps both. The caller owns the panel `controls`
+/// names. For a plain list of choices use [`crate::Menu`] with `chip`.
+#[component]
+pub fn DropdownChip(
+    #[prop(into)] id: String,
+    #[prop(into)] label: Signal<String>,
+    #[prop(into)] value: Signal<Option<String>>,
+    icon: IconName,
+    #[prop(into)] controls: String,
+    #[prop(into)] expanded: Signal<bool>,
+    #[prop(into)] on_press: Callback<()>,
+) -> impl IntoView {
+    view! {
+        <span class="vk-ui-action">
+            <button
+                type="button"
+                id=id
+                class="vk-ui-chip"
+                aria-label=move || dropdown_name(&label.get(), value.get().as_deref())
+                aria-controls=controls
+                aria-expanded=move || if expanded.get() { "true" } else { "false" }
+                data-selected=move || value.with(Option::is_some).then_some("true")
+                on:click=move |_| on_press.run(())
+            >
+                {dropdown_face(label, value, Some(icon))}
+            </button>
+        </span>
+    }
+}
+
+pub(crate) fn dropdown_name(label: &str, value: Option<&str>) -> String {
+    value.map_or_else(|| label.to_owned(), |value| format!("{label}: {value}"))
+}
+
+pub(crate) fn dropdown_face(
+    label: Signal<String>,
+    value: Signal<Option<String>>,
+    icon: Option<IconName>,
+) -> impl IntoView {
+    view! {
+        <span class="vk-ui-chip__check" aria-hidden="true">
+            {move || {
+                let shown = if value.with(Option::is_some) { Some(IconName::Check) } else { icon };
+                shown.map(|name| view! { <Icon name size=IconSize::Small /> })
+            }}
+        </span>
+        <span>{move || value.get().unwrap_or_else(|| label.get())}</span>
+        <span class="vk-ui-chip__caret" aria-hidden="true">
+            <Icon name=IconName::ExpandMore size=IconSize::Small />
+        </span>
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::tests::render;
+
+    #[test]
+    fn a_dropdown_chip_shows_its_label_until_a_value_is_in_force() {
+        let html = |value: Option<&'static str>| {
+            render(move || {
+                view! {
+                    <DropdownChip id="days" label="Ngày" icon=IconName::Schedule controls="days-panel"
+                        value=Signal::stored(value.map(str::to_owned)) expanded=false on_press=|()| {} />
+                }
+                .into_any()
+            })
+        };
+        let idle = html(None);
+        assert!(
+            idle.contains(r#"aria-label="Ngày""#) && idle.contains(r#"data-icon="schedule""#),
+            "{idle}"
+        );
+        assert!(
+            idle.contains(r#"aria-expanded="false""#) && !idle.contains("data-selected"),
+            "{idle}"
+        );
+        let chosen = html(Some("Hôm nay"));
+        assert!(
+            chosen.contains(r#"aria-label="Ngày: Hôm nay""#)
+                && chosen.contains(r#"data-selected="true""#)
+                && chosen.contains(r#"data-icon="check""#),
+            "{chosen}"
+        );
+        assert!(!chosen.contains("aria-pressed"), "{chosen}");
+    }
 
     #[test]
     fn links_render_refused_addresses_without_a_target() {

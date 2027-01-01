@@ -141,15 +141,21 @@ pub fn ModerationHubPage() -> impl IntoView {
         match tab {
             QueueTab::Works => {
                 let count = visible_works.with(Vec::len);
-                store.works.with(|state| state.summary(tab, count))
+                store
+                    .works
+                    .with(|state| state.summary(tab.noun_plural(), count))
             }
             QueueTab::Comments => {
                 let count = visible_comments.with(Vec::len);
-                store.comments.with(|state| state.summary(tab, count))
+                store
+                    .comments
+                    .with(|state| state.summary(tab.noun_plural(), count))
             }
             QueueTab::Appeals => {
                 let count = visible_appeals.with(Vec::len);
-                store.appeals.with(|state| state.summary(tab, count))
+                store
+                    .appeals
+                    .with(|state| state.summary(tab.noun_plural(), count))
             }
         }
     });
@@ -279,6 +285,12 @@ pub fn ModerationHubPage() -> impl IntoView {
         QueueTab::Works => store.works.with(|q| q.reading()),
         QueueTab::Comments => store.comments.with(|q| q.reading()),
         QueueTab::Appeals => store.appeals.with(|q| q.reading()),
+    });
+
+    let more_failed = Signal::derive(move || match active_tab.get() {
+        QueueTab::Works => store.works.with(|q| q.more_failed()),
+        QueueTab::Comments => store.comments.with(|q| q.more_failed()),
+        QueueTab::Appeals => store.appeals.with(|q| q.more_failed()),
     });
 
     let load_more_state = Signal::derive(move || {
@@ -466,6 +478,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                         </ul>
                     </ContentRegion>
                     <div id="mod-more" class="vk-admin-more">
+                        <crate::MoreFailed failed=more_failed />
                         <Show
                             when=move || has_more.get()
                             fallback=move || view! {

@@ -721,12 +721,10 @@ async function resolutionRoundTrips({ staff, staff2, origin, author, mod, admin1
   await staff.waitFor("!document.querySelector('#fb-status-content_changed') && !!document.querySelector('#fb-list')", 'account feedback resets the content filter');
 
   await staff.goto(origin + '/system/audit-log');
-  await staff.waitFor(q('#audit-action'), 'audit filters ready');
-  await staff.eval(`(() => {
-    const el = document.getElementById('audit-action');
-    el.value = 'report_content_changed';
-    el.dispatchEvent(new Event('change', { bubbles: true }));
-  })()`);
+  await staff.waitFor(q('#audit-action-trigger'), 'audit filters ready');
+  await staff.click('#audit-action-trigger');
+  await staff.waitFor("document.querySelector('#audit-action [data-key=report_content_changed]')?.checkVisibility()", 'audit actions');
+  await staff.eval("document.querySelector('#audit-action [data-key=report_content_changed]').click()");
   await staff.waitFor(`document.querySelector('#audit-summary')?.textContent.includes('khớp bộ lọc')
     && document.querySelectorAll('#audit-list [data-audit-row]').length === 3`, 'three changed reports in audit');
   const rows = await staff.eval(`[...document.querySelectorAll('#audit-list [data-audit-row]')].map(row =>

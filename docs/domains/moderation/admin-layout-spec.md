@@ -31,6 +31,8 @@ Danh sách cuối trang căn giữa theo chiều dọc trong phần còn lại d
 `ContentRegion` báo tiêu đề một lần, dòng tóm tắt chỉ đọc số lượng khi có hàng.
 Riêng Nhật ký dùng `PageState` và chỉ báo qua `#audit-summary`.
 
+Khi đã có hàng mà trang kế tải lỗi, cả bốn danh sách giữ nguyên các hàng và báo “Chưa tải thêm được. Bấm “Tải thêm” để thử lại.” ngay trên nút “Tải thêm”; focus ở lại nút này.
+
 ## Bản nháp Preview đã gỡ
 
 Bốn nhóm đã có màn thật trong [`apps/vink-admin-web`](../../../apps/vink-admin-web/README.md):
@@ -401,14 +403,16 @@ Region #main — cuộn chính, trong shell bốn nhóm
     Card “Vận hành” — #system-status-facts: “Chế độ duyệt tác phẩm”, “Bộ đánh giá”, “Việc nền bị lỗi”,
       “Đăng nhập quản trị mới”; nút #system-policy “Đổi chế độ duyệt” mở hộp thoại; “Thử lại” khi đọc lỗi
     Nav “Công cụ hệ thống” — hai dòng liên kết “Nhật ký quản trị”, “Thống kê”
-  Page #audit-page — BackLink “Hệ thống”, H1 “Nhật ký”; rộng tối đa 80rem, các trang khác 64rem
-    Nút #audit-filters-toggle “Lọc nhật ký” — chỉ khi hẹp; bộ lọc gập sẵn
-    Form #audit-filters — một hàng ô cao 48px, không khung nền, thiếu chỗ thì xuống dòng: #audit-actor (chọn người), #audit-action, #audit-target, #audit-days. Ô đang lọc dùng màu đã chọn
+  Page #audit-page — BackLink “Hệ thống”; H1 “Nhật ký” … IconButton #audit-reload “Đọc lại”
+    Form #audit-filters — luôn hiện: ô tìm #audit-actor (chọn người) cao 56px, rồi ba chip mở danh sách “Hành động”, “Đối tượng”, “Ngày”; thiếu chỗ thì chip xuống dòng. Chip đang lọc hiện giá trị đã chọn, dấu ✓ và màu đã chọn
+      Người đã chọn là một chip có ảnh, tên và nút bỏ chọn, thay cho ô tìm
+      Menu #audit-action, #audit-target — một lựa chọn, mục đầu là “Mọi hành động”, “Mọi đối tượng”
       Panel #audit-days-panel — “Mọi ngày”, “Hôm nay”, “7 ngày qua”, “30 ngày qua”, rồi hai ô “Từ ngày”, “Đến hết ngày”
       Nút #audit-reset “Xóa bộ lọc” — chỉ khi đang lọc
-    Region #audit-results — #audit-list: mỗi ngày một tiêu đề (“Hôm nay”, “Hôm qua”, “24/12/2026”) và một khối có đường kẻ
-      Hàng — giờ | việc, nhãn kết quả khi có, người thực hiện kèm vai trò | đối tượng
-    “Tải thêm” ở cuối. Số sự kiện đã tải (#audit-summary) chỉ dành cho trình đọc màn hình
+    Region #audit-results — #audit-list: mỗi ngày một tiêu đề (“Hôm nay”, “Hôm qua”, “24/12/2026”) và các hàng phẳng ngăn bằng nét 1 px
+      Hàng — giờ | việc, người thực hiện kèm vai trò | đối tượng | nhãn kết quả khi có, sát mép phải. Khi hẹp: nhãn đứng ngay sau tên việc, đối tượng xuống dòng dưới
+    Text #audit-count “25+ sự kiện” trên danh sách. #audit-summary nói đủ câu cho trình đọc màn hình
+    “Tải thêm” ở cuối; trang kế lỗi thì báo ngay trên nút này
   Overlay — hộp xác nhận, #reauth-dialog, #member-overtaken (quyền vừa đổi)
 Trạng thái cả trang (thay toàn bộ shell) — hết phiên, mất ghế, chưa kiểm tra được phiên. Cùng 404 và mục không tìm thấy,
   và danh sách Nhật ký trống hoặc lỗi, dùng một bố cục giữa trang: ô biểu tượng, H1, tối đa một câu, nút
@@ -449,13 +453,15 @@ của chữ cũ bị bỏ. `role="combobox"` và `role="listbox"`, dùng phím l
 “Không tìm thấy thành viên.” Thành phần nằm trong `system/` (CHOICE-01 A) vì Vink Admin chỉ có một nơi dùng.
 
 **Hàng Nhật ký.** Người hiện bằng tên và liên kết hồ sơ; đối tượng khác hiện loại và mã rút gọn, có liên kết khi Vink Admin có màn của nó. Bản ghi cũ
-thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”. Nhãn kết quả đứng ngay sau tên việc; nhiều loại sự kiện (quyền, ghế, nhóm, nhận xét) không bao giờ có kết quả nên hàng đó không ghi gì. Chính mình hiện “Bạn”. Chưa có dữ liệu hiện “Nhật ký đang trống”. Khi lọc không khớp hiện “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
+thiếu người thực hiện hiện “Không ghi nhận (bản ghi cũ)”. Nhãn kết quả ở mép phải như Phản hồi và Thành viên, khi hẹp thì ngay sau tên việc; nhiều loại sự kiện (quyền, ghế, nhóm, nhận xét) không bao giờ có kết quả nên hàng đó không ghi gì. Chính mình hiện “Bạn”. Chưa có dữ liệu hiện “Nhật ký đang trống”. Khi lọc không khớp hiện “Không có sự kiện khớp”, “Xóa bộ lọc”. Lỗi: “Chưa tải được nhật ký.”,
 “Thử lại”. Đổi bộ lọc bỏ cursor cũ; danh sách và bộ lọc giữ trong shell khi rời rồi quay lại.
 
 **Bộ lọc Nhật ký.** Ngày 30/12/2026 chủ sản phẩm duyệt hai phác thảo thay ảnh 04-09 và 04-10 bằng câu “Duyệt, tạo PR từ latest develop”; bản gộp HTML và WebP ở
 [04b · Nhật ký quản trị](https://drive.google.com/drive/folders/18KW8iwPt5xHvE31Ce1dCD4IWpNcWLzAE). Ảnh 04-11 (trống, lỗi) vẫn dùng, riêng ô “Từ ngày” nay nằm trong khung chọn ngày.
+Ngày 01/01/2027 chủ sản phẩm xem mock đối chiếu với Kiểm duyệt và Phản hồi rồi chọn “Làm phương án A: Chip mở danh sách, hàng phẳng, sửa cả hai lỗi”. Phương án này thắng 04b ở dáng bộ lọc, dáng hàng và
+bề rộng trang; bỏ nút gập “Lọc nhật ký” vì nó che bộ lọc đang bật khi quay lại trang trên điện thoại. Trong danh sách của chip, gõ một chữ cái thì tới mục kế tiếp bắt đầu bằng chữ đó.
 Không có nút “Áp dụng”: chọn người, hành động, đối tượng hoặc mốc ngày là đọc lại trang đầu. Ngày gõ tay chỉ lọc khi cả hai ô đọc được;
-rời ô hoặc Enter khi sai thì hiện “Viết theo dạng 2026-12-26.” hay “Ngày kết thúc phải từ ngày bắt đầu trở đi.”, không gọi API. Ngày bị bỏ qua khi múi giờ đổi mốc cũng không gửi lên App, ô nhập báo “Ngày này không có trong múi giờ của bạn.” Đóng khung ngày bỏ chữ chưa hợp lệ.
+rời ô hoặc Enter khi sai thì hiện “Viết theo dạng 26/12/2026.” hay “Ngày kết thúc phải từ ngày bắt đầu trở đi.”, không gọi API. Ngày bị bỏ qua khi múi giờ đổi mốc cũng không gửi lên App, ô nhập báo “Ngày này không có trong múi giờ của bạn.” Đóng khung ngày bỏ chữ chưa hợp lệ.
 Ngày tính theo múi giờ của trình duyệt, như giờ trong danh sách; “7 ngày qua” gồm cả hôm nay. `until` gửi đầu ngày kế tiếp vì App loại trừ mốc này.
 Chọn mốc ngày hoặc Escape trả focus về `#audit-days`; “Xóa bộ lọc” đưa focus về `#audit-heading`.
 
