@@ -79,6 +79,8 @@ pub struct ChoiceOption {
     pub label: String,
     pub disabled: bool,
     pub icon: Option<IconName>,
+    /// One sentence on what the option means. Only [`RadioVariant::Tiles`] shows it.
+    pub detail: Option<String>,
 }
 
 impl ChoiceOption {
@@ -88,12 +90,19 @@ impl ChoiceOption {
             label: label.into(),
             disabled: false,
             icon: None,
+            detail: None,
         }
     }
 
     /// Decorative icon for a renderer that presents the option's value visually.
     pub fn with_icon(mut self, icon: IconName) -> Self {
         self.icon = Some(icon);
+        self
+    }
+
+    /// What the option means, read after its name.
+    pub fn with_detail(mut self, detail: impl Into<String>) -> Self {
+        self.detail = Some(detail.into());
         self
     }
 }
@@ -1068,6 +1077,8 @@ const CHOICE_INPUT_CLASS: &str =
     "vk-ui-choice__input flex-none m-0 accent-vk-primary [cursor:inherit]";
 const CHOICE_LABEL_CLASS: &str = "vk-ui-choice__label wrap-anywhere";
 const SEGMENT_TARGET_CLASS: &str = "vk-ui-choice__target vk-ui-segmented__target";
+const TILE_TARGET_CLASS: &str = "vk-ui-choice__target vk-ui-tile";
+const TILE_INPUT_CLASS: &str = "vk-ui-choice__input vk-ui-tile__radio";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Toggle {
@@ -1203,7 +1214,7 @@ pub fn Switch(
     )
 }
 
-/// RadioGroup presentation. Both keep native radios in a fieldset with a visible legend.
+/// RadioGroup presentation. Each keeps native radios in a fieldset with a legend.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum RadioVariant {
     /// A vertical list of radios.
@@ -1213,6 +1224,9 @@ pub enum RadioVariant {
     /// before the tiles, which move under them when the group is narrower than 35rem (this also
     /// covers enlarged text). Each tile keeps its option icon; the chosen one adds a check.
     Segmented,
+    /// Full-width tiles joined into one shape, for options that need a sentence each
+    /// ([`ChoiceOption::with_detail`]). The chosen tile rounds out and takes the selected colour.
+    Tiles,
 }
 
 /// One of several options, as a native radio group in a fieldset. Each radio has the id
@@ -1221,6 +1235,9 @@ pub enum RadioVariant {
 pub fn RadioGroup(
     #[prop(into)] id: String,
     #[prop(into)] legend: String,
+    /// Keeps the legend for assistive technology only, when a title right above already says it.
+    #[prop(optional)]
+    legend_hidden: bool,
     options: Vec<ChoiceOption>,
     #[prop(into)] value: Signal<Option<String>>,
     #[prop(into)] on_change: Callback<String>,
@@ -1250,6 +1267,7 @@ pub fn RadioGroup(
         }
     };
     let segmented = variant == RadioVariant::Segmented;
+    let tiles = variant == RadioVariant::Tiles;
     let name = id.clone();
     let group_id = id.clone();
     let options = options
@@ -1270,15 +1288,30 @@ pub fn RadioGroup(
                 .map(|name| view! {
                     <span class="vk-ui-segmented__icon" aria-hidden="true"><Icon name size=IconSize::Small /></span>
                 });
+            let detail = tiles.then_some(option.detail).flatten();
+            let detail_id = detail.as_ref().map(|_| format!("{input_id}-detail"));
+            let target = tiles.then(|| input_id.clone());
+            // The sentence describes the radio; hidden here, it stays out of the radio's name.
+            let detail = detail.zip(detail_id.clone()).map(|(text, id)| view! {
+                <span class="vk-ui-tile__detail" id=id aria-hidden="true">{text}</span>
+            });
             let check = segmented.then(|| view! {
                 <span class="vk-ui-segmented__check" aria-hidden="true"><Icon name=IconName::Check size=IconSize::Small /></span>
             });
             view! {
-                <label class=if segmented { SEGMENT_TARGET_CLASS } else { CHOICE_TARGET_CLASS }>
+                <label
+                    class=match variant {
+                        RadioVariant::Standard => CHOICE_TARGET_CLASS,
+                        RadioVariant::Segmented => SEGMENT_TARGET_CLASS,
+                        RadioVariant::Tiles => TILE_TARGET_CLASS,
+                    }
+                    for=target
+                >
                     <input
                         type="radio"
-                        class=CHOICE_INPUT_CLASS
+                        class=if tiles { TILE_INPUT_CLASS } else { CHOICE_INPUT_CLASS }
                         id=input_id
+                        aria-describedby=detail_id
                         name=name.clone()
                         value=option.value
                         checked=initially
@@ -1298,6 +1331,7 @@ pub fn RadioGroup(
                     />
                     {lead}
                     <span class=CHOICE_LABEL_CLASS>{option.label}</span>
+                    {detail}
                     {check}
                 </label>
             }
@@ -1305,6 +1339,8 @@ pub fn RadioGroup(
         .collect_view();
     let options = if segmented {
         view! { <div class="vk-ui-segmented">{options}</div> }.into_any()
+    } else if tiles {
+        view! { <div class="vk-ui-tiles">{options}</div> }.into_any()
     } else {
         options.into_any()
     };
@@ -1322,7 +1358,9 @@ pub fn RadioGroup(
             aria-describedby=described
             data-invalid=move || invalid.get().then_some("true")
         >
-            <legend class="vk-ui-field__label">{legend}{required_mark(required)}</legend>
+            <legend class=if legend_hidden { "vk-ui-visually-hidden" } else { "vk-ui-field__label" }>
+                {legend}{required_mark(required)}
+            </legend>
             {options}
             {messages(id, Signal::stored(help), error)}
             {children.map(|children| view! { <div class="vk-ui-group__note">{children()}</div> })}
@@ -2296,6 +2334,69 @@ mod segmented_tests {
         assert!(lock < label, "lock leads its label: {html}");
         assert_eq!(html.matches("type=\"radio\"").count(), 2, "{html}");
         assert!(!html.contains("disabled"), "{html}");
+    }
+
+    fn modes(legend_hidden: bool, disabled: bool) -> String {
+        render(move || {
+            view! {
+                <RadioGroup
+                    id="mode"
+                    legend="Chế độ"
+                    legend_hidden
+                    options=vec![
+                        ChoiceOption::new("ai", "AI").with_detail("AI quyết định."),
+                        ChoiceOption::new("human", "Thủ công"),
+                    ]
+                    value=Signal::stored(Some("ai".to_string()))
+                    on_change=|_| {}
+                    disabled
+                    variant=RadioVariant::Tiles
+                />
+            }
+            .into_any()
+        })
+    }
+
+    #[test]
+    fn tiles_describe_each_native_radio_by_its_own_sentence() {
+        let html = modes(true, false);
+        for needle in [
+            "class=\"vk-ui-tiles\"",
+            "<legend class=\"vk-ui-visually-hidden\"",
+            "for=\"mode-ai\"",
+            "aria-describedby=\"mode-ai-detail\"",
+            "id=\"mode-ai-detail\" aria-hidden=\"true\"",
+            "AI quyết định.",
+        ] {
+            assert!(html.contains(needle), "{needle}: {html}");
+        }
+        assert_eq!(html.matches("type=\"radio\"").count(), 2, "{html}");
+        // An option without a sentence points at nothing.
+        assert!(!html.contains("mode-human-detail"), "{html}");
+        assert!(!html.contains("disabled"), "{html}");
+
+        let html = modes(false, true);
+        assert!(
+            html.contains("<legend class=\"vk-ui-field__label\""),
+            "{html}"
+        );
+        assert_eq!(html.matches("disabled").count(), 2, "{html}");
+    }
+
+    #[test]
+    fn only_tiles_show_a_detail() {
+        for variant in [RadioVariant::Standard, RadioVariant::Segmented] {
+            let html = render(move || {
+                view! {
+                    <RadioGroup id="mode" legend="Chế độ" variant
+                        options=vec![ChoiceOption::new("ai", "AI").with_detail("AI quyết định.")]
+                        value=Signal::stored(None::<String>) on_change=|_| {} />
+                }
+                .into_any()
+            });
+            assert!(!html.contains("detail"), "{html}");
+            assert!(!html.contains("AI quyết định."), "{html}");
+        }
     }
 
     #[test]

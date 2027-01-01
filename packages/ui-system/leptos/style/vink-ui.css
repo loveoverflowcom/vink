@@ -1383,6 +1383,98 @@
   .vk-ui-segmented__target:has(:focus-visible) { outline: 2px solid Highlight; }
 }
 
+/* Tiles RadioGroup: M3 connected group. The tiles share one outer shape with small inner corners,
+ * and the chosen one rounds out on every side. */
+.vk-ui-tiles {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.vk-ui-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: 0 var(--vk-space-3);
+  box-sizing: border-box;
+  min-block-size: 56px;
+  padding: var(--vk-space-3) var(--vk-space-4);
+  border-radius: 4px;
+  background-color: var(--vk-surface-container-low);
+  transition:
+    border-radius var(--vk-duration-medium) var(--vk-ease-emphasized),
+    background-color var(--vk-duration-short) var(--vk-ease-emphasized);
+}
+.vk-ui-tile:first-child {
+  border-start-start-radius: var(--vk-radius-lg);
+  border-start-end-radius: var(--vk-radius-lg);
+}
+.vk-ui-tile:last-child {
+  border-end-start-radius: var(--vk-radius-lg);
+  border-end-end-radius: var(--vk-radius-lg);
+}
+/* `primary-container` alone nearly matches a light dialog, so the chosen tile adds a tint. */
+.vk-ui-tile:has(:checked) {
+  border-radius: var(--vk-radius-lg);
+  background-color: color-mix(in srgb, var(--vk-primary) 16%, var(--vk-primary-container));
+  color: var(--vk-on-primary-container);
+}
+.vk-ui-tile:hover:not(:has(:checked, :disabled)) {
+  background-image: linear-gradient(var(--vk-state-hover), var(--vk-state-hover));
+}
+.vk-ui-tile:has(:focus-visible) {
+  outline: 2px solid var(--vk-focus-ring);
+  outline-offset: -2px;
+}
+.vk-ui-tile:has(:checked):has(:focus-visible) { outline-color: var(--vk-on-primary-container); }
+
+/* The native radio drawn as M3: it stays the click, keyboard and focus target. */
+.vk-ui-tile__radio {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  grid-row: 1 / span 2;
+  box-sizing: border-box;
+  margin: 0;
+  border: 2px solid var(--vk-on-surface-variant);
+  border-radius: var(--vk-radius-full);
+  outline: none;
+  cursor: inherit;
+}
+.vk-ui-tile__radio:checked { border-color: var(--vk-primary); }
+.vk-ui-tile__radio:checked::before {
+  content: "";
+  inline-size: 0.625rem;
+  block-size: 0.625rem;
+  border-radius: var(--vk-radius-full);
+  background-color: var(--vk-primary);
+}
+.vk-ui-tile > .vk-ui-choice__label {
+  grid-column: 2;
+  font-weight: var(--vk-type-label-weight);
+}
+.vk-ui-tile > .vk-ui-choice__label:last-child { grid-row: 1 / span 2; }
+.vk-ui-tile__detail {
+  grid-column: 2;
+  color: var(--vk-on-surface-variant);
+  font-size: var(--vk-type-caption-size);
+  line-height: var(--vk-type-caption-line-height);
+  overflow-wrap: anywhere;
+}
+.vk-ui-tile:has(:checked) > .vk-ui-tile__detail { color: inherit; }
+.vk-ui-tile:has(:disabled),
+.vk-ui-tile:has(:disabled) > .vk-ui-tile__detail { color: var(--vk-disabled-content); }
+.vk-ui-tile:has(:checked:disabled) { background-color: var(--vk-surface-container-high); }
+.vk-ui-tile__radio:disabled { border-color: var(--vk-disabled-content); }
+.vk-ui-tile__radio:disabled::before { background-color: var(--vk-disabled-content); }
+
+@media (forced-colors: active) {
+  .vk-ui-tile { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .vk-ui-tile:has(:checked) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .vk-ui-tile:has(:focus-visible) { outline: 3px solid CanvasText; outline-offset: -3px; }
+  .vk-ui-tile__radio:checked::before { background-color: Highlight; forced-color-adjust: none; }
+}
+
 /* FormSummary migrated to Tailwind utilities in field.rs. */
 
 /* Identity and media -------------------------------------------------------------------------- */

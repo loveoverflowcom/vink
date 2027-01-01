@@ -486,7 +486,8 @@ Chọn mốc ngày hoặc Escape trả focus về `#audit-days`; “Xóa bộ l�
 Nút xác nhận mang tên việc: “Ẩn nhận xét”, “Gỡ bỏ”, “Thu hồi”, “Tiếp quản”, “Dừng ngay”, “Đổi chế độ”, “Thu hồi quyền”. Việc App luôn đòi xác thực
 gần đây (chạy lại, bổ nhiệm, gia hạn, cấp ghế) ghi “Tiếp tục”. Thời hạn chọn bằng radio gốc trên một hàng gọn, xuống dòng khi thiếu chỗ.
 Vùng bấm cao ít nhất 48 px. Phím mũi tên đổi lựa chọn, dấu gạch dưới chỉ lựa chọn hiện tại kể cả khi bật màu tương phản cao.
-Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích. Chế độ đang dùng được chọn sẵn và nút
+Với thiết lập tự động, chế độ duyệt chọn bằng thẻ radio có câu giải thích (`RadioGroup` kiểu `Tiles`): ba thẻ nối liền, thẻ đang chọn bo tròn
+mọi góc và đậm hơn. Chế độ đang dùng được chọn sẵn và nút
 khóa tới khi chọn chế độ khác. Chỉ hộp dừng khẩn cấp có ô cảnh báo. Đang gửi: “Đang gửi…”.
 “Hủy” ở mọi hộp thoại, kể cả xác thực lại, dùng `Tonal` với nền pha 12% `primary` vào mặt hộp thoại, vì `secondary-container`
 gần trùng nền hộp thoại sáng. Nút xác nhận vẫn là nút nổi nhất.

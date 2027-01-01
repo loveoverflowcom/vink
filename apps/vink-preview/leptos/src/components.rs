@@ -1027,6 +1027,7 @@ fn genres() -> Vec<ChoiceOption> {
             label: "Kịch (chưa hỗ trợ)".into(),
             disabled: true,
             icon: None,
+            detail: None,
         },
     ]
 }
@@ -1050,6 +1051,7 @@ fn field_radio(scenario: &str) -> AnyView {
             disabled=scenario == "disabled"
         />
         <FieldSegmented scenario=scenario.to_owned() />
+        <FieldTiles scenario=scenario.to_owned() />
         <div role="radiogroup" aria-label="Ô chọn có minh họa">
             <vink_ui::RadioTile value="tho" label="Thơ"
                 selected=Signal::derive(move || value.with(|choice| choice.as_deref() == Some("tho")))
@@ -1086,6 +1088,33 @@ fn FieldSegmented(scenario: String) -> impl IntoView {
             error=Signal::stored(error)
             disabled
             variant=RadioVariant::Segmented
+        />
+    }
+}
+
+/// The tiles variant with the same scenarios: every option carries a sentence.
+#[component]
+fn FieldTiles(scenario: String) -> impl IntoView {
+    let value = RwSignal::new((scenario != "invalid").then(|| "hybrid".to_string()));
+    let error = (scenario == "invalid").then(|| "Chọn một chế độ.".to_string());
+    view! {
+        <RadioGroup
+            id="review-mode"
+            legend="Chế độ duyệt"
+            options=vec![
+                ChoiceOption::new("ai", "AI").with_detail("AI quyết định, trừ bài AI chưa chắc chắn."),
+                ChoiceOption::new("hybrid", "Kết hợp")
+                    .with_detail("AI xét trước, người duyệt xem bài cần xem thêm."),
+                ChoiceOption::new("human", "Thủ công").with_detail("Người duyệt xem mọi bài."),
+            ]
+            value
+            on_change=move |v: String| {
+                log(format!("tiles review-mode = {v}"));
+                value.set(Some(v));
+            }
+            error=Signal::stored(error)
+            disabled=scenario == "disabled"
+            variant=RadioVariant::Tiles
         />
     }
 }
