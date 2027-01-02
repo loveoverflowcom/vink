@@ -189,6 +189,14 @@ impl TryFrom<auth_pb::AccountDeletionReceipt> for crate::contract::DeletionRecei
 
 impl WireDecode for crate::contract::DeletionReceipt {
     type Proto = auth_pb::AccountDeletionReceipt;
+
+    fn matches_status(&self, status: u16) -> bool {
+        use crate::contract::DeletionStage;
+        match self.state {
+            DeletionStage::Accepted => status == 202,
+            DeletionStage::Deleted => status == 200,
+        }
+    }
 }
 
 impl From<&ProvisionPrincipalRequest> for auth_pb::ProvisionPrincipalRequest {

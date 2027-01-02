@@ -23,14 +23,16 @@ fn decode_auth<T: WireDecode>(
         if !expected.contains(&status) {
             return Err(AuthError::Unexpected { status });
         }
-        let answer = match format {
+        let answer: Option<T> = match format {
             Some(WireCodec::Json) => std::str::from_utf8(body).ok().and_then(decode_success),
             Some(WireCodec::Protobuf) if codec == WireCodec::Protobuf => T::Proto::decode(body)
                 .ok()
                 .and_then(|pb| pb.try_into().ok()),
             _ => None,
         };
-        return answer.ok_or(AuthError::Unexpected { status });
+        return answer
+            .filter(|reply| reply.matches_status(status))
+            .ok_or(AuthError::Unexpected { status });
     }
 
     let (code, field) = match format {
@@ -464,6 +466,31 @@ mod tests {
         // unknown JSON values and unexpected 2xx statuses all become uncertain failures.
         let unknown_pb = auth_pb::AccountDeletionReceipt { state: 99 }.encode_to_vec();
         for (codec, status, media, body) in [
+            // A contradictory success must leave the operation available for lookup.
+            (
+                WireCodec::Json,
+                202,
+                Some("application/json"),
+                br#"{"state":"deleted"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                200,
+                Some("application/json"),
+                br#"{"state":"accepted"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                202,
+                Some("application/protobuf"),
+                deleted_pb.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                200,
+                Some("application/protobuf"),
+                accepted_pb.as_slice(),
+            ),
             (
                 WireCodec::Protobuf,
                 202,
