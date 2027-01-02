@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-SKETCHES"
+revision = 2
+sha256 = "9e1c5bad48267d8db903d46d15b282e181ef181da6323473111f6df18ceb7016"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2027-01-02"
+source = """
+Chủ sản phẩm trả lời trong phiên thiết kế Nét (#1510, #1516) ngày 02/01/2027: “Tôi duyệt r2. Duyệt VDR-SKETCHES@r2, mã 9e1c5bad. Ghi chữ ký, chưa commit hay mở PR”. Phạm vi: toàn bộ phần A và phần B của r2. Trước khi duyệt, phiên đã nêu riêng các điểm đề xuất thêm: nhãn Cá nhân cố định, bề rộng 1040 px và 1280 px, quyền và nguồn ảnh, không tự chuyển khung và không âm thanh.
+"""

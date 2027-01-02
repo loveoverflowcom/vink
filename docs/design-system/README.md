@@ -102,6 +102,7 @@ Xem [quy ước nguồn icon](../../packages/ui-system/shared/assets.md),
 | Hồ sơ tác giả và Theo dõi | [Social r2](../domains/social-graph/social-profile-design.md) · [Người theo dõi R5](../domains/social-graph/relationship-list-design.md) · [Địa chỉ tác giả #480](../domains/social-graph/author-address-design.md) |
 | Tài khoản và Auth | [Đọc gần đây, Đã lưu và Cài đặt (đích #1117)](../domains/accounts/personal-library.md) · [Tài khoản và Chỉnh hồ sơ R5](../domains/accounts/account-profile-design.md) · [Giao diện R1](appearance-preferences.md) · [đăng nhập, đăng ký và Google R3.3](../domains/accounts/google-sign-in-design.md) · [đăng nhập và mật khẩu](../domains/accounts/password-authentication-design.md) · [đăng nhập trong Reader](../domains/accounts/reader-authentication-design.md) · [quên mật khẩu (đề xuất)](../domains/accounts/password-recovery-design.md) · [xóa tài khoản](../domains/accounts/account-deletion-design.md) · [chữ giao diện #585](web-interface-language.md) |
 | Thông báo | [Thông báo R4](../domains/notifications/design.md) |
+| Nét và thanh điều hướng đích | [LayoutSpec R2](../domains/sketches/layout.md) · quyết định r3 đã ký, chưa triển khai |
 | Điều hướng mobile | [NavigationBar R1](mobile-navigation.md) |
 | Màn mobile CMP | [Khám phá, Đọc, Bàn viết, Viết, Tài khoản r3](mobile-screens.md) (giao diện đích) |
 | Trạng thái, phản hồi, thời gian | [trạng thái và phản hồi (UIS-03)](state-and-feedback.md) · [ngày giờ](time-formatting.md) |

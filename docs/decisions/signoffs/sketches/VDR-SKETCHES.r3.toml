@@ -1,0 +1,9 @@
+version = 1
+id = "VDR-SKETCHES"
+revision = 3
+sha256 = "feb17b0c9d6c956526f65de64409d8771555faa8bd6ed09f65aa5b8eb70c643a"
+status = "PRODUCT_CONFIRMED"
+decided_on = "2027-01-02"
+source = """
+Chủ sản phẩm trả lời trong phiên thiết kế Nét (#1510, #1516) ngày 02/01/2027: “Duyệt r3. Ghi chữ ký cho r3, mã feb17b0c. Chưa commit, chưa sửa issue”. Phạm vi: toàn bộ phần A, B và C của r3. Trước khi duyệt, phiên đã nêu riêng bốn điểm đề xuất: danh sách kiểu Bài mở đầu, dòng phụ “Chuyện văn chương do Vink biên tập”, danh mục thẻ riêng của Nét, sáu bài thử trải trên ít nhất ba hướng nội dung. Phiên cũng nêu việc ảnh chuyển từ thành phần chính đã ký ở r2 thành tùy chọn, và đưa toàn văn r3 cùng bản bấm thử.
+"""

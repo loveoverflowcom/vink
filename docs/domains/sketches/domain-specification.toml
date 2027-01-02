@@ -1,6 +1,6 @@
 schema_version = 1
 title = "Nét"
-scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Nét (Sketches), bài đọc ngắn theo từng khung do Vink biên tập."
+scope = "Yêu cầu, điều kiện nghiệm thu và phạm vi áp dụng của miền Nét (Sketches), nội dung văn học do Vink biên tập, đọc theo từng khung."
 decision_domains = ["sketches"]
 
 [[section]]
@@ -11,14 +11,14 @@ context = "../../product/requirements.md#21-nét-sketches"
 [[section.requirement]]
 id = "SKT-01"
 title = "Nét khác tác phẩm và tuyển chọn"
-source_note = "VDR-SKETCHES@r1 A1, B3, B4 · #1510"
-statement = "Nét là nội dung do Vink biên tập, giúp người đọc nhận ra một thủ pháp văn chương rồi thử dùng. Nét không phải `Work`, tuyển tập hay Tạp Chí. Nét không có Thấm, nhận xét, Lưu bài, Ấn và không vào xếp hạng. Trong bản thử, Nét chưa dẫn tới bài của thành viên."
+source_note = "VDR-SKETCHES@r3 A1, A2, A3, B5, B6 · #1510"
+statement = "Nét là nội dung văn học do Vink nghiên cứu, biên soạn hoặc sáng tạo: tác giả, tác phẩm, giải thưởng, phân tích, kỹ thuật, tiểu sử, giai thoại, sáng tác ngẫu hứng và các chủ đề khác. Danh sách này không khóa trong mã. Văn đàn là tác phẩm của thành viên. Nét không phải `Work`, tuyển tập hay Tạp Chí. Nét không có Thấm, nhận xét, Lưu bài, Ấn và không vào xếp hạng. Trong bản thử, Nét chưa dẫn tới bài của thành viên."
 acceptance = "Giao diện tiếng Việt ghi **Nét**, kể cả tên cho trình đọc màn hình. Nét không xuất hiện trong danh sách tác phẩm, Top 100, hồ sơ tác giả hay số liệu Lượt xem. [ED-02](../discovery/README.md#ed-02) và USER-10 giữ nguyên trạng thái hoãn."
 
 [[section.requirement]]
 id = "SKT-02"
 title = "Quyền tạo, duyệt và đăng"
-source_note = "VDR-SKETCHES@r1 A2, A3, B5, B9 · #1510"
+source_note = "VDR-SKETCHES@r3 A7, B1 · #1510"
 statement = "Admin và Moderator còn bổ nhiệm tạo và sửa Nét. Chỉ Admin duyệt và đăng. Tạm thời Admin được tự duyệt Nét do chính mình soạn. Thành viên, khách và bot không tạo, sửa hay đăng được. Sửa một Nét đã đăng cần Admin duyệt lại, bản cũ vẫn hiện trong lúc chờ."
 exceptions = ["Quyền tự duyệt chỉ áp cho Nét. Quy tắc tự né khi duyệt tác phẩm và nhận xét giữ nguyên theo [MOD-11](../moderation/README.md#mod-11) và [MOD-13](../moderation/README.md#mod-13)."]
 acceptance = "Moderator gửi Nét nhưng không đăng được. Bổ nhiệm hết hạn hoặc bị thu hồi thì lệnh tạo, sửa kế tiếp bị từ chối. Thành viên, khách và token bot bị từ chối ở mọi lệnh ghi. Bản sửa bị trả lại không thay bản đang công khai."
@@ -27,38 +27,40 @@ design_proposal = "Moderator soạn ở khu vực `/moderation` của Product. A
 [[section.requirement]]
 id = "SKT-03"
 title = "Nội dung, nguồn và thẻ"
-source_note = "VDR-SKETCHES@r1 A5, B8 · #1510"
-statement = "Mỗi Nét gồm các khung chữ có thứ tự, nguồn và đúng một lời mời ở cuối. Tác phẩm được dẫn đặt ngay trong Nét sau khi kiểm quyền, toàn văn nếu ngắn hoặc một đoạn trích. Người soạn phân loại bằng thẻ. Không khóa cứng nhóm nội dung hay tỷ lệ giữa các nhóm. Cuối Nét ghi nguồn, Ban biên tập Vink, phần AI hỗ trợ và lối báo sai sót."
-acceptance = "Đổi hoặc thêm thẻ không cần sửa mã trình đọc. Nét thiếu nguồn bắt buộc không đăng được. Chữ giữ nguyên dấu tiếng Việt, xuống dòng và khổ thơ ở cả hai cách đọc. Bộ lọc chỉ hiện khi ít nhất hai thẻ có bài."
-design_proposal = "Khi lưu trong PostgreSQL, ưu tiên dùng lại danh mục thẻ theo `TagId`. Quyền tạo Nét không kèm quyền tạo thẻ mới, theo [TAG-FR-01](../discovery/README.md#tag-fr-01)."
+source_note = "VDR-SKETCHES@r3 A3–A6, A9, B2, B8, C2, C5–C7 · #1510"
+statement = "Mỗi Nét gồm các khung chữ có thứ tự, nguồn và đúng một lời mời ở cuối. Mỗi đoạn chữ ghi rõ là lời tác phẩm kèm nguồn hay lời ban biên tập. Tác phẩm được dẫn đặt ngay trong Nét sau khi kiểm quyền, toàn văn nếu ngắn hoặc một đoạn trích. Mỗi bài có từ 1 đến 4 thẻ. Thẻ là danh mục riêng của Nét, không xuất hiện ở Bàn viết hay Văn đàn, và trong bản thử chỉ Admin quản trị. Tên thẻ không quyết định giao diện, cách đọc hay luồng nghiệp vụ. Không khóa cứng nhóm nội dung hay tỷ lệ giữa các nhóm. Cuối Nét ghi nguồn, nguồn ảnh nếu có, Ban biên tập Vink, phần AI hỗ trợ và lối báo sai sót. Ảnh là tùy chọn và phải có quyền sử dụng. Ảnh chân dung người thật chỉ được cắt khung."
+acceptance = "Thêm thẻ không cần sửa mã. Đổi nhãn thẻ thì mọi bài hiện nhãn mới ngay. Đổi thẻ của bài đã đăng cần Admin duyệt lại. Thẻ của Nét không có ở ô Chủ đề, gợi ý, bộ lọc hay sitemap của tác phẩm. Câu trích thiếu nguồn bị từ chối. Nét thiếu nguồn bắt buộc, hoặc có ảnh thiếu nguồn hay căn cứ sử dụng, không đăng được. Ảnh lỗi thì vẫn đọc trọn ý. Chữ giữ nguyên dấu tiếng Việt, xuống dòng và khổ thơ ở cả hai cách đọc. Trang đẹp và đủ nghĩa khi không bài nào có ảnh."
+design_proposal = "Danh mục thẻ nằm ở bảng riêng, chỉ dùng lại phần xử lý chữ của thẻ tác phẩm. So sánh ba cách ở [thiết kế kỹ thuật](technical-design.md#thẻ). [TAG-FR-01](../discovery/README.md#tag-fr-01) vẫn sở hữu Thể loại và Chủ đề của tác phẩm."
 
 [[section.requirement]]
 id = "SKT-04"
 title = "Đọc công khai và chia sẻ"
-source_note = "VDR-SKETCHES@r1 A2, A6 · #1510"
+source_note = "VDR-SKETCHES@r3 A7, B2 · #1510"
 statement = "Ai cũng đọc được Nét đang công khai, không cần đăng nhập. Người đọc tự lật từng khung hoặc chọn đọc liền. Link chia sẻ hiện đúng nhan đề và mô tả của bài."
 acceptance = "HTML đầu tiên từ máy chủ có đủ chữ, nguồn, lời mời cuối, nhan đề và mô tả riêng, kể cả khi tắt JavaScript. Trình đọc không tự chuyển khung và không chặn cuộn dọc, chọn chữ hay phóng to. Bàn phím và trình đọc màn hình đi hết được các khung."
 design_proposal = "URL `/sketches/:id/:slug`. Bản SPA ở [#504](https://github.com/loveoverflowcom/vink/issues/504) chỉ gắn canonical và `og:url` cho trang động, nên phải xử lý route Nét trước khi chuyển Web sang Pages."
 
 [[section.requirement]]
 id = "SKT-05"
-title = "Điểm vào ở Khám phá"
-source_note = "VDR-SKETCHES@r1 B7 · #1510"
-statement = "Bản thử có tối đa 6 Nét trong một khối ở trang đầu Khám phá, chế độ Tất cả, khi chưa tìm hoặc lọc. Khối có dòng phụ “Bài đọc ngắn về nghề viết”. Chưa có tab riêng."
-acceptance = "Trên điện thoại khối hiện 2 Nét và có lối vào các Nét còn lại. Khối rỗng hoặc lỗi thì ẩn, danh sách tác phẩm vẫn tải, giữ nguyên thứ tự và phân trang."
+title = "Tab Nét và thanh điều hướng"
+source_note = "VDR-SKETCHES@r3 A1, A4, A8, A10, B9, C1–C4 · #1510"
+statement = "Nét là tab riêng tại `/sketches`, có dòng phụ “Chuyện văn chương do Vink biên tập” và tối đa 6 Nét trong bản thử. Danh sách là một dòng duy nhất, không có tab con: bài mới nhất đứng trên một tờ giấy lớn, các bài còn lại là hàng chữ. Người đọc lọc mỗi lần một thẻ. Thanh điều hướng theo thứ tự Văn đàn, Nét, Bàn viết, Cá nhân, thêm Thông báo khi phiên có quyền. Văn đàn thay tên Khám phá và chỉ chứa tác phẩm của thành viên. Mục cuối luôn ghi Cá nhân, khách thấy Đăng nhập."
+acceptance = "Văn đàn không có khối hay hàng Nét, giữ nguyên thứ tự và phân trang. Nút lọc chỉ hiện khi ít nhất hai thẻ có bài và lọc làm danh sách ngắn lại. Bảng lọc không có thẻ rỗng, luôn có lối bỏ lọc, và đường dẫn giữ thẻ đang lọc. Tab rỗng và tab lỗi có câu chữ khác nhau, lỗi cho thử lại. Ở 320 CSS px và chữ 200%, các nhãn vẫn đọc được và trang không cuộn ngang. Mở một Nét rồi quay lại thì về đúng bộ lọc, vị trí cuộn và focus."
+design_proposal = "Danh sách rộng tối đa 1040 px trên màn rộng, là ngoại lệ của cột trang 768 px. URL `/` và `/me` giữ nguyên. Chi tiết ở [LayoutSpec R2](layout.md)."
+implementation_scope = "Chưa có. Web hiện dùng nhãn Khám phá, Bàn viết, Tài khoản, và hiện bút danh ở mục tài khoản của thành viên"
 
 [[section.requirement]]
 id = "SKT-06"
 title = "Viết thử không mất ngữ cảnh"
-source_note = "VDR-SKETCHES@r1 B4 · #1510"
-statement = "Mọi Nét trong bản thử kết bằng **Viết thử**, mở trang viết mới kèm đề bài. Khách đăng nhập xong vẫn tới trang viết đó và còn thấy đề bài."
+source_note = "VDR-SKETCHES@r3 B6, C8 · #1510"
+statement = "Mọi Nét trong bản thử kết bằng **Viết thử**. Đề bài là một trường riêng của bài, không suy từ thẻ. Nút Viết thử mở trang viết mới kèm đề bài. Khách đăng nhập xong vẫn tới trang viết đó và còn thấy đề bài."
 acceptance = "Mở Viết thử không tạo bản nháp, không ghi đè nháp đang có và không gửi bài. Quay lại từ trang viết trả về đúng Nét và đúng khung."
 implementation_scope = "Chưa có. `safe_internal_next` chưa nhận `/desk/new`, và Bàn viết đưa khách về `/desk` sau khi đăng nhập"
 
 [[section.requirement]]
 id = "SKT-07"
 title = "Rút và đăng lại"
-source_note = "VDR-SKETCHES@r1 A4, B6 · #1510"
+source_note = "VDR-SKETCHES@r3 B1 · #1510"
 statement = "Admin rút được mọi Nét. Moderator được rút khẩn cấp một Nét đang công khai nhưng không đăng lại được. Đăng lại cần Admin duyệt. Mỗi lần rút có lý do và được ghi nhật ký."
 exceptions = ["Trước khi có màn hình cho Moderator, người vận hành rút bằng danh sách ở App. Việc rút không chờ bản phát hành mã kế."]
 acceptance = "Sau khi rút, URL trực tiếp, danh sách, ảnh, metadata, bộ nhớ đệm và sitemap ngừng phục vụ Nét đó. Quay lại bản phát hành cũ không làm Nét đã rút hiện lại."
@@ -66,7 +68,17 @@ acceptance = "Sau khi rút, URL trực tiếp, danh sách, ảnh, metadata, bộ
 [[section.requirement]]
 id = "SKT-08"
 title = "Đo và điều kiện đi tiếp"
-source_note = "VDR-SKETCHES@r1 B1, B2 · #1510"
-statement = "Đếm ba số tổng theo ngày Việt Nam cho từng Nét: mở, đọc hết, bấm tiếp. Không lưu người đọc, IP, mã thiết bị hay URL nguồn. Xóa sau 90 ngày. Phép đếm tách khỏi [Thống kê quản trị](../analytics/README.md#anl-12), [Lượt xem](../work-views/README.md#view-01) và [Ấn](../reputation/README.md#rep-01). Trong buổi thử 8 người, làm tiếp bản khung khi ít nhất 6 người nhắc lại đúng ý chính và ít nhất 5 người thích bản khung hơn."
+source_note = "VDR-SKETCHES@r3 B4, C9 · #1510"
+statement = "Đếm ba số tổng theo ngày Việt Nam cho từng Nét: mở, đọc hết, bấm tiếp. Không lưu người đọc, IP, mã thiết bị hay URL nguồn. Xóa sau 90 ngày. Phép đếm tách khỏi [Thống kê quản trị](../analytics/README.md#anl-12), [Lượt xem](../work-views/README.md#view-01) và [Ấn](../reputation/README.md#rep-01). Sáu bài của bản thử nên trải trên ít nhất ba hướng nội dung. Trong buổi thử 8 người, làm tiếp bản khung khi ít nhất 6 người nhắc lại đúng ý chính và ít nhất 5 người thích bản khung hơn."
 exceptions = ["Các ngưỡng 300 lượt mở, 50% đọc hết và 8% bấm tiếp là đề xuất ở #1510, cần chốt trước khi thử công khai."]
-acceptance = "Lùi khung, đổi cách đọc hoặc hydrate không làm tăng số trong cùng một lần đọc. Khám phá, Reader và Bàn viết không thêm request hay truy vấn vì phép đếm. Khi không đo được thì ghi “Chưa có dữ liệu”, không thay bằng 0."
+acceptance = "Lùi khung, đổi cách đọc hoặc hydrate không làm tăng số trong cùng một lần đọc. Văn đàn, Reader và Bàn viết không thêm request hay truy vấn vì phép đếm. Khi không đo được thì ghi “Chưa có dữ liệu”, không thay bằng 0."
+
+[[section.requirement]]
+id = "SKT-09"
+title = "Lật khung"
+source_note = "VDR-SKETCHES@r3 A8, B3, B9 · #1510"
+statement = "Các khung xếp như một xấp giấy mỏng, mép giấy cho biết số khung còn lại. Người đọc lật bằng nút Trước và Tiếp, phím mũi tên, chạm hai lần ở nửa trái hoặc nửa phải, hoặc vuốt để thẻ nghiêng theo tay. Mỗi thao tác lật đúng một khung, không vòng lại và không tự chuyển."
+exceptions = ["Chạm hai lần và vuốt chỉ dành cho cảm ứng. Với chuột, kéo và nhấp đúp vẫn là chọn chữ."]
+acceptance = "Vuốt chưa đủ, hệ thống hủy cử chỉ hoặc có ngón thứ hai chạm vào thì giữ nguyên khung. Vẫn cuộn dọc, chọn chữ, phóng to và dùng được cử chỉ Quay lại. Bấm liên tiếp không bị khóa và không giật. Bật giảm chuyển động thì khung đổi ngay. Trình đọc màn hình nghe được vị trí, ví dụ “Khung 2 trên 4”. Đổi sang đọc liền rồi quay lại vẫn giữ chỗ đang đọc."
+design_proposal = "Ngưỡng, thời lượng và bố cục ở [LayoutSpec R2](layout.md#lật-khung). Ngưỡng cần thử trên điện thoại thật trước khi chốt."
+implementation_scope = "Chưa có"
