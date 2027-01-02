@@ -11,7 +11,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+vink-http-negotiation = { path = "../../packages/http-negotiation" }
 vink-store-postgres = { path = "../../packages/store-postgres" }
+vink-unix-socket = { path = "../../packages/unix-socket" }
 axum.workspace = true
 http-body-util = "0.1.5"
 hyper = { version = "1.13.0", features = ["http1", "client", "server"] }

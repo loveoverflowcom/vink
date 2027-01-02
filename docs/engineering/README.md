@@ -174,7 +174,9 @@ apps/vink-mobile/         sản phẩm mobile: Gradle :core (model, state thuầ
 packages/ui-system/       tokens.json, catalog, fixtures; crate vink-ui; Gradle :ui, :diagnostics
 packages/ui-system/patterns/   composition Vink không DTO cho Web và Preview
 packages/expressions/     manifest Noto, policy, Kani manifest
+packages/http-negotiation/ phân tích thuần Accept (RFC 9110) và Content-Type cho App/Identity/Notifications
 packages/store-postgres/  pool, vòng đời migration, phân loại lỗi kết nối
+packages/unix-socket/     kiểm quyền thư mục, thay socket stale và dọn theo (dev, ino) cho Identity/Notifications
 services/vink-app/        composition root của API, bin vink-app
   core/                   crate vink-app-core biên dịch ba mô-đun dưới đây và nhúng migrations/
   runtime/                cấu hình tiến trình, evaluator và vòng đời dùng chung với Worker

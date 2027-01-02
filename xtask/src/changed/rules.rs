@@ -1771,6 +1771,16 @@ fn package_lanes(sel: &mut Selection, package: &Package, local: &str, path: &str
                 );
             }
         }
+        U::HttpNegotiation => sel.add(
+            "verify static repo",
+            "dependency-free HTTP content negotiation boundary",
+            path,
+        ),
+        U::UnixSocket => sel.add(
+            "verify static repo",
+            "dependency-free Unix socket binding boundary",
+            path,
+        ),
         U::Xtask => xtask_lanes(sel, local, path),
         U::Ui | U::Patterns | U::Intl | U::Markdown | U::WorkViews | U::PublicUrl => {}
     }

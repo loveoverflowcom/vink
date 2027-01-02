@@ -151,6 +151,11 @@ fn canonical_url_checks_cover_both_hosts_and_the_public_builder() {
             "--scenario appearance",
         ),
         ("packages/public-url/src/lib.rs", "verify unit public-url"),
+        (
+            "packages/http-negotiation/src/lib.rs",
+            "verify unit http-negotiation",
+        ),
+        ("packages/unix-socket/src/lib.rs", "verify unit unix-socket"),
         ("apps/vink-admin-web/src/lib.rs", "verify unit admin"),
     ] {
         let (selection, commands) = select(&[path]);
