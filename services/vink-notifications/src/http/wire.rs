@@ -8,191 +8,37 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::proto::error_envelope;
-
-pub const MEDIA_TYPE_JSON: &str = "application/json";
-pub const MEDIA_TYPE_PROTOBUF: &str = "application/protobuf";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum WireFormat {
-    Json,
-    Protobuf,
-}
-
-impl WireFormat {
-    pub const fn media_type(self) -> &'static str {
-        match self {
-            Self::Json => MEDIA_TYPE_JSON,
-            Self::Protobuf => MEDIA_TYPE_PROTOBUF,
-        }
-    }
-}
+use vink_http_negotiation::MissingContentType;
+pub use vink_http_negotiation::{MEDIA_TYPE_JSON, MEDIA_TYPE_PROTOBUF, WireFormat};
 
 /// Negotiates response representation from `Accept` per RFC 9110 §12.5.1.
 /// Missing or empty `Accept` defaults to `Json` for pre-PR-02 caller compatibility.
 pub fn negotiate_accept(headers: &HeaderMap) -> Result<WireFormat, (&'static str, StatusCode)> {
-    let mut lines = headers.get_all(header::ACCEPT).iter().peekable();
-    if lines.peek().is_none() {
-        return Ok(WireFormat::Json);
-    }
-
-    let mut json_score: Option<(u8, u16)> = None;
-    let mut proto_score: Option<(u8, u16)> = None;
-    let mut saw_range = false;
-
-    for line in lines {
-        let Ok(raw) = line.to_str() else {
-            return Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE));
-        };
-        if raw.trim().is_empty() {
-            continue;
-        }
-        for part in raw.split(',') {
-            let item = part.trim();
-            if item.is_empty() {
-                continue;
-            }
-            saw_range = true;
-            let Some((media_range, q)) = parse_media_range(item) else {
-                return Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE));
-            };
-            match media_range.as_str() {
-                "application/protobuf" => update_score(&mut proto_score, (3, q)),
-                "application/json" => update_score(&mut json_score, (3, q)),
-                "application/*" => {
-                    update_score(&mut json_score, (2, q));
-                    update_score(&mut proto_score, (2, q));
-                }
-                "*/*" => {
-                    update_score(&mut json_score, (1, q));
-                    update_score(&mut proto_score, (1, q));
-                }
-                _ => {}
-            }
-        }
-    }
-
-    if !saw_range {
-        return Ok(WireFormat::Json);
-    }
-
-    // A specific q=0 excludes that representation even when a wildcard allows it.
-    let proto_score = proto_score.filter(|&(_, quality)| quality > 0);
-    let json_score = json_score.filter(|&(_, quality)| quality > 0);
-    match (proto_score, json_score) {
-        (Some(p), Some(j)) => match p.1.cmp(&j.1).then_with(|| p.0.cmp(&j.0)) {
-            std::cmp::Ordering::Greater => Ok(WireFormat::Protobuf),
-            std::cmp::Ordering::Less | std::cmp::Ordering::Equal => Ok(WireFormat::Json),
-        },
-        (Some(_), None) => Ok(WireFormat::Protobuf),
-        (None, Some(_)) => Ok(WireFormat::Json),
-        (None, None) => Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE)),
-    }
+    vink_http_negotiation::negotiate_accept(
+        headers
+            .get_all(header::ACCEPT)
+            .iter()
+            .map(|v| v.to_str().ok()),
+        WireFormat::Json,
+    )
+    .map_err(|_| ("not_acceptable", StatusCode::NOT_ACCEPTABLE))
 }
 
 pub fn negotiate_accept_lenient(headers: &HeaderMap) -> WireFormat {
     negotiate_accept(headers).unwrap_or(WireFormat::Json)
 }
 
-fn update_score(slot: &mut Option<(u8, u16)>, candidate: (u8, u16)) {
-    match slot {
-        None => *slot = Some(candidate),
-        Some(current) => {
-            if candidate.0 > current.0 || (candidate.0 == current.0 && candidate.1 > current.1) {
-                *current = candidate;
-            }
-        }
-    }
-}
-
-fn parse_media_range(item: &str) -> Option<(String, u16)> {
-    let mut segments = item.split(';');
-    let range = segments.next()?.trim().to_ascii_lowercase();
-    let (ty, sub) = range.split_once('/')?;
-    if ty.is_empty()
-        || sub.is_empty()
-        || ty.contains(char::is_whitespace)
-        || sub.contains(char::is_whitespace)
-    {
-        return None;
-    }
-    let mut q: u16 = 1000;
-    for param in segments {
-        let param = param.trim();
-        if param.is_empty() {
-            continue;
-        }
-        if let Some((k, v)) = param.split_once('=')
-            && k.trim().eq_ignore_ascii_case("q")
-        {
-            q = parse_qvalue(v.trim())?;
-        }
-    }
-    Some((range, q))
-}
-
-fn parse_qvalue(raw: &str) -> Option<u16> {
-    if raw == "1" || raw == "1.0" || raw == "1.00" || raw == "1.000" {
-        return Some(1000);
-    }
-    if raw == "0" {
-        return Some(0);
-    }
-    let frac = raw.strip_prefix("0.")?;
-    if frac.is_empty() || frac.len() > 3 || !frac.bytes().all(|b| b.is_ascii_digit()) {
-        return None;
-    }
-    let mut val = frac.parse::<u16>().ok()?;
-    for _ in frac.len()..3 {
-        val *= 10;
-    }
-    Some(val)
-}
-
 /// Parses request `Content-Type`. Missing header defaults to `Json` for compatibility with
 /// existing private socket callers; unknown or duplicate headers fail with `415`.
 pub fn parse_content_type(headers: &HeaderMap) -> Result<WireFormat, (&'static str, StatusCode)> {
-    let mut values = headers.get_all(header::CONTENT_TYPE).iter();
-    let Some(first) = values.next() else {
-        return Ok(WireFormat::Json);
-    };
-    if values.next().is_some() {
-        return Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE));
-    }
-    let Ok(raw) = first.to_str() else {
-        return Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE));
-    };
-    let (essence, params) = match raw.split_once(';') {
-        Some((e, p)) => (e.trim(), Some(p)),
-        None => (raw.trim(), None),
-    };
-    if essence.eq_ignore_ascii_case(MEDIA_TYPE_PROTOBUF) {
-        if let Some(params) = params
-            && !params.trim().is_empty()
-        {
-            return Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE));
-        }
-        Ok(WireFormat::Protobuf)
-    } else if essence.eq_ignore_ascii_case(MEDIA_TYPE_JSON) {
-        if let Some(params) = params {
-            for param in params.split(';') {
-                let param = param.trim();
-                if param.is_empty() {
-                    continue;
-                }
-                let Some((k, v)) = param.split_once('=') else {
-                    return Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE));
-                };
-                if !k.trim().eq_ignore_ascii_case("charset")
-                    || !v.trim().trim_matches('"').eq_ignore_ascii_case("utf-8")
-                {
-                    return Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE));
-                }
-            }
-        }
-        Ok(WireFormat::Json)
-    } else {
-        Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE))
-    }
+    vink_http_negotiation::parse_content_type(
+        headers
+            .get_all(header::CONTENT_TYPE)
+            .iter()
+            .map(|v| v.to_str().ok()),
+        MissingContentType::DefaultJson,
+    )
+    .map_err(|_| ("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE))
 }
 
 pub fn decode_body<J, P, Out>(
@@ -262,6 +108,19 @@ pub fn encode_error(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::proto::common_pb;
+    use http_body_util::BodyExt;
+
+    fn headers(pairs: &[(&str, &str)]) -> HeaderMap {
+        let mut map = HeaderMap::new();
+        for (name, value) in pairs {
+            map.append(
+                header::HeaderName::from_bytes(name.as_bytes()).unwrap(),
+                HeaderValue::from_str(value).unwrap(),
+            );
+        }
+        map
+    }
 
     #[test]
     fn explicit_accept_exclusions_override_wildcards() {
@@ -281,5 +140,139 @@ mod tests {
             negotiate_accept(&headers),
             Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE))
         ));
+    }
+
+    #[test]
+    fn accept_and_content_type_preserve_private_notifications_contract() {
+        assert_eq!(negotiate_accept(&HeaderMap::new()), Ok(WireFormat::Json));
+        assert_eq!(
+            negotiate_accept(&headers(&[(
+                "accept",
+                "application/protobuf, application/json;q=0.5"
+            )])),
+            Ok(WireFormat::Protobuf)
+        );
+        assert_eq!(
+            negotiate_accept(&headers(&[("accept", "*/*")])),
+            Ok(WireFormat::Json)
+        );
+        assert_eq!(
+            negotiate_accept_lenient(&headers(&[("accept", "text/plain")])),
+            WireFormat::Json
+        );
+        let mut non_utf8 = HeaderMap::new();
+        non_utf8.insert(header::ACCEPT, HeaderValue::from_bytes(b"\xff").unwrap());
+        assert_eq!(
+            negotiate_accept(&non_utf8),
+            Err(("not_acceptable", StatusCode::NOT_ACCEPTABLE))
+        );
+
+        // Private socket compatibility: absent Content-Type defaults to JSON.
+        assert_eq!(parse_content_type(&HeaderMap::new()), Ok(WireFormat::Json));
+        assert_eq!(
+            parse_content_type(&headers(&[("content-type", "application/protobuf")])),
+            Ok(WireFormat::Protobuf)
+        );
+        assert_eq!(
+            parse_content_type(&headers(&[(
+                "content-type",
+                "application/json; charset=\"UTF-8\""
+            )])),
+            Ok(WireFormat::Json)
+        );
+        for bad in [
+            vec![("content-type", "text/plain")],
+            vec![("content-type", "application/protobuf; charset=utf-8")],
+            vec![("content-type", "application/json; charset=latin1")],
+            vec![
+                ("content-type", "application/json"),
+                ("content-type", "application/json"),
+            ],
+            vec![
+                ("content-type", "application/json"),
+                ("content-type", "application/protobuf"),
+            ],
+        ] {
+            assert_eq!(
+                parse_content_type(&headers(&bad)),
+                Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE)),
+                "{bad:?}"
+            );
+        }
+        let mut bad_ct = HeaderMap::new();
+        bad_ct.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_bytes(b"application/\xff").unwrap(),
+        );
+        assert_eq!(
+            parse_content_type(&bad_ct),
+            Err(("unsupported_media_type", StatusCode::UNSUPPORTED_MEDIA_TYPE))
+        );
+    }
+
+    #[tokio::test]
+    async fn decode_body_and_encode_error_preserve_codecs_and_never_echo_input() {
+        #[derive(serde::Deserialize, Debug, PartialEq, Eq)]
+        struct Input {
+            command_key: String,
+        }
+
+        // Absent Content-Type decodes JSON cleanly.
+        let ok: Input = decode_body::<Input, common_pb::ErrorEnvelope, Input>(
+            &HeaderMap::new(),
+            br#"{"command_key":"k1"}"#,
+            |_| unreachable!(),
+        )
+        .unwrap();
+        assert_eq!(ok.command_key, "k1");
+
+        // Invalid JSON and invalid Protobuf both yield fixed 400 invalid_request without echoing input.
+        let canary = "SECRET_BODY_CANARY_12345";
+        let bad_json = format!(r#"{{"command_key":"{canary}""#);
+        let err = decode_body::<Input, common_pb::ErrorEnvelope, Input>(
+            &headers(&[("content-type", "application/json")]),
+            bad_json.as_bytes(),
+            |_| unreachable!(),
+        )
+        .unwrap_err();
+        assert_eq!(err, ("invalid_request", StatusCode::BAD_REQUEST));
+
+        let mut bad_proto = vec![0xff, 0xff];
+        bad_proto.extend_from_slice(canary.as_bytes());
+        let err = decode_body::<Input, common_pb::ErrorEnvelope, Input>(
+            &headers(&[("content-type", "application/protobuf")]),
+            &bad_proto,
+            |_| unreachable!(),
+        )
+        .unwrap_err();
+        assert_eq!(err, ("invalid_request", StatusCode::BAD_REQUEST));
+
+        for format in [WireFormat::Json, WireFormat::Protobuf] {
+            let resp = encode_error(
+                format,
+                err.1,
+                err.0,
+                "the request does not match the contract",
+            );
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(resp.headers()[header::CONTENT_TYPE], format.media_type());
+            assert_eq!(resp.headers()[header::CACHE_CONTROL], "no-store");
+            let bytes = resp.into_body().collect().await.unwrap().to_bytes();
+            assert!(!String::from_utf8_lossy(&bytes).contains(canary));
+        }
+
+        // 406 always encodes as JSON even when Protobuf is requested.
+        let not_acceptable = encode_error(
+            WireFormat::Protobuf,
+            StatusCode::NOT_ACCEPTABLE,
+            "not_acceptable",
+            "the requested response media type is not supported",
+        );
+        assert_eq!(not_acceptable.status(), StatusCode::NOT_ACCEPTABLE);
+        assert_eq!(
+            not_acceptable.headers()[header::CONTENT_TYPE],
+            MEDIA_TYPE_JSON
+        );
+        assert_eq!(not_acceptable.headers()[header::CACHE_CONTROL], "no-store");
     }
 }

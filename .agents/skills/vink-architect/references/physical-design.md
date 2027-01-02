@@ -184,6 +184,27 @@ Further judgment calls:
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of
   responsibilities, and `verify static repo` rejects any dependency of the read-lifecycle crate.
+- **Service HTTP negotiation and Unix sockets (`vink-app`, `vink-identity`, `vink-notifications`)** split
+  along two separate boundaries (#1496) without cross-service imports or HTTP frameworks in `packages/`:
+  1. Pure RFC 9110 §12.5.1 `Accept` (`qvalue`, specificity, wildcard exclusion) and strict `Content-Type`
+     parsing were demoted into dependency-free [`vink-http-negotiation`](../../../../packages/http-negotiation/src/lib.rs)
+     (`vink-app` behind feature `api`, `vink-identity`, `vink-notifications`), parameterized by each service's
+     default `WireFormat` and `MissingContentType` policy (`Reject` on App, `DefaultJson` on the two private
+     sockets). Codecs, body limits, `ErrorEnvelope` schemas, secret-redaction rules, `Vary: Accept` vs
+     `Cache-Control: no-store`, `Wired`/`WireBody` and Web Push Protobuf-only guards stay in each service's
+     `http/wire.rs`.
+  2. Pure-`std` Unix socket directory validation (`0o027`), live-vs-stale socket detection, `0o660` binding
+     and `(dev, ino)`-pinned removal were demoted into dependency-free
+     [`vink-unix-socket`](../../../../packages/unix-socket/src/lib.rs) for `vink-identity` and
+     `vink-notifications`. The HTTP/1.1 `serve` loop (`hyper`/`axum::Router`), `Peer` credential extraction,
+     `HEADER_TIMEOUT`, `SHUTDOWN_GRACE` and tracing stay in each service's `server.rs` so `packages/*`
+     remains free of HTTP frameworks (`checks.rs`); `vink-app`'s `push_authority` (binary framing, `0o700`/`0o600`)
+     and the three Unix-socket RPC clients stay with their owners. `verify static repo` enforces zero normal
+     dependencies on both new crates and blocks them from `vink-app-core`, `vink-worker` and browser WASM;
+     [`vink-notifications/src/lib.rs`](../../../../services/vink-notifications/src/lib.rs) adds an owner-local
+     `levels` test. Rejected: sharing `serve(axum::Router)` in `packages/` (violates the HTTP-framework ban on
+     shared packages), merging `push_authority` (different protocol and trust boundary), and coupling `vink-web`
+     or `vink-worker` to `vink-http-negotiation`.
 
 ## Report
 

@@ -4557,6 +4557,7 @@ dependencies = [
  "uuid",
  "vink-app-core",
  "vink-app-runtime",
+ "vink-http-negotiation",
  "vink-markdown-text",
  "vink-media",
  "vink-public-url",
@@ -4607,6 +4608,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "vink-http-negotiation"
+version = "0.1.0"
+dependencies = [
+ "proptest",
+]
+
+[[package]]
 name = "vink-identity"
 version = "0.1.0"
 dependencies = [
@@ -4642,7 +4650,9 @@ dependencies = [
  "tracing-subscriber",
  "unicode-normalization",
  "uuid",
+ "vink-http-negotiation",
  "vink-store-postgres",
+ "vink-unix-socket",
 ]
 
 [[package]]
@@ -4708,7 +4718,9 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "vink-http-negotiation",
  "vink-store-postgres",
+ "vink-unix-socket",
  "web-push-native",
  "webpki-roots",
 ]
@@ -4775,6 +4787,10 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
 ]
+
+[[package]]
+name = "vink-unix-socket"
+version = "0.1.0"
 
 [[package]]
 name = "vink-web"

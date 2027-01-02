@@ -38,11 +38,13 @@ pub enum UnitOwner {
     WebAuth,
     PublicUrl,
     ReadLifecycle,
+    HttpNegotiation,
+    UnixSocket,
     Admin,
     Media,
 }
 impl UnitOwner {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 20] = [
         Self::App,
         Self::Identity,
         Self::Store,
@@ -59,6 +61,8 @@ impl UnitOwner {
         Self::WebAuth,
         Self::PublicUrl,
         Self::ReadLifecycle,
+        Self::HttpNegotiation,
+        Self::UnixSocket,
         Self::Admin,
         Self::Media,
     ];
@@ -81,6 +85,8 @@ impl UnitOwner {
             Self::WebAuth => "web-auth",
             Self::PublicUrl => "public-url",
             Self::ReadLifecycle => "read-lifecycle",
+            Self::HttpNegotiation => "http-negotiation",
+            Self::UnixSocket => "unix-socket",
             Self::Admin => "admin",
             Self::Media => "media",
         }
@@ -122,6 +128,8 @@ impl UnitOwner {
             Self::WebAuth => "vink-web-auth",
             Self::PublicUrl => "vink-public-url",
             Self::ReadLifecycle => "vink-read-lifecycle",
+            Self::HttpNegotiation => "vink-http-negotiation",
+            Self::UnixSocket => "vink-unix-socket",
             Self::Admin => "vink-admin-web",
             Self::Media => "vink-media",
         }

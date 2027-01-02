@@ -151,6 +151,27 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
                 "all",
             ],
         ),
+        // #1496: shared pure HTTP content negotiation and Unix socket binding stay dependency-free.
+        (
+            "Http negotiation",
+            &[
+                "-p",
+                "vink-http-negotiation",
+                "--all-features",
+                "--target",
+                "all",
+            ],
+        ),
+        (
+            "Unix socket",
+            &[
+                "-p",
+                "vink-unix-socket",
+                "--all-features",
+                "--target",
+                "all",
+            ],
+        ),
         (
             "API only",
             &[
@@ -223,6 +244,15 @@ fn check_graphs(root: &Path, include_test_consumers: bool) -> Result<(), String>
         if label == "Read lifecycle" {
             read_lifecycle_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
+        if label == "Http negotiation" {
+            dependency_free_graph(
+                "vink-http-negotiation",
+                &String::from_utf8_lossy(&output.stdout),
+            )?;
+        }
+        if label == "Unix socket" {
+            dependency_free_graph("vink-unix-socket", &String::from_utf8_lossy(&output.stdout))?;
+        }
         if label == "Media" {
             media_graph(&String::from_utf8_lossy(&output.stdout))?;
         }
@@ -277,6 +307,8 @@ fn service_graph(label: &str, tree: &str) -> Result<(), String> {
             "leptos" | "leptos_axum" | "vink-web" => label != "App default",
             "axum" | "tower-http" => matches!(label, "Worker" | "App core"),
             "hyper" | "prost" => label == "App core",
+            "vink-http-negotiation" => matches!(label, "Worker" | "App core"),
+            "vink-unix-socket" => !matches!(label, "Identity" | "Notifications"),
             // Only the API host stores uploads (#1215). The Worker reads and deletes files (#1217),
             // so it takes `vink-media` without its codecs.
             "vink-media" => matches!(label, "App core" | "Identity" | "Notifications"),
@@ -338,12 +370,18 @@ fn web_auth_graph(tree: &str) -> Result<(), String> {
 /// Product and Staff share only which answer may commit. The owner may not reach a renderer,
 /// DOM binding, transport, DTO crate or either app's policy, so its normal graph is the root alone.
 fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
+    dependency_free_graph("vink-read-lifecycle", tree)
+}
+
+/// Shared pure infrastructure crates (`vink-read-lifecycle`, `vink-http-negotiation`,
+/// `vink-unix-socket`) must have no normal dependencies at all on their resolved Cargo graph.
+fn dependency_free_graph(expected_root: &str, tree: &str) -> Result<(), String> {
     let mut root = false;
     for line in tree.lines().filter(|line| !line.trim().is_empty()) {
         match line.split_whitespace().next() {
-            Some("vink-read-lifecycle") => root = true,
+            Some(package) if package == expected_root => root = true,
             Some(package) => {
-                return Err(format!("vink-read-lifecycle graph contains {package}"));
+                return Err(format!("{expected_root} graph contains {package}"));
             }
             None => {}
         }
@@ -351,7 +389,7 @@ fn read_lifecycle_graph(tree: &str) -> Result<(), String> {
     if root {
         Ok(())
     } else {
-        Err("vink-read-lifecycle graph has no root".into())
+        Err(format!("{expected_root} graph has no root"))
     }
 }
 
@@ -470,7 +508,10 @@ fn browser_graph(root: &Path, label: &str, tree: &str) -> Result<(), String> {
             .and_then(|(_, rest)| rest.split_once(')'))
             .and_then(|(path, _)| Path::new(path).strip_prefix(root).ok());
         let service = owner.is_some_and(|p| p.starts_with("services"))
-            || matches!(package, "axum" | "axum-core" | "sqlx")
+            || matches!(
+                package,
+                "axum" | "axum-core" | "sqlx" | "vink-http-negotiation" | "vink-unix-socket"
+            )
             || package.starts_with("sqlx-");
         let proto_tooling = matches!(
             package,
@@ -579,6 +620,21 @@ mod tests {
         assert!(service_graph("API only", "vink-app\nvink-app-core\naxum").is_ok());
         assert!(service_graph("API only", "vink-app\nvink-media\nlibwebp-sys").is_ok());
         assert!(service_graph("Worker", "vink-worker\nvink-media").is_ok());
+        assert!(service_graph("API only", "vink-app\nvink-http-negotiation").is_ok());
+        assert!(
+            service_graph(
+                "Identity",
+                "vink-identity\nvink-http-negotiation\nvink-unix-socket"
+            )
+            .is_ok()
+        );
+        assert!(
+            service_graph(
+                "Notifications",
+                "vink-notifications\nvink-http-negotiation\nvink-unix-socket"
+            )
+            .is_ok()
+        );
         for (owner, dependency) in [
             ("Worker", "vink-app"),
             ("API only", "vink-worker"),
@@ -589,6 +645,12 @@ mod tests {
             ("App core", "prost"),
             ("App core", "hyper"),
             ("App core", "vink-identity"),
+            ("App core", "vink-http-negotiation"),
+            ("Worker", "vink-http-negotiation"),
+            ("API only", "vink-unix-socket"),
+            ("App default", "vink-unix-socket"),
+            ("App core", "vink-unix-socket"),
+            ("Worker", "vink-unix-socket"),
             ("Identity", "vink-app-core"),
             ("Notifications", "vink-app-core"),
             ("App core", "vink-media"),
@@ -654,6 +716,44 @@ mod tests {
             );
         }
         assert!(read_lifecycle_graph("").is_err());
+    }
+
+    #[test]
+    fn http_negotiation_and_unix_socket_reject_any_dependency() {
+        for (pkg, bad_deps) in [
+            (
+                "vink-http-negotiation",
+                &[
+                    "axum v0.8",
+                    "http v1.3",
+                    "prost v0.14",
+                    "serde v1.0",
+                    "vink-app v0.1",
+                    "vink-identity v0.1",
+                ][..],
+            ),
+            (
+                "vink-unix-socket",
+                &[
+                    "axum v0.8",
+                    "hyper v1.13",
+                    "tokio v1.54",
+                    "tracing v0.1",
+                    "vink-identity v0.1",
+                    "vink-notifications v0.1",
+                ][..],
+            ),
+        ] {
+            let lawful = format!("{pkg} v0.1.0 (/w/packages/{pkg})");
+            assert!(dependency_free_graph(pkg, &lawful).is_ok());
+            assert!(dependency_free_graph(pkg, "").is_err());
+            for dep in bad_deps {
+                assert!(
+                    dependency_free_graph(pkg, &format!("{lawful}\n{dep}")).is_err(),
+                    "{pkg} should reject {dep}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -761,6 +861,8 @@ mod tests {
                 "unknown v0.1 (/work/services/added)",
                 "axum v0.8",
                 "sqlx-core v0.9",
+                "vink-http-negotiation v0.1",
+                "vink-unix-socket v0.1",
                 "prost-build v0.14",
                 "protox v0.10",
                 "tonic v0.14",
