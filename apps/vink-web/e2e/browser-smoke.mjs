@@ -587,7 +587,7 @@ async function bottomNavigationRegression(page) {
   try {
     await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-ui-nav-item__label').style.paddingTop = '18px'`);
     const badNav = await page.eval(buildNavInspectionScript('.vk-ui-bottom-nav'));
-    const badNavEval = evaluateNavAlignment(badNav.items, { tolerancePx: 1 });
+    const badNavEval = evaluateNavAlignment(badNav.items, { tolerancePx: 1, expectedCount: publicBottomRoutes.length });
     check(!badNavEval.ok && badNavEval.reasons.some(r => r.includes('firstLineY')), 'negative control: browser oracle rejects misaligned nav first line');
     await page.eval(`(() => {
       const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
