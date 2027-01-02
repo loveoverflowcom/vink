@@ -141,7 +141,13 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
                 .pen_name
                 .len()
                 .saturating_add(author.handle.len())
-                .saturating_add(author.href.len()),
+                .saturating_add(author.href.len())
+                .saturating_add(author.avatar.as_ref().map_or(0, |avatar| {
+                    72usize
+                        .saturating_add(avatar.id.len())
+                        .saturating_add(avatar.url_128.len())
+                        .saturating_add(avatar.url_256.len())
+                })),
             AuthorProjection::Deleted { label } | AuthorProjection::Unavailable { label, .. } => {
                 label.len()
             }
@@ -156,12 +162,17 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
             .saturating_add(t.slug.len())
     }
     fn tag_dto_bytes(t: &TagDto) -> usize {
-        let succ = t.successor.as_ref().map_or(0, |s| {
-            48usize
-                .saturating_add(s.tag_id.len())
-                .saturating_add(s.label.len())
-                .saturating_add(s.slug.len())
-        });
+        let refs = t
+            .successor
+            .iter()
+            .chain(&t.parent)
+            .fold(0usize, |bytes, s| {
+                bytes
+                    .saturating_add(48)
+                    .saturating_add(s.tag_id.len())
+                    .saturating_add(s.label.len())
+                    .saturating_add(s.slug.len())
+            });
         128usize
             .saturating_add(t.tag_id.len())
             .saturating_add(t.facet.len())
@@ -169,7 +180,7 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
             .saturating_add(t.slug.len())
             .saturating_add(opt_str_len(&t.description))
             .saturating_add(t.status.len())
-            .saturating_add(succ)
+            .saturating_add(refs)
     }
 
     match snapshot {
@@ -194,7 +205,15 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
                     .saturating_add(card.author.as_ref().map_or(0, author_bytes))
                     .saturating_add(card.published_at.len())
                     .saturating_add(opt_str_len(&card.first_published_at));
-                for tag in &card.tags {
+                if let Some(stats) = &card.stats {
+                    bytes = bytes.saturating_add(32);
+                    if let Some(views) = &stats.views {
+                        bytes = bytes
+                            .saturating_add(32)
+                            .saturating_add(opt_str_len(&views.counted_since));
+                    }
+                }
+                for tag in card.tags.iter().chain(&card.child_tags) {
                     bytes = bytes.saturating_add(public_tag_bytes(tag));
                 }
             }
@@ -211,9 +230,10 @@ pub fn snapshot_weight_bytes(snapshot: &Snapshot) -> usize {
             for link in &pub_.images {
                 bytes = bytes
                     .saturating_add(128)
-                    .saturating_add(link.asset_id.len());
+                    .saturating_add(link.asset_id.len())
+                    .saturating_add(link.image.as_ref().map_or(0, |image| image.mime.len()));
             }
-            for tag in &pub_.tags {
+            for tag in pub_.tags.iter().chain(&pub_.child_tags) {
                 bytes = bytes.saturating_add(public_tag_bytes(tag));
             }
             // One String plus allocator header; format is an inline enum, covered by the base.
@@ -307,5 +327,30 @@ mod tests {
         assert!(!control_snap.valid_for(&PublicKey::Reader("w2".into())));
         assert_eq!(snapshot_reader(&control_snap), Some(control));
         assert_eq!(snapshot_weight_bytes(&control_snap), 0);
+    }
+
+    #[test]
+    fn child_tag_bytes_count_towards_retention_on_both_endpoints() {
+        let tag = PublicTagDto {
+            tag_id: "id".into(),
+            facet: "theme".into(),
+            slug: "tho".into(),
+            label: "ơ".repeat(512 * 1024),
+        };
+        let mut work = card("w1");
+        work.child_tags.push(tag.clone());
+        let mut body = publication("w1", "x");
+        body.child_tags.push(tag);
+        let list = WorkList {
+            works: vec![work],
+            filters: WorkFilters {
+                q: None,
+                tags: vec![],
+            },
+            next_cursor: None,
+        };
+        for snapshot in [Snapshot::Works(list), Snapshot::Publication(body)] {
+            assert!(snapshot_weight_bytes(&snapshot) > READ_CACHE_BUDGET.max_entry_bytes.unwrap());
+        }
     }
 }
