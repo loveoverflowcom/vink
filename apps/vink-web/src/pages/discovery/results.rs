@@ -297,8 +297,20 @@ fn PublicResults(
         Signal::from(displayed)
     };
     let checking = live.refreshing;
-    let rebuilding = RwSignal::new(false);
-    let refreshing = Signal::derive(move || checking.get() || rebuilding.get());
+    #[cfg(feature = "browser")]
+    let paging =
+        RwSignal::new(data.with_untracked(|list| {
+            super::paging::PublicPaging::start(context.query.clone(), list)
+        }));
+    #[cfg(feature = "browser")]
+    let (refreshing, appending) = (
+        Signal::derive(move || {
+            checking.get() || paging.with(super::paging::PublicPaging::rebuilding)
+        }),
+        Signal::derive(move || paging.with(super::paging::PublicPaging::appending)),
+    );
+    #[cfg(not(feature = "browser"))]
+    let (refreshing, appending) = (checking, Signal::stored(false));
     let cached_unverified = live.cached_unverified;
     let failed = live.failed;
     let rejected = live.rejected;
@@ -349,10 +361,7 @@ fn PublicResults(
         };
         let component_owner = Owner::current();
         let query = context.query.clone();
-        let paging =
-            RwSignal::new(data.with_untracked(|list| PublicPaging::start(query.clone(), list)));
         let fence = public_reads::page_fence();
-        let replay = crate::read_events::ProjectionFlight::new();
         let mounted = component_owner.clone();
         if !combined {
             // The head may be byte-identical even when a work on page 3 was
@@ -369,7 +378,8 @@ fn PublicResults(
                     )
                 },
                 move |(pending, list, failure, gone, invalid, epoch), previous, _| {
-                    replay.invalidate();
+                    // A failed refresh may be delivered without a separate pending tick.
+                    paging.update(PublicPaging::invalidate);
                     let resets_pages = previous.is_some_and(|old| epoch.resets_pages(old.5));
                     let epoch_changed = previous.is_some_and(|old| old.5 != *epoch);
                     let depth = appended.with_untracked(|state| state.pages.len());
@@ -402,14 +412,8 @@ fn PublicResults(
                             appended.set(AppendedWorks::default());
                             displayed.set(list.clone());
                             paging.set(fresh);
-                            rebuilding.set(false);
                         }
-                        LiveStep::PauseForPending => {
-                            paging.update(PublicPaging::invalidate);
-                            appended.update(|state| state.appending = false);
-                            rebuilding.set(false);
-                        }
-                        LiveStep::KeepOnFailure => (),
+                        LiveStep::PauseForPending | LiveStep::KeepOnFailure => (),
                         LiveStep::CommitHead => {
                             crate::pages::list_position::preserve(
                                 "#public-results .vk-public-row",
@@ -418,22 +422,28 @@ fn PublicResults(
                             paging.set(fresh);
                             appended.set(AppendedWorks::default());
                             displayed.set(list.clone());
-                            rebuilding.set(false);
                         }
                         LiveStep::RebuildTail { depth } => {
-                            rebuilding.set(true);
-                            let Some(flight) = replay.begin(false) else {
+                            let Some(owner) = mounted.as_ref() else {
                                 return;
                             };
-                            let mut session =
-                                RebuildSession::start(query.clone(), list.clone(), depth);
+                            let Some(flight) =
+                                paging.try_update(PublicPaging::begin_rebuild).flatten()
+                            else {
+                                return;
+                            };
+                            let mut session = RebuildSession::start(fresh, list.clone(), depth);
                             let epoch = *epoch;
                             let task = async move {
                                 while let Some(step) = session.next_step() {
                                     let result = public_reads::continuation(&step.query).await;
-                                    if !replay.accepts(&flight)
-                                        || checking.try_get_untracked() != Some(false)
-                                        || fence.try_get_untracked() != Some(epoch)
+                                    if paging.try_update(|state| {
+                                        state.accept_response(
+                                            &flight,
+                                            checking.try_get_untracked() != Some(false),
+                                            fence.try_get_untracked() == Some(epoch),
+                                        )
+                                    }) != Some(true)
                                     {
                                         return;
                                     }
@@ -446,17 +456,11 @@ fn PublicResults(
                                     "#public-results .vk-public-row",
                                     "community-stream",
                                 );
-                                replay.finish(flight);
                                 paging.set(fresh);
                                 appended.set(tail);
                                 displayed.set(list);
-                                rebuilding.set(false);
                             };
-                            if let Some(owner) = mounted.as_ref() {
-                                owner.with(|| {
-                                    leptos::task::spawn_local_scoped_with_cancellation(task)
-                                });
-                            }
+                            owner.with(|| leptos::task::spawn_local_scoped_with_cancellation(task));
                         }
                     }
                 },
@@ -468,18 +472,17 @@ fn PublicResults(
             if is_refreshing {
                 return true;
             }
+            let Some(owner) = component_owner.as_ref() else {
+                return false;
+            };
             let start = data.with_untracked(|head_list| {
-                let mut draft_tail = appended.get_untracked();
-                let mut decision = AppendStart::NativeLink;
-                paging.update_untracked(|state| {
-                    decision =
-                        state.begin_append(combined, is_refreshing, head_list, &mut draft_tail);
-                });
-                if matches!(decision, AppendStart::Fetch(_)) {
-                    appended.set(draft_tail);
-                }
-                decision
+                paging.try_update(|state| {
+                    state.begin_append(combined, is_refreshing, head_list, &mut appended.write())
+                })
             });
+            let Some(start) = start else {
+                return false;
+            };
             let AppendStart::Fetch(fetch) = start else {
                 return matches!(start, AppendStart::Swallow);
             };
@@ -493,29 +496,25 @@ fn PublicResults(
                 let outcome = public_reads::continuation(&next_query).await;
                 let head_checking = checking.try_get_untracked() != Some(false);
                 let epoch_unchanged = fence.try_get_untracked() == Some(epoch);
-                if head_checking
-                    || !epoch_unchanged
-                    || paging.try_with_untracked(|state| state.accepts(&ticket)) != Some(true)
-                {
-                    return;
-                }
                 let focus_on_next = document()
                     .active_element()
                     .is_some_and(|el| el.id() == "public-next");
-                let mut settled = AppendOutcome::Discarded;
-                paging.update_untracked(|state| {
-                    appended.update(|tail| {
-                        settled = state.finish_append(
-                            &ticket,
-                            cursor,
-                            outcome,
-                            tail,
-                            head_checking,
-                            epoch_unchanged,
-                            focus_on_next,
-                        );
-                    });
-                });
+                let settled = paging
+                    .try_update(|state| {
+                        appended.try_update(|tail| {
+                            state.finish_append(
+                                &ticket,
+                                cursor,
+                                outcome,
+                                tail,
+                                head_checking,
+                                epoch_unchanged,
+                                focus_on_next,
+                            )
+                        })
+                    })
+                    .flatten()
+                    .unwrap_or(AppendOutcome::Discarded);
                 match settled {
                     AppendOutcome::Applied {
                         focus_row: Some(id),
@@ -531,11 +530,7 @@ fn PublicResults(
                     _ => (),
                 }
             };
-            if let Some(owner) = component_owner.clone() {
-                owner.with(|| leptos::task::spawn_local_scoped_with_cancellation(run_append));
-            } else {
-                leptos::task::spawn_local(run_append);
-            }
+            owner.with(|| leptos::task::spawn_local_scoped_with_cancellation(run_append));
             true
         }
     });
@@ -561,7 +556,7 @@ fn PublicResults(
             let live = live.clone();
             view! {
                 <div id="public-collection"
-                    aria-busy=move || (refreshing.get() || appended.with(|state| state.appending)).to_string()
+                    aria-busy=move || (refreshing.get() || appending.get()).to_string()
                     data-refreshing=move || refreshing.get().to_string()>
                     <Show when=move || combined && !plain_group_empty()>{work_group_heading()}</Show>
                     <crate::ui::RefreshProgress active=refreshing />
@@ -692,7 +687,7 @@ fn PublicResults(
                                         <Show when=move || show_next_link.get()>
                                             <div data-nosnippet="" class="flex flex-wrap items-center gap-vk-3">
                                                 <a id="public-next" class="vk-ui-link"
-                                                    aria-disabled=move || (refreshing.get() || appended.with(|state| state.appending)).then_some("true")
+                                                    aria-disabled=move || (refreshing.get() || appending.get()).then_some("true")
                                                     href={
                                                         let next_context = next_context.clone();
                                                         move || {
@@ -719,7 +714,7 @@ fn PublicResults(
                                                         "Tải thêm tác phẩm"
                                                     })}
                                                 </a>
-                                                <Show when=move || appended.with(|state| state.appending)>
+                                                <Show when=move || appending.get()>
                                                     <crate::ui::PendingRead label="Đang tải thêm tác phẩm…" />
                                                 </Show>
                                             </div>

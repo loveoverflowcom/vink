@@ -28,7 +28,6 @@ pub(super) struct AppendedWorkPage {
 pub(super) struct AppendedWorks {
     pub pages: Vec<AppendedWorkPage>,
     pub next_cursor: Option<Option<String>>,
-    pub appending: bool,
     pub append_error: Option<LoadError>,
 }
 
@@ -224,7 +223,32 @@ impl PublicPaging {
         self.owner.invalidate();
     }
 
-    pub(super) fn accepts(&self, ticket: &ReadTicket<ExploreQuery>) -> bool {
+    // The mounted list has exactly one flight. Its ticket also owns the busy
+    // state, including when a head update supersedes an unfinished append.
+    pub(super) fn appending(&self) -> bool {
+        self.owner.in_flight_intent() == Some(Intent::Append)
+    }
+
+    pub(super) fn rebuilding(&self) -> bool {
+        self.owner.in_flight_intent() == Some(Intent::Refresh)
+    }
+
+    pub(super) fn begin_rebuild(&mut self) -> Option<ReadTicket<ExploreQuery>> {
+        self.owner.begin(Intent::Refresh, None)
+    }
+
+    // Finish only our own stale flight. An old answer for the same cursor
+    // cannot unlock a newer request, even if the live effect has not run yet.
+    pub(super) fn accept_response(
+        &mut self,
+        ticket: &ReadTicket<ExploreQuery>,
+        head_checking: bool,
+        epoch_unchanged: bool,
+    ) -> bool {
+        if head_checking || !epoch_unchanged {
+            self.owner.finish(ticket);
+            return false;
+        }
         self.owner.accepts(ticket)
     }
 
@@ -260,7 +284,6 @@ impl PublicPaging {
         let Some(ticket) = self.owner.begin(Intent::Append, Some(cursor.clone())) else {
             return AppendStart::Swallow;
         };
-        appended.appending = true;
         appended.append_error = None;
         let mut next_query = ticket.scope.clone();
         next_query.cursor = Some(cursor.clone());
@@ -282,10 +305,9 @@ impl PublicPaging {
         epoch_unchanged: bool,
         focus_on_next: bool,
     ) -> AppendOutcome {
-        if head_checking || !epoch_unchanged || !self.owner.accepts(ticket) {
+        if !self.accept_response(ticket, head_checking, epoch_unchanged) {
             return AppendOutcome::Discarded;
         }
-        appended.appending = false;
         let result = match outcome {
             Ok(page) => {
                 let first_new_id = page.works.first().map(|work| work.work_id.clone());
@@ -346,8 +368,7 @@ pub(super) struct RebuildSession {
 
 #[cfg(any(feature = "browser", test))]
 impl RebuildSession {
-    pub(super) fn start(query: ExploreQuery, head: WorkList, depth: usize) -> Self {
-        let paging = PublicPaging::start(query, &head);
+    pub(super) fn start(paging: PublicPaging, head: WorkList, depth: usize) -> Self {
         Self {
             head,
             paging,
@@ -467,7 +488,6 @@ mod tests {
                 works: vec![card("w5"), card("w6")],
             }],
             next_cursor: Some(Some("c3".into())),
-            appending: false,
             append_error: None,
         };
         let ctx = ExploreContext {
@@ -583,7 +603,7 @@ mod tests {
             cursor,
         } = *fetch;
         assert_eq!(next_query.cursor.as_deref(), Some("c2"));
-        assert!(appended.appending);
+        assert!(paging.appending());
         // Duplicate click while in flight is swallowed.
         assert_eq!(
             paging.begin_append(false, false, &head, &mut appended),
@@ -603,7 +623,7 @@ mod tests {
                 focus_restart: false
             }
         );
-        assert!(!appended.appending);
+        assert!(!paging.appending());
         assert!(show_next(&head, &appended, false));
         assert_eq!(appended.append_error, Some(LoadError::Unavailable));
 
@@ -652,9 +672,9 @@ mod tests {
             panic!("expected fetch");
         };
         let AppendFetch { ticket, cursor, .. } = *fetch;
-        assert!(paging.accepts(&ticket));
+        assert!(paging.owner.accepts(&ticket));
         paging.invalidate();
-        assert!(!paging.accepts(&ticket));
+        assert!(!paging.owner.accepts(&ticket));
         assert_eq!(
             paging.finish_append(
                 &ticket,
@@ -669,39 +689,54 @@ mod tests {
         );
         assert!(appended.pages.is_empty());
 
-        // Negative control 2: epoch change or active head checking discards late response.
-        appended = AppendedWorks::default();
+        // A rejected answer must release the cursor even before the live effect runs.
+        for (checking, unchanged) in [(true, true), (false, false)] {
+            let AppendStart::Fetch(old) = paging.begin_append(false, false, &head, &mut appended)
+            else {
+                panic!("fenced append blocked retry");
+            };
+            assert_eq!(
+                paging.finish_append(
+                    &old.ticket,
+                    old.cursor.clone(),
+                    Ok(page(&["w3"], None)),
+                    &mut appended,
+                    checking,
+                    unchanged,
+                    true
+                ),
+                AppendOutcome::Discarded
+            );
+            assert!(!paging.appending());
+            assert!(!paging.owner.accepts(&old.ticket));
+            assert!(appended.pages.is_empty());
+            let AppendStart::Fetch(new) = paging.begin_append(false, false, &head, &mut appended)
+            else {
+                panic!("expected retry");
+            };
+            // A duplicate late answer must not release the retry for the same cursor.
+            assert_eq!(
+                paging.finish_append(
+                    &old.ticket,
+                    old.cursor,
+                    Ok(page(&["w3"], None)),
+                    &mut appended,
+                    false,
+                    true,
+                    true
+                ),
+                AppendOutcome::Discarded
+            );
+            assert!(paging.appending() && paging.owner.accepts(&new.ticket));
+            paging.invalidate();
+        }
+
+        // An overlapping work ID rejects the page and asks for restart.
         let AppendStart::Fetch(fetch) = paging.begin_append(false, false, &head, &mut appended)
         else {
             panic!("expected fetch");
         };
         let AppendFetch { ticket, cursor, .. } = *fetch;
-        assert_eq!(
-            paging.finish_append(
-                &ticket,
-                cursor.clone(),
-                Ok(page(&["w3"], None)),
-                &mut appended,
-                true,
-                true,
-                true
-            ),
-            AppendOutcome::Discarded
-        );
-        assert_eq!(
-            paging.finish_append(
-                &ticket,
-                cursor.clone(),
-                Ok(page(&["w3"], None)),
-                &mut appended,
-                false,
-                false,
-                true
-            ),
-            AppendOutcome::Discarded
-        );
-
-        // Negative control 3: overlapping work ID ("w1" already on page 1) rejects page and asks for restart.
         assert_eq!(
             paging.finish_append(
                 &ticket,
@@ -745,6 +780,39 @@ mod tests {
     }
 
     #[test]
+    fn rebuild_and_append_release_only_their_own_flight_on_refresh_or_fence_change() {
+        let head = page(&["w1"], Some("c2"));
+        let mut paging = PublicPaging::start(query("mua"), &head);
+        let mut tail = AppendedWorks::default();
+        let AppendStart::Fetch(append) = paging.begin_append(false, false, &head, &mut tail) else {
+            panic!("expected append");
+        };
+        let first = paging.begin_rebuild().unwrap();
+        assert!(paging.rebuilding() && !paging.appending());
+        assert!(paging.begin_rebuild().is_none());
+        assert!(!paging.accept_response(&append.ticket, false, false));
+        assert!(paging.accept_response(&first, false, true));
+        assert!(!paging.accept_response(&first, true, true));
+        assert!(!paging.rebuilding());
+
+        let second = paging.begin_rebuild().unwrap();
+        assert!(!paging.accept_response(&first, false, true));
+        assert!(paging.rebuilding());
+        assert!(!paging.accept_response(&second, false, false));
+        assert!(!paging.rebuilding());
+
+        // A failed live head can skip the intermediate pending state.
+        let third = paging.begin_rebuild().unwrap();
+        paging.invalidate();
+        assert!(!paging.rebuilding());
+        assert!(!paging.accept_response(&third, false, true));
+        assert!(matches!(
+            paging.begin_append(false, false, &head, &mut tail),
+            AppendStart::Fetch(_)
+        ));
+    }
+
+    #[test]
     fn rebuild_session_replays_exact_depth_stops_on_error_and_redacts_both_head_and_tail() {
         let mut head = page(&["w1", "w2"], Some("c2"));
         let mut tail = AppendedWorks {
@@ -753,7 +821,6 @@ mod tests {
                 works: vec![card("w3")],
             }],
             next_cursor: Some(None),
-            appending: false,
             append_error: None,
         };
         redact_work_list(&mut head);
@@ -765,7 +832,11 @@ mod tests {
         );
 
         let fresh_head = page(&["w0", "w1"], Some("fresh-c2"));
-        let mut session = RebuildSession::start(query("mua"), fresh_head, 2);
+        let mut session = RebuildSession::start(
+            PublicPaging::start(query("mua"), &fresh_head),
+            fresh_head,
+            2,
+        );
         let step1 = session.next_step().unwrap();
         assert_eq!(step1.cursor, "fresh-c2");
         assert!(session.apply_step(

@@ -179,7 +179,6 @@ const AROUND_DISCOVERY: &[(&str, &[&str])] = &[
             "crate::freshness",
             "crate::public_list",
             "crate::public_reads",
-            "crate::read_events",
             "crate::routes",
             "crate::ui",
             "discovery/filters",
