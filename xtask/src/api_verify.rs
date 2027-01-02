@@ -120,7 +120,7 @@ impl ApiDomain {
                 (U::Identity, Some("http::tests::")),
                 (U::Notifications, None),
                 (U::Web, Some("contract::")),
-                (U::Web, Some("api::wire::")),
+                (U::Web, Some("public_transport::tests::")),
                 (U::Web, Some("notifications::")),
                 (U::Admin, None),
             ],
@@ -268,7 +268,7 @@ impl ApiDomain {
                 (U::Web, Some("contract::tests::saved_work_contract_")),
                 (U::Web, Some("contract::tests::handle_resolver_")),
                 (U::Web, Some("contract::tests::author_contract_")),
-                (U::Web, Some("api::wire::tests::")),
+                (U::Web, Some("contract::wire::tests::")),
             ],
         }
     }
@@ -2167,6 +2167,27 @@ mod tests {
         assert_eq!(ApiLiveScenario::All.expand(), ApiLiveScenario::CONCRETE);
         assert!(ApiLiveScenario::parse("").is_err());
         assert!(ApiLiveScenario::parse("chrome").is_err());
+    }
+
+    #[test]
+    fn web_contract_slices_cover_each_moved_test_once() {
+        let wire = "contract::wire::tests::typed_call_uses_catalog_generated_operation_metadata";
+        let refusal =
+            "public_transport::tests::classifies_public_read_error_matrix_without_parsing_messages";
+        for (domain, test) in [
+            (ApiDomain::All, wire),
+            (ApiDomain::All, refusal),
+            (ApiDomain::Social, wire),
+        ] {
+            let selected = domain
+                .contract_slices()
+                .iter()
+                .filter(|(owner, filter)| {
+                    *owner == UnitOwner::Web && filter.is_none_or(|f| test.contains(f))
+                })
+                .count();
+            assert_eq!(selected, 1, "{domain:?}: {test}");
+        }
     }
 
     #[test]

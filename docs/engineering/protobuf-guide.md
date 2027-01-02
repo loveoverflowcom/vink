@@ -58,7 +58,7 @@ Trên macOS phát triển, mọi lệnh `cargo` / `xtask` nặng cần đi qua l
    - Với GET/HEAD có cache: dùng `http::conditional::respond_negotiated(...)` cùng cặp converter JSON/Protobuf (đặt hậu tố `ETag` theo từng codec và trả `Vary: Accept`; kiểm quyền đọc **trước** `If-None-Match`).
    - Với POST/PUT/PATCH hoặc Private RPC Unix socket: giải mã theo `Content-Type` và thương lượng `Accept`, kiểm giới hạn byte và trả `415`/`406`/`413`/`422`/`400` chuẩn qua `ErrorEnvelope`.
 4. **Cài đặt phía Consumer (`vink-web` hoặc client RPC trong `vink-app`):**
-   - HTTP Web dùng `crate::api::wire::*`; RPC nội bộ mặc định `protobuf` trên Unix socket (`VINK_IDENTITY_RPC_CODEC=protobuf|json`, `VINK_NOTIFICATIONS_RPC_CODEC=protobuf|json`) và luôn kiểm peer UID (`SO_PEERCRED`) trước khi gửi thông tin xác thực hay payload.
+   - HTTP Web dùng `crate::contract::wire::*`; RPC nội bộ mặc định `protobuf` trên Unix socket (`VINK_IDENTITY_RPC_CODEC=protobuf|json`, `VINK_NOTIFICATIONS_RPC_CODEC=protobuf|json`) và luôn kiểm peer UID (`SO_PEERCRED`) trước khi gửi thông tin xác thực hay payload.
    - Bảo đảm không tự ý fallback im lặng khi ghi/commit không rõ trạng thái — giữ nguyên `operation_id` / `event_id` + `payload_digest` / `command_key` để đối soát idempotent.
 5. **Bổ sung fixture `.pb`, ca hồi quy và test:**
    - Sinh golden fixture `.pb` tương ứng với JSON fixture tại thư mục `fixtures/*.pb` của đúng provider và liệt kê đầy đủ trong `proto_fixtures` của `catalog.toml`.

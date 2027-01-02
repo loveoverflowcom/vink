@@ -5,7 +5,7 @@
 **Bốn chiều trạng thái (tách biệt độc lập):**
 - **Quyết định sản phẩm:** `OPEN` cho chính sách hiển thị dữ liệu cũ (`max_display_age = 15 phút` là giả định kỹ thuật v1, chưa chốt với chủ sản phẩm), `POLICY-02` (clearing khi logout/đổi tài khoản) và UX hết hạn; `VDR-PUBLIC-OFFLINE-AGE@r1` (cửa sổ 24 giờ cho persistence) hiện `current = none`, `head r1 PENDING` (chưa signoff); `PRODUCT_CONFIRMED` cho `O-17@r2` (trang thay thế khi rút bài sau kiểm duyệt; `head r3 PENDING`), `O-03@r2`, `USER-02@r1`, `USER-09@r1` và `PUB-07` (ẩn tác phẩm).
 - **Quyết định kiến trúc:** `DESIGN_PROPOSED` cho `READ-01-CHOICE-01..04@r1`, `READ-02-CHOICE-01..04@r1` (chỉ áp dụng ở Web pilot; không tự nâng lên `Accepted` khi test xanh) và `WEB-PERF-07 CHOICE-01 = B`; `VDR-PUBLIC-SNAPSHOT-STORAGE@r1` và `VDR-WEB-READ-LIFECYCLE@r1` hiện `PENDING`. Tương thích với cập nhật CHOICE-01 = A (adapter lỗi có kiểu theo `status + error.code + error.field`) và CHOICE-02 = A (tách `mark_stale` giữ backoff khỏi `mutation_confirmed` wake ngay).
-- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,read_cache,read_lifecycle,contract,api}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); [Reader CMP](#cmp-và-native) đã có lớp mạng, không lưu cache qua lần mở lại.
+- **Mức triển khai (`implementation level`):** `web` (`apps/vink-web/src/{freshness,public_reads,public_snapshot,public_transport,read_cache,read_lifecycle,contract}.rs`, `pages/{discovery,mod}.rs`): đã có `InMemoryCache::with_budget(READ_CACHE_BUDGET, snapshot_weight_bytes)` (`2 MiB` tổng / `1 MiB` mỗi entry proxy UTF-8 + cấu trúc) và adapter IndexedDB [`public_persistence.rs`](../../../apps/vink-web/src/public_persistence.rs) dưới gate tắt (`ENABLED = false`, `display policy = None`); [Reader CMP](#cmp-và-native) đã có lớp mạng, không lưu cache qua lần mở lại.
 - **Bằng chứng kiểm chứng (`verification evidence`):** các bảng ở mục [Bằng chứng](#bằng-chứng), [Lifecycle Web #202](#lifecycle-web-202) và [IndexedDB #203](#indexeddb-203) giữ nguyên SHA, target, môi trường và giới hạn lịch sử của từng lượt chạy; không gán `PASS` lịch sử cho `HEAD`.
 
 Mục tiêu: có snapshot được phép thì hiển thị ngay, làm mới phía sau, không xóa nội dung đang đọc
@@ -35,9 +35,9 @@ Giữ GET Reader khi người đọc kích hoạt liên kết. Ở bài ngắn, 
 
 | Representation / state | Owner và đường đi thật | Lifetime / boundary |
 | --- | --- | --- |
-| Public SSR | [`Resource` trong api.rs](../../../apps/vink-web/src/api.rs) → [`SharedPublicReads`](../../../apps/vink-web/src/server.rs) → [`PublicReadsAdapter`](../../../services/vink-app/src/http/ssr.rs) → App use case/PostgreSQL | Mỗi SSR request; chỉ public DTO qua hydration, không chuyển service/credential hoặc dùng tab cache trên server |
-| Works / typed Reader | [`PublicKey`, `Coordinator`](../../../apps/vink-web/src/public_reads.rs) → [`freshness::Store`](../../../apps/vink-web/src/freshness.rs) → transport HTTP; `Reader` luôn gọi `/reader` | Tab; flight/validation age/removal authority ở Store; `WaiterGuard` và keyed route cleanup giải phóng waiter; snapshot mới không bị seed cũ ghi đè |
-| Snapshot retention | [`SnapshotCache`](../../../apps/vink-web/src/read_cache.rs): `InMemoryCache` (ngân sách trọng số `READ_CACHE_BUDGET` ở `public_reads.rs`: trần `2 MiB` tổng / `1 MiB` mỗi entry proxy) hoặc `NoOpCache`; policy/GC ở `freshness::Store` | Optional retention khác active DTO/flight. Store giữ `max_entries = 16`, `retain_unobserved = 5 phút`; entry đang quan sát giữ active trong `Entry::data` (không đúp bản trong cache), entry vượt trần vẫn đọc/render đủ nhưng không retain; proxy UTF-8 + cấu trúc khác RSS/GPU; eviction không mang authority |
+| Public SSR | [`works_resource` và `reader_resource`](../../../apps/vink-web/src/public_reads.rs) → [`SharedPublicReads`](../../../apps/vink-web/src/server.rs) → [`PublicReadsAdapter`](../../../services/vink-app/src/http/ssr.rs) → App use case/PostgreSQL | Mỗi SSR request; chỉ public DTO qua hydration, không chuyển service/credential hoặc dùng tab cache trên server |
+| Works / typed Reader | [`browser`](../../../apps/vink-web/src/public_reads/browser.rs) ghép [`driver`](../../../apps/vink-web/src/public_reads/driver.rs) với [HTTP](../../../apps/vink-web/src/public_transport.rs) và [`Coordinator`](../../../apps/vink-web/src/public_reads/coordinator.rs) quản lý [`freshness::Store`](../../../apps/vink-web/src/freshness.rs); `Reader` luôn gọi `/reader` | Tab; flight/validation age/removal authority ở Store; `WaiterGuard` và keyed route cleanup giải phóng waiter; snapshot mới không bị seed cũ ghi đè |
+| Snapshot retention | [`SnapshotCache`](../../../apps/vink-web/src/read_cache.rs): `InMemoryCache` (ngân sách trọng số [`READ_CACHE_BUDGET`](../../../apps/vink-web/src/public_snapshot.rs): trần `2 MiB` tổng / `1 MiB` mỗi entry proxy) hoặc `NoOpCache`; policy/GC ở `freshness::Store` | Optional retention khác active DTO/flight. Store giữ `max_entries = 16`, `retain_unobserved = 5 phút`; entry đang quan sát giữ active trong `Entry::data` (không đúp bản trong cache), entry vượt trần vẫn đọc/render đủ nhưng không retain; proxy UTF-8 + cấu trúc khác RSS/GPU; eviction không mang authority |
 | Timer / lifecycle hints | `public_reads::browser` giữ một scheduler; [`read_events`](../../../apps/vink-web/src/read_events.rs) giữ bộ listeners chung và subscription của view | Public timer dừng khi tab ẩn; mounted no-store owners dùng `WakePolicy`, không timer riêng theo card; cleanup gỡ subscription của view, tab listener tồn tại theo tab |
 | Private reads / discussion | [`ReadOwner`](../../../packages/read-lifecycle/src/lib.rs) (dùng chung với Vink Admin, #933), [`PageChain`](../../../apps/vink-web/src/read_lifecycle.rs); public `ViewState` và scoped `OwnState` theo [discussion owner](../discussion/web-reads.md) | Browser private facts có session scope/generation, không SSR/public cache. Public/own/capability là reads có nghĩa riêng, không tính tất cả là duplicate |
 | Device snapshot | [`public_persistence`](../../../apps/vink-web/src/public_persistence.rs) → [`indexeddb.js`](../../../apps/vink-web/public-cache/indexeddb.js) dưới coordinator hiện hữu | Adapter đã có, `ENABLED=false`; 32 rows/4 MiB logical UTF-8, envelope ≤512 KiB, queue 8 pending + 1 executing. Không là giới hạn process RAM/GPU; không cold offline launch |
@@ -95,11 +95,11 @@ SSR (mỗi request)  Resource → SharedPublicReads in-process      không dùng
 Hydrate            Resource lấy dữ liệu hydration ─┐
 Điều hướng client  Resource → public_reads::load ──┤
                                                    ▼
-          public_reads (owner của tab, apps/vink-web/src/public_reads.rs)
+          public_reads::browser (owner của tab, apps/vink-web/src/public_reads/browser.rs)
             Coordinator + Store<PublicKey, Snapshot> ─ freshness.rs (policy, ticket, removal fence, GC; không I/O)
             1 timer · listener visibilitychange/focus/online/pageshow · waiter single-flight + WaiterGuard
                                                    ▼
-          api::http::public  fetch cache: no-cache (+ deadline 30 s) + classify_public_read_bytes (status + code + field)
+          public_reads::driver → public_transport::fetch_public  cache: no-cache (+ deadline 30 s) + classify_public_read_wire (status + code + field)
             → HTTP cache trình duyệt gửi If-None-Match (ETag READ-01) → 304 được merge thành 200
 ```
 
@@ -125,7 +125,7 @@ Không thêm thư viện mới ở lượt pilot; chỉ thêm `futures-channel 0
 | --- | --- |
 | **A — Query cache của app + HTTP cache trình duyệt** | **Chọn.** Trình duyệt giữ byte + ETag và tự gửi `If-None-Match`; app không đọc/giữ ETag. Request dùng `cache: "no-cache"`: nếu sau này server đổi header sang có `max-age`, trình duyệt vẫn phải hỏi lại origin trước khi dùng byte đã lưu, nên app không bao giờ ghi `validated_at` cho một bản trình duyệt tự trả từ cache. Không gắn timestamp lên URL; refresh thủ công cũng gửi validator. |
 | B — App tự quản validator | Không chọn: phải tự parse 304, đồng bộ data + tag, và tạo owner thứ hai cạnh HTTP cache. Chỉ mở khi A thiếu semantics. |
-| C — GET 200 không điều kiện | Đường lui: đổi `RequestCache::NoCache` thành `Reload` trong `api::http::public` (hoặc rút ETag phía server theo [READ-01](conditional-reads.md#rút-lại-theo-endpoint)); UI không đổi. |
+| C — GET 200 không điều kiện | Đường lui: đổi `RequestCache::NoCache` thành `Reload` trong `public_transport::fetch_public` (hoặc rút ETag phía server theo [READ-01](conditional-reads.md#rút-lại-theo-endpoint)); UI không đổi. |
 
 App không tự gửi validator, nên raw `304` không thể đến tay app. Nếu vẫn đến (proxy lạ, thay đổi
 sau này): **không** parse JSON rỗng; gửi đúng **một** request `cache: "reload"` không điều kiện;
@@ -214,7 +214,7 @@ Phân biệt rạch ròi bốn khái niệm dễ nhầm lẫn:
 | Endpoint / Owner | Phạm vi actor & cache HTTP (READ-01) | Con trỏ / Giới hạn dữ liệu | Cache client (READ-02) & Key | Vòng đời & Hủy / Rút |
 | --- | --- | --- | --- | --- |
 | `GET /api/v1/works` | Công khai (`no Actor`); `200`/`304`: `ETag` strong + `private, no-cache`; lỗi `422`/`503`: `no-store` | `DiscoveryCursor` v2 (33 B: `published_at + work_id + SearchScope` SHA-256), **không** là sync watermark; `limit` mặc định `12`, tối đa `24`; tối đa `4` tag lọc (`8` ref) | **Có (Web pilot):** `PublicKey::Works(q, canonical_tags, cursor)`, stale 120 s, `max_display_age` 15 m, soft cap 16 | Card của tác phẩm bị `invalidate_withdrawn` được cắt khỏi snapshot & `seed` cũ hơn mốc rút, rồi xác nhận lại với origin; `422 cursor` → `#restart-public`; `422 q/tag/limit/query` → báo lỗi field, dừng retry |
-| `GET /api/v1/works/{work_id}/publication` | Công khai (`no Actor`); `200`/`304`: `ETag` strong + `private, no-cache`; `404`/lỗi: `no-store` | Theo `work_id`, chỉ trỏ `revision_id` đang công khai hiện hành | API còn tồn tại; **không là endpoint của `PublicKey::Reader`** sau #202. `publication_resource` còn định nghĩa nhưng không có page caller tại lượt đối soát #233 | Không trả Hidden/ReviewWithdrawn. Không đồng nhất wire `Publication` với `ReaderResponse`; không dùng API này thay typed control read |
+| `GET /api/v1/works/{work_id}/publication` | Công khai (`no Actor`); `200`/`304`: `ETag` strong + `private, no-cache`; `404`/lỗi: `no-store` | Theo `work_id`, chỉ trỏ `revision_id` đang công khai hiện hành | API còn tồn tại; **không là endpoint của `PublicKey::Reader`** sau #202. `publication_resource` không có page caller tại #233 và đã gỡ ở #1494 | Không trả Hidden/ReviewWithdrawn. Không đồng nhất wire `Publication` với `ReaderResponse`; không dùng API này thay typed control read |
 | `GET /api/v1/works/{work_id}/reader` | Công khai (`no Actor`); khi công khai dùng `ETag` READ-01 (`private, no-cache`), khi `ReviewWithdrawn`/`Hidden` (`200`) hoặc `404`/`503` trả `no-store` | Read model đơn `ReaderResponse` (`published` / `review_withdrawn` / `hidden`) | Điều hướng và kiểm trang thay thế dùng ticket `PublicKey::Reader(work_id)`; kết quả công khai cập nhật cache READ-02, trạng thái ẩn/gỡ không cache | Ticket hiện hành mới được trả vào UI hoặc thu hồi snapshot; `ReviewWithdrawn`/`Hidden` hiện notice + bình luận đủ điều kiện (`noindex`, không title/body) |
 | `GET /api/v1/tags`, `/tags/suggestions`, `/tags/slugs/{slug}` | Công khai (`no Actor`); `Cache-Control: no-store`, chưa có `ETag` READ-01 | Bounded/top-K catalog: `MAX_LISTED_TAGS = 200` (+ `truncated`), `MAX_SUGGESTIONS = 10` | **Ngoài READ-02:** nạp theo lượt trang/gõ có debounce/hủy từ UI | Đổi/ngừng dùng thẻ phản ánh ngay ở lần gọi kế tiếp |
 | `GET /api/v1/works/{work_id}/discussion/public`, `.../roots/{root_id}/replies` | Công khai (`no Actor`); `Cache-Control: no-store`, chưa có `ETag` | `PageCursor` v1 (`created_at ASC, id ASC`, `CursorScope::Thread`), trang mặc định `20`, tối đa `50`, preview `3` reply | **Ngoài READ-02:** không đưa vào `freshness::Store` | `404`/`409` khi tác phẩm gỡ/ẩn hoặc sai phạm vi cursor |
@@ -249,7 +249,7 @@ hoặc quan sát). Truy vấn phía server cho một 304 không đổi so với 
 
 **Bằng chứng lịch sử từ base `origin/develop@afb4020` (18/11/2026).** Resource đang chờ mount và view đang quan sát có lifetime riêng. Hết cả hai owner, Store mới đưa snapshot vào admission. Rút bài chỉ sửa danh sách chứa card và giữ thứ tự eviction của các Reader khác. Gate thiết bị tắt bỏ qua bước dựng envelope. Với source hợp lệ 2 MiB, B giao đủ dữ liệu cho view, rồi refetch khi mở lại.
 
-Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHOICE-01 = B`** trên 21 case corpus `#229` + baseline `#234` ở build `release`/`wasm-release`. Lưu ý theo [`public_reads.rs`](../../../apps/vink-web/src/public_reads.rs#L78-L83): phép đo clone/heap của `#237` thuộc mô hình blocks/lines cũ; từ `#255`, document canonical giữ một chuỗi source UTF-8 duy nhất nên trọng số đếm byte nguyên văn mà không cộng allocation theo từng dòng.
+Bản sửa từ base `origin/develop@afb4020` đo và chọn **`WEB-PERF-07 CHOICE-01 = B`** trên 21 case corpus `#229` + baseline `#234` ở build `release`/`wasm-release`. Lưu ý theo [`public_snapshot.rs`](../../../apps/vink-web/src/public_snapshot.rs): phép đo clone/heap của `#237` thuộc mô hình blocks/lines cũ; từ `#255`, document canonical giữ một chuỗi source UTF-8 duy nhất nên trọng số đếm byte nguyên văn mà không cộng allocation theo từng dòng.
 
 1. **Product decision:** giữ nguyên `OPEN` cho chính sách hiển thị cũ `max_display_age = 15 phút`, `24 giờ` offline và UX dọn cache; `O-17@r2` và `O-03@r2` giữ `PRODUCT_CONFIRMED`.
 2. **Architecture decision:** `READ-01/02`, `DISC-WEB` và `WEB-PERF-07 CHOICE-01 = B` ở trạng thái **`DESIGN_PROPOSED`** (bài test xanh và PR không tự nâng lên `Accepted`). Không signoff `VDR-*`, không bật `public_persistence::ENABLED = false`, không đổi 15 phút/24 giờ.
@@ -319,7 +319,7 @@ chạy lại phải khởi tạo lại PostgreSQL tạm và chạy `migrate` + `
 
 ## Rút lại
 
-- Về GET 200 thường mà vẫn giữ SWR: `RequestCache::Reload` trong `api::http::public`.
+- Về GET 200 thường mà vẫn giữ SWR: `RequestCache::Reload` trong `public_transport::fetch_public`.
 - Giảm retention sau #202: dùng seam `NoOpCache` và giữ `Coordinator`/`freshness::Store`,
   typed `/reader`, ticket/removal fence cùng lifecycle. Đây là phương án rollback cần kiểm
   conformance và browser trên diff thực tế, không phải công tắc runtime đang có trên UI.
@@ -330,7 +330,7 @@ chạy lại phải khởi tạo lại PostgreSQL tạm và chạy `migrate` + `
 
 ## Chưa làm / rủi ro còn lại
 
-- Đã nối `invalidate_publication` / `invalidate_withdrawn` từ tác giả (`pages/publication.rs`) và áp dụng thu hồi trên đường đọc `/reader` (`public_reads::Coordinator::finish` khi `api::reader_resource` nhận `Control`/`404` cho `ReaderLoaded` trong `pages/mod.rs`). Product đã gỡ UI staff (#555). Chưa có caller `clear()` từ `session.rs`/`account`. Rủi ro còn lại là **tab khác hoặc thiết bị khác** chưa nhận push/broadcast liên tab ngay lúc rút bài (vẫn chờ revalidate hoặc lần mở tiếp theo).
+- Đã nối `invalidate_publication` / `invalidate_withdrawn` từ tác giả (`pages/publication.rs`) và áp dụng thu hồi trên đường đọc `/reader` (`public_reads::coordinator::Coordinator::finish` khi `public_reads::reader_resource` nhận `Control`/`404` cho `ReaderLoaded` trong `pages/mod.rs`). Product đã gỡ UI staff (#555). Chưa có caller `clear()` từ `session.rs`/`account`. Rủi ro còn lại là **tab khác hoặc thiết bị khác** chưa nhận push/broadcast liên tab ngay lúc rút bài (vẫn chờ revalidate hoặc lần mở tiếp theo).
 - Giá trị giả định `max_display_age = 15 phút` (và chính sách hiển thị stale khi lỗi tạm / offline lâu hơn) vẫn là mục **`OPEN`** chờ chủ sản phẩm chốt; `READ-01-CHOICE-*` và `READ-02-CHOICE-*` vẫn là `DESIGN_PROPOSED`.
 - IndexedDB đã có adapter và kiểm thử dưới gate **tắt** ([#203](#indexeddb-203)); offline
   full-text qua restart/App Shell/Service Worker chưa bật, thuộc #204. SQLite và Top 100 runtime vẫn **`NOT_IMPLEMENTED`**.
@@ -375,7 +375,7 @@ giữ nguyên SHA và phạm vi lần chạy, không bao phủ tự động các
 
 | Owner thật | Initial / refresh / append / restart | Fence và dữ liệu | Phạm vi tiếp theo |
 | --- | --- | --- | --- |
-| Discovery (`api::works_resource`, `DiscoveryScope`, `public_reads`) | SSR seed hoặc cache/network; refresh cùng URL page; next/restart bằng link GET có query | Key gồm representation + normalized q/tags/cursor; scope view keyed; Resource waiter hủy theo owner; Store ticket + typed 422 | Không chuyển infinite scroll; limit cố định hiện hành nằm trong endpoint |
+| Discovery (`public_reads::works_resource`, `DiscoveryScope`, `public_reads`) | SSR seed hoặc cache/network; refresh cùng URL page; next/restart bằng link GET có query | Key gồm representation + normalized q/tags/cursor; scope view keyed; Resource waiter hủy theo owner; Store ticket + typed 422 | Không chuyển infinite scroll; limit cố định hiện hành nằm trong endpoint |
 | Reader (`ReaderScope`, `ReaderLoaded`) | SSR in-process; browser cache-first `/reader`; refresh giữ bản đang đọc, apply rõ bằng nút | Keyed route owner; một validator cho Memory/NoOp; control no-store thay body; Published đổi chỉ báo bản mới | Không mở rộng cửa sổ 15 phút hoặc giữ full-text qua restart |
 | Public discussion (`ViewState`) | SSR public; lifecycle/manual refresh head; roots/replies continuation; refresh bỏ tail | `ReadOwner<Scope>`/`PageChain`, public epoch và mutation guard; stable composers, public DTO | Không cache discussion |
 | Own discussion (`OwnState`) | Browser only; head rồi lookup bounded; cursor riêng | Session scope + ticket; page accept trước cursor; lookup thắng listing; 401/403/404 bỏ private facts | Không authority từ public cache |
@@ -464,7 +464,10 @@ không có xác nhận lease thì bị bỏ. Đây là tín hiệu cho consumer 
 `Store::begin_restore/restore` dùng RequestId và hàng rào cùng owner hiện hữu: SSR seed, network
 completion, scope invalidation, remove/clear/release thắng restore cũ. Restore không đổi flight,
 retry/backoff hoặc gia hạn ngày xác nhận. Barrier storage làm rỗng RAM, giữ số observer và chặn SSR
-seed trước barrier; lifecycle resume/next load kiểm metadata để nhận ra broadcast bị mất. Không có
+seed trước barrier. Khi tiếp tục hoặc tải lại, tab kiểm metadata để nhận ra broadcast bị mất.
+Bộ đếm barrier của tab phân biệt kết quả kiểm lease đến muộn với lần thu hồi mới.
+Hai lần capture có thể khác sequence ngay cả khi cùng epoch. Tuổi snapshot được kiểm
+lại sau lần chờ storage cuối cùng. Không có
 cam kết rút chữ tức thì ở một tab đang bị suspend hoặc mất broadcast trước khi nó chạy lại/check.
 
 ### CHOICE-01 A — envelope đầy đủ cho từng query/page
