@@ -1159,6 +1159,11 @@
         "families": ".vk-mod-card .vk-mod-card__author .vk-mod-card__excerpt .vk-mod-card__meta .vk-mod-card__title .vk-mod-compact-only .vk-mod-end .vk-mod-list .vk-mod-pill"
       },
       {
+        "owner": "apps/vink-web/src/pages/sketch.rs",
+        "reason": "Trang đọc Nét giữ nhịp thơ, thụt treo và bố cục lời mời cuối bài (#1519).",
+        "families": ".vk-sketch .vk-sketch-ending .vk-sketch-line .vk-sketch-text"
+      },
+      {
         "owner": "apps/vink-web/src/pages/reader_images.rs",
         "reason": "Reader giữ kích thước từng ảnh và hiển thị trạng thái thử lại trong khung.",
         "families": ".vk-reader-picture .vk-reader-picture__frame .vk-reader-picture__error"
