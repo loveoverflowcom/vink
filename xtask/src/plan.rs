@@ -469,6 +469,7 @@ impl Scenario {
                 | Self::EvaluatorMessage
                 | Self::ModeratorReview
                 | Self::Reputation
+                | Self::Sketches
                 | Self::TaxonomyPlayground
         )
     }

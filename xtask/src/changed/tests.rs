@@ -1307,6 +1307,7 @@ fn every_hydrate_subset_preserves_fixtures_and_the_union_of_build_inputs() {
         "evaluator-message",
         "moderator-review",
         "reputation",
+        "sketches",
         "taxonomy-playground",
     ];
     for mask in 1..1 << names.len() {
