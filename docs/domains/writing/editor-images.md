@@ -24,7 +24,7 @@ album và nhập ảnh từ URL ngoài. Không mở quyền sử dụng lại �
 | Thành phần | Trách nhiệm |
 | --- | --- |
 | [CodeMirror](../../../apps/vink-web/editor/README.md) | Nhận thao tác ở mặt viết tài liệu, theo dõi vị trí, IME và hoàn tác. Worker trình duyệt chuẩn bị ảnh bằng Canvas khi có nhu cầu. |
-| [Leptos](../../../apps/vink-web/src/pages/desk.rs) | Giữ phiên, yêu cầu tải, ý định lưu và rời trang. Đối chiếu phản hồi đúng lượt, đúng tác giả và cùng lần mở bài. |
+| Leptos: [ảnh](../../../apps/vink-web/src/pages/desk/images.rs), [lưu](../../../apps/vink-web/src/pages/desk/saving.rs) | Giữ phiên, yêu cầu tải, ý định lưu và rời trang. Đối chiếu phản hồi đúng lượt, đúng tác giả và cùng lần mở bài. |
 | `vink-media` | Thư viện Rust trong workspace, gọi trực tiếp ở tiến trình sử dụng. Luật nhận tệp độc lập HTTP và SQLx. Module ảnh kiểm tra, chuẩn hóa và cung cấp dữ kiện. Adapter kho thực hiện I/O. |
 | [App](../../../services/vink-app/AGENTS.md) | Sở hữu API, chủ bài, hạn mức, schema PostgreSQL, migration, biên nhận, liên kết bản văn, quyền xem, kiểm duyệt và xuất bản. |
 | [Worker phía máy chủ](../../../services/vink-worker/src/main.rs) | Chạy đối soát và dọn tạm theo quy tắc của App, dùng kho qua giao diện media. |

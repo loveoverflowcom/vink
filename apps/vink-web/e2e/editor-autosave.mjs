@@ -348,3 +348,108 @@ async function firstSaveExit(page, {check, sleep}) {
     await wire.close();
   }
 }
+
+// Pending timers and live listeners of this document, counted by replacing the browser's own
+// functions before the app starts. Shorter timers belong to widgets, not to saving.
+const LEDGER = `(() => {
+  const timers = new Map(), live = new Map();
+  const { setTimeout: start, clearTimeout: stop } = window;
+  window.setTimeout = (run, ms = 0, ...args) => {
+    const id = start.call(window, (...given) => { timers.delete(id); return run(...given); }, ms, ...args);
+    timers.set(id, ms);
+    return id;
+  };
+  window.clearTimeout = id => { timers.delete(id); stop.call(window, id); };
+  for (const [name, target, types] of [
+    ['window', window, ['beforeunload', 'online', 'resize']],
+    ['viewport', window.visualViewport, ['resize', 'scroll']],
+  ]) {
+    const { addEventListener: add, removeEventListener: remove } = target;
+    for (const type of types) live.set(name + ':' + type, new Set());
+    target.addEventListener = function (type, run, options) {
+      live.get(name + ':' + type)?.add(run);
+      return add.call(this, type, run, options);
+    };
+    target.removeEventListener = function (type, run, options) {
+      live.get(name + ':' + type)?.delete(run);
+      return remove.call(this, type, run, options);
+    };
+  }
+  window.__ledger = () => ({
+    timers: [...timers.values()].filter(ms => ms >= 1000).sort((a, b) => a - b),
+    listeners: Object.fromEntries([...live].map(([key, runs]) => [key, runs.size])),
+  });
+})()`;
+
+/** #1491: opening the same draft again never adds a timer, a listener or a write, and an editor
+ * that was left takes all of its own with it, also with a save on its way. */
+export async function editorLifetime(page, { base, check, sleep, SaveGate }) {
+  const ready = "document.querySelector('.cm-content[contenteditable=true]') && document.querySelector('#work-info')?.dataset.tagStatus === 'saved' && document.querySelector('#publication')?.dataset.phase === 'ready'";
+  const { identifier } = await page.send('Page.addScriptToEvaluateOnNewDocument', { source: LEDGER });
+  const writes = [];
+  const monitor = ({ sessionId, method, params }) => {
+    if (sessionId === page.sessionId && method === 'Network.requestWillBeSent' && /^(POST|PUT)$/.test(params.request.method)
+      && new URL(params.request.url).pathname.startsWith('/api/v1/drafts')) writes.push(params.request.method);
+  };
+  page.cdp.listeners.push(monitor);
+  const gate = new SaveGate(page);
+  const ledger = () => page.eval('window.__ledger()');
+  // The clean editor and the list may keep timers of their own; these delays are only the editor's.
+  const waits = async () => (await ledger()).timers.filter(ms => [1200, 2000, 3000, 4000, 5000, 12000].includes(ms));
+  const listeners = async () => JSON.stringify((await ledger()).listeners);
+  const list = "location.pathname === '/desk' && document.querySelector('[data-testid=draft-content]')?.getAttribute('aria-busy') === 'false'";
+  const discard = async what => {
+    await page.eval('history.back()');
+    await page.waitFor("document.querySelector('#leave-editor').open", `${what}: the leave dialog`);
+    await page.click('#leave-discard');
+    await page.waitFor(list, `${what}: back in the list`);
+  };
+  try {
+    await page.viewport(1440, 900);
+    await page.goto(base + '/desk?tab=drafts');
+    await page.waitFor(`${list} && document.querySelector('#create-draft')`, 'drafts before the first editor');
+    const before = await listeners();
+    await page.click('#create-draft');
+    await page.waitFor("document.querySelector('.cm-content[contenteditable=true]')", 'a new local editor');
+    await page.typeInBody('# Mở lại nhiều lần\n\nMưa.');
+    await page.waitStatus('saved');
+    const path = await page.eval('location.pathname');
+    const id = path.split('/').pop();
+    await page.click('#back-to-desk');
+    await page.waitFor(list, 'the saved editor leaves without asking');
+    check(await listeners() === before, 'the first editor takes its listeners with it');
+    let open;
+    for (const round of [1, 2, 3]) {
+      await page.waitFor(`document.querySelector('a[href="${path}"]')`, 'the draft in the list');
+      await page.click(`a[href="${path}"]`);
+      await page.waitFor(`location.pathname === '${path}' && ${ready}`, `opening ${round}`);
+      open ??= await listeners();
+      check(await listeners() === open && open !== before && !(await waits()).length,
+        `opening ${round} holds one set of listeners and waits for nothing`);
+      const sent = writes.length;
+      await page.typeInBody(' Bỏ.');
+      const waiting = await waits();
+      check(waiting.join() === '3000,5000', `one edit starts one autosave and one quiet wait (${waiting})`);
+      await discard(`round ${round}`);
+      check(!(await waits()).length && await listeners() === before, `leaving ${round} ends every timer and listener of the editor`);
+      if (round === 3) await sleep(3500);
+      check(writes.length === sent, `leaving ${round} sends nothing`);
+    }
+    await page.click(`a[href="${path}"]`);
+    await page.waitFor(`location.pathname === '${path}' && ${ready}`, 'opening with a held save');
+    check((await page.draft(id)).version === 1, 'the discarded edits never reached the server');
+    await gate.enable();
+    await page.typeInBody(' Đang gửi.');
+    await page.key('s', page.mod);
+    const held = await gate.next();
+    await discard('a save on its way');
+    await gate.release(held);
+    await sleep(500);
+    check(!(await waits()).length && await listeners() === before && !gate.held.length && await page.eval(list),
+      'the late answer of an editor that is gone starts no timer and no write');
+  } finally {
+    await gate.disable();
+    page.cdp.listeners = page.cdp.listeners.filter(item => item !== monitor);
+    await page.send('Page.removeScriptToEvaluateOnNewDocument', { identifier });
+  }
+}

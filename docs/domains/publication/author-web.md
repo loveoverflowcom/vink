@@ -55,7 +55,7 @@ thuộc phạm vi riêng.
 | Transport | [api.rs](../../../apps/vink-web/src/api.rs) | `publication_state_path`, `snapshots_path`, `request_public_path`, `set_private_path` (work id là một segment mã hóa); `bounded()` nay phủ cả ba lệnh |
 | State owner (thuần) | [publication_state.rs](../../../apps/vink-web/src/publication_state.rs) | Reducer `Controller`: pha client, ticket, key, fence; trả `Step`, không I/O |
 | Adapter + view | [pages/publication.rs](../../../apps/vink-web/src/pages/publication.rs) | `Publication` giữ lựa chọn và lệnh, `Action` là việc nút đầu trang làm; `PublicationPanel` trình bày trong bảng, `Runner` thực thi `Step`; câu chữ (`notice_text`, `status_line`, `show_review_link`, `decision_label`) |
-| Editor | [pages/desk.rs](../../../apps/vink-web/src/pages/desk.rs) | Giữ nút `#save` duy nhất (`project_top_button`, `press_save`), gắn vùng vào khung `.vk-editor`, truyền `save` và `is_composing`. `DraftSession`/`TagSession`/`NavigationGuard` giữ nguyên chủ sở hữu việc lưu, conflict, chữ chưa lưu và rời trang |
+| Editor | [pages/desk.rs](../../../apps/vink-web/src/pages/desk.rs) | Giữ nút `#save` duy nhất (`project_top_button`, `press_save`), gắn vùng vào khung `.vk-editor`, truyền `save` và `is_composing`. [`DraftSaving`](../../../apps/vink-web/src/pages/desk/saving.rs) gửi và nhận trả lời theo quyết định của `DraftSession`/`TagSession`, giữ conflict, chữ chưa lưu và rời trang |
 | Cache công khai | [public_reads.rs](../../../apps/vink-web/src/public_reads.rs) | `invalidate_withdrawn` (đã có) sau rút bài; `invalidate_publication` (mới, không xóa thẻ) khi con trỏ công khai đổi |
 
 ## Pha client (không phải trạng thái kiểm duyệt)

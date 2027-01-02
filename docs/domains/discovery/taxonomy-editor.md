@@ -20,7 +20,7 @@ production. Bố cục và lựa chọn thiết kế: [LayoutSpec](tag-selection
 | Trạng thái thuần: lựa chọn, ticket, query | [`tag_state.rs`](../../../apps/vink-web/src/tag_state.rs) (`Selection`, `TagSession`, `QueryState`) |
 | Chữ + thẻ, guard rời trang | [`desk_state.rs`](../../../apps/vink-web/src/desk_state.rs) (`DraftSession`, `DraftTicket`, `Guarded`, `LeaveGuard<T>`) |
 | Adapter DTO → facts | [`ui/adapters.rs`](../../../apps/vink-web/src/ui/adapters.rs) (`TagLabels`, `tag_selection`, `tag_catalog`, `tag_options`, `tag_refusal_text`) |
-| App controller trong editor | [`pages/work_info.rs`](../../../apps/vink-web/src/pages/work_info.rs) (`WorkInfo`), gửi/settle trong `Editor` của [`pages/desk.rs`](../../../apps/vink-web/src/pages/desk.rs) |
+| App controller trong editor | [`pages/work_info.rs`](../../../apps/vink-web/src/pages/work_info.rs) (`WorkInfo`), gửi/settle trong `DraftSaving` của [`pages/desk/saving.rs`](../../../apps/vink-web/src/pages/desk/saving.rs) |
 | Composition dùng chung | [`tags.rs`](../../../packages/ui-system/patterns/leptos/src/tags.rs), [`Tags.kt`](../../../packages/ui-system/cmp/patterns/src/commonMain/kotlin/vink/patterns/Tags.kt); CSS ở [`patterns.css`](../../../packages/ui-system/patterns/leptos/patterns.css) |
 | Gallery | Leptos [`preview/src/tags.rs`](../../../apps/vink-preview/leptos/src/tags.rs), CMP [`TagSpecimens.kt`](../../../packages/ui-system/cmp/diagnostics/src/commonMain/kotlin/vink/ui/preview/TagSpecimens.kt); entry `composition.tag-selector` |
 | Kiểm trình duyệt | `draftTags`, `retiredTagAfterRestart` trong [`browser-smoke.mjs`](../../../apps/vink-web/e2e/browser-smoke.mjs); seed/retire catalog qua `vink-app tag` trong [`xtask/src/web.rs`](../../../xtask/src/web.rs) |

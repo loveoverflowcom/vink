@@ -8,13 +8,17 @@ use vink_ui::{
     PanelKind, ProblemKind, SearchBar, StatePanel, TabItem, Tabs,
 };
 
-use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading, blocked};
+use super::controls::blocked;
+use super::{CreateDraftControls, DeskAccess, DeskHeading, DeskLoading};
 #[cfg(feature = "browser")]
 use crate::author_works::read_state::Settled;
 use crate::author_works::{DeskTab, StatusFilter, paging::PAGE_SIZE, read_state::AuthorWorkReads};
 use crate::contract::ApiError;
 use crate::contract::author_works::AuthorTabCounts;
 use crate::draft_list::{DraftSort, search_key};
+use crate::pages::desk_return::DeskReturn;
+#[cfg(feature = "browser")]
+use crate::pages::desk_return::{DeskPlace, OpenedRow};
 use crate::pages::desk_review::{self, DeskReview, ReviewTarget, ReviewTrigger};
 use crate::read_lifecycle::{Intent, ReadOwner};
 use crate::ui::{
@@ -28,7 +32,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     let open_review = desk_review::use_open_review();
     let review_pointer = RwSignal::new(None::<bool>);
     // Reading or editing a work leaves this page; coming back finds the same list (#1153 AC-06).
-    let desk_return = super::DeskReturn::current();
+    let desk_return = DeskReturn::current();
     let place = desk_return.take_place(&scope);
     // The text being typed (and composed) stays apart from the submitted query.
     let query = RwSignal::new(place.name.clone());
@@ -238,7 +242,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                 // Published preferences stay in memory, outside the draft cursor scope.
                 (String::new(), DraftSort::Recent, StatusFilter::ALL, current)
             };
-            desk_return.keep_place(super::DeskPlace {
+            desk_return.keep_place(DeskPlace {
                 scope: scope.get_value(),
                 name: applied.get_untracked(),
                 status: status.get_untracked(),
@@ -406,7 +410,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
     view! {
         <DeskHeading private=true>
             <LinkButton attr:id="desk-collections" variant=ButtonVariant::Tonal leading=IconName::LibraryBooks
-                href=crate::pages::collections::DESK_PATH>
+                href=crate::routes::DESK_COLLECTIONS_PATH>
                 "Tuyển tập"
             </LinkButton>
         </DeskHeading>
@@ -425,7 +429,7 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
                         #[cfg(feature = "browser")]
                         if let Some((id, top)) = opened_row(&event) {
                             let pages = list.with_untracked(|s| s.pages.chain.pages);
-                            desk_return.keep_opened(super::OpenedRow { tab: tab.get_untracked(), id, top, pages });
+                            desk_return.keep_opened(OpenedRow { tab: tab.get_untracked(), id, top, pages });
                         }
                         #[cfg(not(feature = "browser"))]
                         let _ = event;
@@ -505,7 +509,7 @@ fn opened_row(event: &leptos::ev::MouseEvent) -> Option<(String, f64)> {
 /// Puts the row back where the author left it and focuses its title. A control the author
 /// has moved to since then keeps both focus and position.
 #[cfg(feature = "browser")]
-fn return_to_row(row: super::OpenedRow) {
+fn return_to_row(row: OpenedRow) {
     request_animation_frame(move || {
         request_animation_frame(move || {
             let doc = document();

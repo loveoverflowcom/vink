@@ -18,10 +18,10 @@ use crate::contract::{
     collections::{Audience, Command, Metadata, OwnerCollection},
 };
 use crate::navigation::NavigationGuard;
+use crate::routes::DESK_COLLECTIONS_PATH;
 
 mod members;
 
-use super::super::DESK_PATH;
 const DETAIL_HEADING: &str = "edit-collection-heading";
 const EDIT_BUTTON: &str = "collection-edit-button";
 /// The ⋮ Tùy chọn menu; the Menu primitive names its trigger `collection-options-trigger`.
@@ -30,7 +30,10 @@ const DELETE_DIALOG: &str = "collection-delete-dialog";
 const INDEX_HEADING: &str = "desk-collections-title";
 
 fn owner_href(id: &str) -> String {
-    format!("{DESK_PATH}?bo={}", js_sys::encode_uri_component(id))
+    format!(
+        "{DESK_COLLECTIONS_PATH}?bo={}",
+        js_sys::encode_uri_component(id)
+    )
 }
 
 #[derive(Clone, Copy)]
@@ -81,7 +84,9 @@ impl Editor {
             session,
             selection: Memo::new(move |_| query.with(|params| params.get("bo"))),
             navigate: Callback::new(move |(id, replace): (Option<String>, bool)| {
-                let destination = id.as_deref().map_or_else(|| DESK_PATH.into(), owner_href);
+                let destination = id
+                    .as_deref()
+                    .map_or_else(|| DESK_COLLECTIONS_PATH.into(), owner_href);
                 navigate(
                     &destination,
                     NavigateOptions {

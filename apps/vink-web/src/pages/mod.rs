@@ -1,6 +1,7 @@
 mod author_discovery;
 pub(crate) mod collections;
 mod desk;
+mod desk_return;
 pub(crate) mod desk_review;
 mod discovery;
 pub(crate) mod draft_read;
@@ -11,6 +12,8 @@ mod endorsement;
 pub(crate) mod follow;
 pub(crate) mod handle;
 pub(crate) mod legal;
+#[cfg(test)]
+mod levels;
 pub(crate) mod me;
 mod metadata;
 pub(crate) mod moderation;
@@ -19,6 +22,7 @@ pub(crate) mod publication;
 mod reader_images;
 mod reader_outline;
 mod reputation;
+mod save_status;
 pub(crate) mod saved_profile;
 mod saved_work;
 pub(crate) mod submitted_revision;
@@ -26,12 +30,12 @@ pub(crate) mod work_info;
 
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
 pub(crate) use author_discovery::{AuthorSearchRead, author_search_content};
-pub(crate) use desk::DeskReturn;
 #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 pub(crate) use desk::desk_opening;
 pub use desk::{DeskIndex, DraftEditor};
 #[cfg(all(feature = "wasm-split", target_family = "wasm"))]
 pub(crate) use desk::{DraftResource, draft_editor_content};
+pub(crate) use desk_return::DeskReturn;
 #[cfg(all(feature = "wasm-split", feature = "csr", target_family = "wasm"))]
 pub(crate) use discovery::ranking_content;
 

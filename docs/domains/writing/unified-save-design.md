@@ -51,8 +51,9 @@ hết. Gửi duyệt vẫn cần bản hợp lệ đã xác nhận và cú bấm
 - Issue [#217](https://github.com/loveoverflowcom/vink/issues/217), kế thừa UI R5 (#101), R1.4 và Reflow (#193); base triển khai `6de515d`; review tích hợp trên `origin/develop@a3e6536`.
 - Fidelity tham chiếu: `NO_APPROVED_REFERENCE` (kế thừa R5 Lavender tokens, tự kiểm theo rubric 5 chiều của `ux-quality`).
 - Owners:
-  - State & guards: [`DraftSession` / `EditorSession`](../../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../../apps/vink-web/src/tag_state.rs), [`TagLoad`](../../../apps/vink-web/src/pages/work_info.rs)
+  - State & guards: [`DraftSession` / `EditorSession`](../../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../../apps/vink-web/src/tag_state.rs), [`TagLoad`](../../../apps/vink-web/src/pages/save_status.rs)
   - Pattern & preview: [`SaveSlot`](../../../packages/ui-system/patterns/leptos/src/save_slot.rs), [`patterns.css`](../../../packages/ui-system/patterns/leptos/patterns.css), [`screens.rs`](../../../apps/vink-preview/leptos/src/screens.rs)
+  - Gửi, hẹn giờ và rời trang: [`DraftSaving`](../../../apps/vink-web/src/pages/desk/saving.rs), hộp rời trang [`LeaveView`](../../../apps/vink-web/src/pages/desk/leaving.rs)
   - Web desk & CSS & CM bridge: [`Editor` / `project_save_slot`](../../../apps/vink-web/src/pages/desk.rs), [`vink.css`](../../../apps/vink-web/style/vink.css), [`editor.ts`](../../../apps/vink-web/editor/src/editor.ts)
 
 ## LayoutSpec và `CHOICE-01 B`
