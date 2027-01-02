@@ -5746,6 +5746,7 @@ async function editorPhase(page) {
     const gate = new SaveGate(page);
     try {
       await gate.enable();
+    await page.waitFor(`document.querySelector('a[href="${editorPath}"]')`, 'the saved draft lists again');
     await page.click(`a[href="${editorPath}"]`);
     await page.waitFor(`location.pathname === '${editorPath}' && ${EDITOR_READY}`, 'editor reopened');
     await page.typeInBody(' Hủy.');
@@ -6645,6 +6646,8 @@ async function draftTags(page, workId) {
   check(await page.eval(`window.__vinkBlockedReads > 0`), '1012: the fallback came from a refused storage read');
   await page.eval(`Storage.prototype.getItem = window.__vinkGetItem; delete window.__vinkGetItem; delete window.__vinkBlockedReads;`);
   await page.click('#work-options-toggle');
+  // The rail glides while the panel folds: the button can leave the pointer between press and release.
+  await page.eval(`Promise.allSettled(document.querySelector('#work-options').getAnimations().map(({ finished }) => finished)).then(() => true)`);
   await page.click('#editor-rail-expand');
   check(await page.eval(`document.querySelector('#editor-panel-content').open && ${OPTIONS_FLAG}.length === 0`), '1012: reopening while docked clears the flag');
   await onlyForMe(page);
