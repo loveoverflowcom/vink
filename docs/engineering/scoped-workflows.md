@@ -364,6 +364,8 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 
 ## Scenario Web và setup
 
+Chọn `--scenario sketches` để kiểm trang đọc Nét ẩn danh, HTML đầu, metadata, bàn phím và cây trợ năng với hai bài tổng hợp trên PostgreSQL scratch. `--scenario standalone` kiểm cùng URL qua máy chủ CSR.
+
 | Selector | Setup / dependency | Assertion được dùng lại |
 | --- | --- | --- |
 | `main` (alias) | Hợp các suite từ `editor-first-draft` đến `storage` dưới đây | Tương thích với nhóm legacy kể cả storage và guest Desk |

@@ -668,3 +668,189 @@ async fn no_work_tag_or_http_write_surface_and_no_stale_304_during_outage(pool: 
     get(&app, &path, &etag, 503).await;
     get(&app, LIST, "*", 503).await;
 }
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn sketch_documents_track_the_public_pointer(pool: PgPool) {
+    let vink = setup(&pool).await;
+    let tag = create_tag(&vink).await;
+    let id = Uuid::parse_str("00000000-1519-4000-8000-000000000001").unwrap();
+    let app = app_router(&pool);
+    let vectors = json(include_str!(
+        "../../../../docs/architecture/canonical-urls-fixtures.json"
+    ));
+    let path = format!("/sketches/{id}/net-thu");
+    let sitemap = "/sitemap-sketches.xml";
+    for method in ["GET", "HEAD"] {
+        let (code, headers, body) = send_raw_request(
+            &app,
+            method,
+            "/sketches/00000000-1519-4000-8000-000000000099/old",
+            None,
+            &[],
+            vec![],
+        )
+        .await;
+        assert_eq!(code, StatusCode::NOT_FOUND);
+        assert!(!headers.contains_key(header::LOCATION));
+        assert!(!String::from_utf8_lossy(&body).contains("og:title"));
+    }
+    let mut approval = Some(submit(&vink, id, 1, tag, Pointer::Never).await);
+    for phase in ["pending", "published", "withdrawn", "unavailable"] {
+        match phase {
+            "published" => {
+                vink.edit_sketch(admin(), Change::Publish(approval.take().unwrap()))
+                    .await
+                    .unwrap();
+            }
+            "withdrawn" => {
+                vink.edit_sketch(
+                    admin(),
+                    Change::Withdraw {
+                        id,
+                        current: 1,
+                        reason: "private-reason".into(),
+                    },
+                )
+                .await
+                .unwrap();
+            }
+            "unavailable" => {
+                sqlx::query("ALTER VIEW sketch_cards RENAME TO gone")
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+            _ => {}
+        }
+        let status = match phase {
+            "published" => 200,
+            "unavailable" => 503,
+            _ => 404,
+        };
+        if phase == "published" {
+            let old = format!("/sketches/{id}/old?cursor=stale&tag=old");
+            let (code, headers, _) = send_raw_request(&app, "GET", &old, None, &[], vec![]).await;
+            assert_eq!(code, StatusCode::MOVED_PERMANENTLY);
+            assert_eq!(headers[header::LOCATION], path);
+        }
+        let (code, headers, bytes) =
+            send_raw_request(&app, "GET", sitemap, None, &[], vec![]).await;
+        let xml = String::from_utf8(bytes.to_vec()).unwrap();
+        assert_eq!(code.as_u16(), status);
+        assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+        assert_eq!(
+            xml.contains(&format!("<loc>{ORIGIN}{path}</loc>")),
+            status == 200
+        );
+        let (_, _, index) = call(&app, "GET", "/sitemap.xml", None, None, None).await;
+        assert_eq!(index.contains(sitemap), status == 200);
+        for case in vectors["sketch_documents"].as_array().unwrap() {
+            let input = case["input"].as_str().unwrap();
+            let location = case["location"].as_str().filter(|_| status == 200);
+            for (method, probe) in [("GET", false), ("HEAD", false), ("HEAD", true)] {
+                let mut request = Request::builder()
+                    .method(method)
+                    .uri(input)
+                    .header(header::IF_NONE_MATCH, "*");
+                if probe {
+                    request = request.header("x-vink-document", "1");
+                }
+                let response = exchange(&app, request.body(Body::empty()).unwrap()).await;
+                let headers = response.headers();
+                assert_eq!(
+                    response.status().as_u16(),
+                    if location.is_some() { 301 } else { status },
+                    "{phase} {method} {input} probe={probe}"
+                );
+                assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+                assert_eq!(
+                    headers.get(header::LOCATION).map(|h| h.to_str().unwrap()),
+                    location
+                );
+                assert_eq!(
+                    headers.contains_key("x-vink-public-path"),
+                    probe && location.is_none() && status == 200
+                );
+                let html = String::from_utf8(
+                    response
+                        .into_body()
+                        .collect()
+                        .await
+                        .unwrap()
+                        .to_bytes()
+                        .to_vec(),
+                )
+                .unwrap();
+                if method == "HEAD" {
+                    assert!(html.is_empty());
+                }
+                if method == "GET" && location.is_none() && status == 200 {
+                    for expected in [
+                        "Ne\u{301}t thử",
+                        "Do\u{300}ng thử",
+                        "<blockquote",
+                        "Nguồn kiểm thử",
+                        "Viết dòng thử.",
+                        "Ban biên tập Vink",
+                        "og:title",
+                        "og:description",
+                        "rel=\"canonical\"",
+                    ] {
+                        assert!(html.contains(expected), "missing {expected}");
+                    }
+                } else {
+                    for private in [
+                        "Ne\u{301}t thử",
+                        "Do\u{300}ng thử",
+                        "private-reason",
+                        "og:title",
+                        "rel=\"canonical\"",
+                    ] {
+                        assert!(!html.contains(private), "{phase} leaked {private}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[sqlx::test(migrator = "vink_app::persistence::MIGRATOR")]
+async fn sketch_read_is_not_a_work_view_or_author_publication(pool: PgPool) {
+    let vink = setup(&pool).await;
+    let id = Uuid::now_v7();
+    let tag = create_tag(&vink).await;
+    let approval = submit(&vink, id, 1, tag, Pointer::Never).await;
+    reputation_http::authors(&pool, 3).await;
+    reputation_http::project(&pool, 3).await;
+    vink_app::persistence::reputation::set_activation(&pool, true, "fixture")
+        .await
+        .unwrap();
+    reputation_http::historical(&pool).await;
+    vink.edit_sketch(admin(), Change::Publish(approval))
+        .await
+        .unwrap();
+    let app = reputation_http::public_router(&pool, true);
+    let path = format!("/sketches/{id}/net-thu");
+    assert_eq!(
+        call(&app, "GET", &path, None, None, None).await.0,
+        StatusCode::OK
+    );
+    vink_app::persistence::reputation_statistics::refresh(&pool, true)
+        .await
+        .unwrap();
+    // Discovery TOP is specified but not implemented. Check the live author board.
+    for path in [
+        "/api/v1/works",
+        "/api/v1/reputation/boards/rating/week",
+        &format!("/api/v1/authors/test-{}", ADMIN.simple()),
+    ] {
+        let (code, _, body) = call(&app, "GET", path, None, None, None).await;
+        assert_eq!(code, StatusCode::OK, "{path} {body}");
+        assert!(
+            !body.contains(&id.to_string()) && !body.contains("Ne\u{301}t thử"),
+            "{path}"
+        );
+    }
+    let seen:bool=sqlx::query_scalar("SELECT EXISTS(SELECT FROM works WHERE id=$1) OR EXISTS(SELECT FROM work_view_totals WHERE work_id=$1)").bind(id).fetch_one(&pool).await.unwrap();
+    assert!(!seen);
+}

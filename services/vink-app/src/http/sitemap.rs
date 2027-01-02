@@ -14,10 +14,11 @@ use vink_public_url::{Page, encode_segment};
 const XML: &str = "application/xml; charset=utf-8";
 const NS: &str = "http://www.sitemaps.org/schemas/sitemap/0.9";
 const MAX_URLS: usize = 50_000;
-const SECTIONS: [(SitemapSection, &str); 4] = [
+const SECTIONS: [(SitemapSection, &str); 5] = [
     (Works, "/sitemap-works.xml"),
     (Profiles, "/sitemap-profiles.xml"),
     (Tags, "/sitemap-tags.xml"),
+    (Sketches, "/sitemap-sketches.xml"),
     (Collections, "/sitemap-collections.xml"),
 ];
 
@@ -105,6 +106,7 @@ async fn page(state: AppState, section: SitemapSection) -> Response {
     for (id, label) in keys {
         let path = match section {
             Works => Page::Work.href(&id, Some(&label)),
+            Sketches => vink_public_url::sketch_href(&id, &label),
             Collections => Page::Collection.href(&id, Some(&label)),
             Tags => Page::Tag.href(&id, Some(&label)),
             Profiles => format!("/@{}", encode_segment(&id)),

@@ -181,7 +181,7 @@ from xml.etree import ElementTree as ET
 ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
 origin = "https://vink.forum/"
 index, works = (ET.parse(path).getroot() for path in sys.argv[1:])
-allowed = {origin + "sitemap-" + name + ".xml" for name in ("works", "profiles", "tags", "collections")}
+allowed = {origin + "sitemap-" + name + ".xml" for name in ("works", "profiles", "tags", "collections", "sketches")}
 sections = {node.text for node in index.iter(ns + "loc")}
 if index.tag != ns + "sitemapindex" or origin + "sitemap-works.xml" not in sections or not sections <= allowed:
     sys.exit("unexpected sitemap index")

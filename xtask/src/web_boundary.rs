@@ -16,6 +16,8 @@ const APPROVED_ROUTES: &[&str] = &[
     "/w/:id",
     "/w/:id/:slug",
     "/tac-pham/:id",
+    "/sketches/:id",
+    "/sketches/:id/:slug",
     "/collections/:id",
     "/collections/:id/:slug",
     "/bo-suu-tap/:id",

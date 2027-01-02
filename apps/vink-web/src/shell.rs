@@ -114,12 +114,13 @@ fn is_inbox_page(path: &str) -> bool {
     matches!(segments(path)[..], ["notifications"])
 }
 
-/// The open draft editor: focused work, so the rail defaults to compact and the bar hides.
+/// Draft editing and continuous Nét reading use the compact rail and hide the bottom bar.
 fn editor_context(path: &str) -> NavContext {
     let editor = matches!(segments(path)[..], ["desk", id] if id != "collections");
+    let reading = matches!(segments(path)[..], ["sketches", _] | ["sketches", _, _]);
     NavContext {
-        compact_rail: editor,
-        hide_bar: editor,
+        compact_rail: editor || reading,
+        hide_bar: editor || reading,
     }
 }
 

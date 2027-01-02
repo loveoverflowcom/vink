@@ -491,7 +491,7 @@ test('crawler documents reach App with either package and private headers stay o
       return html();
     });
     const bindings = {...env, ASSETS: {fetch: html}};
-    for (const path of ['/robots.txt', '/sitemap.xml', ...['works', 'profiles', 'tags', 'collections'].map(s => '/sitemap-' + s + '.xml')]) {
+    for (const path of ['/robots.txt', '/sitemap.xml', ...['works', 'profiles', 'tags', 'collections', 'sketches'].map(s => '/sitemap-' + s + '.xml')]) {
       for (const method of ['GET', 'HEAD']) {
         const response = await send(serve, path, {method}, bindings);
         assert.equal(response.status, 200);
@@ -592,7 +592,7 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
 test('document probe combines host and path, omits credentials and rejects external destinations', async () => {
   const fixture = JSON.parse(readFileSync(new URL('../../../docs/architecture/canonical-urls-fixtures.json', import.meta.url)));
   const bindings = {...env, ASSETS: {fetch: () => new Response('<head></head><body></body>', {headers:{'content-type':'text/html'}})}};
-  for (const {input,location} of fixture.reader_documents) {
+  for (const {input,location} of [...fixture.reader_documents, ...fixture.sketch_documents]) {
     for (const host of ['vink.forum','www.vink.forum']) for (const method of ['GET','HEAD']) {
       let calls = 0;
       const serve = handler({'/':{}}, req => {

@@ -272,7 +272,7 @@ export function privateDocument(url) {
 
 // Crawler documents come from App in both the standalone and SSR topologies.
 export function spaRoute(path, method, accept) {
-  if (/^\/(?:robots\.txt|sitemap(?:-(?:works|profiles|tags|collections))?\.xml)$/.test(path)) {
+  if (/^\/(?:robots\.txt|sitemap(?:-(?:works|profiles|tags|collections|sketches))?\.xml)$/.test(path)) {
     return method === "GET" || method === "HEAD" ? "discovery" : "method";
   }
   if (/^\/api\/v1(?:\/|$)/.test(path) || /^\/health\/(live|ready)$/.test(path)) return "api";
@@ -289,7 +289,7 @@ export function spaRoute(path, method, accept) {
 // Standalone and the loopback host share the same credential-free document probe.
 // Do not intercept the older private endorsers destination or the saved-profile exception.
 export function dynamicDocument(path) {
-  return /^\/(?:w|tags|collections|the|bo-suu-tap)\//.test(path) ||
+  return /^\/(?:w|tags|collections|sketches|the|bo-suu-tap)\//.test(path) ||
     /^\/tac-pham\/[^/]+\/*$/.test(path) ||
     /^\/@[^/]+(?:\/(?:followers|following|nguoi-theo-doi|dang-theo-doi))?\/*$/.test(path);
 }
@@ -300,6 +300,10 @@ function publicPath(path) {
   if (parts[1]?.startsWith('@')) {
     return validCanonicalHandle(parts[1].slice(1)) &&
       (parts.length === 2 || (parts.length === 3 && ['followers', 'following'].includes(parts[2])));
+  }
+  if (parts[1] === 'sketches') {
+    return parts.length === 4 && UUID_RE.test(parts[2]) && parts[3].length <= 160 &&
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[3]);
   }
   return parts.length === 4 && ['w', 'collections', 'tags'].includes(parts[1]) &&
     UUID_RE.test(parts[2]) && parts[3].length <= 80 && HANDLE_RE.test(parts[3]);

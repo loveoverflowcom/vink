@@ -8,6 +8,7 @@ pub enum SitemapSection {
     Profiles,
     Tags,
     Collections,
+    Sketches,
 }
 
 impl PgStore {
@@ -35,6 +36,9 @@ impl PgStore {
             SitemapSection::Tags => {
                 "SELECT id::text, label FROM tags WHERE status = 'active' ORDER BY id LIMIT $1"
             }
+            SitemapSection::Sketches => {
+                "SELECT id::text, slug FROM sketch_cards ORDER BY id LIMIT $1"
+            }
             SitemapSection::Collections => {
                 "SELECT id::text, name FROM public_personal_collections c ORDER BY c.id LIMIT $1"
             }
@@ -51,6 +55,14 @@ impl PgStore {
 
 /// Lightweight document reads. Never select a draft, document body, pending name or list row.
 impl PgStore {
+    pub async fn public_sketch_slug(&self, id: uuid::Uuid) -> Result<Option<String>, StoreError> {
+        sqlx::query_scalar("SELECT slug FROM sketch_cards WHERE id=$1")
+            .bind(id)
+            .fetch_optional(self.pool())
+            .await
+            .map_err(classify)
+    }
+
     pub async fn public_work_title(&self, id: uuid::Uuid) -> Result<Option<String>, StoreError> {
         sqlx::query_scalar(
             "SELECT r.title FROM readable_work_publications p

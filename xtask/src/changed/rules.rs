@@ -412,6 +412,10 @@ pub const WEB_AREAS: &[(&str, &[Scenario])] = {
         ("pages/discovery/return_position.rs", &[S::AuthorSearch]),
         ("pages/discovery/search.rs", &[S::AuthorSearch]),
         ("pages/discovery/work_row.rs", &[S::AuthorSearch]),
+        ("api/sketches.rs", &[S::Sketches, S::Standalone]),
+        ("contract/sketches.rs", &[S::Sketches, S::Standalone]),
+        ("pages/sketch", &[S::Sketches, S::Standalone]),
+        ("sketches.rs", &[S::Sketches, S::Standalone]),
         ("api/collections.rs", &[S::Collections]),
         ("contract/collections.rs", &[S::Collections]),
         ("contract/proto/generated/vink.product.collections.", &[S::Collections]),
@@ -499,6 +503,7 @@ pub const BROWSER_MODULES: &[(&str, &[Scenario], &[&str])] = {
         ("apps/vink-web/e2e/google-sign-in-smoke.mjs", &[S::GoogleSignIn], &[]),
         ("apps/vink-web/e2e/author-search-smoke.mjs", &[S::AuthorSearch], &[]),
         ("apps/vink-web/e2e/author-works-smoke.mjs", &[S::Desk], &[]),
+        ("apps/vink-web/e2e/sketches-smoke.mjs", &[S::Sketches, S::Standalone], &[]),
         ("apps/vink-web/e2e/collections-smoke.mjs", &[S::Collections], &[]),
         ("apps/vink-web/e2e/desk-empty-smoke.mjs", &[S::Desk], &["desk-empty-context"]),
         ("apps/vink-web/e2e/desk-lifecycle.mjs", &[S::Desk], &["desk-empty-context"]),
@@ -590,7 +595,11 @@ pub const NODE_TESTS: [(&str, Option<&str>); 9] = [
     ),
 ];
 /// SQL fixtures that `web.rs` loads for specific scenarios.
-const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 4] = [
+const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 5] = [
+    (
+        "apps/vink-web/e2e/fixtures/sketches.sql",
+        &[Scenario::Sketches, Scenario::Standalone],
+    ),
     (
         "apps/vink-web/e2e/fixtures/discovery-publications.sql",
         &[

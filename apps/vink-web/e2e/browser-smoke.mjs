@@ -31,6 +31,7 @@ import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { moderatorReview } from './moderator-review-smoke.mjs';
+import { sketches } from './sketches-smoke.mjs';
 import { collections } from './collections-smoke.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { adminModerationPhase } from './admin-moderation-smoke.mjs';
@@ -8234,7 +8235,9 @@ try {
     await readerAuthClosed(page, { args, check });
   }
   else if (args.phase === 'web-push-startup') await webPushStartup(page, { args, check, openPage: isolated => openPage(cdp, isolated) });
+  else if (args.phase === 'sketches') await sketches(page, {args, check});
   else if (args.phase === 'standalone') {
+    await sketches(page, {args, check, csr: true});
     await standaloneDiscussionReply(cdp);
     await page.send('Page.bringToFront');
     await legalStandalone(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });

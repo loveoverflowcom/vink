@@ -35,6 +35,21 @@ pub fn canonical_uuid(value: &str) -> Option<String> {
     .then(|| value.to_ascii_lowercase())
 }
 
+/// Nét slugs are edited with the revision, not generated from its title.
+pub fn valid_sketch_slug(slug: &str) -> bool {
+    slug.len() <= 160
+        && slug.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+pub fn sketch_href(id: &str, slug: &str) -> String {
+    format!("/sketches/{}/{}", encode_segment(id), encode_segment(slug))
+}
+
 /// ASCII descriptive slug for public hybrid URLs (VDR-CANONICAL-URLS@r1 §C).
 pub fn ascii_slug(input: &str, fallback: &str) -> String {
     let mut slug = String::new();
@@ -85,6 +100,16 @@ impl Page {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edited_sketch_slugs_are_one_bounded_segment() {
+        assert!(valid_sketch_slug(&"n".repeat(160)));
+        assert!(!valid_sketch_slug(&"n".repeat(161)));
+        for slug in ["", "-a", "b-", "a--b", "A", "nét", "a/b", "a?b"] {
+            assert!(!valid_sketch_slug(slug));
+        }
+        assert_eq!(sketch_href("id", "a/b?c"), "/sketches/id/a%2Fb%3Fc");
+    }
 
     #[test]
     fn dynamic_data_cannot_select_a_staff_route() {

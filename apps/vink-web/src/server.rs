@@ -121,3 +121,7 @@ pub struct WorkImagesEnabled(pub bool);
 /// Presentation gate for the author ranking navigation. The API owns enforcement.
 #[derive(Clone, Copy)]
 pub struct ReputationReadsEnabled(pub bool);
+
+/// Public result of this request's visibility check. Never shared between requests.
+#[derive(Clone)]
+pub struct SketchSeed(pub Result<crate::contract::sketches::Page, LoadError>);

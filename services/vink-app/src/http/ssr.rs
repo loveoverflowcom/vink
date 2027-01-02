@@ -26,7 +26,7 @@ use vink_web::{App, shell};
 
 use super::AppState;
 use super::contract::{Publication, WorkList};
-use super::documents::HandleUnavailable;
+use super::documents::DocumentUnavailable;
 use crate::application::author_discovery::DiscoverAuthors;
 use crate::application::discovery::{DiscoverWorks, DiscoveryError, DiscoveryInput};
 use crate::application::{ReadError, Vink};
@@ -427,10 +427,23 @@ pub fn routes(state: &AppState) -> Router<AppState> {
         // Author and relationship resources project a missing port as
         // LoadError::Unavailable, including in the serialized hydration seed.
         let unavailable = with_context(|parts: &axum::http::request::Parts| {
-            parts.extensions.get::<HandleUnavailable>().is_some()
+            parts.extensions.get::<DocumentUnavailable>().is_some()
         });
         if unavailable != Some(true) {
             provide_context(reads.clone());
+        }
+        // Reuse the authorized document read. A second lookup could disagree
+        // with the redirect, status or metadata after concurrent withdrawal.
+        if let Some(Some(read)) = with_context(|parts: &axum::http::request::Parts| {
+            parts
+                .extensions
+                .get::<super::documents::SketchRead>()
+                .cloned()
+        }) {
+            let page = to_web(&(&*read.0, &*read.1));
+            provide_context(vink_web::server::SketchSeed(page));
+        } else if unavailable == Some(true) {
+            provide_context(vink_web::server::SketchSeed(Err(LoadError::Unavailable)));
         }
         provide_context(origin.clone());
         provide_context(sign_in);

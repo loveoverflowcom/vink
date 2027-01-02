@@ -1203,6 +1203,10 @@ fn native_auth_scratch(
             )?;
         }
         if matches!(phase, IdentityPhase::Standalone) {
+            crate::identity::sql(
+                &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
+                include_str!("../../apps/vink-web/e2e/fixtures/sketches.sql"),
+            )?;
             // The standalone writer checks a pending human review. Pin its isolated
             // fixture independently of the default evaluator and deployment settings.
             // The public sample author must also qualify for Handle backfill and the byline.
@@ -1991,6 +1995,18 @@ fn run_web_checks(
                 continue;
             };
             if !report.step(&format!("scenario {} ({phase})", scenario.name()), || {
+                if *scenario == Scenario::Sketches {
+                    let (_, url) = server
+                        .env
+                        .iter()
+                        .find(|(k, _)| k == "VINK_MIGRATE_DATABASE_URL")
+                        .ok_or("scratch migrator URL missing")?;
+                    crate::identity::sql(
+                        url,
+                        include_str!("../../apps/vink-web/e2e/fixtures/sketches.sql"),
+                    )?;
+                    return guest_reader_phase(phase);
+                }
                 if *scenario == Scenario::Discovery {
                     seed_discovery_fixture(server)?;
                 }

@@ -7,6 +7,7 @@ pub(crate) mod auth;
 pub(crate) mod collections;
 #[cfg(feature = "browser")]
 pub(crate) mod draft_images;
+pub(crate) mod sketches;
 #[cfg(feature = "browser")]
 pub(crate) mod work_cases;
 

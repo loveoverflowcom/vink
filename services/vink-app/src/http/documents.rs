@@ -26,11 +26,20 @@ pub(super) fn candidate(path: &str) -> bool {
     }
     matches!(
         p.split('/').nth(1),
-        Some("w" | "collections" | "tags" | "bo-suu-tap" | "the")
+        Some("sketches" | "w" | "collections" | "tags" | "bo-suu-tap" | "the")
     ) || (p.starts_with("/tac-pham/") && p.split('/').count() == 3)
 }
 
+#[cfg(feature = "legacy-ssr")]
+#[derive(Clone)]
+pub(super) struct SketchRead(
+    pub std::sync::Arc<crate::application::sketches::Detail>,
+    pub std::sync::Arc<Vec<crate::application::sketches::Related>>,
+);
+
 struct Document {
+    #[cfg(feature = "legacy-ssr")]
+    sketch: Option<SketchRead>,
     path: Option<String>,
     index: bool,
     tag: Option<String>,
@@ -39,6 +48,8 @@ struct Document {
 impl Document {
     fn public(path: String) -> Self {
         Self {
+            #[cfg(feature = "legacy-ssr")]
+            sketch: None,
             path: Some(path),
             index: true,
             tag: None,
@@ -47,6 +58,8 @@ impl Document {
     }
     fn neutral(status: StatusCode) -> Self {
         Self {
+            #[cfg(feature = "legacy-ssr")]
+            sketch: None,
             path: None,
             index: false,
             tag: None,
@@ -61,7 +74,7 @@ fn id(raw: &str) -> Result<Uuid, S> {
         .ok_or(S::NOT_FOUND)
 }
 
-async fn resolve(state: &AppState, path: &str) -> Result<Document, S> {
+async fn resolve(state: &AppState, path: &str, render: bool) -> Result<Document, S> {
     let p = path.trim_end_matches('/');
     let parts: Vec<_> = p[1..].split('/').collect();
     if let [prefix, _, slug] = parts.as_slice()
@@ -76,6 +89,38 @@ async fn resolve(state: &AppState, path: &str) -> Result<Document, S> {
     let store = state.vink.store();
     let unavailable = |_| S::SERVICE_UNAVAILABLE;
     match parts.as_slice() {
+        ["sketches", raw] | ["sketches", raw, _] => {
+            let id = id(raw)?;
+            if parts
+                .get(2)
+                .is_some_and(|slug| !vink_public_url::valid_sketch_slug(slug))
+            {
+                return Err(S::NOT_FOUND);
+            }
+            #[cfg(feature = "legacy-ssr")]
+            if render {
+                let Some((detail, others)) =
+                    state.vink.sketch_page(id).await.map_err(unavailable)?
+                else {
+                    return Ok(Document::neutral(S::NOT_FOUND));
+                };
+                let mut doc = Document::public(vink_public_url::sketch_href(
+                    &id.to_string(),
+                    &detail.summary.slug,
+                ));
+                doc.sketch = Some(SketchRead(detail.into(), others.into()));
+                return Ok(doc);
+            }
+            let _ = render;
+            Ok(
+                match store.public_sketch_slug(id).await.map_err(unavailable)? {
+                    Some(slug) => {
+                        Document::public(vink_public_url::sketch_href(&id.to_string(), &slug))
+                    }
+                    None => Document::neutral(S::NOT_FOUND),
+                },
+            )
+        }
         ["w" | "tac-pham", raw] | ["w", raw, _] => {
             let id = id(raw)?;
             if let Some(title) = store.public_work_title(id).await.map_err(unavailable)? {
@@ -193,7 +238,7 @@ fn navigation(path: &str, raw: &str) -> String {
         };
         let reader = path.starts_with("/w/");
         let allowed = match key {
-            "cursor" => true,
+            "cursor" => !path.starts_with("/sketches/"),
             "tag" => {
                 tags += 1;
                 (reader || path.starts_with("/tags/"))
@@ -227,11 +272,11 @@ pub(super) async fn probe(State(state): State<AppState>, req: Request, next: Nex
     respond(state, req, next, true).await
 }
 
-/// The handle lookup failed before SSR. Render the route's retry UI without
+/// The public document lookup failed before SSR. Render the route's retry UI without
 /// issuing a second read that could disagree with this response.
 #[cfg(feature = "legacy-ssr")]
 #[derive(Clone, Copy)]
-pub(super) struct HandleUnavailable;
+pub(super) struct DocumentUnavailable;
 
 #[cfg(feature = "legacy-ssr")]
 pub(super) async fn render(State(state): State<AppState>, req: Request, next: Next) -> Response {
@@ -267,17 +312,22 @@ async fn respond(state: AppState, mut req: Request, next: Next, probe: bool) -> 
     let doc = if foreign {
         Err(S::NOT_FOUND)
     } else if matches!(*req.method(), Method::GET | Method::HEAD) {
-        tokio::time::timeout(std::time::Duration::from_secs(4), resolve(&state, &path))
-            .await
-            .unwrap_or(Err(S::SERVICE_UNAVAILABLE))
+        tokio::time::timeout(
+            std::time::Duration::from_secs(4),
+            resolve(&state, &path, !probe),
+        )
+        .await
+        .unwrap_or(Err(S::SERVICE_UNAVAILABLE))
     } else {
         Err(S::METHOD_NOT_ALLOWED)
     };
     let index = doc.as_ref().is_ok_and(|doc| doc.index);
     let mut response = match doc {
         #[cfg(feature = "legacy-ssr")]
-        Err(S::SERVICE_UNAVAILABLE) if !probe && path.starts_with("/@") => {
-            req.extensions_mut().insert(HandleUnavailable);
+        Err(S::SERVICE_UNAVAILABLE)
+            if !probe && (path.starts_with("/@") || path.starts_with("/sketches/")) =>
+        {
+            req.extensions_mut().insert(DocumentUnavailable);
             let mut response = next.run(req).await;
             *response.status_mut() = S::SERVICE_UNAVAILABLE;
             response
@@ -314,6 +364,10 @@ async fn respond(state: AppState, mut req: Request, next: Next, probe: bool) -> 
             } else if probe {
                 doc.status.into_response()
             } else {
+                #[cfg(feature = "legacy-ssr")]
+                if let Some(read) = doc.sketch {
+                    req.extensions_mut().insert(read);
+                }
                 req.headers_mut().remove("x-vink-tag-key");
                 if let Some(key) = &tag {
                     req.headers_mut().insert("x-vink-tag-key", key.clone());

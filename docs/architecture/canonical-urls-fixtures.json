@@ -551,6 +551,11 @@
     { "path": "/desk/abc/extra", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/kiem-duyet", "destination": null, "inbox_page": false, "editor_context": false }
   ],
+  "sketch_documents": [
+    {"input": "/sketches/00000000-1519-4000-8000-000000000001", "location": "/sketches/00000000-1519-4000-8000-000000000001/net-thu"},
+    {"input": "/sketches/00000000-1519-4000-8000-000000000001/ten-cu", "location": "/sketches/00000000-1519-4000-8000-000000000001/net-thu"},
+    {"input": "/sketches/00000000-1519-4000-8000-000000000001/net-thu", "location": null}
+  ],
   "reader_documents": [
     {"input": "/tac-pham/33333333-3333-4333-8333-333333333333", "id": "33333333-3333-4333-8333-333333333333", "location": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"},
     {"input": "/w/33333333-3333-4333-8333-333333333333", "id": "33333333-3333-4333-8333-333333333333", "location": "/w/33333333-3333-4333-8333-333333333333/mau-mua-tren-pho-cu"},

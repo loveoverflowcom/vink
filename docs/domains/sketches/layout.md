@@ -9,7 +9,7 @@ khung, chế độ đọc liền, hộp đề bài ở trang viết. Quy tắc s
 | Lật khung, trang viết, điều hướng (R1) | Chủ sản phẩm chốt kiểu Xấp giấy, xấp mỏng, chạm hai lần và vuốt ngày 02/01/2027 |
 | Danh sách, bộ lọc, thẻ ở trang đọc (R2) | Chủ sản phẩm chọn phương án C, dòng phụ và cách lọc ngày 02/01/2027. Số đo vẫn là `DESIGN_PROPOSED` |
 | Sản phẩm | [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) đã [ký](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027 |
-| Triển khai | Chưa có mã Product. Web hiện vẫn dùng Khám phá, Bàn viết, Tài khoản |
+| Triển khai | Product có [trang đọc liền](../../../apps/vink-web/src/pages/sketch.rs). Web hiện vẫn dùng Khám phá, Bàn viết, Tài khoản |
 | Bằng chứng | Danh sách, lọc và trang đọc: [Preview](#mức-kiểm-chứng) dựng bằng component thật. Chạm hai lần và vuốt: chỉ có trên bản vẽ. Chưa thử trên điện thoại thật hay trình đọc màn hình |
 
 **Hai mốc thiết kế.** [Canvas Nét](https://claude.ai/artifact/AnQTp1X9PNETGwgdYmHfGf) phiên bản 9 giữ cách lật khung, trang viết và

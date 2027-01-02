@@ -324,6 +324,7 @@ pub enum Scenario {
     Reader,
     Discussion,
     Appearance,
+    Sketches,
     Desk,
     EditorChrome,
     Editor,
@@ -378,7 +379,8 @@ impl Scenario {
         Self::Publication,
         Self::Notifications,
     ];
-    const OPT_IN: [Self; 11] = [
+    const OPT_IN: [Self; 12] = [
+        Self::Sketches,
         Self::Reputation,
         Self::EvaluatorMessage,
         Self::TaxonomyPlayground,
@@ -419,6 +421,7 @@ impl Scenario {
             Self::EditorFirstDraft => "editor-first-draft",
             Self::Reader => "reader",
             Self::Discussion => "discussion",
+            Self::Sketches => "sketches",
             Self::Appearance => "appearance",
             Self::Desk => "desk",
             Self::EditorChrome => "editor-chrome",
@@ -513,6 +516,7 @@ impl Scenario {
         match self {
             Self::Reader => Some("reader"),
             Self::Discussion => Some("discussion"),
+            Self::Sketches => Some("sketches"),
             Self::Appearance => Some("appearance-shell"),
             Self::Desk => Some("desk"),
             Self::EditorChrome => Some("editor-chrome"),
@@ -536,6 +540,9 @@ impl Scenario {
             }
             Self::Discussion => {
                 "sample Reader/author; App scratch writes and labelled intercepted projections"
+            }
+            Self::Sketches => {
+                "two synthetic public sketches in App scratch, anonymous SSR and hydration"
             }
             Self::Appearance => {
                 "sample App scratch and operator tag catalog; loopback fixture, appearance and shell/nav matrices"

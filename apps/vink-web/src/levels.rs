@@ -66,6 +66,8 @@ const GUARDED: &[(&str, &[&str])] = &[
             "server",
         ],
     ),
+    // Pure Nét presentation rules, independent of Work projections.
+    ("sketches", &["contract"]),
     // Editor state levels (#1493).
     ("tag_state", &["contract"]),
     ("desk_state", &["tag_state"]),

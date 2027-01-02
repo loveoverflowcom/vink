@@ -90,12 +90,21 @@ pub struct Detail {
     pub document: Document,
 }
 
+/// At most two other public links, read in the same snapshot as the document.
+#[derive(Serialize, Deserialize)]
+pub struct Related {
+    pub id: Uuid,
+    pub slug: String,
+    pub title: String,
+}
+
 pub trait SketchStore: Send + Sync {
     fn public_sketches(&self) -> impl Future<Output = Result<Vec<Summary>, StoreError>> + Send;
     fn public_sketch(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<Detail>, StoreError>> + Send;
+        related: bool,
+    ) -> impl Future<Output = Result<Option<(Detail, Vec<Related>)>, StoreError>> + Send;
     fn sketch_status(&self) -> impl Future<Output = Result<Vec<Status>, StoreError>> + Send;
     fn sketch_tags(&self) -> impl Future<Output = Result<Vec<(Tag, bool)>, StoreError>> + Send;
     fn commit_sketch(
@@ -112,7 +121,17 @@ impl<S: SketchStore> Vink<S> {
         })
     }
     pub async fn sketch(&self, id: Uuid) -> Result<Option<Detail>, StoreError> {
-        self.store.public_sketch(id).await
+        Ok(self
+            .store
+            .public_sketch(id, false)
+            .await?
+            .map(|(detail, _)| detail))
+    }
+    pub async fn sketch_page(
+        &self,
+        id: Uuid,
+    ) -> Result<Option<(Detail, Vec<Related>)>, StoreError> {
+        self.store.public_sketch(id, true).await
     }
     pub async fn sketch_status(&self) -> Result<Vec<Status>, StoreError> {
         self.store.sketch_status().await
