@@ -14,7 +14,7 @@ pub(super) trait PublicFetch {
 }
 
 pub(super) trait StoragePort {
-    type Lease: Clone + PartialEq;
+    type Lease: Clone;
 
     fn enabled(&self) -> bool;
     async fn capture(&self) -> Option<Self::Lease>;
@@ -30,6 +30,7 @@ pub(super) trait TabHost<L> {
     fn visible(&self) -> bool;
     fn origin(&self) -> String;
     fn random(&self) -> f64;
+    fn storage_generation(&self) -> u64;
     fn storage_lease(&self) -> Option<L>;
     fn install_storage_lease_if_empty(&self, lease: Option<L>);
     fn is_current(&self, key: &PublicKey, ticket: Ticket) -> bool;
@@ -52,6 +53,14 @@ pub(super) trait TabHost<L> {
         max_display_age: Option<Millis>,
         at: Millis,
     ) -> Effects;
+    // Two captures in the same durable epoch have different sequences. Only a local
+    // storage barrier supersedes a revoked lease, never cancellation of an HTTP ticket.
+    fn revoke_if_unchanged(&self, generation: u64) {
+        if self.storage_generation() == generation {
+            let effects = self.apply_storage_barrier(self.now(), self.visible());
+            self.apply_effects(effects);
+        }
+    }
     fn record_fetch_finished(&self) {}
     fn apply_effects(&self, effects: Effects);
 }
@@ -64,22 +73,21 @@ where
     if !storage.enabled() {
         return;
     }
-    let previous = host.storage_lease();
-    if let Some(previous) = previous {
+    if let Some(previous) = host.storage_lease() {
+        let generation = host.storage_generation();
         match storage.current(&previous).await {
-            Some(false) => {
-                let effects = host.apply_storage_barrier(host.now(), host.visible());
-                host.apply_effects(effects);
-            }
+            Some(false) => host.revoke_if_unchanged(generation),
             // Keep the previous lease on failure for the next durable check. Replacing
             // it with a newly captured epoch here could silently miss a concurrent clear.
             Some(true) | None => return,
         }
     }
+    let generation = host.storage_generation();
     let lease = storage.capture().await;
-    // Another lifecycle task may have installed a lease while this capture awaited.
-    // Keep that reference so an epoch change cannot be silently acknowledged here.
-    host.install_storage_lease_if_empty(lease);
+    // Never overwrite a concurrent capture or reinstall a lease from before a clear.
+    if host.storage_generation() == generation {
+        host.install_storage_lease_if_empty(lease);
+    }
 }
 
 pub(super) async fn run_fetch<H, F, S>(
@@ -93,24 +101,24 @@ pub(super) async fn run_fetch<H, F, S>(
     S: StoragePort,
     H: TabHost<S::Lease>,
 {
+    let generation = host.storage_generation();
     let mut lease = storage.capture().await;
     let started_wall = host.wall_ms();
     let outcome = transport.fetch(&key).await;
     if let Some(current_lease) = &lease {
         match storage.current(current_lease).await {
             Some(false) => {
-                let tab_still_on_lease = host.storage_lease().as_ref() == Some(current_lease);
-                let still_current = host.is_current(&key, ticket);
                 host.record_fetch_finished();
-                if still_current || tab_still_on_lease {
-                    let effects = host.apply_storage_barrier(host.now(), host.visible());
-                    host.apply_effects(effects);
-                }
+                host.revoke_if_unchanged(generation);
                 return;
             }
             // Storage failure cannot revoke an online response; skip persistence only.
             None => lease = None,
-            Some(true) => {}
+            Some(true) => {
+                if host.storage_generation() == generation {
+                    host.install_storage_lease_if_empty(lease.clone());
+                }
+            }
         }
     }
     // Keep storage writes below the authority fence. Clone only the accepted public
@@ -147,6 +155,7 @@ pub(super) async fn run_restore<H, S>(
     S: StoragePort,
     H: TabHost<S::Lease>,
 {
+    let generation = host.storage_generation();
     let Some(lease) = storage.capture().await else {
         return;
     };
@@ -154,12 +163,24 @@ pub(super) async fn run_restore<H, S>(
     let RestoreRead::Hit(envelope) = storage.read(&lease, &key, &origin).await else {
         return;
     };
-    let Some(age) = envelope.age_ms(host.wall_ms()) else {
-        return;
-    };
-    if storage.current(&lease).await != Some(true) {
+    let before = host.wall_ms();
+    match storage.current(&lease).await {
+        Some(false) => {
+            host.revoke_if_unchanged(generation);
+            return;
+        }
+        None => return,
+        Some(true) => {}
+    }
+    // Age at admission includes the last asynchronous transaction. A clock rollback
+    // during delivery cannot make a row younger, even if still after validated_at_ms.
+    let now = host.wall_ms();
+    if now < before || host.storage_generation() != generation {
         return;
     }
+    let Some(age) = envelope.age_ms(now) else {
+        return;
+    };
     let effects = host.apply_restore(
         &key,
         ticket,
@@ -262,6 +283,8 @@ mod tests {
     struct ReducerStorage {
         enabled: Cell<bool>,
         fail_current: Cell<bool>,
+        delay_current: RefCell<Option<Gate<()>>>,
+        delay_capture: RefCell<Option<Gate<()>>>,
         meta: RefCell<StateMeta>,
         rows: RefCell<Vec<serde_json::Value>>,
         wall_ms: Rc<Cell<u64>>,
@@ -278,6 +301,8 @@ mod tests {
             Self {
                 enabled: Cell::new(enabled),
                 fail_current: Cell::new(false),
+                delay_current: RefCell::new(None),
+                delay_capture: RefCell::new(None),
                 meta: RefCell::new(StateMeta::initial("test-incarnation", now)),
                 rows: RefCell::new(Vec::new()),
                 wall_ms,
@@ -321,6 +346,10 @@ mod tests {
                 return None;
             }
             let val = self.run_op(StateOperation::Capture)?;
+            let gate = self.delay_capture.take();
+            if let Some(gate) = gate {
+                gate.wait().await;
+            }
             serde_json::from_value(val).ok()
         }
 
@@ -328,10 +357,16 @@ mod tests {
             if self.fail_current.get() {
                 return None;
             }
-            self.run_op(StateOperation::Current {
-                ticket: lease.clone(),
-            })?
-            .as_bool()
+            let current = self
+                .run_op(StateOperation::Current {
+                    ticket: lease.clone(),
+                })?
+                .as_bool();
+            let gate = self.delay_current.take();
+            if let Some(gate) = gate {
+                gate.wait().await;
+            }
+            current
         }
 
         async fn read(&self, lease: &Self::Lease, key: &PublicKey, origin: &str) -> RestoreRead {
@@ -439,6 +474,9 @@ mod tests {
         }
         fn random(&self) -> f64 {
             0.0
+        }
+        fn storage_generation(&self) -> u64 {
+            self.coord.borrow().page_fence().storage
         }
         fn storage_lease(&self) -> Option<StateMeta> {
             self.lease.borrow().clone()
@@ -819,5 +857,135 @@ mod tests {
         assert!(resolve_now(run_clear_device_cache(&host, &storage)));
         assert_eq!(storage.on_barrier_seen_ram_cleared.get(), Some(true));
         assert_eq!(storage.barriers.get(), 1);
+    }
+
+    #[test]
+    fn capture_returning_after_local_clear_cannot_reinstall_a_stale_lease() {
+        let wall = Rc::new(Cell::new(10_000));
+        let host = TestHost::new(wall.clone());
+        let storage = ReducerStorage::new(true, wall);
+        let gate = Gate::new();
+        storage.delay_capture.replace(Some(gate.clone()));
+        let mut pending = pin!(synchronize_storage(&host, &storage));
+        assert!(poll_step(pending.as_mut()).is_pending());
+        assert!(resolve_now(run_clear_device_cache(&host, &storage)));
+        gate.complete(());
+        assert!(poll_step(pending.as_mut()).is_ready());
+        assert!(host.storage_lease().is_none());
+        resolve_now(synchronize_storage(&host, &storage));
+        assert_eq!(host.storage_lease().unwrap().epoch, 1);
+        assert_eq!(host.applied_barriers.get(), 1);
+    }
+
+    #[test]
+    fn late_sync_cannot_clear_the_next_epoch_twice() {
+        let wall = Rc::new(Cell::new(10_000));
+        let host = TestHost::new(wall.clone());
+        let storage = ReducerStorage::new(true, wall);
+        resolve_now(synchronize_storage(&host, &storage));
+        storage.peer_barrier(None);
+
+        let gate = Gate::new();
+        storage.delay_current.replace(Some(gate.clone()));
+        let mut delayed = pin!(synchronize_storage(&host, &storage));
+        assert!(poll_step(delayed.as_mut()).is_pending());
+        resolve_now(synchronize_storage(&host, &storage));
+        let new_lease = host.storage_lease().unwrap();
+        assert_eq!(new_lease.epoch, 1);
+        let key = PublicKey::Reader("w1".into());
+        let LoadStart::Wait { effects, .. } = host.coord.borrow_mut().load(&key, 20.0) else {
+            panic!()
+        };
+
+        gate.complete(());
+        assert!(poll_step(delayed.as_mut()).is_ready());
+        assert!(host.is_current(&key, effects.fetches[0].1));
+        assert_eq!(host.applied_barriers.get(), 1);
+        assert_eq!(host.storage_lease(), Some(new_lease));
+    }
+
+    #[test]
+    fn cancelled_fetch_still_reports_a_missed_peer_barrier_for_other_keys() {
+        let wall = Rc::new(Cell::new(10_000));
+        let host = TestHost::new(wall.clone());
+        let storage = ReducerStorage::new(true, wall);
+        resolve_now(synchronize_storage(&host, &storage));
+        let other = PublicKey::Reader("withdrawn".into());
+        host.coord.borrow_mut().follow_seed(
+            other.clone(),
+            sample_pub("withdrawn", "old"),
+            0.0,
+            1.0,
+        );
+        let key = PublicKey::Reader("w1".into());
+        let LoadStart::Wait { id, effects } = host.coord.borrow_mut().load(&key, 2.0) else {
+            panic!()
+        };
+        let gate = Gate::new();
+        let fetch = GatedFetch(gate.clone());
+        let mut pending = pin!(run_fetch(
+            &host,
+            &fetch,
+            &storage,
+            key.clone(),
+            effects.fetches[0].1
+        ));
+        assert!(poll_step(pending.as_mut()).is_pending());
+        host.coord.borrow_mut().cancel_waiter(&key, id);
+        assert!(!host.is_current(&key, effects.fetches[0].1));
+        storage.peer_barrier(Some("withdrawn".into()));
+        gate.complete(Outcome::Fresh(sample_pub("w1", "late")));
+        assert!(poll_step(pending.as_mut()).is_ready());
+        assert!(host.coord.borrow().status(&other).is_none());
+        assert_eq!(host.applied_barriers.get(), 1);
+        assert_eq!(storage.writes.get(), 0);
+    }
+
+    #[test]
+    fn restore_rechecks_age_after_the_last_storage_wait() {
+        for after in [10_001, 10_101, 9_999, 10_000] {
+            let wall = Rc::new(Cell::new(10_000));
+            let host = TestHost::new(wall.clone());
+            let storage = ReducerStorage::new(true, wall.clone());
+            let key = PublicKey::Reader("w1".into());
+            let lease = resolve_now(storage.capture()).unwrap();
+            let row = Envelope::from_origin(
+                key.clone(),
+                &sample_pub("w1", "r1"),
+                ORIGIN.into(),
+                wall.get(),
+            )
+            .unwrap();
+            assert!(resolve_now(storage.write(&lease, &row)));
+            wall.set(10_001);
+            let ticket = host
+                .coord
+                .borrow_mut()
+                .store
+                .begin_restore(&key, 2.0)
+                .unwrap();
+            let gate = Gate::new();
+            storage.delay_current.replace(Some(gate.clone()));
+            let mut pending = pin!(run_restore(
+                &host,
+                &storage,
+                key.clone(),
+                ticket,
+                Some(100.0)
+            ));
+            assert!(poll_step(pending.as_mut()).is_pending());
+            wall.set(after);
+            gate.complete(());
+            assert!(poll_step(pending.as_mut()).is_ready());
+            assert_eq!(
+                host.coord
+                    .borrow()
+                    .status(&key)
+                    .and_then(|s| s.data)
+                    .is_some(),
+                after == 10_001,
+                "wall={after}"
+            );
+        }
     }
 }

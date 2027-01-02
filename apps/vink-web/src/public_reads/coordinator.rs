@@ -21,7 +21,7 @@ pub struct WaiterId(pub u64);
 pub(crate) struct PageFence {
     withdrawn: u64,
     attribution: u64,
-    storage: u64,
+    pub(super) storage: u64,
 }
 
 impl PageFence {

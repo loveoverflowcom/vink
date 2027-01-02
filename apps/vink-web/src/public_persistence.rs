@@ -213,7 +213,7 @@ pub mod browser {
     }
 
     /// Captured before request/restore, never obtained lazily when a delayed response arrives.
-    #[derive(Clone, PartialEq, Eq)]
+    #[derive(Clone)]
     pub struct Lease(state::Meta);
     pub async fn capture() -> Option<Lease> {
         if !ENABLED {

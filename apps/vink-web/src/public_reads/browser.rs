@@ -121,6 +121,10 @@ impl TabHost<public_persistence::browser::Lease> for BrowserHost {
         js_sys::Math::random()
     }
 
+    fn storage_generation(&self) -> u64 {
+        with(|owner| owner.coord.page_fence().storage)
+    }
+
     fn storage_lease(&self) -> Option<public_persistence::browser::Lease> {
         with(|owner| owner.storage_lease.clone())
     }
