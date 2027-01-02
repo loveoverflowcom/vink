@@ -2412,6 +2412,45 @@ mod editor_presentation_tests {
     }
 
     #[test]
+    fn tag_write_failure_keeps_the_text_action_and_priority() {
+        let tags = TagStatus::Failed(TagFailure::Network);
+        let dirty = slot_view(SaveStatus::Unsaved, Some(&tags));
+        assert_eq!(dirty.action, SaveSlotAction::SAVE);
+        assert_eq!(
+            dirty.state,
+            SaveSlotState::Failed(SaveSlotProblem::Uncertain)
+        );
+        let saved = slot_view(SaveStatus::Saved { version: 3 }, Some(&tags));
+        assert!(matches!(
+            saved.action,
+            SaveSlotAction::Retry {
+                label: "Thử lưu lại",
+                ..
+            }
+        ));
+
+        for (failure, label) in [
+            (Failure::InvalidTitle, "Tiêu đề cần sửa"),
+            (Failure::ImageUnusable, "Ảnh cần bỏ"),
+        ] {
+            let failed = slot_view(SaveStatus::Failed(failure), Some(&tags));
+            assert_eq!(failed.status_text, label);
+            assert_eq!(
+                failed.state,
+                SaveSlotState::Failed(SaveSlotProblem::Rejected)
+            );
+            assert!(matches!(
+                failed.action,
+                SaveSlotAction::Retry {
+                    label: "Thử lưu lại thẻ",
+                    ..
+                }
+            ));
+            assert!(failed.detail_text.contains("chưa rõ thẻ"));
+        }
+    }
+
+    #[test]
     fn toolbar_summarizes_both_resources_and_keeps_versions_in_details() {
         let saved_tags = TagStatus::Saved { version: 2 };
         let text = SaveStatus::Saved { version: 7 };

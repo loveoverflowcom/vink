@@ -9,7 +9,7 @@ use vink_ui::{Announce, Button, ButtonVariant, IconName, InlineNotice, TextInput
 
 use crate::contract::TagSuggestion;
 use crate::desk_state::DraftSession;
-use crate::pages::save_status::{TagLoad, failure_reason, tag_status_detail, tag_status_label};
+use crate::pages::save_status::{TagLoad, tag_load_reason, tag_status_detail, tag_status_label};
 use crate::tag_state::{QueryState, TagSession, TagStatus};
 use crate::ui::adapters::{self, TagLabels};
 use crate::ui::patterns::{CatalogFacts, TagSelector};
@@ -202,7 +202,7 @@ pub fn WorkInfo(
                 TagLoad::Failed(failure) => view! {
                     <section class=RECOVERY_CLASS data-tone="error" data-testid="tags-unavailable" aria-label="Không tải được thẻ">
                         <InlineNotice tone=Tone::Error announce=Announce::Off title="Chưa tải được thẻ của bản nháp."
-                            message=format!("{} Chữ vẫn sửa và lưu được.", failure_reason(failure.into())) />
+                            message=format!("{} Chữ vẫn sửa và lưu được.", tag_load_reason(failure)) />
                         <div class="vk-notice__actions">
                             <Button variant=ButtonVariant::Text id="tags-reload" leading=IconName::Refresh
                                 on_press=move |_| load_tags()>"Thử lại"</Button>

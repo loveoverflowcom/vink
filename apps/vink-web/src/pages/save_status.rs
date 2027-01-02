@@ -76,6 +76,18 @@ pub(crate) fn tag_status_detail(status: &TagStatus) -> String {
     }
 }
 
+pub(crate) fn tag_load_reason(failure: TagFailure) -> &'static str {
+    match failure {
+        TagFailure::Network => "Mất phản hồi từ máy chủ khi tải thẻ.",
+        TagFailure::Unexpected => "Phản hồi khi tải thẻ không hợp lệ.",
+        TagFailure::Unauthenticated => {
+            "Phiên đăng nhập đã hết. Hãy đăng nhập lại ở mục Tôi trong một thẻ khác rồi thử lại."
+        }
+        TagFailure::Invalid => "Yêu cầu tải thẻ không hợp lệ.",
+        other => failure_reason(other.into()),
+    }
+}
+
 pub(crate) fn tag_failure_reason(failure: TagFailure) -> &'static str {
     match failure {
         TagFailure::Network => "Mất phản hồi từ máy chủ; chưa rõ thẻ đã được lưu hay chưa.",
@@ -152,6 +164,23 @@ fn is_offline() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_tag_reads_never_suggest_an_unconfirmed_write() {
+        for reason in [
+            TagFailure::Offline,
+            TagFailure::Network,
+            TagFailure::Unavailable,
+            TagFailure::Unauthenticated,
+            TagFailure::Forbidden,
+            TagFailure::NotFound,
+            TagFailure::Invalid,
+            TagFailure::Unexpected,
+        ] {
+            let message = tag_load_reason(reason);
+            assert!(!message.contains("lưu"), "{reason:?}: {message}");
+        }
+    }
 
     #[test]
     fn api_error_maps_text_and_tag_failures_with_distinct_boundaries() {
