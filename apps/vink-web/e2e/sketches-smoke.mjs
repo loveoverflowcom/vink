@@ -63,14 +63,14 @@ export async function sketches(page, {args, check, csr = false}) {
     return {clicked, recipient:report.pathname, subject:report.searchParams.get('subject'),
       link:report.searchParams.get('body'), quote:root.querySelector('figure blockquote + figcaption')?.textContent,
       after:!!(root.querySelector('.vk-sketch-ending').compareDocumentPosition(root.querySelector('#sketch-tags')) & 4),
-      desk:root.querySelector('.vk-sketch-ending a').pathname,
+      desk:root.querySelector('.vk-sketch-ending a').getAttribute('href'),
       isolated:!root.querySelector('#discussion,#work-endorsement,.vk-reader,button,a[href^="/sketches?"]')
         && !/Thấm|Nhận xét|Lưu bài/.test(root.textContent)};
   })()`);
   check(facts.clicked && facts.recipient === 'vink.forum@gmail.com' && facts.subject.includes(detail.title)
     && facts.link === direct, 'report click selects actual contact, title and canonical without sending');
-  check(facts.quote === detail.sources[0].credit && facts.after && facts.isolated && facts.desk === '/desk',
-    'attributed blockquote, real interim destinations, no Work actions');
+  check(facts.quote === detail.sources[0].credit && facts.after && facts.isolated && facts.desk === '/desk/new?sketch=' + detail.id,
+    'attributed blockquote, typed writing destination, no Work actions');
   if (!csr) {
     const {nodes} = await page.send('Accessibility.getFullAXTree');
     const byId = new Map(nodes.map(n=>[n.nodeId,n]));

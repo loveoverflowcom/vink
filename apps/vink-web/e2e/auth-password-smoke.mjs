@@ -10,6 +10,7 @@ import { chooseAudience, saveDraft, sendToReview } from './editor-panel.mjs';
 import { checkAuthR31, checkModeSwitches, createContrastMeasure, snapshotAuthAction, checkAuthPending } from './auth-r3-smoke.mjs';
 import { accountDeletionFixtureSql, authorFixtureSql, standaloneFixtureSql } from './author-fixtures.mjs';
 import { randomUUID } from 'node:crypto';
+import { guestWriting, writingReady, writingBack, writingSession, writingTab, writingFactor } from './sketch-writing.mjs';
 import { wakeDesk } from './desk-lifecycle.mjs';
 import { followingFeed } from './following-feed-smoke.mjs';
 import { authorFollows, checkPrivateRelationship } from './author-follow-smoke.mjs';
@@ -198,6 +199,8 @@ async function expiredDesk(page, {base, check, openPage}) {
     check(reads.count()===2 && await desk.eval("!document.querySelector('#draft-search, #retry-drafts, [data-testid=draft-row]')"),
       '#308 previous rows and controls are gone with no further list read');
     reads.close();
+    await setSession(desk, cookie, base);
+    await writingTab(desk, base, check, sessionCookie);
   } finally {
     await page.cdp.send('Target.disposeBrowserContext', {browserContextId});
   }
@@ -1348,6 +1351,7 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   const A = await setPenName(page, penA, { returnToDesk: true });
   check(A.display_name === penA && A.display_name !== registrationEmail, 'the server confirms a separate pen name');
   const draftA = await createDraft(page, '[Mẫu] Nháp tạo sau đăng ký');
+  await writingSession(page, base, check, draftA);
   await expiredDesk(page, {base, check, openPage});
   const writerReview = captureRequest(page, 'HEAD', workQueuePath);
   const sessionReads = captureRequest(page, 'GET', '/api/v1/auth/session');
@@ -1546,19 +1550,28 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(binding.status === 200 && binding.cache === 'no-store' && binding.data.verified_email === registrationEmail &&
     binding.data.principal_id === A.principal_id, 'private email is bound to the signed-in principal');
   await signOut(page, base);
-  await signIn(page, ctx, registrationEmail);
+  await guestWriting(page, base, check);
+  await signIn(page, ctx, registrationEmail, { after: EDITOR_READY });
+  await writingReady(page, check, 'email OTP');
+  await writingBack(page, check, true);
+  await openAccount(page, base, 'active');
   check((await account(page)).body.principal_id === A.principal_id && (bodyText(await page.draft(draftA))).endsWith(DRAFT_TEXT) &&
     await page.eval(`!${q('#pen-name-form')}`), '#327/#329 sign-in with the registration mailbox returns to the same writer and saved draft, without onboarding');
 
   console.log('Auth password: account B retains its verified mailbox and drafts:');
   const { browserContextId } = await page.cdp.send('Target.createBrowserContext', { disposeOnDetach: false });
   const other = await openPage(browserContextId);
-  await openAccount(other, base, 'anonymous');
+  await guestWriting(other, base, check);
   await other.click('#use-registration');
   await registrationProof(other, args.outbox, email, ctx.seen);
   await registrationPassword(other, SECRET_B);
   await other.click(REGISTER + '-submit');
-  const B = await setPenName(other, penB);
+  await other.waitFor(q('#pen-name'), 'registration requests a pen name');
+  await fill(other, '#pen-name', penB);
+  await other.click('#pen-name-save');
+  await writingReady(other, check, 'registration and pen name');
+  await writingBack(other, check);
+  const B = (await account(other)).body;
   const wrongAccount = await notificationGateway(other, B.notification_scope, returnedA.notification_scope);
   check([200, 503].includes(wrongAccount.current.status) && wrongAccount.earlier.status === 401 && wrongAccount.earlier.noStore,
     '#608 the real Gateway rejects account A scope under account B cookie');
@@ -1612,9 +1625,13 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   await signOut(page, base);
   await tab.waitFor(`${STANDING} === 'anonymous' && ${q(LOGIN)}`, 'tab sees confirmed logout');
   await loginCredentials(tab, 'old-mode@example.test', 'temporary browser fixture');
+  await guestWriting(page, base, check);
   await loginCredentials(page, registrationEmail, SECRET_A);
   await page.click(LOGIN + '-submit');
   await tab.waitFor(`${STANDING} === 'active' && !${q(LOGIN + '-password')}`, 'same principal, fresh cookie, prior login form gone');
+  await writingReady(page, check, 'password');
+  await writingBack(page, check);
+  await openAccount(page, base, 'active');
   await page.waitFor(`${STANDING} === 'active' && ${q('#settings-link')}`, 'signing-in tab has confirmed the account');
   check((await account(tab)).body.principal_id === A.principal_id, 'server confirms the same principal after the cross-tab round trip');
 
@@ -1773,6 +1790,8 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
       !document.cookie.includes('vink_s') && !location.search && !location.hash;
   })()`), 'no test credentials in script-visible cookies, storage or the URL');
   check(other.errors.length === 0 && tab.errors.length === 0, 'no console exceptions in the extra password tabs');
+  await setPenName(page, 'Tài khoản thử bước hai');
+  await writingFactor(page, base, check, lostEmail, SECRET_A);
 }
 
 // Use native Tab, including the reverse path back to the method buttons.

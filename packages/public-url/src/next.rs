@@ -9,6 +9,17 @@ use crate::canonical_uuid;
 const MAX_INTERNAL_NEXT_BYTES: usize = 512;
 
 pub const FOLLOWING_HREF: &str = "/?mode=following";
+pub const DESK_NEW_PATH: &str = "/desk/new";
+
+/// Exactly one raw UUID. Do not decode a second time after unwrapping `next`.
+pub fn desk_sketch_id(query: &str) -> Option<String> {
+    canonical_uuid(query.strip_prefix("sketch=")?)
+}
+
+pub fn sketch_write_href(id: &str) -> Option<String> {
+    Some(format!("{DESK_NEW_PATH}?sketch={}", canonical_uuid(id)?))
+}
+
 const DESK_PATH: &str = "/desk";
 const DESK_DRAFTS_HREF: &str = "/desk?tab=drafts";
 
@@ -89,6 +100,12 @@ fn desk_return_href(next: &str) -> Option<String> {
     if next == DESK_PATH || next == "/ban-viet" {
         return Some(DESK_PATH.to_owned());
     }
+    if next == DESK_NEW_PATH {
+        return Some(DESK_NEW_PATH.to_owned());
+    }
+    if let Some(query) = next.strip_prefix("/desk/new?") {
+        return sketch_write_href(&desk_sketch_id(query)?);
+    }
     if next == DESK_DRAFTS_HREF {
         return Some(DESK_DRAFTS_HREF.to_owned());
     }
@@ -150,6 +167,35 @@ pub fn safe_internal_next(next: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_editor_only_accepts_a_single_literal_sketch_uuid() {
+        let id = "e1111111-1111-4111-8111-111111111111";
+        let href = sketch_write_href(id).unwrap();
+        assert_eq!(
+            safe_internal_next("/desk/new").as_deref(),
+            Some("/desk/new")
+        );
+        assert_eq!(
+            safe_internal_next(&href.replace("e111", "E111")),
+            Some(href.clone())
+        );
+        for bad in [
+            "/desk/new/".to_owned(),
+            "/desk/new?".to_owned(),
+            "/desk/new?sketch=invalid".to_owned(),
+            "/desk/new?sketch=//example.org".to_owned(),
+            format!("{href}&sketch={id}"),
+            format!("{href}&next=/desk"),
+            format!("{href}&text=hello"),
+            format!("{href}#fragment"),
+            format!("{href}%252f"),
+            format!("/desk/new?%73ketch={id}"),
+            format!("/desk/new?next={href}"),
+        ] {
+            assert_eq!(safe_internal_next(&bad), None, "{bad:?}");
+        }
+    }
 
     #[test]
     fn safe_internal_next_bounds_length_and_rejects_nested_or_hostile_targets() {

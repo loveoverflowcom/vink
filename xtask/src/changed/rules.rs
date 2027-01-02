@@ -598,7 +598,12 @@ pub const NODE_TESTS: [(&str, Option<&str>); 9] = [
 const WEB_SQL_FIXTURES: [(&str, &[Scenario]); 5] = [
     (
         "apps/vink-web/e2e/fixtures/sketches.sql",
-        &[Scenario::Sketches, Scenario::Standalone],
+        &[
+            Scenario::Sketches,
+            Scenario::Standalone,
+            Scenario::Password,
+            Scenario::GoogleSignIn,
+        ],
     ),
     (
         "apps/vink-web/e2e/fixtures/discovery-publications.sql",

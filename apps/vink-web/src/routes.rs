@@ -31,7 +31,7 @@ pub const PRIVACY_PATH: &str = "/privacy";
 pub const TERMS_PATH: &str = "/terms";
 pub const PRIVATE_ROBOTS_CONTENT: &str = "noindex, nofollow";
 
-pub const DESK_NEW_PATH: &str = "/desk/new";
+pub use vink_public_url::DESK_NEW_PATH;
 
 pub fn desk_draft_href(work_id: &str) -> String {
     format!("{DESK_PATH}/{}", encode_segment(work_id))
@@ -622,6 +622,20 @@ mod tests {
 
     #[test]
     fn me_next_accepts_one_encoded_destination_only() {
+        let target = "/desk/new?sketch=00000000-1519-4000-8000-000000000001";
+        let sign_in = me_sign_in_href(Some(target));
+        assert_eq!(
+            sign_in,
+            "/me?next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001"
+        );
+        assert_eq!(
+            me_next(sign_in.strip_prefix("/me").unwrap()).as_deref(),
+            Some(target)
+        );
+        assert_eq!(
+            me_next(&format!("{}%26next%3D%2Fdesk", &sign_in[3..])),
+            None
+        );
         assert_eq!(
             me_next("?google=ok&next=%2Fdesk%3Ftab%3Ddrafts").as_deref(),
             Some("/desk?tab=drafts")

@@ -55,7 +55,16 @@ pub fn Me() -> impl IntoView {
             {
                 // An already-active visit (including Back) can stay on Tài khoản.
                 return_after_auth.set_value(false);
-                navigation.navigate(&next);
+                // The writing gate and its sign-in form occupy one transient
+                // history entry. Back from the empty editor returns to the reader.
+                let writing = next.split('?').next() == Some(crate::routes::DESK_NEW_PATH);
+                navigation.navigate_with(
+                    &next,
+                    leptos_router::NavigateOptions {
+                        replace: writing,
+                        ..Default::default()
+                    },
+                );
             }
         });
     }

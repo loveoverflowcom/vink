@@ -138,8 +138,8 @@ fn article((detail, others): Page) -> AnyView {
             <section class="vk-sketch-ending" lang="vi">
                 <Heading level=HeadingLevel::H2 role=TypeRole::Title>"Đến lượt bạn"</Heading>
                 <p class="vk-sketch-text">{detail.ending.text}</p>
-                // Keep the existing safe Desk entry until #1521 owns the prompt and auth return.
-                <div><LinkButton href=crate::routes::DESK_PATH.to_owned() leading=IconName::Edit>"Viết thử"</LinkButton></div>
+                <div><LinkButton href=vink_public_url::sketch_write_href(&detail.link.id)
+                    .unwrap_or_else(|| crate::routes::DESK_NEW_PATH.to_owned()) leading=IconName::Edit>"Viết thử"</LinkButton></div>
             </section>
         </article>
         <footer>

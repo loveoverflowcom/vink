@@ -615,6 +615,25 @@ fn auth_web(
         |_| crate::lifecycle::binary(root, crate::build::IDENTITY_GOOGLE_FIXTURE),
     ));
     crate::env::clear_capabilities(&mut identity_command);
+    if matches!(phase, IdentityPhase::PasswordAuth) {
+        // Isolated Web scratch only. SocketDir is private and removed on drop.
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        use std::io::{Read, Write};
+        use std::os::unix::fs::OpenOptionsExt;
+        let path = sock_dir.join("totp");
+        let mut bytes = [0; 32];
+        std::fs::File::open("/dev/urandom")
+            .and_then(|mut f| f.read_exact(&mut bytes))
+            .map_err(|e| e.to_string())?;
+        let mut keys = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .map_err(|e| e.to_string())?;
+        writeln!(keys, "1:{}", STANDARD.encode(bytes)).map_err(|e| e.to_string())?;
+        identity_command.env("VINK_IDENTITY_TOTP_KEYS_FILE", path);
+    }
     if let Some(google) = &google {
         identity_command.envs(google.identity_env.iter().cloned());
     }
@@ -691,6 +710,10 @@ fn auth_web(
         )?;
     }
     let mut app = server.with_identity(free_port()?, &socket, uid);
+    if matches!(phase, IdentityPhase::PasswordAuth) {
+        app.env
+            .push(("VINK_AUTH_TWO_FACTOR".into(), "enabled".into()));
+    }
     if matches!(
         phase,
         IdentityPhase::PublicationAuthor | IdentityPhase::ModeratorReview
@@ -1202,11 +1225,16 @@ fn native_auth_scratch(
                 "provision public handles in deletion scratch",
             )?;
         }
-        if matches!(phase, IdentityPhase::Standalone) {
+        if matches!(
+            phase,
+            IdentityPhase::Standalone | IdentityPhase::PasswordAuth | IdentityPhase::GoogleSignIn
+        ) {
             crate::identity::sql(
                 &with_database(admin_url, PASSWORD_AUTH_DATABASE)?,
                 include_str!("../../apps/vink-web/e2e/fixtures/sketches.sql"),
             )?;
+        }
+        if matches!(phase, IdentityPhase::Standalone) {
             // The standalone writer checks a pending human review. Pin its isolated
             // fixture independently of the default evaluator and deployment settings.
             // The public sample author must also qualify for Handle backfill and the byline.

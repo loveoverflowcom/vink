@@ -41,6 +41,7 @@ mod outline;
 mod panel;
 mod prompts;
 mod saving;
+mod sketch_prompt;
 mod works;
 
 use controls::{EditorIcon, blocked, focus_element_by_id, render_editor_icon};
@@ -107,11 +108,22 @@ fn DeskHeading(
 }
 
 #[component]
-pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
+pub(super) fn DeskSession(
+    session: crate::account::Session,
+    #[prop(optional)] writing: bool,
+) -> impl IntoView {
     use crate::session::Standing;
     let sign_in_open = crate::api::sign_in_open();
     let target = desk_review::use_review_target();
+    let search = leptos_router::hooks::use_location().search;
     let sign_in = move || match target.get() {
+        _ if writing => {
+            let next = sketch_prompt::source_id(&search.get())
+                .and_then(|id| vink_public_url::sketch_write_href(&id));
+            crate::routes::me_sign_in_href(Some(
+                next.as_deref().unwrap_or(crate::routes::DESK_NEW_PATH),
+            ))
+        }
         Some(Ok(target)) => crate::routes::me_sign_in_href(Some(&target.href())),
         _ => DESK_SIGN_IN.to_owned(),
     };
@@ -120,7 +132,9 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
         Standing::Unknown => view! { <DeskLoading /> }.into_any(),
         Standing::Active(_) if session.checking() => view! { <DeskLoading /> }.into_any(),
         Standing::Anonymous => {
-            let (title, message) = if sign_in_open {
+            let (title, message) = if writing && sign_in_open {
+                ("Đăng nhập để viết", "Bạn sẽ trở lại trang viết sau khi đăng nhập.")
+            } else if sign_in_open {
                 ("Đăng nhập để mở Bàn viết", "Không gian riêng để viết và lưu bản thảo.")
             } else {
                 ("Vink chưa mở đăng nhập", "Trong lúc này, bạn có thể đọc các tác phẩm công khai.")
@@ -128,7 +142,7 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
             view! {
                 <DeskAccess guest=true title message>
                     {sign_in_open.then(|| view! {
-                        <LinkButton attr:id="desk-sign-in" leading=IconName::Login href=sign_in>
+                        <LinkButton attr:id="desk-sign-in" prop:replace=writing leading=IconName::Login href=sign_in>
                             "Đăng nhập"
                         </LinkButton>
                     })}
@@ -138,7 +152,7 @@ pub(super) fn DeskSession(session: crate::account::Session) -> impl IntoView {
         },
         Standing::NeedsPrincipal => view! {
             <DeskAccess title="Đặt bút danh để bắt đầu" message="Hoàn tất bút danh trong Tài khoản để viết và mở bản thảo của bạn.">
-                <LinkButton attr:id="desk-pen-name" href=sign_in>"Đặt bút danh"</LinkButton>
+                <LinkButton attr:id="desk-pen-name" prop:replace=writing href=sign_in>"Đặt bút danh"</LinkButton>
             </DeskAccess>
         }.into_any(),
         Standing::Suspended => view! {
@@ -334,7 +348,8 @@ fn FormatNotEditable(reason: NotEditable) -> impl IntoView {
     }
 }
 
-pub(crate) type DraftResource = LocalResource<Result<Draft, ApiError>>;
+// None is a new page waiting for authentication, never a missing stored draft.
+pub(crate) type DraftResource = LocalResource<Result<Option<Draft>, ApiError>>;
 
 #[component]
 pub fn DraftEditor() -> impl IntoView {
@@ -351,19 +366,46 @@ pub fn DraftEditor() -> impl IntoView {
             id
         }
     });
+    let session = crate::account::Session::current();
+    // Check on entry only. Once the author can type, the existing editor lifetime
+    // below owns expiry, account changes and the first save's URL replacement.
+    let admitted = RwSignal::new(false);
+    Effect::new(move |was_new: Option<bool>| {
+        let new = work_id.get() == "new";
+        if !new {
+            admitted.set(false);
+        } else if !admitted.get_untracked() {
+            if was_new != Some(true) && !session.checking() && session.profile_scope.get().is_some()
+            {
+                // The public reader can outlive the cookie. Recheck it without
+                // advancing the private generation and losing the Desk's place.
+                session.refresh();
+            }
+            // Like the editor's author panel, require the latest confirmed
+            // principal. A failed recheck can retain an older Active standing.
+            if !session.checking() && session.appearance_principal.with(Option::is_some) {
+                admitted.set(true);
+            }
+        }
+        new
+    });
     let reload = RwSignal::new(0_u32);
     let load_failed = StoredValue::new(false);
     let draft: DraftResource = LocalResource::new(move || {
         let id = work_id.get();
+        let needs_sign_in = id == "new" && !admitted.get();
         reload.track();
         async move {
+            if needs_sign_in {
+                return Ok(None);
+            }
             #[cfg(feature = "browser")]
             {
                 if id == "new" && params.with_untracked(|p| p.get("id")).as_deref() == Some("new") {
                     let bytes = super::publication::entropy().ok_or(ApiError::Unavailable)?;
                     let work_id = crate::endorsement_state::uuid_v4(bytes);
                     local_id.set_value(Some(work_id.clone()));
-                    return Ok(Draft {
+                    return Ok(Some(Draft {
                         work_id,
                         version: 0,
                         title: String::new(),
@@ -371,12 +413,12 @@ pub fn DraftEditor() -> impl IntoView {
                         document: crate::document::markdown_document(""),
                         updated_at: String::new(),
                         images: Vec::new(),
-                    });
+                    }));
                 }
                 let actual = params.with_untracked(|p| p.get("id")).unwrap_or_default();
                 let result = crate::api::load_draft(actual).await;
                 load_failed.try_set_value(result.is_err());
-                result
+                result.map(Some)
             }
             #[cfg(not(feature = "browser"))]
             {
@@ -390,7 +432,6 @@ pub fn DraftEditor() -> impl IntoView {
     // another account takes the tab the editor is rebuilt from that account's own read: the
     // earlier text and every reply still on its way go with the old editor. A draft that could
     // not be opened is read again once the session changes.
-    let session = crate::account::Session::current();
     Effect::new(move |previous: Option<(Option<String>, Option<String>)>| {
         let (scope, principal) = (session.scope.get(), session.principal.get());
         let Some((before, typed_as)) = previous else {
@@ -421,7 +462,10 @@ pub(crate) fn draft_editor_content(draft: DraftResource) -> impl IntoView {
                     // The editor saves its buffer verbatim as Markdown. A draft it
                     // could not save back unchanged (Markdown until #256/#262, or CR line
                     // endings that CodeMirror normalizes) is not opened.
-                    Ok(draft) => match crate::document::desk_editable(&draft.document) {
+                    Ok(None) => view! {
+                        <DraftEditorFrame><EditorHeading /><DeskSession session=crate::account::Session::current() writing=true /></DraftEditorFrame>
+                    }.into_any(),
+                    Ok(Some(draft)) => match crate::document::desk_editable(&draft.document) {
                         Ok(()) => view! { <DraftEditorFrame><Editor draft /></DraftEditorFrame> }.into_any(),
                         Err(reason) => view! {
                             <DraftEditorFrame><EditorHeading /><FormatNotEditable reason /></DraftEditorFrame>
@@ -1068,6 +1112,7 @@ enum Field {
 /// and turns keys and presses into their intents. What is sent, and when, is theirs to decide.
 #[component]
 fn Editor(draft: Draft) -> impl IntoView {
+    let prompt = sketch_prompt::load(draft.version == 0);
     let work_id = StoredValue::new(draft.work_id.clone());
     let pictures = StoredPicture::linked(&draft.work_id, &draft.images);
     let body = BodySource::new(draft.document.source.clone(), pictures);
@@ -1083,6 +1128,11 @@ fn Editor(draft: Draft) -> impl IntoView {
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
     let desk_return = DeskReturn::current();
+    let back = move || {
+        prompt
+            .with(|p| p.as_ref().map(|p| p.href.clone()))
+            .unwrap_or_else(|| desk_return.href())
+    };
     let author_session = crate::account::Session::current();
     let page_scroll = StoredValue::new(0.0_f64);
     let saving = DraftSaving::new(
@@ -1272,7 +1322,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         }
         // Before the answer: with everything saved it goes in this very turn.
         remember_scroll(page_scroll);
-        if saving.flush_and_leave(&desk_return.href()) {
+        if saving.flush_and_leave(&back()) {
             event.prevent_default();
         }
     };
@@ -1558,10 +1608,10 @@ fn Editor(draft: Draft) -> impl IntoView {
             <h1 id="editor-heading" class="vk-ui-visually-hidden">{EDITOR_HEADING}</h1>
             <header class="vk-editor-topbar" id="editor-toolbar" data-testid="editor-toolbar">
                 <div class="vk-editor-topbar__left">
-                    <a id="back-to-desk" class="vk-editor-heading__back" href=desk_return.href()
+                    <a id="back-to-desk" class="vk-editor-heading__back" href=back
                         data-vink-managed-navigation="" on:click=back_to_desk>
                         <vink_ui::Icon name=IconName::ArrowBack size=vink_ui::IconSize::Small />
-                        <span>"Bàn viết"</span>
+                        <span>{move || if prompt.with(Option::is_some) { "Nét" } else { "Bàn viết" }}</span>
                     </a>
                     <SaveSlot state=slot_state status=status_label
                         confirms_saved=Signal::derive(move || shows_saved.get() && publication.action.get() == Action::Draft) />
@@ -1726,6 +1776,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             <div class="vk-editor-workspace">
                 <article id="editor-paper" class="vk-editor-paper">
                     <div class="vk-editor-paper__column">
+                        {move || prompt.get().map(sketch_prompt::panel)}
                             <div
                                 id="editor-markdown-toolbar"
                                 class="vk-md-toolbar"

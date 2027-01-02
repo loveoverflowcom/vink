@@ -73,6 +73,34 @@
       "private": true
     },
     {
+      "id": "toi-next-new",
+      "input": "/toi?next=%2Fdesk%2Fnew",
+      "status": 301,
+      "location": "/me?next=%2Fdesk%2Fnew",
+      "private": true
+    },
+    {
+      "id": "toi-next-sketch",
+      "input": "/toi?next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001",
+      "status": 301,
+      "location": "/me?next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001",
+      "private": true
+    },
+    {
+      "id": "toi-next-invalid-sketch",
+      "input": "/toi?next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001%26text%3Dbad",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
+      "id": "toi-next-duplicate-sketch",
+      "input": "/toi?next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001%26sketch%3D00000000-1519-4000-8000-000000000001",
+      "status": 301,
+      "location": "/me",
+      "private": true
+    },
+    {
       "id": "toi-next-legacy-desk-review",
       "input": "/toi?next=%2Fban-viet%3Freview%3D33333333-3333-4333-8333-333333333333",
       "status": 301,
