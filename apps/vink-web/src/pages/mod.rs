@@ -5,6 +5,7 @@ mod desk_return;
 pub(crate) mod desk_review;
 mod discovery;
 pub(crate) mod draft_read;
+pub(crate) mod sketch;
 mod work_deletion;
 pub(crate) use discovery::{Home, PublicTagDetail, TagDetail};
 mod discussion;

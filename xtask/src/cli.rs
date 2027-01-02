@@ -33,7 +33,7 @@ Web scenarios (default run): main (alias), editor-first-draft, editor-chrome, ed
   desk, appearance, reader, discussion, storage, discovery, restart, endorsement, review,
   auth, password (includes google-sign-in), google-sign-in, author-search, publication, notifications.
 Web scenarios (only when named): account-deletion, admin-analytics, admin-system, collections,
-  evaluator-message, moderator-review, perf-baseline, reputation, return-position,
+  evaluator-message, moderator-review, perf-baseline, reputation, return-position, sketches,
   standalone (CSR + API), taxonomy-playground.
 --capture checks requires explicit scenarios; it retains functional/a11y/DOM checks.
 --plan performs no selected task I/O.

@@ -409,6 +409,7 @@ pub fn is_read_only_html_path(path: &str) -> bool {
 pub(crate) enum SplitGroup {
     Account,
     Author,
+    Sketches,
     Collection,
     Collections,
     Desk,
@@ -429,6 +430,7 @@ pub(crate) fn split_group(path: &str) -> Option<SplitGroup> {
     let segments: Vec<_> = path.split('/').filter(|part| !part.is_empty()).collect();
     Some(match segments[..] {
         ["w" | "tac-pham" | "the", _] | ["w" | "tags", _, _] => return None,
+        ["sketches", _] | ["sketches", _, _] => SplitGroup::Sketches,
         ["collections" | "bo-suu-tap", _] | ["collections", _, _] => SplitGroup::Collection,
         ["desk", "collections"] => SplitGroup::Collections,
         ["desk"] | ["desk", _, "read"] | ["desk", _, "revisions", _] => SplitGroup::Desk,

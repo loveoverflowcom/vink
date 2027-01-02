@@ -28,7 +28,7 @@ legacy SSR, Vink Admin và CMP Mobile theo chuỗi issue [#1123](https://github.
   `/explore`, `/login`, `/me/history` (theo [#1118](https://github.com/loveoverflowcom/vink/pull/1118)
   và [#1119](https://github.com/loveoverflowcom/vink/pull/1119), Đọc gần đây hiển thị ngay trong Tài khoản `/me`).
 - Giữ nguyên transport `/api/v1/*`, `/health/*`, asset `/pkg/*`, `/_v/*`, `/_h/*`, `/_z/*`,
-  `/robots.txt`, `/sitemap.xml` và bốn tệp sitemap con, `/vink-service-worker.js`, Preview và fixture.
+  `/robots.txt`, `/sitemap.xml` và các tệp sitemap con (gồm `/sitemap-sketches.xml`), `/vink-service-worker.js`, Preview và fixture.
 
 ## B · Tác giả và tên dành riêng (Reserved Handles)
 
@@ -98,6 +98,7 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/notifications/works/:id/endorsers/:revision` | `/tac-pham/:id/tham/:revision` | Notifications (`notifications/destinations.rs`) · PR 1 | `notifications` (không tự tải Inbox) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD → 301 `/notifications/works/:id/endorsers/:revision` (tách khỏi Reader) |
 | `/@:handle/da-luu` *(ngoại lệ cũ → `/me/saved`)* | `/@:handle/da-luu` | Saved Works (`pages/saved_profile.rs`) · PR 1 | Không sáng tab trước xác minh | HTTP 404, `noindex, nofollow, no-store`, ngoài sitemap | **Không 301 HTTP.** Chỉ sau khi trình duyệt xác minh đúng chủ và handle hiện hành mới replace sang `/me/saved`. Khách, khác chủ, đổi phiên và lỗi giữ giao diện 404. |
 | `/w/:id/:slug` | `/tac-pham/:id` | Reader (`pages/mod.rs`) · PR 2 | `explore` | Công khai khi `Published`; replacement/lỗi `noindex` | 301 theo tiêu đề của revision đang công khai |
+| `/sketches/:id/:slug` | Không có | Nét (`pages/sketch.rs`) | Thu gọn rail, ẩn thanh dưới | Công khai khi có bản đang đăng, không lưu đệm | GET/HEAD thiếu hoặc sai slug → 301 sau khi kiểm tra bản công khai. Slug biên tập tối đa 160 byte, độc lập với nhan đề. Bài đã rút → 404 |
 | `/collections/:id/:slug` | `/bo-suu-tap/:id` | Collections (`pages/collections.rs`) · PR 2 | `explore` | Công khai khi hiển thị | 301 theo tên hiện tại của bộ công khai |
 | `/tags/:tagId/:slug` | `/the/:slug` | Taxonomy (`pages/discovery.rs`) · PR 2 | `explore` | Công khai khi thẻ hợp lệ | Tra slug Unicode cũ trước rồi 301 sang `/tags/:tagId/:slug` |
 | `/@:handle` | `/@:handle` | Author (`pages/handle.rs`) · giữ nguyên | `explore` (hoặc `me` khi xác nhận chính chủ) | Công khai theo quyền; alias 301 tới handle hiện hành | Chỉ nhận `@` hợp lệ |

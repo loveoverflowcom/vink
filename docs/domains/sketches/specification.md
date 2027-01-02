@@ -8,7 +8,7 @@ Nét là nội dung văn học do Vink nghiên cứu, biên soạn hoặc sáng 
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm duyệt [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027, gồm cả phần A, B và C · [signoff](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml). r3 thay [r2](../../decisions/proposals/sketches/VDR-SKETCHES.r2.toml) đã ký cùng ngày. Các điểm r3 ghi “của r2” vẫn đọc ở r2 |
 | Kiến trúc | `DESIGN_PROPOSED` ở [thiết kế kỹ thuật](technical-design.md). App dùng PostgreSQL theo NET-TD-01 |
-| Triển khai | App có lệnh nhập, đăng, rút, quản trị thẻ và API đọc. Chưa có trang Product |
+| Triển khai | App có lệnh nhập, đăng, rút, quản trị thẻ và API đọc. Web có [trang đọc liền](../../../apps/vink-web/src/pages/sketch.rs). Danh sách và hộp đề bài chờ #1522 và #1521 |
 | Bằng chứng | [Sáu nhan đề đề xuất](#thử-nội-dung) đang chờ duyệt. Bố cục đã [đo trong Preview](layout.md#mức-kiểm-chứng). Chưa có kết quả thử đọc |
 
 ## Định vị

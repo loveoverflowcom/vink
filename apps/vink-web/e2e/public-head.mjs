@@ -1,5 +1,5 @@
 // Read the same fields from raw HTTP (DOMParser) and the mounted browser document.
-function inspectHead(doc) {
+export function inspectHead(doc) {
   const one = selector => {
     const elements = doc.head.querySelectorAll(selector);
     if (elements.length !== 1) throw Error(selector + ': ' + elements.length);
@@ -66,7 +66,7 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     for (const href of await locations(child.pathname, 'urlset')) {
       const url = new URL(href);
       check(url.origin === base && !url.search && !url.hash &&
-        /^(?:\/|\/@[^/]+|\/(?:w|tags|collections)\/[a-f0-9-]{36}\/[a-z0-9-]{1,80})$/.test(url.pathname),
+        /^(?:\/|\/@[^/]+|\/(?:w|tags|collections)\/[a-f0-9-]{36}\/[a-z0-9-]{1,80}|\/sketches\/[a-f0-9-]{36}\/[a-z0-9-]{1,160})$/.test(url.pathname),
         'public canonical location ' + url.pathname);
       published.push(href);
     }

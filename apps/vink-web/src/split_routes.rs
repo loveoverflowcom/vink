@@ -77,6 +77,10 @@ route_group!(legal, load_legal, LEGAL, LegalPage {
     terms: Terms => crate::pages::legal::Terms
 });
 
+route_group!(sketches, load_sketches, SKETCHES, SketchPage {
+    sketch: Sketch => crate::pages::sketch::SketchPage
+});
+
 route_group!(collection, load_collection, COLLECTION, CollectionPage {
     collection: Collection => crate::pages::collections::CollectionPage
 });
@@ -235,6 +239,7 @@ pub(crate) async fn preload(group: crate::routes::SplitGroup) -> bool {
     match group {
         SplitGroup::Account => fetch(&ACCOUNT, load_account()).await.is_some(),
         SplitGroup::Author => fetch(&AUTHOR, load_author()).await.is_some(),
+        SplitGroup::Sketches => fetch(&SKETCHES, load_sketches()).await.is_some(),
         SplitGroup::Collection => fetch(&COLLECTION, load_collection()).await.is_some(),
         SplitGroup::Collections => fetch(&COLLECTIONS, load_collections()).await.is_some(),
         SplitGroup::Desk => fetch(&DESK, load_desk()).await.is_some(),

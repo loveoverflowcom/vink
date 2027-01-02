@@ -1716,7 +1716,8 @@ async function searchRefresh(page, { args, check }) {
       && window.oldLink.closest('[aria-busy=true]') && !document.querySelector('[data-testid=discovery-loading]')`),
       '#1250 AC-06/07 the previous work stays mounted, busy and inert');
     check(await page.eval(`window.searchPainted - window.searchStarted >= 300 &&
-      getComputedStyle(document.documentElement).getPropertyValue('--vk-duration-loading-delay').trim() === '300ms'
+      CSSNumericValue.parse(getComputedStyle(document.documentElement)
+        .getPropertyValue('--vk-duration-loading-delay').trim()).to('ms').value === 300
       && document.activeElement.id === 'search-results' && ${progress}.clientHeight === 3
       && document.querySelector('#public-query').getBoundingClientRect().top >= 0`),
       '#1250 AC-08 shared delay and focus outside the retained list');

@@ -114,12 +114,13 @@ fn is_inbox_page(path: &str) -> bool {
     matches!(segments(path)[..], ["notifications"])
 }
 
-/// The open draft editor: focused work, so the rail defaults to compact and the bar hides.
+/// Draft editing and continuous Nét reading use the compact rail and hide the bottom bar.
 fn editor_context(path: &str) -> NavContext {
     let editor = matches!(segments(path)[..], ["desk", id] if id != "collections");
+    let reading = matches!(segments(path)[..], ["sketches", _] | ["sketches", _, _]);
     NavContext {
-        compact_rail: editor,
-        hide_bar: editor,
+        compact_rail: editor || reading,
+        hide_bar: editor || reading,
     }
 }
 
@@ -818,7 +819,14 @@ mod tests {
     /// tab; only these pages belong to no tab.
     #[test]
     fn every_route_marks_its_destination() {
-        const NO_TAB: [&str; 3] = ["/privacy", "/terms", "/:author/da-luu"];
+        // The Nét list and its tab land together in #1522.
+        const NO_TAB: [&str; 5] = [
+            "/sketches/:id",
+            "/sketches/:id/:slug",
+            "/privacy",
+            "/terms",
+            "/:author/da-luu",
+        ];
         let mut without = Vec::new();
         for tag in include_str!("lib.rs").split("<Route path=path!(\"").skip(1) {
             let (pattern, _) = tag.split_once("\") view=").unwrap();
@@ -886,14 +894,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_open_editor_is_focused_work() {
-        assert_eq!(
-            editor_context("/desk/abc"),
-            NavContext {
-                compact_rail: true,
-                hide_bar: true
-            }
-        );
+    fn compact_navigation_for_the_open_editor_and_sketch_reader() {
+        for path in ["/desk/abc", "/sketches/abc", "/sketches/abc/net-thu"] {
+            assert_eq!(
+                editor_context(path),
+                NavContext {
+                    compact_rail: true,
+                    hide_bar: true
+                }
+            );
+        }
         for path in [
             "/",
             "/desk",

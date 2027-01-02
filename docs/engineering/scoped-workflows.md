@@ -364,6 +364,8 @@ Smoke kiểm hydration, hai khổ thơ, CSS, font và import module editor.
 
 ## Scenario Web và setup
 
+Chọn `--scenario sketches` để kiểm trang đọc Nét ẩn danh, HTML đầu, metadata, bàn phím và cây trợ năng với hai bài tổng hợp trên PostgreSQL scratch. `--scenario standalone` kiểm cùng URL qua máy chủ CSR.
+
 | Selector | Setup / dependency | Assertion được dùng lại |
 | --- | --- | --- |
 | `main` (alias) | Hợp các suite từ `editor-first-draft` đến `storage` dưới đây | Tương thích với nhóm legacy kể cả storage và guest Desk |
@@ -401,7 +403,7 @@ không chạy hai phép đo này. Xem [phương pháp #234](web-performance-base
 
 Khi nhiều opt-in cùng dùng hydrate, `verify changed` gộp các ca được chọn
 trong nhóm `account-deletion`, `admin-analytics`, `collections`, `evaluator-message`,
-`moderator-review`, `reputation`, `taxonomy-playground` vào một lệnh theo thứ tự tên. Ví dụ
+`moderator-review`, `reputation`, `sketches`, `taxonomy-playground` vào một lệnh theo thứ tự tên. Ví dụ
 `cargo xtask verify web --scenario account-deletion --scenario reputation`
 chuẩn bị artifact một lần, giữ khóa tới cuối và tạo lại DB, role, tiến trình,
 state và thư mục bằng chứng cho từng ca. Lỗi chạy hoặc dọn dẹp chặn các ca sau.

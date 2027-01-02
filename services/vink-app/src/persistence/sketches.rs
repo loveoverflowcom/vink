@@ -13,7 +13,7 @@ use super::{
 };
 use crate::application::ports::StoreError;
 use crate::application::sketches::{
-    Change, Detail, Editor, Error, Receipt, SketchStore, Status, Summary, Tag,
+    Change, Detail, Editor, Error, Receipt, Related, SketchStore, Status, Summary, Tag,
 };
 use crate::domain::moderation::authority::{ReviewActor, ReviewCapability};
 use crate::domain::sketches::{Approval, Decision, Document, PUBLIC_LIMIT, Pointer, Revision};
@@ -50,9 +50,20 @@ impl SketchStore for PgStore {
         .map_err(classify)
     }
 
-    async fn public_sketch(&self, id: Uuid) -> Result<Option<Detail>, StoreError> {
+    async fn public_sketch(
+        &self,
+        id: Uuid,
+        related: bool,
+    ) -> Result<Option<(Detail, Vec<Related>)>, StoreError> {
         let Some(row) = sqlx::query(
             "SELECT c.*, r.document,
+                    CASE WHEN $2 THEN (
+                        SELECT jsonb_agg(other ORDER BY other.first_published_at DESC,other.id)
+                        FROM (
+                            SELECT id,slug,title, first_published_at
+                            FROM sketch_cards WHERE id <> $1 ORDER BY first_published_at DESC,id LIMIT 2
+                        ) other
+                    ) END AS related,
                     to_char(c.first_published_at AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD') AS published_on,
                     CASE WHEN c.published_at <> c.first_published_at THEN
                         to_char(c.published_at AT TIME ZONE 'Asia/Ho_Chi_Minh','YYYY-MM-DD')
@@ -61,6 +72,7 @@ impl SketchStore for PgStore {
                  ON (r.sketch_id,r.revision) = (c.id,c.revision) WHERE c.id=$1",
         )
         .bind(id)
+        .bind(related)
         .fetch_optional(self.pool())
         .await
         .map_err(classify)? else {
@@ -73,13 +85,21 @@ impl SketchStore for PgStore {
         document
             .validate()
             .map_err(|e| integrity("invalid sketch", e))?;
-        Ok(Some(Detail {
-            summary: summary(&row).map_err(classify)?,
-            document,
-            revision: row.try_get("revision").map_err(classify)?,
-            published_on: row.try_get("published_on").map_err(classify)?,
-            corrected_on: row.try_get("corrected_on").map_err(classify)?,
-        }))
+        let others = row
+            .try_get::<Option<Json<Vec<Related>>>, _>("related")
+            .map_err(classify)?
+            .map(|v| v.0)
+            .unwrap_or_default();
+        Ok(Some((
+            Detail {
+                summary: summary(&row).map_err(classify)?,
+                document,
+                revision: row.try_get("revision").map_err(classify)?,
+                published_on: row.try_get("published_on").map_err(classify)?,
+                corrected_on: row.try_get("corrected_on").map_err(classify)?,
+            },
+            others,
+        )))
     }
 
     async fn sketch_status(&self) -> Result<Vec<Status>, StoreError> {

@@ -31,6 +31,7 @@ import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { moderatorReview } from './moderator-review-smoke.mjs';
+import { sketches } from './sketches-smoke.mjs';
 import { collections } from './collections-smoke.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { adminModerationPhase } from './admin-moderation-smoke.mjs';
@@ -1920,7 +1921,7 @@ async function serverHtml() {
   const me = await meResponse.text();
   check([html, desk, index, me].every(text => !text.includes('class="vk-brand"') && !text.includes('vk-ui-top-bar')), 'direct reader, editor, Desk and Tôi HTML has no global brand or empty header');
   const pendingAccount = /<span\b(?=[^>]*\bclass="vk-pending-read")(?=[^>]*\brole="status")[^>]*>\s*<span[^>]*>Đang kiểm tra phiên…<\/span>/;
-  check(meResponse.ok && me.includes('data-standing="unknown"') && pendingAccount.test(me) &&
+  check(meResponse.ok && me.includes('data-standing="unknown"') && pendingAccount.test(me.replaceAll('<!>', '')) &&
     !me.includes('vk-account-hero') && !me.includes('vk-account-avatar') && !me.includes('data-initials='),
   '#848 Tôi SSR exposes neutral session loading without an account hero or avatar');
   check(!me.includes('Tác giả mẫu (dữ liệu phát triển)') &&
@@ -8234,7 +8235,9 @@ try {
     await readerAuthClosed(page, { args, check });
   }
   else if (args.phase === 'web-push-startup') await webPushStartup(page, { args, check, openPage: isolated => openPage(cdp, isolated) });
+  else if (args.phase === 'sketches') await sketches(page, {args, check});
   else if (args.phase === 'standalone') {
+    await sketches(page, {args, check, csr: true});
     await standaloneDiscussionReply(cdp);
     await page.send('Page.bringToFront');
     await legalStandalone(page, { args, check, openPage: (isolated) => openPage(cdp, isolated) });

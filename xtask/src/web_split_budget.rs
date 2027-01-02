@@ -23,6 +23,7 @@ const DOMAINS: &[&str] = &[
     "profile",
     "ranking",
     "search",
+    "sketches",
 ];
 const CORE: &str = "vink_bg.wasm";
 const LOADER: &str = "__wasm_split.js";

@@ -12,6 +12,7 @@ pub mod moderation;
 pub mod proto;
 pub mod publication;
 pub mod reports;
+pub mod sketches;
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 pub(crate) mod wire;
 pub mod work_cases;

@@ -8,8 +8,8 @@ Trang này đề xuất **nơi lưu, mô hình nội dung, thẻ, API, quyền v
 | --- | --- |
 | Kiến trúc | `DESIGN_PROPOSED`. App áp dụng NET-TD-01, 02, 03 và 05. NET-TD-04 chờ Web |
 | Sản phẩm | [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) đã [ký](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027. Bản này chốt danh mục thẻ riêng (C5), 1–4 thẻ mỗi bài (C6), đoạn có vai trò (C7) và lời mời cuối là trường riêng (C8) |
-| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web mới có binding và fixture hợp đồng |
-| Bằng chứng | [Test PostgreSQL](../../../services/vink-app/tests/postgres/sketches.rs) và [kiểm thuần](../../../services/vink-app/src/domain/sketches/tests.rs). Kết quả theo SHA ở [#1518](https://github.com/loveoverflowcom/vink/issues/1518). Chưa có bằng chứng nội dung thật hay Product Web |
+| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web đọc liền ở `/sketches/:id/:slug`. Thẻ là chữ cho tới #1522. Viết thử mở `/desk` cho tới #1521 |
+| Bằng chứng | [Test PostgreSQL](../../../services/vink-app/tests/postgres/sketches.rs) và [kiểm thuần](../../../services/vink-app/src/domain/sketches/tests.rs). Kết quả theo SHA ở [#1518](https://github.com/loveoverflowcom/vink/issues/1518). Trang đọc Product dùng dữ liệu tổng hợp ([#1519](https://github.com/loveoverflowcom/vink/issues/1519)). Chưa kiểm nội dung thật |
 
 ## Các lựa chọn
 
@@ -50,8 +50,8 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
   [Adapter](../../../services/vink-app/src/persistence/sketches.rs) lấy ghế hoặc bổ nhiệm ở `moderation_directory`, khóa trạng thái tài khoản qua `principal`. Không dùng quy trình duyệt Work.
 - Ở Web, [bảng levels](../../../apps/vink-web/src/levels.rs) có từ #1531 chốt `contract` không gọi lên module phía trên. #1519 thêm
   hàng `sketches` chỉ gọi `contract`, và `contract` không gọi lại `sketches`.
-- [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đã dời phần đọc công khai của Web sang các module mới. Người nhận #1519 đối chiếu lại chỗ đặt lần
-  đọc của Nét sau khi PR đó vào `develop`.
+- [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đã dời phần đọc công khai của Web sang các module mới. [Trang đọc](../../../apps/vink-web/src/pages/sketch.rs) dùng
+  [resource theo ID](../../../apps/vink-web/src/api/sketches.rs) bên ngoài cache tác phẩm. SSR lấy bản đang công khai và hai Nét khác trong cùng một truy vấn, dùng kết quả đó để quyết định chuyển hướng và dựng HTML. Khi chuyển bài trong trình duyệt, Web gọi API chi tiết rồi đọc danh sách cho mục Nét khác. Lỗi danh sách vẫn cho đọc bài.
 - Thẻ hiển thị dùng chung chỉ chuyển sang `vink-patterns` khi Product có nơi gọi thật, ở #1519 và #1522. Trước đó chúng
   nằm trong Preview.
 
@@ -323,7 +323,7 @@ sequenceDiagram
 | Danh sách không đọc cột `document` | Đọc câu SQL |
 | Ghi lại kích thước HTML tăng thêm do thanh điều hướng | Đo HTML của `/` trước, sau |
 
-Chưa đo gì. Với sáu hàng, PostgreSQL sẽ quét tuần tự và đó là kế hoạch đúng. Không thêm index trước khi có phân trang.
+Kết quả đo của trang đọc theo SHA ở [#1519](https://github.com/loveoverflowcom/vink/issues/1519). Thanh điều hướng chờ #1522. Với sáu hàng, PostgreSQL sẽ quét tuần tự và đó là kế hoạch đúng. Không thêm index trước khi có phân trang.
 
 ## Tiêu chí chấp nhận
 
