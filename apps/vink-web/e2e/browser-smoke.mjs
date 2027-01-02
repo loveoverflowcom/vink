@@ -1921,7 +1921,7 @@ async function serverHtml() {
   const me = await meResponse.text();
   check([html, desk, index, me].every(text => !text.includes('class="vk-brand"') && !text.includes('vk-ui-top-bar')), 'direct reader, editor, Desk and Tôi HTML has no global brand or empty header');
   const pendingAccount = /<span\b(?=[^>]*\bclass="vk-pending-read")(?=[^>]*\brole="status")[^>]*>\s*<span[^>]*>Đang kiểm tra phiên…<\/span>/;
-  check(meResponse.ok && me.includes('data-standing="unknown"') && pendingAccount.test(me) &&
+  check(meResponse.ok && me.includes('data-standing="unknown"') && pendingAccount.test(me.replaceAll('<!>', '')) &&
     !me.includes('vk-account-hero') && !me.includes('vk-account-avatar') && !me.includes('data-initials='),
   '#848 Tôi SSR exposes neutral session loading without an account hero or avatar');
   check(!me.includes('Tác giả mẫu (dữ liệu phát triển)') &&
