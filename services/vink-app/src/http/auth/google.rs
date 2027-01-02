@@ -761,6 +761,34 @@ mod tests {
     }
 
     #[test]
+    fn sketch_destination_survives_cookie_and_callback_once() {
+        let handle = "vink_g1.018f3c2e00007000800000000000c001.abcDEF012_-xyz";
+        let target = "/desk/new?sketch=00000000-1519-4000-8000-000000000001";
+        let encoded = encode_google_cookie(handle, Some(target)).unwrap();
+        let mut headers = axum::http::HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            format!("{GOOGLE_COOKIE}={encoded}").parse().unwrap(),
+        );
+        let GoogleCookieState::Present(cookie) = read_google_cookie(&headers) else {
+            panic!()
+        };
+        assert_eq!(cookie.next.as_deref(), Some(target));
+        for outcome in ["ok", "confirm", "second_factor_required"] {
+            assert_eq!(
+                callback_location(outcome, cookie.next.as_deref()),
+                format!(
+                    "/me?google={outcome}&next=%2Fdesk%2Fnew%3Fsketch%3D00000000-1519-4000-8000-000000000001"
+                )
+            );
+        }
+        assert_eq!(
+            encode_google_cookie(handle, Some(&format!("{target}&next=//example.org"))).unwrap(),
+            handle
+        );
+    }
+
+    #[test]
     fn callback_location_encodes_next_once_and_drops_unsafe_targets() {
         assert_eq!(
             callback_location("ok", Some("/desk?tab=drafts")),

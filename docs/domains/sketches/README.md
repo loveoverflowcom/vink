@@ -81,7 +81,7 @@ Nét là tab riêng tại `/sketches`, có dòng phụ “Chuyện văn chương
 Mọi Nét trong bản thử kết bằng **Viết thử**. Đề bài là một trường riêng của bài, không suy từ thẻ. Nút Viết thử mở trang viết mới kèm đề bài. Khách đăng nhập xong vẫn tới trang viết đó và còn thấy đề bài.
 
 - **Nghiệm thu** — Mở Viết thử không tạo bản nháp, không ghi đè nháp đang có và không gửi bài. Quay lại từ trang viết trả về đúng Nét và đúng khung.
-- **Phạm vi lát triển khai gốc** — Chưa có. `safe_internal_next` chưa nhận `/desk/new`, và Bàn viết đưa khách về `/desk` sau khi đăng nhập
+- **Phạm vi lát triển khai gốc** — Web và App nhận `/desk/new` hoặc `/desk/new?sketch=<UUID>` qua `next`. Trang viết lấy đề bài và đường về từ API đọc Nét. Không lưu liên kết vào nháp. Xác thực hai lớp còn chờ giao diện #1452 và #1453
 - **Mốc truy vết trong nguồn** — VDR-SKETCHES@r3 B6, C8 · #1510
 
 <a name="skt-07"></a>

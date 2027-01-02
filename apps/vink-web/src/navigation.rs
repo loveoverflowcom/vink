@@ -25,6 +25,7 @@ use leptos_router::hooks::{use_location, use_navigate};
 use leptos_router::location::Location;
 use vink_ui::CloseReason;
 
+type Navigate = Box<dyn Fn(&str, NavigateOptions) + Send + Sync>;
 type Check = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 /// Closes the open overlay for a reason; `true` when one was open.
 type Overlay = Arc<dyn Fn(CloseReason) -> bool + Send + Sync>;
@@ -39,7 +40,7 @@ pub struct NavigationGuard {
 
 /// What the guard needs from `<Router>`, connected from inside it.
 struct RouterHooks {
-    navigate: Box<dyn Fn(&str) + Send + Sync>,
+    navigate: Navigate,
     /// Read by the browser's history listener only.
     #[cfg_attr(not(feature = "browser"), allow(dead_code))]
     location: Location,
@@ -66,7 +67,7 @@ impl NavigationGuard {
     pub fn connect_router(&self) {
         let navigate = use_navigate();
         self.router.set_value(Some(RouterHooks {
-            navigate: Box::new(move |to: &str| navigate(to, NavigateOptions::default())),
+            navigate: Box::new(navigate),
             location: use_location(),
         }));
     }
@@ -130,17 +131,25 @@ impl NavigationGuard {
     /// A navigation started by code (a menu item, a redirect), subject to the guard. An open
     /// overlay closes first.
     pub fn navigate(&self, destination: &str) {
+        self.navigate_with(destination, NavigateOptions::default());
+    }
+
+    pub(crate) fn navigate_with(&self, destination: &str, options: NavigateOptions) {
         self.close_overlay(CloseReason::Navigate);
         if !self.holds(destination) {
-            self.go(destination);
+            self.go_with(destination, options);
         }
     }
 
     /// A navigation the open page already decided on, after the author chose to leave.
     pub fn go(&self, destination: &str) {
+        self.go_with(destination, NavigateOptions::default());
+    }
+
+    fn go_with(&self, destination: &str, options: NavigateOptions) {
         self.router.with_value(|router| {
             if let Some(router) = router {
-                (router.navigate)(destination);
+                (router.navigate)(destination, options);
             }
         });
     }

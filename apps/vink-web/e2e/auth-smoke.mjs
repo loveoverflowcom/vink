@@ -281,7 +281,7 @@ export async function useEmail(page) {
 }
 
 /** Email → code through the form. Leaves the tab at the pen-name step or signed in. */
-export async function signIn(page, ctx, address, { newNativeAccount = false } = {}) {
+export async function signIn(page, ctx, address, { newNativeAccount = false, after } = {}) {
   const { args, seen } = ctx;
   await useEmail(page);
   await fill(page, '#sign-in-address', address);
@@ -295,7 +295,7 @@ export async function signIn(page, ctx, address, { newNativeAccount = false } = 
     await fill(page, '#password-register-password', randomUUID());
     await page.click('#password-register-submit');
   }
-  await page.waitFor(`['needs_principal','active'].includes(${STANDING})`, `session for ${address}`);
+  await page.waitFor(after ?? `['needs_principal','active'].includes(${STANDING})`, `session for ${address}`);
   return code;
 }
 

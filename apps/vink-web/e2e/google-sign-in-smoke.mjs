@@ -4,6 +4,7 @@
 // nothing ever leaves loopback. Fault injections (e.g., 503 cancel, 429 Retry-After, hostile
 // authorize_url, a late answer) are labeled where used.
 
+import { guestWriting, writingReady, writingBack } from './sketch-writing.mjs';
 import { HYDRATED, STANDING, account, cookies, fill, mailedCode, q, signIn } from './auth-smoke.mjs';
 import { holdAnswer } from './auth-browser-network.mjs';
 import { APPEARANCE_SETTLED } from './visual-evidence.mjs';
@@ -385,8 +386,8 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
 
   // --- AC-02: new Gmail user -> needs_principal (empty pen name, no stepper) -> next ---
   await clearCookies(page);
-  await page.goto(`${args.base}/me?next=%2Fdesk%3Ftab%3Ddrafts`);
-  await page.waitFor(`${HYDRATED} && document.querySelector('#google-sign-in')`, 'guest /me with next');
+  await guestWriting(page, args.base, check);
+  await page.waitFor(q('#google-sign-in'), 'guest /me with writing target');
   const gmailAttempt = await startGoogleAndCapture(page, check, 'new-gmail');
   // The navigation above was stopped, as a person can do: the page stays, so must the button.
   await page.waitFor(`${q('#google-sign-in')}?.dataset.state === 'enabled'`, 'Google button works again after a stopped navigation', 12000);
@@ -409,7 +410,8 @@ export async function googleSignInChecks(page, { args, check, textContrast, open
   );
   await fill(page, '#pen-name', 'Người Mới Google');
   await page.click('#pen-name-save');
-  await page.waitFor(`location.pathname === '/desk' && location.search === '?tab=drafts'`, 'redirects to safe next after pen name');
+  await writingReady(page, check, 'Google fixture and pen name');
+  await writingBack(page, check);
 
   // --- AC-02: returning Google user goes straight to safe next after server read ---
   await clearCookies(page);

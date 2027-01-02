@@ -2603,6 +2603,26 @@ dialog#editor-work-actions.vk-ui-dialog--sheet .vk-ui-dialog__content {
 /* The body has no margin mark: the primary caret is its focus cue (a mark beside the first
    line read as a second caret). Forced-colors keeps the system focus ring. */
 
+.vk-writing-prompt {
+  min-inline-size: 0;
+  padding-inline: var(--vk-space-4);
+  border-radius: var(--vk-radius-lg);
+  background: var(--vk-tertiary-container);
+  color: var(--vk-on-tertiary-container);
+  overflow-wrap: anywhere;
+}
+.vk-writing-prompt summary,
+.vk-writing-prompt a {
+  min-block-size: 48px;
+  padding-block: var(--vk-space-3);
+  cursor: pointer;
+  color: inherit;
+}
+.vk-writing-prompt a {
+  display: block;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
 .vk-editor-paper .vk-field { min-inline-size: 0; }
 #submission-body-errors { flex-direction: column; }
 #submission-body-errors p { margin: 0; }

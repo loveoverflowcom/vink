@@ -8,7 +8,7 @@ Trang này đề xuất **nơi lưu, mô hình nội dung, thẻ, API, quyền v
 | --- | --- |
 | Kiến trúc | `DESIGN_PROPOSED`. App áp dụng NET-TD-01, 02, 03 và 05. NET-TD-04 chờ Web |
 | Sản phẩm | [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) đã [ký](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027. Bản này chốt danh mục thẻ riêng (C5), 1–4 thẻ mỗi bài (C6), đoạn có vai trò (C7) và lời mời cuối là trường riêng (C8) |
-| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web đọc liền ở `/sketches/:id/:slug`. Thẻ là chữ cho tới #1522. Viết thử mở `/desk` cho tới #1521 |
+| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web đọc liền ở `/sketches/:id/:slug`. Thẻ là chữ cho tới #1522. Viết thử mở `/desk/new?sketch=<UUID>`. Web chỉ đọc `ending` sau khi xác nhận phiên |
 | Bằng chứng | [Test PostgreSQL](../../../services/vink-app/tests/postgres/sketches.rs) và [kiểm thuần](../../../services/vink-app/src/domain/sketches/tests.rs). Kết quả theo SHA ở [#1518](https://github.com/loveoverflowcom/vink/issues/1518). Trang đọc Product dùng dữ liệu tổng hợp ([#1519](https://github.com/loveoverflowcom/vink/issues/1519)). Chưa kiểm nội dung thật |
 
 ## Các lựa chọn

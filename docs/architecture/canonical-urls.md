@@ -87,6 +87,7 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 | `/privacy`, `/terms` | — | Trang chính sách và điều khoản ([LayoutSpec](../domains/accounts/legal-pages-design.md)) · #1238 | Không sáng tab | Công khai, không đọc phiên. App trả 404 khi đặt `VINK_LEGAL_DRAFT=disabled`. Mặc định mở bản nháp `noindex`, ngoài sitemap | Bỏ `/` cuối bằng 301 |
 | `/desk` | `/ban-viet` | Desk (`pages/desk.rs`) · PR 1 | `desk` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet` → 301 `/desk`; giữ cặp `review`, `revision`+`decision` hợp lệ |
 | `/desk/collections` | `/ban-viet/bo-suu-tap` | Collections (`pages/collections/owner.rs`) · PR 1 | `desk` (không phải editor) | `noindex, nofollow, no-store`, ngoài sitemap | Ưu tiên khớp trước `:id`; GET/HEAD `/ban-viet/bo-suu-tap` → 301 `/desk/collections` |
+| `/desk/new`, `/desk/new?sketch=:uuid` | — | Editor (Viết thử) · #1521 | `desk` | `noindex, nofollow, no-store`, ngoài sitemap | Chỉ nhận ID Nét. Đề bài lấy từ API, không lấy từ URL |
 | `/desk/:id` | `/ban-viet/:id` | Editor (`pages/desk.rs`) · PR 1 | `desk` (chế độ editor tập trung) | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD `/ban-viet/:id` → 301 `/desk/:id` |
 | `/desk?review=:id` | `/ban-viet/:id/kiem-duyet` | Desk Review (`pages/desk_review.rs`) · PR 1 | `desk` | `noindex, nofollow, no-store`, ngoài sitemap | GET/HEAD → 301 một bước `/desk?review=:id` (giữ `revision`+`decision` hợp lệ nếu có) |
 | `/desk/:id/read` | — | Xem bản nháp (`pages/draft_read.rs`) · #1153 | `desk` (không phải editor) | `noindex, nofollow, no-store`, không SSR nội dung, ngoài sitemap | Không có dạng cũ; Bàn viết mở trang này trước khi tác giả bấm Sửa |
@@ -122,7 +123,8 @@ PR 1/4 ánh xạ thẳng sang các đường dẫn độc lập `/settings` và 
 - Giữ `q`, `tag` (lặp đúng giới hạn), `cursor`, `search`, `mode`, `from_tag`, `review`, `revision`,
   `decision` đúng route.
 - Tham số `next` chỉ được phép đi qua parser nội bộ có kiểu: chấp nhận đường dẫn nội bộ hợp lệ của
-  Product (`/desk`, `/desk?review=…`, `/desk/:id/revisions/:rev`, `/@:handle`, danh sách theo dõi,
+  Product (`/desk`, `/desk/new`, `/desk/new?sketch=:uuid` với đúng một UUID dạng thô,
+  `/desk?review=…`, `/desk/:id/revisions/:rev`, `/@:handle`, danh sách theo dõi,
   `/?mode=following`, cùng dạng cũ `/ban-viet…` được chuẩn hóa sang `/desk…`); từ chối mọi URL
   ngoài, `//`, `\`, separator mã hóa (`%2f`, `%5c`), ký tự điều khiển hoặc `next` trùng lặp.
 - Giữ nguyên fragment phía trình duyệt `#comment-…`, `#work-endorsement`, `#quyen-rieng-tu`,

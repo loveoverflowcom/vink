@@ -105,7 +105,11 @@ function safeInternalNext(raw) {
   }
   const lower = raw.toLowerCase();
   if (lower.includes("%2f") || lower.includes("%5c") || lower.includes("%2e")) return null;
-  if (raw === "/?mode=following") return raw;
+  if (raw === "/?mode=following" || raw === "/desk/new") return raw;
+  if (raw.startsWith("/desk/new?sketch=")) {
+    const id = raw.slice("/desk/new?sketch=".length);
+    return UUID_RE.test(id) ? `/desk/new?sketch=${id.toLowerCase()}` : null;
+  }
   if (raw === "/desk" || raw === "/ban-viet") return "/desk";
   if (raw.startsWith("/desk?") || raw.startsWith("/ban-viet?")) {
     const q = raw.slice(raw.indexOf("?") + 1);

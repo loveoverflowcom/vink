@@ -54,6 +54,7 @@ const AROUND_THE_EDITOR: &[(&str, &[&str])] = &[
             "vink_ui",
         ],
     ),
+    ("desk/sketch_prompt", &["crate::api", "crate::read_events"]),
     // Saving draws nothing: no `vink_ui`, no panel, no page.
     (
         "desk/saving",
