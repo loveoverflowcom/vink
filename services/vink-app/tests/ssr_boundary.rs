@@ -453,6 +453,7 @@ async fn two_separate_ssr_requests_stay_isolated_for_reader_and_discovery() {
     );
 
     struct SequencedReads {
+        overlapping_read_started: Arc<tokio::sync::Notify>,
         readers: Mutex<VecDeque<ReaderReply>>,
         works: Mutex<VecDeque<Result<WorkList, LoadError>>>,
     }
@@ -488,8 +489,10 @@ async fn two_separate_ssr_requests_stay_isolated_for_reader_and_discovery() {
                 .unwrap()
                 .pop_front()
                 .unwrap_or((None, Err(LoadError::Unavailable)));
+            let started = self.overlapping_read_started.clone();
             Box::pin(async move {
                 if let Some(barrier) = barrier {
+                    started.notify_one();
                     barrier.wait().await;
                 }
                 answer
@@ -529,7 +532,9 @@ async fn two_separate_ssr_requests_stay_isolated_for_reader_and_discovery() {
     list_two.works[0].work_id = "22222222-2222-4222-8222-222222222222".into();
     list_two.works[0].title = "Bài Khám phá lượt hai".into();
 
+    let overlapping_read_started = Arc::new(tokio::sync::Notify::new());
     let reads: SharedPublicReads = Arc::new(SequencedReads {
+        overlapping_read_started: overlapping_read_started.clone(),
         readers: Mutex::new(VecDeque::from([
             (None, Ok(ReaderResponse::Published(pub_one))),
             (
@@ -586,10 +591,12 @@ async fn two_separate_ssr_requests_stay_isolated_for_reader_and_discovery() {
     assert!(!b3.contains("Đoạn văn chỉ thuộc lượt một."));
 
     // 2. Concurrent overlapping Reader requests on the same URL stay isolated.
-    let ((sa, _, ba), (sb, _, bb)) = tokio::join!(
-        fetch(app.clone(), format!("/w/{WORK}")),
-        fetch(app.clone(), format!("/w/{WORK}")),
-    );
+    let ((sa, _, ba), (sb, _, bb)) =
+        tokio::join!(fetch(app.clone(), format!("/w/{WORK}")), async {
+            // Bind A to the first request independently of how the executor polls the two.
+            overlapping_read_started.notified().await;
+            fetch(app.clone(), format!("/w/{WORK}")).await
+        },);
     assert_eq!(sa, StatusCode::OK);
     assert_eq!(sb, StatusCode::OK);
     assert!(ba.contains("Lượt đồng thời A") && ba.contains("Nội dung riêng A."));
