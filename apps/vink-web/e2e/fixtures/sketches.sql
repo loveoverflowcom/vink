@@ -27,4 +27,19 @@ INSERT INTO sketch_revision_tags
 SELECT id,1,1,'00000000-1519-4000-8000-000000000003' FROM sketches WHERE id::text LIKE '00000000-1519-%';
 INSERT INTO sketch_publications
 SELECT id,1,now(),now(),NULL FROM sketches WHERE id::text LIKE '00000000-1519-%';
+INSERT INTO sketch_tags(id,slug,label,label_key,search_key)
+VALUES ('00000000-1522-4000-8000-000000000001','thẻ-mới','Thẻ mới','thẻ mới','the moi');
+INSERT INTO sketches(id)
+SELECT ('00000000-1522-4000-8000-00000000000'||i)::uuid FROM generate_series(3,6) AS i;
+INSERT INTO sketch_revisions(sketch_id,revision,title,description,lang,slug,opening,frame_count,tag_count,document,digest)
+SELECT s.id, 1, 'Nét thử '||right(s.id::text,1), 'Mô tả tổng hợp để kiểm tra cách xuống dòng trên điện thoại.',
+       r.lang, 'net-'||right(s.id::text,1), r.opening, r.frame_count, 1, r.document, r.digest
+FROM sketches s CROSS JOIN sketch_revisions r
+WHERE s.id::text LIKE '00000000-1522-%' AND r.sketch_id='00000000-1519-4000-8000-000000000001';
+INSERT INTO sketch_revision_tags
+SELECT id,1,1, CASE WHEN right(id::text,1)='6' THEN '00000000-1522-4000-8000-000000000001'
+                     ELSE '00000000-1519-4000-8000-000000000003' END::uuid
+FROM sketches WHERE id::text LIKE '00000000-1522-%';
+INSERT INTO sketch_publications
+SELECT id,1,now(),now(),NULL FROM sketches WHERE id::text LIKE '00000000-1522-%';
 COMMIT;

@@ -1159,6 +1159,11 @@
         "families": ".vk-mod-card .vk-mod-card__author .vk-mod-card__excerpt .vk-mod-card__meta .vk-mod-card__title .vk-mod-compact-only .vk-mod-end .vk-mod-list .vk-mod-pill"
       },
       {
+        "owner": "apps/vink-web/src/pages/sketch_list.rs",
+        "reason": "Danh sách Nét, bài mở đầu và bộ lọc thẻ (#1522).",
+        "families": ".vk-sketch-action .vk-sketch-choice .vk-sketch-choices .vk-sketch-edge .vk-sketch-entry .vk-sketch-head .vk-sketch-lead .vk-sketch-link .vk-sketch-meta .vk-sketch-opening .vk-sketch-rows .vk-sketch-stack .vk-sketches"
+      },
+      {
         "owner": "apps/vink-web/src/pages/sketch.rs",
         "reason": "Trang đọc Nét giữ nhịp thơ, thụt treo và bố cục lời mời cuối bài (#1519).",
         "families": ".vk-sketch .vk-sketch-ending .vk-sketch-line .vk-sketch-text"
@@ -1501,7 +1506,7 @@
       {
         "owner": "packages/ui-system/leptos/src/navigation.rs",
         "reason": "Bố cục rail, tooltip và focus khi đổi breakpoint.",
-        "families": ".vk-ui-bottom-nav .vk-ui-nav-item .vk-ui-nav-item__label .vk-ui-rail .vk-ui-scaffold .vk-ui-scaffold__content"
+        "families": ".vk-ui-bottom-nav .vk-ui-nav-item__indicator .vk-ui-nav-item__label .vk-ui-rail .vk-ui-scaffold .vk-ui-scaffold__content"
       },
       {
         "owner": "packages/ui-system/leptos/src/support.rs",

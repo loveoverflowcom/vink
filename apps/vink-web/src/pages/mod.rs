@@ -6,6 +6,7 @@ pub(crate) mod desk_review;
 mod discovery;
 pub(crate) mod draft_read;
 pub(crate) mod sketch;
+pub(crate) mod sketch_list;
 mod work_deletion;
 pub(crate) use discovery::{Home, PublicTagDetail, TagDetail};
 mod discussion;
@@ -678,7 +679,7 @@ pub(crate) fn Unavailable(
                     let is_home = href.split('#').next() == Some("/");
                     view! {
                         <vink_ui::Link href variant=vink_ui::LinkVariant::Standalone>{move || match reading_language::current() {
-                            Language::Vi => "Về Khám phá",
+                            Language::Vi => "Về Văn đàn",
                             Language::En if is_home => Language::En.copy(CopyKey::NavExplore),
                             Language::En => Language::En.copy(CopyKey::NavBack),
                         }}</vink_ui::Link>

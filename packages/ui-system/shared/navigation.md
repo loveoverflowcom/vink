@@ -19,7 +19,7 @@ AdaptiveScaffold #shell                   — .vk-ui-scaffold[data-layout][data-
     Slot #brand                           — tùy chọn, host cấp; Web Vink bỏ slot (#102)
     RailToggle #rail-toggle               — disclosure thường trực: aria-expanded, aria-controls, tên + tooltip
     NavList #nav-primary                  — <nav aria-label>: NavItem* theo thứ tự host
-    Slot #account                         — chân rail: Tôi (NavItem); từ #413 Web không đặt nút Giao diện (NavUtility) ở rail
+    Slot #account                         — chân rail Web: Cá nhân (NavItem); từ #413 Web không đặt nút Giao diện (NavUtility) ở rail
   Column #content
     TopBar #top-bar                       — tùy host; chỉ hiện ở layout Bar
     Slot #main                            — <main id tabindex=-1> của host; giữ instance khi đổi khung
@@ -28,7 +28,9 @@ AdaptiveScaffold #shell                   — .vk-ui-scaffold[data-layout][data-
   Slot #overlay-host                      — dialog/sheet của host, điều phối bằng OverlayLayer
 ```
 
-Thứ tự Vink do host cấp: rail Khám phá → Bàn viết, Tôi ở chân; thanh dưới Khám phá → Bàn viết → Tôi.
+Web dùng Văn đàn → Nét → Bàn viết → Cá nhân, với Cá nhân ở chân rail. Thanh dưới thêm Thông báo
+trước Cá nhân khi phiên có quyền. Rail dùng chuông. Khi phát hành ứng dụng di động, đối chiếu lại
+thứ tự và tên đích ở host di động theo [SKT-05](../../../docs/domains/sketches/README.md#skt-05).
 Thư viện không thêm tab (Thư viện/Thảo luận/Kiểm duyệt) và không ẩn/hiện đích theo vai trò: host truyền
 danh sách đã lọc theo capability thật. Điều hướng route **không** dùng `role=tablist`; tab chỉ dành cho
 panel trong một trang.

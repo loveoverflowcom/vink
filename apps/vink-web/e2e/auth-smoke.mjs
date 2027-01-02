@@ -404,7 +404,7 @@ export async function authWeb(page, { args, check, openPage }) {
   await openAccount(page, base, 'anonymous');
   check(await page.eval(`${q('#password-login')} && ${q('#use-email-code')} && !${q('#sign-out')} && !${q('#auth-appearance, #page-appearance')} && !${q('#pen-name-form')}`), 'a guest sees password sign-in first and can choose email');
   check(await page.eval(`document.querySelectorAll('main h1').length === 1 &&
-    document.querySelector('#page-account h1#me-title')?.textContent === 'Tài khoản' &&
+    document.querySelector('#page-account h1#me-title')?.textContent === 'Cá nhân' &&
     document.querySelector('.vk-auth-heading h2')?.textContent === 'Đăng nhập' &&
     !document.querySelector('.vk-account-status, #bottom-navigation [data-destination=notifications]')`),
   '#520 guest /me retains the semantic page title and the visible sign-in heading');

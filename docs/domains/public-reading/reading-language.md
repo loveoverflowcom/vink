@@ -81,7 +81,10 @@ Phần trong ngoặc nhọn là dữ liệu chèn dưới dạng văn bản.
 | action.retry | Thử lại | Retry |
 | nav.main (ẩn) | Điều hướng chính | Main navigation |
 | nav.skip (ẩn đến khi focus) | Bỏ qua tới nội dung | Skip to content |
-| nav.explore | Khám phá | Explore |
+| nav.explore | Văn đàn | Circle |
+| nav.sketches | Nét | Sketches |
+| nav.desk | Bàn viết | Writing Desk |
+| nav.profile | Cá nhân | Profile |
 | nav.results | Về kết quả tìm kiếm | Back to search results |
 | nav.back | Quay lại | Back |
 | nav.signIn | Đăng nhập | Sign in |

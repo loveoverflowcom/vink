@@ -32,10 +32,13 @@ pub(super) fn candidate(path: &str) -> bool {
 
 #[cfg(feature = "legacy-ssr")]
 #[derive(Clone)]
-pub(super) struct SketchRead(
-    pub std::sync::Arc<crate::application::sketches::Detail>,
-    pub std::sync::Arc<Vec<crate::application::sketches::Related>>,
-);
+pub(super) enum SketchRead {
+    List(std::sync::Arc<crate::application::sketches::List>),
+    Detail(
+        std::sync::Arc<crate::application::sketches::Detail>,
+        std::sync::Arc<Vec<crate::application::sketches::Related>>,
+    ),
+}
 
 struct Document {
     #[cfg(feature = "legacy-ssr")]
@@ -89,6 +92,17 @@ async fn resolve(state: &AppState, path: &str, render: bool) -> Result<Document,
     let store = state.vink.store();
     let unavailable = |_| S::SERVICE_UNAVAILABLE;
     match parts.as_slice() {
+        ["sketches"] => {
+            let list = state.vink.sketches().await.map_err(unavailable)?;
+            #[cfg(feature = "legacy-ssr")]
+            if render {
+                let mut doc = Document::public("/sketches".into());
+                doc.sketch = Some(SketchRead::List(list.into()));
+                return Ok(doc);
+            }
+            drop(list);
+            Ok(Document::public("/sketches".into()))
+        }
         ["sketches", raw] | ["sketches", raw, _] => {
             let id = id(raw)?;
             if parts
@@ -108,7 +122,7 @@ async fn resolve(state: &AppState, path: &str, render: bool) -> Result<Document,
                     &id.to_string(),
                     &detail.summary.slug,
                 ));
-                doc.sketch = Some(SketchRead(detail.into(), others.into()));
+                doc.sketch = Some(SketchRead::Detail(detail.into(), others.into()));
                 return Ok(doc);
             }
             let _ = render;
@@ -238,7 +252,11 @@ fn navigation(path: &str, raw: &str) -> String {
         };
         let reader = path.starts_with("/w/");
         let allowed = match key {
-            "cursor" => !path.starts_with("/sketches/"),
+            "cursor" => path != "/sketches" && !path.starts_with("/sketches/"),
+            "tag" if path == "/sketches" => {
+                tags += 1;
+                tags == 1
+            }
             "tag" => {
                 tags += 1;
                 (reader || path.starts_with("/tags/"))
@@ -321,11 +339,19 @@ async fn respond(state: AppState, mut req: Request, next: Next, probe: bool) -> 
     } else {
         Err(S::METHOD_NOT_ALLOWED)
     };
-    let index = doc.as_ref().is_ok_and(|doc| doc.index);
+    let filtered = path == "/sketches"
+        && req
+            .uri()
+            .query()
+            .is_some_and(|q| form_urlencoded::parse(q.as_bytes()).any(|(key, _)| key == "tag"));
+    let index = !filtered && doc.as_ref().is_ok_and(|doc| doc.index);
     let mut response = match doc {
         #[cfg(feature = "legacy-ssr")]
         Err(S::SERVICE_UNAVAILABLE)
-            if !probe && (path.starts_with("/@") || path.starts_with("/sketches/")) =>
+            if !probe
+                && (path.starts_with("/@")
+                    || path == "/sketches"
+                    || path.starts_with("/sketches/")) =>
         {
             req.extensions_mut().insert(DocumentUnavailable);
             let mut response = next.run(req).await;

@@ -20,6 +20,14 @@ pub enum IconName {
     ArrowForward,
     /// Di chuyển lên
     ArrowUpward,
+    /// Nét đang chọn
+    Article,
+    /// Nét chưa chọn
+    ArticleOutline,
+    /// Văn đàn đang chọn
+    AutoStories,
+    /// Văn đàn chưa chọn
+    AutoStoriesOutline,
     /// Hàng chờ phản đối trống
     Balance,
     /// Không có quyền
@@ -183,7 +191,7 @@ pub enum IconName {
 }
 
 impl IconName {
-    pub const ALL: [IconName; 85] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::ChevronRight, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::GroupFilled, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
+    pub const ALL: [IconName; 89] = [Self::Add, Self::ArrowBack, Self::ArrowDownward, Self::ArrowForward, Self::ArrowUpward, Self::Article, Self::ArticleOutline, Self::AutoStories, Self::AutoStoriesOutline, Self::Balance, Self::Block, Self::Bookmark, Self::BookmarkBorder, Self::Cancel, Self::ChatBubble, Self::ChatBubbleOutline, Self::Check, Self::ChevronRight, Self::Close, Self::ContentCopy, Self::DarkModeOutline, Self::DeleteOutline, Self::DescriptionOutline, Self::Devices, Self::DoneAll, Self::Download, Self::DragIndicator, Self::Edit, Self::EditOutline, Self::Error, Self::ExpandMore, Self::Explore, Self::ExploreOutline, Self::FilterList, Self::FlagOutline, Self::FormatSize, Self::Group, Self::GroupFilled, Self::Heart, Self::HeartOutline, Self::Help, Self::History, Self::Image, Self::Info, Self::InfoOutline, Self::InsertDriveFileOutline, Self::Key, Self::Language, Self::LibraryBooks, Self::LightModeOutline, Self::LocalPolice, Self::Lock, Self::LockOutline, Self::Login, Self::Logout, Self::Mail, Self::Menu, Self::MenuOpen, Self::MilitaryTech, Self::MoreHoriz, Self::MoreVert, Self::Notifications, Self::NotificationsNone, Self::OpenInNew, Self::PenFlight, Self::PenFlightFilled, Self::Person, Self::PersonAdd, Self::PersonOutline, Self::PersonRemove, Self::Public, Self::PublicOutline, Self::Refresh, Self::Reply, Self::Save, Self::Schedule, Self::Search, Self::Send, Self::Settings, Self::ShortText, Self::SmartToy, Self::Sort, Self::TrendingUp, Self::VerifiedUser, Self::VerifiedUserOutline, Self::Visibility, Self::VisibilityOff, Self::VisibilityOutline, Self::Warning];
 
     pub const fn id(self) -> &'static str {
         match self {
@@ -192,6 +200,10 @@ impl IconName {
             Self::ArrowDownward => "arrow-downward",
             Self::ArrowForward => "arrow-forward",
             Self::ArrowUpward => "arrow-upward",
+            Self::Article => "article",
+            Self::ArticleOutline => "article-outline",
+            Self::AutoStories => "auto-stories",
+            Self::AutoStoriesOutline => "auto-stories-outline",
             Self::Balance => "balance",
             Self::Block => "block",
             Self::Bookmark => "bookmark",
@@ -282,6 +294,10 @@ impl IconName {
             Self::ArrowDownward => "M20 12l-1.41-1.41L13 16.17V4h-2v12.17l-5.58-5.59L4 12l8 8 8-8z",
             Self::ArrowForward => "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
             Self::ArrowUpward => "M4 12l1.41 1.41L11 7.83V20h2V7.83l5.58 5.59L20 12l-8-8-8 8z",
+            Self::Article => "M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-5 14H7v-2h7v2zm3-4H7v-2h10v2zm0-4H7V7h10v2z",
+            Self::ArticleOutline => "M19,5v14H5V5H19 M19,3H5C3.9,3,3,3.9,3,5v14c0,1.1,0.9,2,2,2h14c1.1,0,2-0.9,2-2V5C21,3.9,20.1,3,19,3L19,3zM14,17H7v-2h7V17z M17,13H7v-2h10V13z M17,9H7V7h10V9z",
+            Self::AutoStories => "M19 1l-5 5v11l5-4.5V1zM1 6v14.65c0 .25.25.5.5.5.1 0 .15-.05.25-.05C3.1 20.45 5.05 20 6.5 20c1.95 0 4.05.4 5.5 1.5V6c-1.45-1.1-3.55-1.5-5.5-1.5S2.45 4.9 1 6zm22 13.5V6c-.6-.45-1.25-.75-2-1v13.5c-1.1-.35-2.3-.5-3.5-.5-1.7 0-4.15.65-5.5 1.5v2c1.35-.85 3.8-1.5 5.5-1.5 1.65 0 3.35.3 4.75 1.05.1.05.15.05.25.05.25 0 .5-.25.5-.5v-1.1z",
+            Self::AutoStoriesOutline => "M22.47,5.2C22,4.96,21.51,4.76,21,4.59v12.03C19.86,16.21,18.69,16,17.5,16c-1.9,0-3.78,0.54-5.5,1.58V5.48 C10.38,4.55,8.51,4,6.5,4C4.71,4,3.02,4.44,1.53,5.2C1.2,5.36,1,5.71,1,6.08v12.08c0,0.58,0.47,0.99,1,0.99 c0.16,0,0.32-0.04,0.48-0.12C3.69,18.4,5.05,18,6.5,18c2.07,0,3.98,0.82,5.5,2c1.52-1.18,3.43-2,5.5-2c1.45,0,2.81,0.4,4.02,1.04 c0.16,0.08,0.32,0.12,0.48,0.12c0.52,0,1-0.41,1-0.99V6.08C23,5.71,22.8,5.36,22.47,5.2z M10,16.62C8.86,16.21,7.69,16,6.5,16 c-1.19,0-2.36,0.21-3.5,0.62V6.71C4.11,6.24,5.28,6,6.5,6C7.7,6,8.89,6.25,10,6.72V16.62z M19,0.5l-5,5V15l5-4.5V0.5z",
             Self::Balance => "M13,7.83c0.85-0.3,1.53-0.98,1.83-1.83H18l-3,7c0,1.66,1.57,3,3.5,3s3.5-1.34,3.5-3l-3-7h2V4h-6.17 C14.42,2.83,13.31,2,12,2S9.58,2.83,9.17,4L3,4v2h2l-3,7c0,1.66,1.57,3,3.5,3S9,14.66,9,13L6,6h3.17c0.3,0.85,0.98,1.53,1.83,1.83 V19H2v2h20v-2h-9V7.83z M20.37,13h-3.74l1.87-4.36L20.37,13z M7.37,13H3.63L5.5,8.64L7.37,13z M12,6c-0.55,0-1-0.45-1-1 c0-0.55,0.45-1,1-1s1,0.45,1,1C13,5.55,12.55,6,12,6z",
             Self::Block => "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z",
             Self::Bookmark => "M17 3H7c-1.1 0-1.99.9-1.99 2L5 21l7-3 7 3V5c0-1.1-.9-2-2-2z",
@@ -372,6 +388,10 @@ impl IconName {
             Self::ArrowDownward => "src/navigation/arrow_downward/materialicons/24px.svg",
             Self::ArrowForward => "src/navigation/arrow_forward/materialicons/24px.svg",
             Self::ArrowUpward => "src/navigation/arrow_upward/materialicons/24px.svg",
+            Self::Article => "src/action/article/materialicons/24px.svg",
+            Self::ArticleOutline => "src/action/article/materialiconsoutlined/24px.svg",
+            Self::AutoStories => "src/image/auto_stories/materialicons/24px.svg",
+            Self::AutoStoriesOutline => "src/image/auto_stories/materialiconsoutlined/24px.svg",
             Self::Balance => "src/action/balance/materialiconsoutlined/24px.svg",
             Self::Block => "src/content/block/materialicons/24px.svg",
             Self::Bookmark => "src/action/bookmark/materialicons/24px.svg",
@@ -457,6 +477,8 @@ impl IconName {
 
     pub(crate) const fn glyph(self, selected_navigation: bool) -> Self {
         match self {
+            Self::Article | Self::ArticleOutline => if selected_navigation { Self::Article } else { Self::ArticleOutline },
+            Self::AutoStories | Self::AutoStoriesOutline => if selected_navigation { Self::AutoStories } else { Self::AutoStoriesOutline },
             Self::Bookmark | Self::BookmarkBorder => if selected_navigation { Self::Bookmark } else { Self::BookmarkBorder },
             Self::ChatBubble | Self::ChatBubbleOutline => if selected_navigation { Self::ChatBubble } else { Self::ChatBubbleOutline },
             Self::Edit | Self::EditOutline => if selected_navigation { Self::Edit } else { Self::EditOutline },

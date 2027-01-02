@@ -227,9 +227,9 @@ async function layout(page, check, textContrast) {
           `#296 ${width}/${theme}/${scaleLabel} overflow, links and touch targets (${JSON.stringify(got)})`);
         const nav = got.nav;
         check(width < 760
-          ? nav.mobile && nav.tabs.join(',') === '/,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
+          ? nav.mobile && nav.tabs.join(',') === '/,/sketches,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
             nav.pill.width <= 64 && nav.pill.height <= 32 && nav.axisDelta <= 1 && nav.iconDelta <= 1
-          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/desk',
+          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/sketches,/desk',
           `#355 shell destinations and icon alignment ${width}/${theme}/${scaleLabel} (${JSON.stringify(nav)})`);
         if ([320, 390].includes(width) || (text === 100 && [834, 1440].includes(width))) {
           const modeTargets = ['#explore-mode-works', '#explore-mode-following'];
@@ -326,6 +326,8 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.send('Page.bringToFront');
   await page.eval("window.dispatchEvent(new Event('focus'))");
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'fresh Feed shows the bounded first page');
+  check(await page.eval(`!document.querySelector('main a[href^="/sketches"], main .vk-sketches')`),
+    '#1522 Following contains no editorial entries');
   const ssr = await page.eval(`fetch(${JSON.stringify(FEED)}).then(async response => ({
     cache: response.headers.get('cache-control'), html: await response.text()
   }))`);

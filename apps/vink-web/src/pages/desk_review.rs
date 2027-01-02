@@ -723,9 +723,7 @@ fn access_error(error: &ApiError) -> bool {
 
 fn read_error(error: &ApiError) -> &'static str {
     match error {
-        ApiError::Unauthenticated => {
-            "Phiên đăng nhập đã thay đổi. Hãy mở Tài khoản để kiểm tra lại."
-        }
+        ApiError::Unauthenticated => "Phiên đăng nhập đã thay đổi. Hãy mở Cá nhân để kiểm tra lại.",
         ApiError::Forbidden | ApiError::NotFound => "Không mở được tác phẩm hoặc quyết định này.",
         _ => "Chưa tải được chi tiết kiểm duyệt.",
     }

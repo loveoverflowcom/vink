@@ -459,7 +459,7 @@ fn document_view(document: &'static Document) -> AnyView {
                     {next_label}
                 </LinkButton>
                 <LinkButton variant=ButtonVariant::Tonal leading=IconName::ExploreOutline href=HOME_PATH>
-                    "Khám phá"
+                    "Văn đàn"
                 </LinkButton>
             </nav>
         </article>
@@ -479,7 +479,7 @@ pub(crate) fn Terms() -> impl IntoView {
 
 const LINKS: [(&str, &str); 2] = [(TERMS_TITLE, TERMS_PATH), (PRIVACY_TITLE, PRIVACY_PATH)];
 
-/// The end of Khám phá. Server-rendered for every viewer and list state, so a crawler or a
+/// The end of Văn đàn. Server-rendered for every viewer and list state, so a crawler or a
 /// reader without JavaScript can tell what Vink is. `/` and every tag page end with the same block,
 /// so it stays out of search snippets, which belong to each page's own content (#1210).
 #[component]

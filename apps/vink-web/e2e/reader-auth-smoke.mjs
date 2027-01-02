@@ -74,7 +74,7 @@ export async function readerAuthClosed(page, { args, check }) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='100%'; window.scrollTo(0,0)`);
     await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled('#save-work')} && ${enabled(ROOT_SEND)}`, 'Reader actions ready');
     const nav = width < 600 ? '#bottom-navigation' : '#navigation';
-    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=explore]') &&
+    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=auto-stories]') &&
       !!document.querySelector('${nav} [data-destination=desk]:not([aria-current]) svg[data-icon=edit-outline]')`),
       'only the current destination is filled at ' + width);
     await page.capture(`809-reader-${width}-${theme}`, {boundary:'real-app-closed-guest', requestedScene:{width,height,theme,scale:100}});
@@ -718,7 +718,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       'R3.3 Reader save opens the shared login; its primary button carries no icon');
     check(await page.eval(`
       ${q('#reader-auth-title')}.textContent === 'Đăng nhập để lưu bài' &&
-      ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' &&
+      ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Cá nhân.' &&
       ${q(DIALOG)}.getAttribute('aria-describedby') === 'reader-auth-lead'
     `), '#559 Reader save keeps its contextual title and lead');
     const saveR3 = await checkAuthR31(page, check, 'Reader save desktop');

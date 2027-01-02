@@ -245,7 +245,7 @@ mod tests {
                 "hidden after review",
                 with(&hidden),
                 Tone::Hidden,
-                "Đang ẩn khỏi Khám phá và hồ sơ".to_owned(),
+                "Đang ẩn khỏi Văn đàn và hồ sơ".to_owned(),
                 "Chỉ bạn thấy",
                 "Xem kiểm duyệt",
             ),

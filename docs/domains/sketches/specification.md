@@ -8,7 +8,7 @@ Nét là nội dung văn học do Vink nghiên cứu, biên soạn hoặc sáng 
 | --- | --- |
 | Sản phẩm | Chủ sản phẩm duyệt [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027, gồm cả phần A, B và C · [signoff](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml). r3 thay [r2](../../decisions/proposals/sketches/VDR-SKETCHES.r2.toml) đã ký cùng ngày. Các điểm r3 ghi “của r2” vẫn đọc ở r2 |
 | Kiến trúc | `DESIGN_PROPOSED` ở [thiết kế kỹ thuật](technical-design.md). App dùng PostgreSQL theo NET-TD-01 |
-| Triển khai | App có lệnh nhập, đăng, rút, quản trị thẻ và API đọc. Web có [trang đọc liền](../../../apps/vink-web/src/pages/sketch.rs). Viết thử mở trang viết mới với đề bài từ API. Danh sách chờ #1522 |
+| Triển khai | App có lệnh nhập, đăng, rút, quản trị thẻ và API đọc. Web có [danh sách và bộ lọc thẻ](../../../apps/vink-web/src/pages/sketch_list.rs) và [trang đọc liền](../../../apps/vink-web/src/pages/sketch.rs). Viết thử mở trang viết mới với đề bài từ API. |
 | Bằng chứng | [Sáu nhan đề đề xuất](#thử-nội-dung) đang chờ duyệt. Bố cục đã [đo trong Preview](layout.md#mức-kiểm-chứng). Chưa có kết quả thử đọc |
 
 ## Định vị
@@ -115,6 +115,5 @@ và chưa kết luận đi tiếp, sửa cách làm hay dừng. Danh sách này 
 | Nét có được dẫn tới bài của thành viên không. Cần xem lại USER-10 và ED-02 | Chủ sản phẩm | Sau bản thử |
 | Chọn lại nhan đề ở mốc 1 cho đủ ba hướng nội dung theo r3 C9. Sáu nhan đề đang đề xuất đều nghiêng về thủ pháp viết | Người soạn, Admin | Buổi thử 8 người |
 | Ai giữ danh sách thẻ khởi đầu và cách viết tên riêng nước ngoài | Chủ sản phẩm | Nhập bài đầu tiên |
-| Lọc trên danh sách đã tải theo NET-TD-04 | Kỹ thuật | Khi triển khai danh sách Web |
 
 Tin tức, lướt vô hạn, tự chuyển khung, âm thanh, khối Nét trong Văn đàn và ứng dụng di động nằm ngoài bản thử.

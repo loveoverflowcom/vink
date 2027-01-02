@@ -88,6 +88,7 @@ mod route_views {
     pub(super) use crate::pages::profile::ProfilePrivacy as privacy;
     pub(super) use crate::pages::saved_profile::SavedProfile as saved;
     pub(super) use crate::pages::sketch::SketchPage as sketch;
+    pub(super) use crate::pages::sketch_list::SketchList as sketch_list;
     pub(super) use crate::pages::submitted_revision::SubmittedRevisionPage as submitted;
 }
 
@@ -222,6 +223,7 @@ fn Chrome() -> impl IntoView {
                     <Route path=path!("/w/:id") view=Reader ssr=SsrMode::Async />
                     <Route path=path!("/w/:id/:slug") view=Reader ssr=SsrMode::Async />
                     <Route path=path!("/tac-pham/:id") view=Reader ssr=SsrMode::Async />
+                    <Route path=path!("/sketches") view=route_views::sketch_list ssr=SsrMode::Async />
                     <Route path=path!("/sketches/:id") view=route_views::sketch ssr=SsrMode::Async />
                     <Route path=path!("/sketches/:id/:slug") view=route_views::sketch ssr=SsrMode::Async />
                     <Route path=path!("/collections/:id") view=route_views::collection ssr=SsrMode::Async />

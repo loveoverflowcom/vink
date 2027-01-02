@@ -1470,7 +1470,7 @@ async fn server_html_has_public_content_and_never_private_drafts(pool: PgPool) {
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains(dev_seed::SAMPLE_TITLE));
     // #225 keeps the count scoped to this page, including a partial final page.
-    assert!(html.contains("Khám phá") && html.contains("1 tác phẩm"));
+    assert!(html.contains("Văn đàn") && html.contains("1 tác phẩm"));
     assert!(!html.contains(private_title) && !html.contains("Snapshot chưa công khai"));
 
     let (status, _, body) = call(&app, "GET", "/api/v1/works", None, None, None).await;

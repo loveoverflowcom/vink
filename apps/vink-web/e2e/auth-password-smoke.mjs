@@ -47,7 +47,7 @@ const contains = (text) => `${q(PANEL)}?.innerText.includes(${JSON.stringify(tex
 const bodyText = (draft) => draft.document.source;
 const notificationTab = '#bottom-navigation [data-destination=notifications]';
 const openInbox = 'location.pathname === "/notifications"';
-const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/desk|/me'`;
+const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/sketches|/desk|/me'`;
 
 const read = (page, path) => page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({
   status: r.status, cache: r.headers.get('cache-control'), data: r.ok ? await r.json() : null
@@ -1550,10 +1550,13 @@ export async function passwordAuth(page, { args, check, openPage, textContrast }
   check(binding.status === 200 && binding.cache === 'no-store' && binding.data.verified_email === registrationEmail &&
     binding.data.principal_id === A.principal_id, 'private email is bound to the signed-in principal');
   await signOut(page, base);
-  await guestWriting(page, base, check);
+  const draftsBeforePrompt = authorFixtureSql('SELECT count(*) FROM working_drafts');
+  await guestWriting(page, base, check, { viaIndex: true });
   await signIn(page, ctx, registrationEmail, { after: EDITOR_READY });
   await writingReady(page, check, 'email OTP');
   await writingBack(page, check, true);
+  check(authorFixtureSql('SELECT count(*) FROM working_drafts') === draftsBeforePrompt,
+    '#1522 filtered index → Nét → sign-in → empty editor → Back creates no draft');
   await openAccount(page, base, 'active');
   check((await account(page)).body.principal_id === A.principal_id && (bodyText(await page.draft(draftA))).endsWith(DRAFT_TEXT) &&
     await page.eval(`!${q('#pen-name-form')}`), '#327/#329 sign-in with the registration mailbox returns to the same writer and saved draft, without onboarding');

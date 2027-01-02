@@ -589,7 +589,7 @@ fn Restricted() -> impl IntoView {
     view! {
         <div class=FEED_STATE_CLASS data-feed-state="restricted">
             <p class="m-0" role="status">"Tài khoản hiện chưa có quyền xem Đang theo dõi."</p>
-            <UiLink href=crate::routes::ME_PATH>"Mở Tài khoản"</UiLink>
+            <UiLink href=crate::routes::ME_PATH>"Mở Cá nhân"</UiLink>
         </div>
     }
 }

@@ -1179,12 +1179,12 @@ mod tests {
     fn private_list_uses_one_safe_return_with_the_destination_icon() {
         for (handle, href, icon, label) in [
             ("ben-song", "/@ben-song", "arrow-back", "Về hồ sơ"),
-            ("ben-song/../", "/", "explore-outline", "Về Khám phá"),
+            ("ben-song/../", "/", "explore-outline", "Về Văn đàn"),
             (
                 "ben-song/dang-theo-doi",
                 "/",
                 "explore-outline",
-                "Về Khám phá",
+                "Về Văn đàn",
             ),
         ] {
             let html = Owner::new().with(|| {

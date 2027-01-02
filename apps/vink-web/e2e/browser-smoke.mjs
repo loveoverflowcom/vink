@@ -31,7 +31,7 @@ import { webPushStartup } from './web-push-release.mjs';
 import { taxonomyPlayground } from '../../vink-preview/leptos/e2e/taxonomy-playground.mjs';
 import { evaluatorMessage } from './evaluator-message.mjs';
 import { moderatorReview } from './moderator-review-smoke.mjs';
-import { sketches } from './sketches-smoke.mjs';
+import { sketches, sketchReturn } from './sketches-smoke.mjs';
 import { collections } from './collections-smoke.mjs';
 import { enter, enterAdmin, publicationAuthor } from './publication-author-smoke.mjs';
 import { adminModerationPhase } from './admin-moderation-smoke.mjs';
@@ -253,23 +253,18 @@ async function flatDeskRows(page, scenario) {
   })()`), `${scenario}: work rows are text on the page with a 1px hairline between them`);
 }
 
-const publicBottomRoutes = ['/', '/desk', '/me'];
-const eligibleBottomRoutes = ['/', '/desk', '/notifications', '/me'];
+const publicBottomRoutes = ['/', '/sketches', '/desk', '/me'];
+const eligibleBottomRoutes = ['/', '/sketches', '/desk', '/notifications', '/me'];
 
-// A signed-in account destination shows the member's own name (from the private session read)
-// and keeps "Tài khoản" in its accessible name. Guests keep the generic label.
-async function memberName(page) {
-  return page.eval(`fetch('/api/v1/auth/session/account', { credentials: 'same-origin' })
-    .then(response => response.ok ? response.json() : null).then(body => body?.display_name?.trim() || null).catch(() => null)`);
-}
+// Navigation names the destination consistently, including for a signed-in member.
 async function accountExpectation(page, label) {
   const signedIn = await page.eval(`!!document.querySelector('a[href="/me"] .vk-nav-account-avatar')`);
-  const name = signedIn && await memberName(page);
-  return name ? { visible: name, name: `${name}, Tài khoản` } : { visible: label, name: label };
+  const visible = signedIn ? 'Cá nhân' : label;
+  return { visible, name: visible };
 }
 
-async function bottomNavigationGeometry(page, scenario, accountLabel = 'Tài khoản', routes = publicBottomRoutes) {
-  const labels = { '/': 'Khám phá', '/desk': 'Bàn viết', '/notifications': 'Thông báo', '/me': (await accountExpectation(page, accountLabel)).visible };
+async function bottomNavigationGeometry(page, scenario, accountLabel = 'Cá nhân', routes = publicBottomRoutes) {
+  const labels = { '/': 'Văn đàn', '/sketches': 'Nét', '/desk': 'Bàn viết', '/notifications': 'Thông báo', '/me': (await accountExpectation(page, accountLabel)).visible };
   if (!await page.eval(`document.querySelector('.vk-ui-bottom-nav').getClientRects().length > 0`)) return;
   const hydrated = await page.eval(`document.documentElement.dataset.hydrated === 'true'`);
   if (hydrated) {
@@ -304,7 +299,7 @@ async function bottomNavigationGeometry(page, scenario, accountLabel = 'Tài kho
 
 // Compare the icon row and the first rendered text line, never the centre of the
 // whole label: one- and two-line labels intentionally have different heights.
-async function bottomNavigationAlignment(page, scenario, accountLabel = 'Tài khoản', routes = publicBottomRoutes) {
+async function bottomNavigationAlignment(page, scenario, accountLabel = 'Cá nhân', routes = publicBottomRoutes) {
   if (!await page.eval(`document.querySelector('.vk-ui-bottom-nav').getClientRects().length > 0`)) return;
   await bottomNavigationGeometry(page, scenario, accountLabel, routes);
   const inspected = await page.eval(buildNavInspectionScript('.vk-ui-bottom-nav'));
@@ -348,7 +343,7 @@ async function bottomNavigationAnatomy(page, route, scenario, hasAccountAvatar =
   `${scenario}: route order and exactly one matching aria-current`);
   check(items.every(item => item.flatTarget), `${scenario}: selected background must not cover the whole destination`);
   const isolated = items.every(item => item.fill === item.expectedFill && item.leadingInside && item.labelOutside) && items.find(item => item.href === '/me')?.avatar === hasAccountAvatar;
-  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/me"]', true, scenario);
+  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/me"]', scenario);
   check(isolated, `${scenario}: selected Lavender indicator contains only the icon/avatar; labels sit below` +
     (isolated ? '' : ` (${JSON.stringify(items)})`));
 }
@@ -426,7 +421,7 @@ async function bottomNavigationSafeArea(page, routes = publicBottomRoutes) {
     await page.send('Emulation.setSafeAreaInsetsOverride', { insets: { bottom: 24, left: 20, right: 20 } });
     await page.waitFor(`${bar}.getBoundingClientRect().height > ${before.height} &&
       parseFloat(getComputedStyle(${bar}).paddingBottom) === ${before.padding + 24}`, 'bar grows around the safe area');
-    await bottomNavigationAlignment(page, '390px with emulated safe area', 'Tài khoản', routes);
+    await bottomNavigationAlignment(page, '390px with emulated safe area', 'Cá nhân', routes);
     check(await page.eval(`(() => {
       const bar = ${bar}, links = bar.querySelectorAll('a');
       const lastChoice = document.querySelector('.vk-account-settings a[href="/privacy"], #sign-out') ?? document.querySelector('#page-text-trigger');
@@ -450,7 +445,7 @@ async function bottomNavigationLinks(page) {
     `location.pathname === '${href}' && document.querySelector('${link(href)}').getAttribute('aria-current') === 'page'`,
     `mobile Router and current destination for ${href}`,
   );
-  for (const href of ['/', '/desk', '/me']) {
+  for (const href of publicBottomRoutes) {
     await page.click(link(href));
     await selected(href);
   }
@@ -474,7 +469,7 @@ async function bottomNavigationRegression(page) {
       await page.viewport(width);
       for (const scale of [100, 200]) {
         let reference;
-        for (const route of ['/me', '/', '/desk']) {
+        for (const route of ['/me', '/', '/sketches', '/desk']) {
           // Exercise the same links as a reader while changing the viewport and text size.
           await page.eval(`if (location.pathname !== ${JSON.stringify(route)}) {
             document.querySelector('.vk-ui-bottom-nav a[href="${route}"]').click();
@@ -538,7 +533,7 @@ async function bottomNavigationRegression(page) {
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'navigation contrast hydration');
     await waitForSavedTheme(theme);
     await textContrast(page, theme, 'bottom-navigation', [
-      ...['/', '/desk', '/me'].map(href => `.vk-ui-bottom-nav a[href="${href}"] .vk-ui-nav-item__label`),
+      ...publicBottomRoutes.map(href => `.vk-ui-bottom-nav a[href="${href}"] .vk-ui-nav-item__label`),
       '.vk-ui-bottom-nav a[aria-current="page"] .vk-ui-icon',
       '.vk-ui-bottom-nav a[href="/desk"] .vk-ui-icon',
     ]);
@@ -558,7 +553,7 @@ async function bottomNavigationRegression(page) {
       requiredTargets: ['.vk-ui-bottom-nav', '.vk-ui-bottom-nav a[href="/me"]'],
       boundary: 'no-js-bootstrap-pre-hydration',
     });
-    const accountLabel = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Tài khoản'`);
+    const accountLabel = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Cá nhân'`);
     await bottomNavigationAnatomy(page, '/me', 'before hydration', false);
     await bottomNavigationAlignment(page, 'nav-toi-360x800-200-before-hydration', accountLabel);
   } finally {
@@ -592,7 +587,7 @@ async function bottomNavigationRegression(page) {
   try {
     await page.eval(`document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-ui-nav-item__label').style.paddingTop = '18px'`);
     const badNav = await page.eval(buildNavInspectionScript('.vk-ui-bottom-nav'));
-    const badNavEval = evaluateNavAlignment(badNav.items, { tolerancePx: 1 });
+    const badNavEval = evaluateNavAlignment(badNav.items, { tolerancePx: 1, expectedCount: publicBottomRoutes.length });
     check(!badNavEval.ok && badNavEval.reasons.some(r => r.includes('firstLineY')), 'negative control: browser oracle rejects misaligned nav first line');
     await page.eval(`(() => {
       const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
@@ -603,14 +598,14 @@ async function bottomNavigationRegression(page) {
       for (const hidden of av.querySelectorAll('[aria-hidden]')) hidden.removeAttribute('aria-hidden');
     })()`);
     const badAx = await collectElementAccessibility(page, '.vk-ui-bottom-nav a[href="/me"]');
-    const badAxEval = evaluateAccessibleElement(badAx, { role: 'link', name: 'Tài khoản', excludeSubstrings: ['TT', '•'] });
+    const badAxEval = evaluateAccessibleElement(badAx, { role: 'link', name: 'Cá nhân', excludeSubstrings: ['TT', '•'] });
     check(!badAxEval.ok && String(badAx.ax.name).includes('TT'), `negative control: Chrome AX oracle catches altered accessible name (${badAx.ax.name})`);
     EVIDENCE_STATE.negativeControls.misalignedNavFirstLine = 'PASS';
     EVIDENCE_STATE.negativeControls.alteredAccessibleName = 'PASS';
   } finally {
     await page.eval(`(() => {
       const link = document.querySelector('.vk-ui-bottom-nav a[href="/me"]');
-      link.setAttribute('aria-label', window.__meAccessibleName ?? 'Tài khoản');
+      link.setAttribute('aria-label', window.__meAccessibleName ?? 'Cá nhân');
       link.querySelector('.vk-ui-nav-item__label').style.paddingTop = '';
       const av = document.querySelector('.vk-ui-bottom-nav a[href="/me"] .vk-nav-account-avatar');
       if (av) {
@@ -1894,7 +1889,7 @@ async function serverHtml() {
   console.log('server HTML before any JavaScript:');
   const home = await fetch(args.base);
   const homeHtml = await home.text();
-  check(home.status === 200 && homeHtml.includes('<title>Khám phá — Vink</title>') && homeHtml.includes('1 tác phẩm') && homeHtml.includes('vk-public-row__link'), 'Explore HTML contains its finite public collection and actual inventory before JavaScript');
+  check(home.status === 200 && homeHtml.includes('<title>Văn đàn — Vink</title>') && homeHtml.includes('1 tác phẩm') && homeHtml.includes('vk-public-row__link'), 'Explore HTML contains its finite public collection and actual inventory before JavaScript');
   check(homeHtml.match(/class="vk-brand"/g)?.length === 1 && !homeHtml.includes('vk-ui-top-bar') && !homeHtml.includes('vk-ui-rail__brand'), 'SSR places exactly one brand on Explore and omits empty shell chrome');
   check(homeHtml.includes(`href="/w/${SAMPLE_WORK}/mau-mua-tren-pho-cu"`) && !homeHtml.includes(DRAFT_ONLY_LINE), 'Explore uses real reader links and excludes private draft text');
   for (const query of ['mua tren pho cu', 'TÁC GIẢ MẪU'.normalize('NFD')]) {
@@ -2386,7 +2381,7 @@ async function preferenceSurfaces(page) {
   try {
     await page.goto(`${args.base}/me`);
     check(await page.eval(`document.documentElement.dataset.hydrated !== 'true' &&
-      document.querySelector('#page-account #me-title')?.textContent === 'Tài khoản' &&
+      document.querySelector('#page-account #me-title')?.textContent === 'Cá nhân' &&
       document.querySelector('#account-session[data-standing="unknown"] .vk-pending-read[role="status"]')?.textContent.includes('Đang kiểm tra phiên…') &&
       !document.querySelector('#page-account :is(.vk-account-hero, .vk-account-avatar, [data-initials])')`),
     '#848 no-JS SSR /me exposes a neutral loading status and generic heading');
@@ -2612,7 +2607,7 @@ async function shellFragmentHistory(page) {
   await page.viewport(1440);
 }
 
-async function accountNavigationGeometry(page, selector, labelVisible, scenario) {
+async function accountNavigationGeometry(page, selector, scenario) {
   const account = await page.eval(`(() => {
     const link = document.querySelector(${JSON.stringify(selector)});
     const avatar = link.querySelector('[data-kind="account"]');
@@ -2621,14 +2616,14 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
     return { width: rect?.width, height: rect?.height,
       radius: avatar && parseFloat(getComputedStyle(avatar).borderTopLeftRadius),
       label: label.textContent, labelVisible: label.getClientRects().length > 0,
-      oneLine: label.getClientRects().length > 0 && label.getBoundingClientRect().height <= parseFloat(getComputedStyle(label).lineHeight) + 1 &&
+      fits: label.getClientRects().length > 0 && label.getBoundingClientRect().height <= 2 * parseFloat(getComputedStyle(label).lineHeight) + 1 &&
         label.getBoundingClientRect().right <= link.getBoundingClientRect().right + 1,
       href: link.getAttribute('href') };
   })()`);
-  const expected = await accountExpectation(page, 'Tài khoản');
+  const expected = await accountExpectation(page, 'Cá nhân');
   check(account.width === 32 && account.height === 32 && account.radius >= 16 &&
-    account.label === expected.visible && account.labelVisible === labelVisible && account.href === '/me' &&
-    (!labelVisible || account.oneLine),
+    account.label === expected.visible && account.labelVisible && account.href === '/me' &&
+    account.fits,
   `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
@@ -2650,9 +2645,9 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
       };
     };
     const signInOpen = Boolean(document.querySelector('meta[name=vink-sign-in]'));
-    return { present: true, signInOpen, explore: inspect('explore'), desk: inspect('desk'), me: inspect('me') };
+    return { present: true, signInOpen, explore: inspect('explore'), sketches: inspect('sketches'), desk: inspect('desk'), me: inspect('me') };
   })()`);
-  const wantExplore = activeDestination === 'explore' ? 'explore' : 'explore-outline';
+  const wantExplore = activeDestination === 'explore' ? 'auto-stories' : 'auto-stories-outline';
   const wantDesk = activeDestination === 'desk' ? 'edit' : 'edit-outline';
   const wantMe = report.signInOpen ? 'login' : activeDestination === 'me' ? 'person' : 'person-outline';
   const meOk = guest === true
@@ -2661,7 +2656,7 @@ async function assertNavIcons(page, scope, activeDestination, { guest = false, l
       ? Boolean(report.me?.avatar)
       : (report.me?.icon === wantMe && Boolean(report.me?.path)) || Boolean(report.me?.avatar);
   check(report.present &&
-    report.explore?.present && report.desk?.present && report.me?.present &&
+    report.explore?.present && report.sketches?.icon === 'article-outline' && !report.sketches.current && report.desk?.present && report.me?.present &&
     report.explore.current === (activeDestination === 'explore') &&
     report.desk.current === (activeDestination === 'desk') &&
     report.me.current === (activeDestination === 'me') &&
@@ -2693,20 +2688,20 @@ async function railReview(page) {
     await assertExploreHeader(page, name);
     await page.waitFor(APPEARANCE_SETTLED, `${name}: rail state-layer transitions settle`);
     await page.waitFor(`document.querySelector(${JSON.stringify(RAIL_ME + ' [data-kind="account"]')})`, `${name}: account ready`);
-    await accountNavigationGeometry(page, RAIL_ME, railWidth === 220, name);
+    await accountNavigationGeometry(page, RAIL_ME, name);
     await assertNavIcons(page, '#navigation', 'explore', { guest: false, label: name });
     const railNav = await page.eval(buildNavInspectionScript('#navigation'));
-    check(railNav.present && railNav.items.filter(item => item.href).length === 3 &&
-      railNav.items.length === 3 &&
+    check(railNav.present && railNav.items.filter(item => item.href).length === 4 &&
+      railNav.items.length === 4 &&
       (await page.eval(`!document.querySelector('#profile-trigger, #navigation .vk-ui-nav-utility')`)),
-      `${name}: #navigation renders only the three destination links with no Giao diện utility`);
+      `${name}: #navigation renders only the four destination links with no Giao diện utility`);
     const baseLabel = railNav.items[0];
     check(railNav.items.every(item => item.wordsIntact && item.lineCount <= 2 && (item.labelTruncates || item.labelScrollWidth <= item.labelClientWidth + 1) &&
       item.labelFont === baseLabel?.labelFont && item.labelLineHeight === baseLabel?.labelLineHeight),
       `${name}: rail nav labels keep Vietnamese words intact, consistent font, and <= 2 lines`);
     const axProfile = await collectElementAccessibility(page, RAIL_ME);
-    const axProfileEval = evaluateAccessibleElement(axProfile, { role: 'link', name: (await accountExpectation(page, 'Tài khoản')).name, excludeSubstrings: ['TT', '•'] });
-    check(axProfileEval.ok, `${name}: account link AX exposes the member name and 'Tài khoản' without decorative badges (${axProfileEval.reasons.join('; ')})`);
+    const axProfileEval = evaluateAccessibleElement(axProfile, { role: 'link', name: (await accountExpectation(page, 'Cá nhân')).name, excludeSubstrings: ['TT', '•'] });
+    check(axProfileEval.ok, `${name}: account link AX exposes 'Cá nhân' without decorative badges (${axProfileEval.reasons.join('; ')})`);
     const railOverflow = evaluateOverflowReport(await page.eval(buildOverflowInspectionScript({ containers: ['#navigation'] })));
     check(railOverflow.ok, `${name}: rail and page have no unintended/hidden horizontal overflow (${railOverflow.reasons.join('; ')})`);
     check(await page.eval(`(() => {
@@ -2740,7 +2735,7 @@ async function railReview(page) {
       const r = toggle.getBoundingClientRect();
       const glyph = [...toggle.querySelectorAll('svg')].find(icon => icon.getClientRects().length).getBoundingClientRect();
       const navIcons = [...rail.querySelectorAll('.vk-ui-nav-item .vk-ui-icon')];
-      const aligned = navIcons.length === 3 && navIcons.every(icon =>
+      const aligned = navIcons.length === 4 && navIcons.every(icon =>
         Math.abs(centerX(glyph) - centerX(icon.getBoundingClientRect())) <= 1);
       const wordsFit = [...rail.querySelectorAll('.vk-ui-nav-item__label')].filter(label => label.getClientRects().length).every(label =>
         [...label.textContent.matchAll(/\\S+/g)].every(word => {
@@ -2757,8 +2752,13 @@ async function railReview(page) {
         document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === toggle;
     })()`), `${name}: toggle is first, icon axes align, target is reachable and words fit`);
     if (height === 360) {
-      await page.eval(`document.querySelector('.vk-ui-skip-link').focus()`);
+      // The preceding short viewport scrolled to the last link. Finish that
+      // scroll before checking the tooltip, which dismisses on rail scroll.
+      await page.eval(`document.querySelector('#navigation').scrollTop = 0;
+        document.querySelector('.vk-ui-skip-link').focus({preventScroll:true});
+        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       await page.key('Tab');
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       check(await page.eval(`(() => {
         const tip = document.querySelector('#navigation-tooltip');
         const r = tip.getBoundingClientRect(), toggle = document.querySelector('#navigation-toggle').getBoundingClientRect();
@@ -2775,7 +2775,7 @@ async function railReview(page) {
         requiredTargets: ['#navigation', '#navigation-tooltip'],
       });
       await page.key('Escape');
-      for (let i = 0; i < 3; i++) await page.key('Tab');
+      for (const _route of publicBottomRoutes) await page.key('Tab');
       check(await page.eval(`(() => {
         const link = document.querySelector(${JSON.stringify(RAIL_ME)}), r = link.getBoundingClientRect();
         return document.activeElement === link && r.top >= 0 && r.bottom <= innerHeight;
@@ -2823,11 +2823,11 @@ async function mediumRail(page) {
       window.__mediumRailMain === document.querySelector('#noi-dung');
   })()`), 'Medium rail renders a scrim, traps focus, omits Giao diện and retains the same main element');
   const modalAccount = '#navigation-expanded a[href="/me"]';
-  await accountNavigationGeometry(page, modalAccount, true, 'Medium modal');
+  await accountNavigationGeometry(page, modalAccount, 'Medium modal');
   await assertNavIcons(page, '#navigation-expanded', 'explore', { guest: false, label: 'Medium modal' });
   const modalAx = evaluateAccessibleElement(await collectElementAccessibility(page, modalAccount),
-    { role: 'link', name: (await accountExpectation(page, 'Tài khoản')).name, excludeSubstrings: ['TT', '•'] });
-  check(modalAx.ok, `Medium modal account link exposes the member name and Tài khoản (${modalAx.reasons.join('; ')})`);
+    { role: 'link', name: (await accountExpectation(page, 'Cá nhân')).name, excludeSubstrings: ['TT', '•'] });
+  check(modalAx.ok, `Medium modal account link exposes Cá nhân (${modalAx.reasons.join('; ')})`);
   await page.key('Tab', SHIFT);
   check(await page.eval(`document.activeElement === document.querySelector(${JSON.stringify(modalAccount)}) &&
     document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).outlineStyle !== 'none'`),
@@ -2874,7 +2874,7 @@ async function adaptiveShell(page) {
   await page.waitFor(`document.documentElement.dataset.hydrated === 'true'`, 'shell hydration');
   await brandAssets(page);
   await railReview(page);
-  check(await page.eval(`location.pathname === '/' && [...document.querySelectorAll('#navigation-primary a')].map(a => a.textContent).join('|') === 'Khám phá|Bàn viết'`), 'launch route stays /, Khám phá precedes Bàn viết');
+  check(await page.eval(`location.pathname === '/' && [...document.querySelectorAll('#navigation-primary a')].map(a => a.textContent).join('|') === 'Văn đàn|Nét|Bàn viết'`), 'launch route stays /, Khám phá precedes Bàn viết');
   check((await page.eval(RAIL_WIDTH)) === 220, 'desktop defaults to a 220px rail');
   check(await page.eval(`(() => { const b = document.querySelector('#navigation-toggle'); return b.getAttribute('aria-expanded') === 'true' && b.getAttribute('aria-label') === 'Thu gọn điều hướng' && b.getAttribute('aria-controls') === 'navigation'; })()`), 'expanded rail toggle names the collapse it performs');
   check(await page.eval(`document.querySelectorAll('[role=tablist], [role=tab]').length === 0 && [...document.querySelectorAll('#navigation-primary a, .vk-ui-bottom-nav a')].every(a => a.getAttribute('href')?.startsWith('/'))`), 'route destinations are real links, not tabs');
@@ -3055,7 +3055,7 @@ async function adaptiveShell(page) {
       document.activeElement === account && account.matches(':focus-visible') &&
       getComputedStyle(account).outlineStyle !== 'none';
   })()`), 'compact account link keeps its selected pill and visible Tab focus');
-  await accountNavigationGeometry(page, RAIL_ME, false, 'selected compact rail');
+  await accountNavigationGeometry(page, RAIL_ME, 'selected compact rail');
   await page.capture('1440-account-compact-active-focus');
   await page.click('#navigation-toggle');
   await page.waitFor(`${RAIL_WIDTH} === 220`, 'restore expanded active account rail');
@@ -3066,8 +3066,8 @@ async function adaptiveShell(page) {
   await page.viewport(390);
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'resize closes modal rail');
   check(await page.eval(`location.pathname === '/desk' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
-  const mobileAccount = (await accountExpectation(page, 'Tài khoản')).visible;
-  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === ${JSON.stringify(`Khám phá|Bàn viết|${mobileAccount}`)}`), 'mobile destination order is Khám phá, Bàn viết, then the account (member name)');
+  const mobileAccount = (await accountExpectation(page, 'Cá nhân')).visible;
+  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === ${JSON.stringify(`Văn đàn|Nét|Bàn viết|${mobileAccount}`)}`), 'mobile destination order is Văn đàn, Nét, Bàn viết and Cá nhân');
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
   await page.waitFor(`location.pathname === '/me' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 
@@ -3131,7 +3131,7 @@ async function adaptiveShell(page) {
         await page.eval(`scrollTo(0, 0)`);
         await bottomNavigationAlignment(page, `shell ${width}px/${scale}%/${theme}`);
         if (width >= 760) {
-          await accountNavigationGeometry(page, RAIL_ME, width >= 1100, `shell ${width}px/${scale}%/${theme}`);
+          await accountNavigationGeometry(page, RAIL_ME, `shell ${width}px/${scale}%/${theme}`);
         }
         // Layout can update before glyphs repaint after a root-text change. The
         // generic capture helper also serves actual no-JS pages, so wait only here.
@@ -3191,9 +3191,11 @@ async function adaptiveShell(page) {
   await chooseTheme(page, 'dark');
   await page.eval(`document.documentElement.style.fontSize = '200%'; scrollTo(0, 0)`);
   const compactWords = await page.eval(`(() => {
-    const labels = [...document.querySelectorAll('#navigation .vk-ui-nav-item__label')].filter((el) => el.textContent === 'Khám phá');
-    return { count: labels.length, intact: labels.every((el) => [[0,4],[5,8]].every(([a,b]) => {
-      const range = document.createRange(); range.setStart(el.firstChild,a); range.setEnd(el.firstChild,b);
+    const labels = [...document.querySelectorAll('#navigation .vk-ui-nav-item__label')].filter((el) => el.textContent === 'Văn đàn');
+    return { count: labels.length, intact: labels.every(el => [...el.textContent.matchAll(/\\S+/g)].every(word => {
+      const range = document.createRange();
+      range.setStart(el.firstChild, word.index);
+      range.setEnd(el.firstChild, word.index + word[0].length);
       return range.getClientRects().length === 1;
     })) };
   })()`);
@@ -3290,7 +3292,7 @@ async function appearanceFirstPaint(page) {
         })()`), 'Medium rail button and glyph match compact CSS before hydration');
       }
       const link = width >= 760 ? RAIL_ME : '.vk-ui-bottom-nav a[href="/me"]';
-      const label = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Tài khoản'`);
+      const label = await page.eval(`document.querySelector('meta[name="vink-sign-in"]') ? 'Đăng nhập' : 'Cá nhân'`);
       const ax = evaluateAccessibleElement(await collectElementAccessibility(page, link),
         { role: 'link', name: label, excludeSubstrings: ['TT', '•'] });
       check(ax.ok, `${width}px SSR exposes the generic account link (${ax.reasons.join('; ')})`);
@@ -3350,7 +3352,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
   check(await page.eval(`!document.querySelector('#editor-review-status')`), 'private draft without review history has no review link');
-  for (const destination of ['/', '/desk', '/me']) {
+  for (const destination of publicBottomRoutes) {
     if (destination === '/me') {
       await page.click(RAIL_ME);
     } else {
@@ -8130,7 +8132,10 @@ try {
     const { reputation } = await import('./reputation-smoke.mjs');
     await reputation(page, { args, check });
   }
-  else if (args.phase === 'return-position') await discoveryReturnPosition(page, { args, check });
+  else if (args.phase === 'return-position') {
+    await discoveryReturnPosition(page, { args, check });
+    await sketchReturn(page, {args, check});
+  }
   else if (args.phase === 'select-chevron') await selectChevron(page);
   else if (args.phase === 'editor-chrome') await editorChrome(page);
   else if (args.phase === 'editor-images') await editorImages(page, { args, check, setEditorScene });
@@ -8226,7 +8231,7 @@ try {
   else if (args.phase === 'notifications' || args.phase === 'notification-time') await notifications(page, { args, check,
     checkBottomNavigation: async (page, route, scene) => {
       await bottomNavigationAnatomy(page, route, scene, true, eligibleBottomRoutes);
-      await bottomNavigationAlignment(page, scene, 'Tài khoản', eligibleBottomRoutes);
+      await bottomNavigationAlignment(page, scene, 'Cá nhân', eligibleBottomRoutes);
     },
     checkSafeArea: page => bottomNavigationSafeArea(page, eligibleBottomRoutes),
   });

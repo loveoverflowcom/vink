@@ -543,7 +543,7 @@ impl Scenario {
                 "sample Reader/author; App scratch writes and labelled intercepted projections"
             }
             Self::Sketches => {
-                "two synthetic public sketches in App scratch, anonymous SSR and hydration"
+                "six synthetic public sketches in App scratch, anonymous SSR and hydration"
             }
             Self::Appearance => {
                 "sample App scratch and operator tag catalog; loopback fixture, appearance and shell/nav matrices"

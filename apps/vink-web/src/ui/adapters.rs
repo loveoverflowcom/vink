@@ -673,7 +673,7 @@ pub fn author_work_summary(
                 }),
                 (false, _) if p.review_withdrawn => Some((
                     AuthorWorkNoteTone::Hidden,
-                    "Đang ẩn khỏi Khám phá và hồ sơ".to_owned(),
+                    "Đang ẩn khỏi Văn đàn và hồ sơ".to_owned(),
                     Some("Chỉ bạn thấy"),
                     Some("Xem kiểm duyệt"),
                 )),

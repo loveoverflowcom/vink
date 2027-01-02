@@ -167,7 +167,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
         lead: ${q('#reader-auth-lead')}?.textContent.trim(), described: d.getAttribute('aria-describedby') };
     })()`);
     check(sheet.modal && sheet.heading === 'Đăng nhập để lưu bài' &&
-      sheet.lead === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' && sheet.described === 'reader-auth-lead',
+      sheet.lead === 'Bạn có thể tìm lại bài trong mục Đã lưu của Cá nhân.' && sheet.described === 'reader-auth-lead',
       `#388 D2: “Đăng nhập để lưu bài” sheet with its contextual lead (${JSON.stringify(sheet)})`);
     const loginR3 = await checkAuthR31(page, check, 'standalone Reader save 1280/light/100');
     await page.capture('reader-save-guest-sheet-1280-light', { boundary: 'real-reader-save-guest-sheet', loginR3 });
@@ -206,7 +206,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       `#388 D11: pending keeps aria-pressed=false, the outline glyph and focus, shows the arc and “Đang lưu…” (${JSON.stringify(pending)})`);
     await page.key('Enter');
     await put.finish(false, true);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${feedback}.querySelector('a') &&
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Cá nhân.')} && ${feedback}.querySelector('a') &&
       getComputedStyle(${q(SAVE)}).borderTopLeftRadius === '28px'`, 'ACK confirms the save; the pill finishes its shape change');
     const confirmed = await page.eval(`(() => {
       const b = ${q(SAVE)}, s = getComputedStyle(b);
@@ -280,7 +280,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.click(SAVE); // ignored while uncertain
     check(sent.seen.length === beforeRecover && await page.eval(`!!${reconcile}`), '#388 uncertain: no blind replay, “Kiểm tra lại” offered');
     await page.eval(`${reconcile}.click()`);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${active('save-work')}`,
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Cá nhân.')} && ${active('save-work')}`,
       '“Kiểm tra lại” reads the committed state and returns focus to Lưu');
     check(sent.seen.length === beforeRecover, '#388 reconcile is a read, not a second PUT');
     const recoveredSave = await measureLayout(page, readerActionAnchors);
@@ -337,7 +337,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       await second.click(SAVE);
       await second.waitFor(`${pressed('false')} && ${says('Đã bỏ lưu.')}`, 'tab 2 unsaves');
       await second.click(SAVE);
-      await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')}`, 'tab 2 saves again');
+      await second.waitFor(`${pressed('true')} && ${says('Đã lưu vào Cá nhân.')}`, 'tab 2 saves again');
       const newest = (await readState(second)).body;
       const staleFrom = sent.seen.length;
       const beforeStaleSave = await measureLayout(page, readerActionAnchors);
@@ -361,7 +361,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
       check(changedPair.count() === 1, 'one membership GET on return after another tab changed the pair');
       changedPair.close();
       await page.click(SAVE);
-      await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')}`, 'restore the fixture through the real button');
+      await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Cá nhân.')}`, 'restore the fixture through the real button');
     } finally {
       await second.send('Page.close').catch(() => {});
       await page.send('Emulation.setFocusEmulationEnabled', { enabled: true });
@@ -389,7 +389,7 @@ export async function readerSave(page, { args, check, openPage, reader, other })
     await page.click('#password-login-submit');
     await page.waitFor(`!${isOpen} && ${active('save-work')} && ${settled} && ${pressed('false')}`, 'B returns to Lưu with B\'s own unsaved pair');
     const b = await readState(page);
-    check(b.body?.saved === false && !await page.eval(says('Đã lưu vào Tài khoản')),
+    check(b.body?.saved === false && !await page.eval(says('Đã lưu vào Cá nhân')),
       `#388 A → B: B never sees A's saved state (${JSON.stringify(b)})`);
 
     // Thấm keeps its own state and feedback beside Lưu (no regression of the shared control).
@@ -435,7 +435,7 @@ export async function readerSaveSsr(page, { args, check }) {
   await page.waitFor(`${HYDRATED} && ${settled} && ${q(SAVE)}?.hasAttribute('aria-pressed')`, 'hydrated Reader with the private pair read');
   if (await page.eval(pressed('false'))) {
     await page.click(SAVE);
-    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Tài khoản.')} && ${q('#save-work-list a')}`,
+    await page.waitFor(`${pressed('true')} && ${says('Đã lưu vào Cá nhân.')} && ${q('#save-work-list a')}`,
       'SSR Reader saves after hydration and offers the owner link');
     const destination = await page.eval(`(async () => {
       const profile = await (await fetch('/api/v1/me/profile')).json();

@@ -66,13 +66,13 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     for (const href of await locations(child.pathname, 'urlset')) {
       const url = new URL(href);
       check(url.origin === base && !url.search && !url.hash &&
-        /^(?:\/|\/@[^/]+|\/(?:w|tags|collections)\/[a-f0-9-]{36}\/[a-z0-9-]{1,80}|\/sketches\/[a-f0-9-]{36}\/[a-z0-9-]{1,160})$/.test(url.pathname),
+        /^(?:\/|\/@[^/]+|\/(?:w|tags|collections)\/[a-f0-9-]{36}\/[a-z0-9-]{1,80}|\/sketches|\/sketches\/[a-f0-9-]{36}\/[a-z0-9-]{1,160})$/.test(url.pathname),
         'public canonical location ' + url.pathname);
       published.push(href);
     }
   }
   check(new Set(published).size === published.length, 'canonical URLs appear once');
-  for (const path of ['/', work, profile, collection, tag]) {
+  for (const path of ['/', '/sketches', work, profile, collection, tag]) {
     check(published.includes(base + path), 'sitemap includes ' + path);
   }
   const matrix = [

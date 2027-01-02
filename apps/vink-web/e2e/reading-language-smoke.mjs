@@ -269,7 +269,7 @@ async function readerLanguage(page, base, check) {
       await switchInPlace(page, lang);
       check(await page.eval(`paper === document.querySelector('#reader-paper') && paper.lang === 'vi' &&
         document.documentElement.lang === 'vi' && document.querySelector('#reader-return').lang === '${lang}' &&
-        document.querySelector('#reader-return').textContent.includes('${lang === 'vi' ? 'Khám phá' : 'Explore'}') &&
+        document.querySelector('#reader-return').textContent.includes('${lang === 'vi' ? 'Văn đàn' : 'Circle'}') &&
         [...paper.querySelectorAll('.vk-document p')].map(p => p.textContent).join('\\n\\n') === ${JSON.stringify(poem)} &&
         location.href === ${JSON.stringify(url)} && document.querySelector('link[rel=canonical]').href === location.href`),
         '#1162 preserves poem, URL and canonical in ' + lang);

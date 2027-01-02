@@ -8,6 +8,7 @@ const HYDRATED = "document.documentElement.dataset.hydrated==='true'";
 const DIRECT = [
   ['/', null], ['/?q=kiem%20thu', null], ['/?search=authors&q=kiem', null], [WORK, null], ['/a/b/c', null],
   [AUTHOR, 'author'], [`${AUTHOR}/followers`, 'author'], ['/khong-co', 'author'],
+  ['/sketches', 'sketches'],
   [`/sketches/${ID}`, 'sketches'],
   [`/collections/${ID}`, 'collection'], ['/desk/collections', 'collections'],
   ['/desk', 'desk'], [`/desk/${ID}/read`, 'desk'], [`/desk/${ID}`, 'editor'], ['/desk/new', 'editor'],

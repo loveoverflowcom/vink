@@ -286,7 +286,7 @@ fn render_profile(
                 } else {
                     view! {
                         <UiLink variant=vink_ui::LinkVariant::Standalone attr:id="profile-unavailable-explore"
-                            href="/">"Về Khám phá"</UiLink>
+                            href="/">"Về Văn đàn"</UiLink>
                     }.into_any()
                 }}
             </EmptyState>

@@ -13,9 +13,23 @@ const detail = '/api/v1/sketches/' + id;
 const target = '/desk/new?sketch=' + id;
 const panel = '.vk-writing-prompt';
 
-async function start(page, base) {
-  await page.goto(base + source);
-  await page.waitFor(`${HYDRATED} && ${q('.vk-sketch-ending a')}`, 'Nét before writing');
+async function start(page, base, viaIndex = false) {
+  if (viaIndex) {
+    await page.goto(base + '/sketches');
+    await page.waitFor(`${HYDRATED} && ${q('#sketch-filter')}`, 'Nét index before sign-in');
+    await page.click('#sketch-filter');
+    const choice = '.vk-sketch-choice[href="/sketches?tag=' + encodeURIComponent('thẻ-thử') + '"]';
+    await page.waitFor(q(choice), 'public tag in the filter sheet');
+    await page.click(choice);
+    const row = '.vk-sketch-entry a[href="' + source + '"]';
+    await page.waitFor(`new URLSearchParams(location.search).get('tag') === 'thẻ-thử' &&
+      document.activeElement.id === 'sketch-results' && ${q(row)}`, 'filtered results ready for writing');
+    await page.click(row);
+  } else {
+    await page.goto(base + source);
+  }
+  await page.waitFor(`${HYDRATED} && location.pathname === ${JSON.stringify(source)} &&
+    ${q('.vk-sketch-ending a')}`, 'Nét before writing');
   await page.click('.vk-sketch-ending a');
 }
 
@@ -38,8 +52,8 @@ export async function writingTab(page, base, check, cookieName) {
   }
 }
 
-export async function guestWriting(page, base, check) {
-  await start(page, base);
+export async function guestWriting(page, base, check, { viaIndex = false } = {}) {
+  await start(page, base, viaIndex);
   await page.waitFor(q('#desk-sign-in'), 'guest sign-in before editing');
   check(await page.eval(`!${EDITOR_READY} && !${q(panel)} && location.pathname + location.search === ${JSON.stringify(target)}`),
     '#1521 guest cannot type before login');
