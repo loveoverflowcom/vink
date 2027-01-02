@@ -72,7 +72,7 @@ export async function publicHeadMatrix(page, base, { work, profile, collection, 
     }
   }
   check(new Set(published).size === published.length, 'canonical URLs appear once');
-  for (const path of ['/', work, profile, collection, tag]) {
+  for (const path of ['/', '/sketches', work, profile, collection, tag]) {
     check(published.includes(base + path), 'sitemap includes ' + path);
   }
   const matrix = [
