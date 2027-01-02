@@ -7,12 +7,12 @@ use leptos_router::{hooks::use_query_map, params::ParamsMap};
 /// Plain URL parameters extracted from the router or a raw query list.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(super) struct ExploreParams {
-    pub q: Option<String>,
-    pub tags: Vec<String>,
-    pub cursor: Option<String>,
-    pub mode: Option<String>,
-    pub search: Option<String>,
-    pub from_tag: Option<String>,
+    q: Option<String>,
+    tags: Vec<String>,
+    cursor: Option<String>,
+    mode: Option<String>,
+    search: Option<String>,
+    from_tag: Option<String>,
 }
 
 impl ExploreParams {
@@ -27,7 +27,7 @@ impl ExploreParams {
         }
     }
 
-    pub(super) fn explore_query(&self) -> ExploreQuery {
+    fn explore_query(&self) -> ExploreQuery {
         ExploreQuery::new(
             self.q.clone().unwrap_or_default(),
             self.tags.clone(),
@@ -40,7 +40,7 @@ pub(super) fn mode_from(params: &ParamsMap) -> ExploreMode {
     ExploreMode::from_param(params.get("mode").as_deref())
 }
 
-pub(super) fn requested_mode(
+fn requested_mode(
     has_tag_page: bool,
     raw_mode: Option<&str>,
     ranking_enabled: bool,
@@ -94,7 +94,7 @@ pub(super) fn resolve_context(
 }
 
 /// Resolve the return context carried into Reader from its query parameters.
-pub(super) fn resolve_reader_context(
+fn resolve_reader_context(
     params: &ExploreParams,
     feed_enabled: bool,
     ranking_enabled: bool,
@@ -493,6 +493,35 @@ mod tests {
             true
         ));
         assert!(!url_is_root_browse_without_search("/me", [], None, true));
+    }
+
+    #[test]
+    fn ranking_dock_history_and_close_match_the_resolved_route() {
+        let resolve = |search| {
+            let route = params(None, &[], None, Some("ranking"), search, None);
+            resolve_context(&route, None, None, true, FollowingAccess::Denied).1
+        };
+        let browse = resolve(None);
+        let dock = resolve(Some("all"));
+        let opened = plan_open_search(&browse, false, true).unwrap();
+        assert_eq!(opened.href, dock.href(None));
+        assert!(!opened.replace);
+        // Browser Back and Forward traverse the same two URLs.
+        for context in [browse.clone(), dock.clone(), browse, dock.clone()] {
+            let href = context.href(None);
+            let pairs = href
+                .strip_prefix("/?")
+                .unwrap()
+                .split('&')
+                .map(|p| p.split_once('=').unwrap());
+            assert_eq!(
+                url_is_root_browse_without_search("/", pairs, None, true),
+                !search_is_open(&context, "")
+            );
+        }
+        let closed = plan_close_search(&dock);
+        assert!(closed.replace && !closed.scroll);
+        assert_eq!(closed.href, "/?mode=ranking");
     }
 
     #[test]

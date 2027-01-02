@@ -6,7 +6,7 @@ pub(crate) mod desk_review;
 mod discovery;
 pub(crate) mod draft_read;
 mod work_deletion;
-pub use discovery::{Home, PublicTagDetail, TagDetail};
+pub(crate) use discovery::{Home, PublicTagDetail, TagDetail};
 mod discussion;
 mod endorsement;
 pub(crate) mod follow;

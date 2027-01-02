@@ -183,12 +183,12 @@ fn restore_browse(browse_scroll_y: RwSignal<Option<f64>>) {
 }
 
 #[component]
-pub fn Home() -> impl IntoView {
+pub(crate) fn Home() -> impl IntoView {
     view! { <DiscoveryPage /> }
 }
 
 #[component]
-pub fn PublicTagDetail() -> impl IntoView {
+pub(crate) fn PublicTagDetail() -> impl IntoView {
     let params = use_params_map();
     let id = Memo::new(move |_| params.read().get("tagId").unwrap_or_default());
     let key = api::tag_document_key(id);
@@ -208,7 +208,7 @@ pub fn PublicTagDetail() -> impl IntoView {
 }
 
 #[component]
-pub fn TagDetail() -> impl IntoView {
+pub(crate) fn TagDetail() -> impl IntoView {
     let params = use_params_map();
     let slug = Memo::new(move |_| params.read().get("slug").unwrap_or_default());
     view! { <DiscoveryPage tag_page=slug /> }

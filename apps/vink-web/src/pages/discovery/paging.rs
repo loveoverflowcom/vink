@@ -16,22 +16,27 @@ use crate::public_snapshot::clear_card_attribution;
 use crate::read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket};
 
 #[cfg(any(feature = "browser", test))]
-pub(super) const MAX_HYDRATED_PAGES: usize = 4;
+const MAX_HYDRATED_PAGES: usize = 4;
 
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct AppendedWorkPage {
-    pub cursor: String,
-    pub works: Vec<WorkCard>,
+struct AppendedWorkPage {
+    cursor: String,
+    works: Vec<WorkCard>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct AppendedWorks {
-    pub pages: Vec<AppendedWorkPage>,
-    pub next_cursor: Option<Option<String>>,
+    pages: Vec<AppendedWorkPage>,
+    next_cursor: Option<Option<String>>,
     pub append_error: Option<LoadError>,
 }
 
 impl AppendedWorks {
+    #[cfg(feature = "browser")]
+    pub(super) fn depth(&self) -> usize {
+        self.pages.len()
+    }
+
     pub(super) fn find_work(&self, work_id: &str) -> Option<WorkCard> {
         self.pages
             .iter()

@@ -14,7 +14,7 @@ pub(super) enum ExploreRestore {
 /// Resolve the DOM row/landmark ID eligible for return restoration from a URL fragment or
 /// a Following profile-return work hint. Unrelated fragments never trigger restoration.
 #[cfg(any(feature = "browser", test))]
-pub(super) fn resolve_restore_row(hash: &str, author_work: Option<&str>) -> Option<String> {
+fn resolve_restore_row(hash: &str, author_work: Option<&str>) -> Option<String> {
     let id = hash.trim_start_matches('#');
     if author_work.is_none() && id != "community-stream" && !id.starts_with("work-") {
         return None;
@@ -25,7 +25,7 @@ pub(super) fn resolve_restore_row(hash: &str, author_work: Option<&str>) -> Opti
 /// Public reads may focus any settled row matching the URL anchor; Following feed reads only
 /// focus the exact work confirmed by the server's scoped `around` response.
 #[cfg(any(feature = "browser", test))]
-pub(super) fn anchor_permitted(permit: &ExploreRestore, row_id: &str) -> bool {
+fn anchor_permitted(permit: &ExploreRestore, row_id: &str) -> bool {
     match permit {
         ExploreRestore::Public => true,
         ExploreRestore::Feed { anchor, .. } => anchor
@@ -37,7 +37,7 @@ pub(super) fn anchor_permitted(permit: &ExploreRestore, row_id: &str) -> bool {
 /// Never steal focus or jump scroll when the reader has already moved focus to search or another
 /// interactive control while the list was settling.
 #[cfg(any(feature = "browser", test))]
-pub(super) fn should_skip_focus(
+fn should_skip_focus(
     active_tag: &str,
     active_id: &str,
     fallback_heading: Option<&str>,
@@ -69,7 +69,7 @@ use wasm_bindgen::JsCast;
 /// coupling `work_row` to `feed`.
 #[cfg(feature = "browser")]
 #[derive(Clone, Copy)]
-pub(super) struct FeedReturnScope(pub(super) Signal<Option<String>>);
+pub(super) struct FeedReturnScope(Signal<Option<String>>);
 
 #[cfg(feature = "browser")]
 impl FeedReturnScope {

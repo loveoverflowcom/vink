@@ -382,7 +382,7 @@ fn PublicResults(
                     paging.update(PublicPaging::invalidate);
                     let resets_pages = previous.is_some_and(|old| epoch.resets_pages(old.5));
                     let epoch_changed = previous.is_some_and(|old| old.5 != *epoch);
-                    let depth = appended.with_untracked(|state| state.pages.len());
+                    let depth = appended.with_untracked(AppendedWorks::depth);
                     let fresh = PublicPaging::start(query.clone(), list);
                     let action = classify_live_update(
                         resets_pages,
