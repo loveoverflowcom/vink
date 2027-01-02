@@ -77,10 +77,16 @@ export async function writingSession(page, base, check, oldId) {
   check(await page.eval(`!${q(panel)}.open && !!${EDITOR_READY}`), '#1521 keyboard collapse');
   await page.key('Enter');
   await page.waitFor(q(panel + '[open]'), 'keyboard reopen');
+  const {nodes} = await page.send('Accessibility.getFullAXTree');
+  check(nodes.some(n=>n.name?.value === 'Đề bài' && n.properties?.some(p=>p.name==='expanded' && p.value.value)) &&
+    nodes.some(n=>n.role?.value==='link' && n.name?.value.startsWith('Từ Nét')),
+    '#1521 accessible, expanded disclosure and named source link');
   await page.viewport(320);
   for (const theme of ['light', 'dark']) {
     await page.eval(`document.documentElement.dataset.theme = '${theme}';
-      document.documentElement.dataset.text = '200'; document.fonts.ready`);
+      document.documentElement.dataset.text = '200';
+      document.fonts.ready.then(() => Promise.allSettled(document.getAnimations()
+        .filter(a=>a.effect?.getTiming().iterations !== Infinity).map(a=>a.finished)))`);
     await page.capture('sketch-writing-' + theme, {target:panel, textScale:200, textScaleLane:'dom-override-geometry-only'});
     const geometry = await page.eval(`({
       width: document.documentElement.scrollWidth, viewport: innerWidth,
@@ -90,7 +96,7 @@ export async function writingSession(page, base, check, oldId) {
         return {left,right,width,height};
       })
     })`);
-    check(geometry.width <= geometry.viewport && geometry.targets.length === 2 &&
+    check(geometry.size === '32px' && geometry.width <= geometry.viewport && geometry.targets.length === 2 &&
       geometry.targets.every(r=>r.left>=0 && r.right<=geometry.viewport+0.5 && r.height>=48 && r.width>=48),
       '#1521 320px/200% prompt targets ' + theme + ' ' + JSON.stringify(geometry));
   }
@@ -129,7 +135,7 @@ export async function writingSession(page, base, check, oldId) {
   const text = '# Dòng thử mới\n\nTôi gõ chữ Việt.';
   await holdEditorDebounce(page);
   await page.typeInBody(text);
-  await page.eval(`window.__writingBody = ${EDITOR_READY}`);
+  await page.eval(`void (window.__writingBody = ${EDITOR_READY})`);
   await late.finish(false, true);
   await page.waitFor(q(panel + ' a'), 'late prompt rendered');
   check(await page.eval(`window.__writingBody === ${EDITOR_READY}`) && await page.body() === text,
