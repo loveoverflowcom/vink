@@ -133,9 +133,11 @@ export async function sketchReturn(page, {args,check}) {
   check(nodes.some(n=>n.role.value==='heading' && n.name?.value==='Thẻ thử' && n.description?.value==='5 bài'),
     'results H2 announces the result count');
   check(await page.eval("document.querySelectorAll('.vk-sketch-entry').length===5 && !document.querySelector('.vk-sketch-lead') && new URLSearchParams(location.search).get('tag')==='thẻ-thử' && document.querySelector('meta[name=robots]')?.content.includes('noindex')"), 'one applied tag, rows only, noindex');
-  await page.eval("document.querySelector('#sketch-filter').click()");
+  await page.eval("document.querySelector('#sketch-filter').focus()");
+  await page.key('Enter');
   await page.waitFor("document.querySelector('.vk-sketch-choice[aria-current]')", 'active filter in sheet');
-  await page.eval("document.querySelector('.vk-sketch-choice[aria-current]').click()");
+  await page.eval("document.querySelector('.vk-sketch-choice[aria-current]').focus()");
+  await page.key('Enter');
   await page.waitFor("!document.querySelector('.vk-sketch-choice') && document.activeElement.id==='sketch-results'", 'reselect focuses the same results without pushing history');
   const last='.vk-sketch-rows li:last-child .vk-sketch-link';
   for (const back of ['history.back()', "document.querySelector('#sketch-back').click()"]) {
