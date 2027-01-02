@@ -43,7 +43,7 @@ Xem schema mẫu tại [common.proto](../../services/vink-app/contracts/http/v1/
 
 ## 3. Quy ước thương lượng nội dung HTTP & Cache
 
-Triển khai chuẩn hóa tại [services/vink-app/src/http/wire.rs](../../services/vink-app/src/http/wire.rs), [conditional.rs](../../services/vink-app/src/http/conditional.rs) và [apps/vink-web/src/api/wire.rs](../../apps/vink-web/src/api/wire.rs):
+Triển khai chuẩn hóa tại [services/vink-app/src/http/wire.rs](../../services/vink-app/src/http/wire.rs), [conditional.rs](../../services/vink-app/src/http/conditional.rs) và [apps/vink-web/src/contract/wire.rs](../../apps/vink-web/src/contract/wire.rs):
 
 1. **`Accept` & ưu tiên codec:** Hỗ trợ `application/protobuf`, `application/json`, `*/*` với q-value (`q=0.0..1.0`) và mức độ cụ thể (exact media type thắng `*/*`, q-value bằng nhau ưu tiên Protobuf trên endpoint dual). Thiếu `Accept` mặc định `application/json` để giữ tương thích tuyệt đối với caller cũ; `Accept` không chấp nhận được trả **`406 Not Acceptable`**.
 2. **`Content-Type` đầu vào:** Mọi thao tác nhận body chấp nhận `application/json` hoặc `application/protobuf` (từ chối header `Content-Type` lặp hoặc lạ bằng **`415 Unsupported Media Type`**). Tham số `;charset=...` hay phụ trợ không làm sai nhận diện essence, nhưng body phải giải mã đúng codec khai báo (`400`/`422` khi byte hỏng). **Ngoại lệ cho tệp:** dữ liệu nhị phân lớn đi bằng body thô có giới hạn, sau một lệnh Protobuf giữ chỗ. `catalog.toml` khai báo `raw_request_types` thay cho `proto_request`, bắt buộc có `max_request_bytes`. Phản hồi và lỗi vẫn thương lượng codec như mọi thao tác. Lý do và số đo ở [WR-08](../domains/writing/editor-images.md#tiếp-nhận-tại-app-1215).

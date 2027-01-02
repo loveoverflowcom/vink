@@ -11,11 +11,13 @@ use serde::de::DeserializeOwned;
 use super::{
     discovery_pb, discussion_pb, endorsement_pb, moderation_pb, reports_pb, reputation_pb,
 };
-use crate::api::wire::{MEDIA_TYPE_PROTOBUF, WireCodec, WireDecode, WireEncode, decode_response};
 use crate::contract::reports::{
     ReportQueue, ReportReceipt, ReportResolution, ReportSummary, ResolveReport, SubmitReport,
 };
 use crate::contract::reputation::{Fault, Page as ReputationPage, Score as ReputationScore};
+use crate::contract::wire::{
+    MEDIA_TYPE_PROTOBUF, WireCodec, WireDecode, WireEncode, decode_response,
+};
 use crate::contract::work_cases::{WorkCaseDetail, WorkCaseOutcome, WorkCasePage, WorkCaseVerdict};
 use crate::contract::{
     ApiError, CommentEndorsementRequest, CommentPostReview, CommentsSettings,

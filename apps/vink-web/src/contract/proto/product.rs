@@ -3,7 +3,6 @@
 //! the typed client then treats the success as unreadable (reconcile, never resend).
 
 use super::{common_pb, follow_pb, profile_pb};
-use crate::api::wire::{WireDecode, WireEncode};
 use crate::contract::follow::{
     FollowDirection, FollowObserved, FollowReceipt, MembershipBatch, MembershipItem,
     OwnRelationshipList, OwnRelationshipPerson, OwnRelationshipsSummary, PublicRelationshipList,
@@ -12,6 +11,7 @@ use crate::contract::follow::{
 use crate::contract::profile::{
     AvatarChoice, AvatarPicker, OwnProfile, Policies, SaveProfile, Visibility,
 };
+use crate::contract::wire::{WireDecode, WireEncode};
 use crate::contract::{
     AccountKind, AuthorProjection, AuthorResolution, ProfileWork, ProfileWorks, PublicTagDto,
 };

@@ -7,7 +7,6 @@
 use serde::de::DeserializeOwned;
 
 use super::{collections_pb, publication_pb, saved_works_pb, tags_pb, writing_pb};
-use crate::api::wire::{WireDecode, WireEncode};
 use crate::contract::author_works::{
     AuthorTabCounts, AuthorWorkCard, AuthorWorkList, CurrentPublicSummary, PublicationSummary,
     WorkViewsState, WorkViewsSummary,
@@ -24,6 +23,7 @@ use crate::contract::publication::{
     PublicPointer, PublishIntent, RequestPublicReceipt, RequestPublicRequest, SetPrivateReceipt,
     SetPrivateRequest, SubmittedRevision,
 };
+use crate::contract::wire::{WireDecode, WireEncode};
 use crate::contract::{
     AuthorProjection, CreateDraftRequest, DocumentDto, DocumentFormatDto, Draft, DraftCard,
     DraftImage, DraftList, DraftTags, Publication, ReaderResponse, ReserveDraftImageRequest,

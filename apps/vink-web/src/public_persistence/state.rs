@@ -10,13 +10,22 @@ pub(super) const MAX_PENDING: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Meta {
+pub(crate) struct Meta {
     pub incarnation: String,
     pub epoch: u64,
     pub sequence: u64,
     seen_at_ms: u64,
 }
 impl Meta {
+    #[cfg(test)]
+    pub(crate) fn initial(incarnation: &str, seen_at_ms: u64) -> Self {
+        Self {
+            incarnation: incarnation.into(),
+            epoch: 0,
+            sequence: 0,
+            seen_at_ms,
+        }
+    }
     fn valid(&self) -> bool {
         !self.incarnation.is_empty()
             && self.epoch < MAX_SAFE_INTEGER
@@ -40,7 +49,7 @@ struct Row {
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
-pub(super) enum Operation {
+pub(crate) enum Operation {
     Capture,
     Current { ticket: Meta },
     Barrier { work: Option<String> },
@@ -49,14 +58,21 @@ pub(super) enum Operation {
     Write { ticket: Meta, text: String },
 }
 #[derive(Serialize)]
-pub(super) struct Change {
+pub(crate) struct Change {
     meta: Meta,
     rows: Vec<Value>,
     result: Value,
     reset: bool,
 }
 
-pub(super) fn transition(
+#[cfg(test)]
+impl Change {
+    pub(crate) fn into_parts(self) -> (Meta, Vec<Value>, Value, bool) {
+        (self.meta, self.rows, self.result, self.reset)
+    }
+}
+
+pub(crate) fn transition(
     mut meta: Meta,
     rows: Vec<Value>,
     op: Operation,

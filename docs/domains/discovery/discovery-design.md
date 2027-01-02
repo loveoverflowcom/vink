@@ -8,7 +8,7 @@ kể cả khi mở trực tiếp hoặc dùng Back. Chữ đang soạn sống �
    hai nhóm link riêng. URL tìm tác giả cũ tiếp tục vào phạm vi Tác giả. Trang
    `/tags/:tagId/:slug` (cũ `/the/:slug` → 301) giữ ô “Tìm trong thẻ” riêng. [LayoutSpec R1](search-reputation-r1.md)
    sở hữu anatomy và tương tác hiện hành.
-2. [works_resource](../../../apps/vink-web/src/api.rs) ở SSR gọi `SharedPublicReads` trực
+2. [works_resource](../../../apps/vink-web/src/public_reads.rs) ở SSR gọi `SharedPublicReads` trực
    tiếp. [PublicReadsAdapter::works](../../../services/vink-app/src/http/ssr.rs) gọi
    [discover_works](../../../services/vink-app/src/application/discovery.rs) để đọc snapshot
    công khai qua store. SSR không gọi HTTP vòng về chính server. Trình duyệt hydrate dùng

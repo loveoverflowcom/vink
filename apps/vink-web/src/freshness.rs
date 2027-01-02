@@ -78,6 +78,20 @@ pub enum Rejection {
     Fallback,
 }
 
+/// Public read failures; serialized into the hydration payload with the page data.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LoadError {
+    NotFound,
+    Invalid(Rejection),
+    Unavailable,
+}
+
+impl LoadError {
+    pub const fn is_invalid(&self) -> bool {
+        matches!(self, Self::Invalid(_))
+    }
+}
+
 /// Classifies a non-retryable public-read rejection from status, `error.code`, and
 /// `error.field`, without ever inspecting `error.message`.
 pub fn classify_rejection(status: u16, code: Option<&str>, field: Option<&str>) -> Rejection {

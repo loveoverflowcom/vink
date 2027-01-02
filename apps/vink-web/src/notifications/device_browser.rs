@@ -15,9 +15,9 @@ use super::device::{
     Support,
 };
 use crate::account::Session;
-use crate::api::wire::MEDIA_TYPE_PROTOBUF;
 use crate::contract::ApiError;
 use crate::contract::proto::{common_pb, notifications_pb as pb};
+use crate::contract::wire::MEDIA_TYPE_PROTOBUF;
 
 const PUSH: &str = "/api/v1/me/notifications/push";
 const VERSION: u32 = 1;

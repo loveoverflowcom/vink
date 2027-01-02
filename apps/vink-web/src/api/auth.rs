@@ -65,10 +65,7 @@ mod browser {
     use vink_web_auth::{Observation, browser as transport};
 
     use super::{AuthError, WireCodec, WireDecode, decode_auth};
-    use crate::api::{
-        codec_from_document,
-        wire::{WireEncode, encode_body},
-    };
+    use crate::contract::wire::{WireEncode, encode_body};
     use crate::contract::{
         ChallengeSent, CompleteSignInRequest, CurrentAccount, DeletionChallenge, DeletionProof,
         DeletionReceipt, DeletionStatus, GoogleSignInStartRequest, GoogleSignInStarted,
@@ -77,6 +74,7 @@ mod browser {
         SessionState, SessionStateKind, StartSignInRequest, VerifiedEmail,
         VerifyRegistrationCodeRequest, proto::operations::*,
     };
+    use crate::public_transport::codec_from_document;
 
     // #892: keep the prior Auth default until the cross-version and performance gates pass.
     fn auth_codec() -> WireCodec {

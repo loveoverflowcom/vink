@@ -1,6 +1,6 @@
 //! Product auth mappings from the provider's generated schema into Web-owned DTOs.
 
-use crate::api::wire::WireDecode;
+use crate::contract::wire::WireDecode;
 
 use super::auth_pb;
 use crate::contract::{
@@ -222,7 +222,7 @@ impl WireDecode for () {
 #[cfg(feature = "browser")]
 mod browser {
     use super::*;
-    use crate::api::wire::WireEncode;
+    use crate::contract::wire::WireEncode;
     use crate::contract::{
         DeletionChallenge, DeletionProof, DeletionStatus, RecoveryChallenge, RecoveryProof,
         RecoveryReceipt, RecoveryStart, VerifiedEmail,

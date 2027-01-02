@@ -1,8 +1,17 @@
-//! Owner-local check of top-level module levels in Product Web (#1493).
+//! Owner-local check of top-level and public-read module levels in Product Web (#1493, #1494).
 //!
-//! `contract` owns wire DTOs and codecs without depending on `account` forms.
-//! `tag_state` owns draft-tag state and `TagFailure` without depending on `desk_state`.
-//! `desk_state` composes `tag_state` in `DraftSession` and maps `TagFailure` into `Failure`.
+//! - `contract` owns wire DTOs and `wire` codecs with zero edges into other Product Web modules.
+//! - `freshness` owns policy, state machine and `LoadError` above `read_cache`/`read_lifecycle`.
+//! - `public_snapshot` owns `PublicKey`, `Snapshot` and RAM budget accounting without Leptos/I/O.
+//! - `public_transport` owns conditional HTTP fetching and wire refusal classification below
+//!   `public_reads` and `api`.
+//! - `public_persistence` sits below `public_reads` and depends only on `public_snapshot`,
+//!   `contract` and `discovery`.
+//! - `server` (SSR) sits below `api` and `public_reads` with no reverse edge to either.
+//! - `public_reads` owns Khám phá/Reader resources and browser tab coordination without touching
+//!   `api`; `api` never reaches `public_reads`, `public_persistence` or `public_snapshot`.
+//! - `tag_state` owns draft-tag state and `TagFailure` without depending on `desk_state`;
+//!   `desk_state` composes `tag_state` in `DraftSession` and maps `TagFailure` into `Failure`.
 //!
 //! The check follows production module declarations from `lib.rs`, including
 //! `browser`-gated code that unit tests (`--features ssr`) do not otherwise compile.
@@ -14,9 +23,38 @@ use std::path::Path;
 /// Exact top-level modules each guarded owner may name. Update this table only with an explicit
 /// design decision.
 const GUARDED: &[(&str, &[&str])] = &[
-    // `api` (wire traits/codec) and `freshness` (public-read rejection helper) stay outside #1493
-    // and are tracked beside PR 08 (#1494); `account` must never return here.
-    ("contract", &["api", "freshness"]),
+    // Level 0: pure wire contracts, snapshot retention cache, and read lifecycle primitives.
+    ("contract", &[]),
+    ("read_cache", &[]),
+    ("read_lifecycle", &[]),
+    // Level 1: pure freshness policy, state machine, and LoadError.
+    ("freshness", &["read_cache", "read_lifecycle"]),
+    // Level 2: pure public-read model, HTTP transport, tab wake events, and SSR port.
+    ("public_snapshot", &["contract", "discovery", "read_cache"]),
+    ("public_transport", &["contract", "freshness"]),
+    ("read_events", &["freshness", "read_lifecycle"]),
+    ("server", &["contract", "discovery", "freshness"]),
+    // Level 3: optional durable persistence (only depends on model + contract + discovery).
+    (
+        "public_persistence",
+        &["contract", "discovery", "public_snapshot"],
+    ),
+    // Level 4: public-read resources and browser tab owner (never names `api`).
+    (
+        "public_reads",
+        &[
+            "contract",
+            "discovery",
+            "freshness",
+            "public_persistence",
+            "public_snapshot",
+            "public_transport",
+            "read_cache",
+            "read_events",
+            "server",
+        ],
+    ),
+    // Editor state levels (#1493).
     ("tag_state", &["contract"]),
     ("desk_state", &["tag_state"]),
 ];
@@ -130,6 +168,36 @@ fn scan(stream: TokenStream, dir: &Path, owner: &str, depth: usize, graph: &mut 
             rest = after;
             continue;
         }
+        // Scan actual identifiers in every production item (including nested modules
+        // and items following test-only helpers). Comments and literals stay opaque.
+        if matches!(
+            owner,
+            "public_snapshot"
+                | "freshness"
+                | "read_cache"
+                | "read_lifecycle"
+                | "public_reads::coordinator"
+                | "public_reads::driver"
+        ) && let TokenTree::Ident(id) = token
+        {
+            let name = id.to_string();
+            let name = name.trim_start_matches("r#");
+            if matches!(
+                name,
+                "browser"
+                    | "leptos"
+                    | "leptos_router"
+                    | "leptos_meta"
+                    | "leptos_axum"
+                    | "web_sys"
+                    | "js_sys"
+                    | "gloo_net"
+                    | "wasm_bindgen"
+                    | "wasm_bindgen_futures"
+            ) {
+                graph.get_mut(owner).unwrap().insert(name.to_owned());
+            }
+        }
         if let TokenTree::Group(group) = token {
             scan(group.stream(), dir, owner, depth, graph);
         } else if depth > 0
@@ -143,7 +211,8 @@ fn scan(stream: TokenStream, dir: &Path, owner: &str, depth: usize, graph: &mut 
     }
 }
 
-/// Resolve only as far as the first name below the crate root. Keep unknown names:
+/// Resolve the first name below the crate root, and one more level inside
+/// public_reads when scanning its children separately. Keep unknown names:
 /// a new root re-export, alias or wildcard must not hide a reverse edge.
 fn path<'a>(
     mut rest: &'a [TokenTree],
@@ -162,15 +231,36 @@ fn path<'a>(
             }
             break;
         }
+        let child = owner.starts_with("public_reads::");
         let TokenTree::Ident(id) = token else {
+            if child && depth == 1 && punct(token, '*') {
+                edges.insert("public_reads::*".into());
+            }
             if depth == 0 && punct(token, '*') {
                 edges.insert("*".into());
             }
             break;
         };
+        if child && depth == 1 && id != "super" && id != "crate" {
+            let target = format!("public_reads::{}", id.to_string().trim_start_matches("r#"));
+            if target != owner {
+                edges.insert(target);
+            }
+            return tail;
+        }
         if depth == 0 {
             let name = id.to_string();
             let name = name.trim_start_matches("r#");
+            if child
+                && name == "public_reads"
+                && let [a, b, next @ ..] = tail
+                && punct(a, ':')
+                && punct(b, ':')
+            {
+                depth = 1;
+                rest = next;
+                continue;
+            }
             if name != owner {
                 edges.insert(name.to_owned());
             }
@@ -186,7 +276,9 @@ fn path<'a>(
         match tail {
             [a, b, next @ ..] if punct(a, ':') && punct(b, ':') => rest = next,
             _ => {
-                if depth == 0 && matches!(tail.first(), Some(TokenTree::Ident(id)) if id == "as") {
+                if (depth == 0 || (child && depth == 1))
+                    && matches!(tail.first(), Some(TokenTree::Ident(id)) if id == "as")
+                {
                     edges.insert("root alias".into());
                 }
                 return tail;
@@ -222,9 +314,10 @@ fn contract_and_state_modules_stay_below_their_callers() {
     for (module, allowed) in GUARDED {
         let expected: BTreeSet<String> = allowed.iter().map(|name| (*name).to_owned()).collect();
         assert_eq!(graph[*module], expected, "{module}");
+        assert!(!reaches(&graph, module, module), "cycle through {module}");
     }
     for (from, next) in &graph {
-        if reaches(&graph, "tag_state", from) {
+        if reaches(&graph, "tag_state", from) || reaches(&graph, "public_reads", from) {
             for target in next {
                 assert!(
                     graph.contains_key(target),
@@ -238,26 +331,135 @@ fn contract_and_state_modules_stay_below_their_callers() {
     assert!(!reaches(&graph, "contract", "account"));
     assert!(graph["desk_state"].contains("tag_state"));
     assert!(!reaches(&graph, "tag_state", "desk_state"));
+
+    // Public-read levelization (#1494): no bidirectional knowledge between api, public_reads,
+    // public_persistence, public_snapshot, public_transport, contract and server.
+    assert!(graph["api"].contains("contract"));
+    assert!(!reaches(&graph, "contract", "api"));
+    assert!(graph["api"].contains("server"));
+    assert!(!reaches(&graph, "server", "api"));
+    assert!(graph["api"].contains("public_transport"));
+    assert!(!reaches(&graph, "public_transport", "api"));
+    assert!(!reaches(&graph, "api", "public_reads"));
+    assert!(!reaches(&graph, "api", "public_persistence"));
+    assert!(!reaches(&graph, "api", "public_snapshot"));
+    assert!(!reaches(&graph, "public_reads", "api"));
+    assert!(graph["public_reads"].contains("public_persistence"));
+    assert!(!reaches(&graph, "public_persistence", "public_reads"));
+    assert!(graph["public_persistence"].contains("public_snapshot"));
+    assert!(!reaches(&graph, "public_snapshot", "public_persistence"));
+    assert!(!reaches(&graph, "public_snapshot", "public_reads"));
+    assert!(graph["public_reads"].contains("public_transport"));
+    assert!(!reaches(&graph, "public_transport", "public_reads"));
+    assert!(graph["public_reads"].contains("server"));
+    assert!(!reaches(&graph, "server", "public_reads"));
 }
 
-/// Re-introducing either pre-#1493 edge immediately closes its cycle.
+/// Submodules inside `public_reads/` keep strict internal layers: pure coordinator below driver,
+/// driver below browser runtime, and zero `api` or `server` coupling in any of the three.
+#[test]
+fn public_reads_submodules_keep_strict_layers_and_ssr_isolation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/public_reads");
+    let scan_file = |file: &str| -> BTreeSet<String> {
+        let dir = file.trim_end_matches(".rs");
+        let owner = format!("public_reads::{dir}");
+        let mut g = Graph::from([(owner.clone(), BTreeSet::new())]);
+        scan(read(&root.join(file)), &root.join(dir), &owner, 2, &mut g);
+        g.remove(&owner).unwrap()
+    };
+    let expected = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+
+    assert_eq!(
+        scan_file("coordinator.rs"),
+        expected(&["freshness", "public_snapshot", "read_cache"]),
+        "coordinator must stay pure (no Leptos, HTTP, storage, api or server)"
+    );
+    assert_eq!(
+        scan_file("driver.rs"),
+        expected(&[
+            "freshness",
+            "public_persistence",
+            "public_reads::coordinator",
+            "public_snapshot"
+        ]),
+        "driver must stay decoupled from transport implementation, api, server and read_events"
+    );
+    assert_eq!(
+        scan_file("browser.rs"),
+        expected(&[
+            "contract",
+            "freshness",
+            "public_persistence",
+            "public_reads::coordinator",
+            "public_reads::driver",
+            "public_snapshot",
+            "public_transport",
+            "read_events",
+        ]),
+        "browser runtime must never touch api or server"
+    );
+}
+
+/// Re-introducing any pre-#1493 or pre-#1494 edge immediately closes its cycle.
 #[test]
 fn a_returning_edge_closes_a_cycle() {
-    let mut graph = graph();
-    for (from, to) in [("contract", "account"), ("tag_state", "desk_state")] {
+    let base = graph();
+    for (from, to, inject_in) in [
+        ("contract", "account", "contract"),
+        // Indirect injection through `contract` proves an unchanged immediate edge set on
+        // `tag_state` still cannot hide a transitive cycle back to `desk_state`.
+        ("tag_state", "desk_state", "contract"),
+        ("contract", "api", "contract"),
+        ("server", "api", "server"),
+        ("public_persistence", "public_reads", "public_persistence"),
+        // Indirect injection through `public_snapshot` closes `public_persistence <-> public_reads` too.
+        ("public_snapshot", "public_reads", "public_snapshot"),
+        ("public_transport", "public_reads", "public_transport"),
+    ] {
+        let mut graph = base.clone();
         assert!(!reaches(&graph, from, to), "base graph has {from} -> {to}");
         assert!(reaches(&graph, to, from), "base graph lacks {to} -> {from}");
         let source = format!(
             "#[cfg(test)] mod tests; #[cfg(feature = \"browser\")] mod browser {{ pub(crate) use super::super::{to} as Up; }}"
         );
-        // Inject through api so even an unchanged immediate edge set cannot hide the cycle.
-        scan(source.parse().unwrap(), Path::new(""), "api", 1, &mut graph);
+        scan(
+            source.parse().unwrap(),
+            Path::new(""),
+            inject_in,
+            1,
+            &mut graph,
+        );
         assert!(
             reaches(&graph, from, to) && reaches(&graph, to, from),
             "{from} <-> {to}"
         );
-        graph.get_mut("api").unwrap().remove(to);
     }
+
+    // Re-introducing both sides of the pre-#1494 `api <-> public_reads` cycle immediately closes it.
+    let mut graph = base;
+    assert!(!reaches(&graph, "api", "public_reads"));
+    assert!(!reaches(&graph, "public_reads", "api"));
+    scan(
+        "async fn public() { let _ = crate::public_reads::load; }"
+            .parse()
+            .unwrap(),
+        Path::new(""),
+        "api",
+        1,
+        &mut graph,
+    );
+    scan(
+        "async fn fetch() { let _ = crate::api::fetch_public_typed; }"
+            .parse()
+            .unwrap(),
+        Path::new(""),
+        "public_reads",
+        1,
+        &mut graph,
+    );
+    assert!(reaches(&graph, "api", "public_reads") && reaches(&graph, "public_reads", "api"));
 }
 
 /// Exact pre-#1493 import forms are caught, while look-alikes stay silent.
@@ -343,6 +545,27 @@ fn the_check_sees_the_edges_it_forbids() {
             "use super::desk_state::Failure;",
             "desk_state",
         ),
+        (
+            "public_persistence.rs",
+            "use crate::public_reads::{PublicKey, Snapshot};",
+            "public_reads",
+        ),
+        (
+            "public_reads/browser.rs",
+            "async fn f() { let _ = crate::api::fetch_public_typed; }",
+            "api",
+        ),
+        (
+            "api.rs",
+            "#[cfg(feature = \"browser\")] async fn p() { crate::public_reads::load(k).await; }",
+            "public_reads",
+        ),
+        ("server.rs", "use crate::api::LoadError;", "api"),
+        (
+            "contract/proto/auth.rs",
+            "use crate::api::wire::WireDecode;",
+            "api",
+        ),
     ] {
         assert!(
             found(rel, code).contains(&target.to_owned()),
@@ -388,5 +611,31 @@ pub fn prod_after_tests(_: crate::account::DeletionStage) {}
     assert_eq!(
         found("contract/proto/mod.rs", mixed),
         vec!["account".to_owned()]
+    );
+}
+
+#[test]
+fn public_read_layers_detect_sibling_imports_and_browser_dependencies_after_tests() {
+    let edges = |source: &str| {
+        let owner = "public_reads::coordinator";
+        let mut g = Graph::from([(owner.to_owned(), BTreeSet::new())]);
+        scan(source.parse().unwrap(), Path::new(""), owner, 2, &mut g);
+        g.remove(owner).unwrap()
+    };
+    for code in [
+        "use super::driver::TabHost;",
+        "use crate::public_reads::driver as Up;",
+        "mod nested { use super::super::{driver::TabHost}; }",
+        "use crate::{public_reads::{driver::TabHost}};",
+    ] {
+        assert!(edges(code).contains("public_reads::driver"), "{code}");
+    }
+    assert!(edges("#[cfg(test)] mod tests {} fn f() { web_sys::window(); }").contains("web_sys"));
+    assert!(edges("use super::browser::load;").contains("public_reads::browser"));
+    assert!(edges("use crate::public_persistence::browser::read;").contains("browser"));
+    assert!(edges("use super::*;").contains("public_reads::*"));
+    assert!(
+        edges(r#"#[cfg(test)] mod tests { use leptos::*; } const DOC: &str = "web_sys";"#)
+            .is_empty()
     );
 }
