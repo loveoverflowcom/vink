@@ -229,7 +229,7 @@ async function layout(page, check, textContrast) {
         check(width < 760
           ? nav.mobile && nav.tabs.join(',') === '/,/sketches,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
             nav.pill.width <= 64 && nav.pill.height <= 32 && nav.axisDelta <= 1 && nav.iconDelta <= 1
-          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/desk',
+          : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/sketches,/desk',
           `#355 shell destinations and icon alignment ${width}/${theme}/${scaleLabel} (${JSON.stringify(nav)})`);
         if ([320, 390].includes(width) || (text === 100 && [834, 1440].includes(width))) {
           const modeTargets = ['#explore-mode-works', '#explore-mode-following'];
