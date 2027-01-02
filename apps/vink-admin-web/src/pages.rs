@@ -1,12 +1,12 @@
 //! The four groups of Vink Admin (#747 Q13): Kiểm duyệt & AI · Thành viên · Phản hồi · Hệ thống
-//! (gồm Nhật ký), the overview and the not-found page. Each group owns its module.
+//! (gồm Nhật ký), and the overview. Each group owns its module.
 
 use leptos::prelude::*;
-use vink_ui::{Heading, HeadingLevel, IconName, LinkButton};
+use vink_ui::{Heading, HeadingLevel, IconName};
 
 use crate::api;
+use crate::automation::{AutomationDesk, AutomationDialog, AutomationNotice, PausedBanner};
 use crate::session::AdminSession;
-use crate::system::{AutomationDesk, AutomationDialog, AutomationNotice, PausedBanner};
 
 /// One administrative group: route, name and icon.
 pub struct Group {
@@ -112,40 +112,6 @@ pub fn Overview() -> impl IntoView {
             </ul>
         </section>
         <AutomationDialog desk />
-    }
-}
-
-/// A state that takes the whole page, or a whole list with `level` H2: what happened, at most one sentence, the way out.
-#[component]
-pub fn PageState(
-    icon: IconName,
-    title: &'static str,
-    title_id: &'static str,
-    #[prop(default = HeadingLevel::H1)] level: HeadingLevel,
-    /// Something failed, as opposed to something being gone.
-    #[prop(optional)]
-    failed: bool,
-    children: Children,
-) -> impl IntoView {
-    view! {
-        <div class="vk-admin-page-state">
-            <span class="vk-admin-page-state__icon" data-failed=failed.then_some("true") aria-hidden="true">
-                <vink_ui::Icon name=icon />
-            </span>
-            <Heading level id=title_id attr:tabindex="-1">{title}</Heading>
-            {children()}
-        </div>
-    }
-}
-
-#[component]
-pub fn NotFound() -> impl IntoView {
-    view! {
-        <section id="not-found-page" class="vk-admin-page" aria-labelledby="admin-page-title">
-            <PageState icon=IconName::ExploreOutline title="Không tìm thấy trang này" title_id="admin-page-title">
-                <LinkButton attr:id="not-found-home" href="/">"Về Tổng quan"</LinkButton>
-            </PageState>
-        </section>
     }
 }
 

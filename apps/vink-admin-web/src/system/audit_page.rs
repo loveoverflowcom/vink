@@ -23,7 +23,9 @@ use super::state::{
 
 use crate::api::{PersonRef, encode_query_component};
 use crate::identity::{avatar_image, short_id};
-use crate::pages::PageState;
+use crate::list_view::{MoreFailed, waiting_rows_visible};
+use crate::notice::PageState;
+use crate::page_nav::focus_target;
 
 #[component]
 pub fn AuditLogPage() -> impl IntoView {
@@ -98,7 +100,7 @@ pub fn AuditLogPage() -> impl IntoView {
     let reset = move || {
         actor_error.set(None);
         choose(&|f| *f = AuditFilter::default());
-        crate::focus_target("audit-heading");
+        focus_target("audit-heading");
     };
     let filtered = Signal::derive(move || store.applied.with(|q| q.is_filtered()));
     let on_recover = Callback::new(move |intent: RecoveryIntent| {
@@ -247,7 +249,7 @@ pub fn AuditLogPage() -> impl IntoView {
                     problem=problem
                     skeleton=SkeletonShape::Byline
                     rows=SkeletonShape::Byline.list_rows()
-                    indicator_visible=crate::waiting_rows_visible(region_state)
+                    indicator_visible=waiting_rows_visible(region_state)
                     heading=HeadingLevel::H2
                     on_recover=on_recover
                 >
@@ -259,7 +261,7 @@ pub fn AuditLogPage() -> impl IntoView {
                         />
                     </div>
                     <div id="audit-more" class="vk-admin-more">
-                        <crate::MoreFailed failed=Signal::derive(move || list.with(|l| l.more_failed())) />
+                        <MoreFailed failed=Signal::derive(move || list.with(|l| l.more_failed())) />
                         <Show
                             when=move || has_more.get()
                             fallback=move || view! {

@@ -16,6 +16,7 @@ use super::state::{
     row_kind_pill, show_filter_scope_note, status_kind, status_label, target_view,
 };
 use crate::api::StaffReportSummary;
+use crate::list_view::{MoreFailed, awaiting_rows, has_list_rows, waiting_rows_visible};
 
 fn tab_id(tab: InboxTab) -> String {
     format!("fb-tab-{}", tab.key())
@@ -294,9 +295,9 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                 </Show>
 
                 <p id="fb-summary" class="vk-ui-visually-hidden"
-                    role=move || crate::has_list_rows(region_state).then_some("status")
+                    role=move || has_list_rows(region_state).then_some("status")
                     aria-live="polite"
-                    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")>
+                    data-waiting=move || awaiting_rows(region_state).then_some("true")>
                     {move || summary_text.get()}
                 </p>
 
@@ -309,7 +310,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                         first_use_icon=Signal::derive(move || Some(active_tab.get().icon()))
                         skeleton=SkeletonShape::Byline
                         rows=SkeletonShape::Byline.list_rows()
-                        indicator_visible=crate::waiting_rows_visible(region_state)
+                        indicator_visible=waiting_rows_visible(region_state)
                         heading=HeadingLevel::H3
                         on_recover=on_recover
                     >
@@ -326,7 +327,7 @@ pub fn FeedbackInboxPage() -> impl IntoView {
                     // NoResults replaces the list, but the next page can still have matches.
                     <Show when=move || has_more.get() || visible.with(|rows| !rows.is_empty())>
                         <div id="fb-more" class="vk-admin-more">
-                            <crate::MoreFailed failed=Signal::derive(move || queue().with(|q| q.more_failed())) />
+                            <MoreFailed failed=Signal::derive(move || queue().with(|q| q.more_failed())) />
                             <Show
                                 when=move || has_more.get()
                                 fallback=move || view! {

@@ -13,6 +13,7 @@ use vink_ui::{
 use crate::api::proto::{self, auth, operations};
 use crate::api::{self, Failure};
 use crate::identity::{OwnIdentity, PasswordHint};
+use crate::page_nav::focus_target;
 use crate::session::{AdminSession, Answer};
 use prost::Message;
 
@@ -299,7 +300,7 @@ pub fn TwoStepSignIn(
                 Step::Password if dialog => password.focus(),
                 Step::Password => username.focus(),
                 Step::Code => code.focus(),
-                Step::Expired => crate::focus_target("reauth-new-code"),
+                Step::Expired => focus_target("reauth-new-code"),
             }
         }
         if let Some(shell) = shell {

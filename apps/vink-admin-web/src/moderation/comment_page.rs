@@ -10,15 +10,15 @@ use vink_ui::{
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, CommentHistorySection, LoadErrorView, LoadProblem,
-    StaleBanner, StaleNote,
+    AskDialog, CommentHistorySection, LoadErrorView, LoadProblem, StaleBanner, StaleNote,
 };
 use super::state::{CommentLifecycle, derive_comment_lifecycle};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CommentDecisionAction, Failure};
 use crate::ask::Ask;
 use crate::drafts::{Drafts, dialog_key};
-use crate::feedback::FeedbackStore;
+use crate::notice::{ActionNotice, ActionNoticeView};
+use crate::report_return::{ReportReturn, report_return, with_report_return};
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,11 +36,11 @@ fn place(comment_id: &str) -> String {
 #[component]
 pub fn CommentPage() -> impl IntoView {
     let store = ModerationStore::get();
-    let fb_store = FeedbackStore::get();
+    let returning = ReportReturn::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
     let comment_id = Memo::new(move |_| params.with(|p| p.get("comment_id").unwrap_or_default()));
-    let return_report = super::report_return();
+    let return_report = report_return();
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::CommentPostReview, Failure>>);
@@ -113,9 +113,14 @@ pub fn CommentPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
-            navigate.with_value(|nav| nav(to, Default::default()));
-        });
+        navigate_back_from_moderation(
+            return_report.get_untracked(),
+            returning,
+            store,
+            &move |to| {
+                navigate.with_value(|nav| nav(to, Default::default()));
+            },
+        );
     };
 
     // Closes the write. Its page shows the outcome; a page left meanwhile only loses the queue row
@@ -485,7 +490,7 @@ pub fn CommentPage() -> impl IntoView {
                                         <dl id="comment-facts" class="vk-admin-facts vk-admin-facts--rows">
                                             <div>
                                                 <dt>"Thuộc tác phẩm"</dt>
-                                                <dd><a href=crate::feedback::state::with_report_return(&format!("/moderation/works/{}", h.work_id), return_report.get().as_deref())>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
+                                                <dd><a href=with_report_return(&format!("/moderation/works/{}", h.work_id), return_report.get().as_deref())>{format!("Tác phẩm {}", crate::identity::short_id(&h.work_id))}</a></dd>
                                             </div>
                                             <div>
                                                 <dt>"Phiên bản"</dt>

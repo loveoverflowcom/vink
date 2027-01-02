@@ -11,6 +11,7 @@ use super::MembersStore;
 use super::state::{ListState, ModerationStatus, moderation_status, now_unix_seconds};
 use crate::api;
 use crate::identity::{BotLabel, avatar_image};
+use crate::list_view::{MoreFailed, has_list_rows, waiting_rows_visible};
 
 fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     let mut pills = Vec::new();
@@ -32,6 +33,11 @@ fn role_pills(member: &api::Member) -> Vec<(&'static str, &'static str)> {
     }
     // R2 01/12: a member without a role shows no pill.
     pills
+}
+
+/// The DOM id of a member's row link; Back puts focus on it.
+pub(super) fn row_id(principal_id: &str) -> String {
+    format!("member-link-{principal_id}")
 }
 
 #[component]
@@ -159,7 +165,7 @@ pub fn MembersPage() -> impl IntoView {
 
             // The rows, the end of the list and the empty panel already say this on screen.
             <p id="members-summary" class="vk-ui-visually-hidden" role="status" aria-live="polite">
-                {move || crate::has_list_rows(region_state).then(|| summary_text.get())}
+                {move || has_list_rows(region_state).then(|| summary_text.get())}
             </p>
 
             <div id="members-results">
@@ -171,7 +177,7 @@ pub fn MembersPage() -> impl IntoView {
                     first_use_icon=Some(IconName::Group)
                     skeleton=SkeletonShape::Byline
                     rows=SkeletonShape::Byline.list_rows()
-                    indicator_visible=crate::waiting_rows_visible(region_state)
+                    indicator_visible=waiting_rows_visible(region_state)
                     heading=HeadingLevel::H2
                     on_recover=on_recover
                 >
@@ -182,7 +188,7 @@ pub fn MembersPage() -> impl IntoView {
                             children=move |initial| {
                                 let pid = initial.principal_id.clone();
                                 let pid_row = pid.clone();
-                                let link_id = format!("member-link-{pid}");
+                                let link_id = row_id(&pid);
                                 let href = format!("/members/{pid}");
                                 let is_viewer = store.session.principal().as_deref() == Some(pid.as_str());
                                 let row = Memo::new(move |_| {
@@ -278,7 +284,7 @@ pub fn MembersPage() -> impl IntoView {
                     </ul>
 
                     <div id="members-more" class="vk-admin-more">
-                        <crate::MoreFailed failed=Signal::derive(move || store.list.with(ListState::more_failed)) />
+                        <MoreFailed failed=Signal::derive(move || store.list.with(ListState::more_failed)) />
                         <Show
                             when=move || has_more.get()
                             fallback=move || {

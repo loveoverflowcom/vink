@@ -3,7 +3,8 @@
 //! report and reading a lost acknowledgement back from the server's record.
 
 use crate::api::{self, ReportLane, StaffReportDetail, StaffReportDisposition, StaffReportSummary};
-use crate::moderation::state::QueueTabState;
+use crate::page_nav::PRODUCT_ORIGIN;
+use crate::queue::QueueTabState;
 use vink_ui::IconName;
 
 /// The inbox tabs: one per Staff lane, each with its own cursor.
@@ -375,7 +376,7 @@ fn public_work_href(work_id: Option<&str>, path: Option<&str>) -> Option<String>
     {
         return None;
     }
-    Some(format!("{}{path}", crate::PRODUCT_ORIGIN))
+    Some(format!("{}{path}", PRODUCT_ORIGIN))
 }
 
 /// Badge tone and label for a reported work's current publication state (#1460 AC-04, UX-02 = R4).
@@ -826,32 +827,6 @@ pub fn candidate_option_label(item: &DecisionCandidate, is_viewer: bool) -> Stri
     }
 }
 
-/// Validates a `?from=` return path so moderation pages only ever link back to an escalated
-/// report inside Vink Admin (CHOICE-01).
-pub fn valid_report_return_path(raw: &str) -> Option<String> {
-    report_id_from_return_path(raw).map(|_| raw.to_owned())
-}
-
-pub fn report_id_from_return_path(raw: &str) -> Option<&str> {
-    let (_, id) = raw.rsplit_once('/')?;
-    if id.is_empty()
-        || !id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-    {
-        return None;
-    }
-    (detail_href(ReportLane::Escalated, id) == raw).then_some(id)
-}
-
-/// Appends a validated `?from=` parameter to a moderation route path.
-pub fn with_report_return(target_path: &str, return_path: Option<&str>) -> String {
-    match return_path.and_then(valid_report_return_path) {
-        Some(from) => format!("{target_path}?from={}", api::encode_query_component(&from)),
-        None => target_path.to_owned(),
-    }
-}
-
 /// In-memory draft key for an Admin's unsent report resolution reason.
 pub fn draft_reason_key(lane: ReportLane, report_id: &str) -> String {
     format!("/feedback/{}/{report_id}#reason", lane_segment(lane))
@@ -1077,7 +1052,7 @@ mod tests {
         assert!(StatusFilter::All.matches("anything"));
         let mut queue = QueueTabState::default();
         let ticket = queue.begin_refresh();
-        let page = crate::moderation::state::QueuePageData {
+        let page = crate::queue::QueuePageData {
             items: (0..5)
                 .map(|n| {
                     summary_of(
@@ -1294,42 +1269,17 @@ mod tests {
         assert!(!hide_label.contains("v3"), "{hide_label}");
     }
 
+    /// The address this page serves is the one a moderation page may return to.
     #[test]
-    fn return_path_only_accepts_internal_escalated_reports() {
-        let valid = "/feedback/escalated/0194b1a2-7c00-7abc-8def-11223344a001";
-        assert_eq!(valid_report_return_path(valid), Some(valid.to_owned()));
-        assert_eq!(
-            report_id_from_return_path(valid),
-            Some("0194b1a2-7c00-7abc-8def-11223344a001")
-        );
-        assert_eq!(
-            with_report_return("/moderation/works/w1", Some(valid)),
-            "/moderation/works/w1?from=%2Ffeedback%2Fescalated%2F0194b1a2-7c00-7abc-8def-11223344a001"
-        );
-        for rejected in [
-            "",
-            "/feedback/escalated/",
-            "/feedback/accounts/r1",
-            "/feedback",
-            "/moderation",
-            "https://evil.example/feedback/escalated/r1",
-            "//evil.example/feedback/escalated/r1",
-            "javascript:alert(1)",
-            "/feedback/escalated/../members/1",
-            "/feedback/escalated/a/b",
-            "/feedback/escalated/r1?x=1",
-            "/feedback/escalated/r1#frag",
-            "/feedback/escalated/r1%2f..",
-            "/feedback/escalated/a\\b",
-            "/feedback/escalated/..",
-            "/feedback/escalated/a\nb",
-        ] {
-            assert_eq!(valid_report_return_path(rejected), None, "{rejected}");
-            assert_eq!(
-                with_report_return("/moderation/works/w1", Some(rejected)),
-                "/moderation/works/w1"
-            );
-        }
+    fn only_an_escalated_report_can_be_returned_to() {
+        use crate::report_return::report_id;
+        let id = "0194b1a2-7c00-7abc-8def-11223344a001";
+        assert_eq!(report_id(&detail_href(ReportLane::Escalated, id)), Some(id));
+        assert_eq!(report_id(&detail_href(ReportLane::Feedback, id)), None);
+    }
+
+    #[test]
+    fn a_handler_is_named_by_role_and_a_draft_by_report() {
         assert_eq!(
             actor_role_prefix(true, Some("Quản trị viên")),
             Some("Bạn · Quản trị viên".to_owned())

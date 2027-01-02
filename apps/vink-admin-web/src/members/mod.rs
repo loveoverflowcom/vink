@@ -6,6 +6,7 @@
 
 pub mod last_seat_page;
 pub mod list_page;
+mod option_row;
 pub mod profile_page;
 pub mod state;
 
@@ -16,6 +17,7 @@ pub use list_page::MembersPage;
 pub use profile_page::ProfilePage;
 
 use crate::api;
+use crate::page_nav::read_window_scroll_y;
 use crate::session::AdminSession;
 use state::{FlowOwner, ListState, ReadTicket};
 
@@ -83,11 +85,16 @@ impl MembersStore {
 
     fn dispatch_list_read(self, ticket: ReadTicket) {
         let Some(scope) = self.session.scope() else {
+            self.list.update(|list| list.abandon(&ticket));
             return;
         };
         leptos::task::spawn_local(async move {
             let reply = api::list_members(&ticket.scope, ticket.cursor.as_deref(), None).await;
-            if self.list.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
+            if self.list.is_disposed() {
+                return;
+            }
+            if self.session.scope().as_ref() != Some(&scope) {
+                self.list.update(|list| list.abandon(&ticket));
                 return;
             }
             let ended = reply
@@ -157,7 +164,7 @@ impl MembersStore {
         self.can_history_back.set(false);
         let ctx = self
             .list
-            .with_untracked(|list| (list.scroll_y, list.focus.clone()));
+            .with_untracked(|list| (list.scroll_y, list.focus.as_deref().map(list_page::row_id)));
         Some(ctx)
     }
 
@@ -173,67 +180,5 @@ impl MembersStore {
     pub fn sync_member(self, member: &api::Member) {
         self.list.update(|list| list.patch(member));
         self.profile_cache.set(Some(member.clone()));
-    }
-}
-
-pub fn read_window_scroll_y() -> f64 {
-    #[cfg(target_arch = "wasm32")]
-    {
-        web_sys::window()
-            .and_then(|window| window.scroll_y().ok())
-            .filter(|y| y.is_finite() && *y >= 0.0)
-            .unwrap_or(0.0)
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        0.0
-    }
-}
-
-pub fn restore_members_scroll_and_focus(scroll_y: f64, focus_principal_id: Option<String>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        request_animation_frame(move || {
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, scroll_y);
-            }
-            let target_id = focus_principal_id.map(|pid| format!("member-link-{pid}"));
-            let target = target_id
-                .as_deref()
-                .and_then(|id| document().get_element_by_id(id))
-                .or_else(|| document().get_element_by_id("members-heading"))
-                .or_else(|| document().get_element_by_id("main"));
-            if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
-                let options = web_sys::FocusOptions::new();
-                options.set_prevent_scroll(true);
-                let _ = html.focus_with_options(&options);
-            }
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, scroll_y);
-            }
-        });
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (scroll_y, focus_principal_id);
-}
-
-pub fn scroll_window_to_top() {
-    #[cfg(target_arch = "wasm32")]
-    if let Some(window) = web_sys::window() {
-        window.scroll_to_with_x_and_y(0.0, 0.0);
-    }
-}
-
-pub fn browser_back() -> bool {
-    #[cfg(target_arch = "wasm32")]
-    {
-        web_sys::window()
-            .and_then(|window| window.history().ok())
-            .is_some_and(|history| history.back().is_ok())
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        false
     }
 }

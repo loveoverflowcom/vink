@@ -1,8 +1,10 @@
-//! `AutomationPanel` on `/moderation` (#882 AC-01/AC-02): the Works review policy
-//! (AI · Thủ công · Kết hợp, USER-05) with what it means now, and the MOD-14 emergency switch.
-//! Tổng quan reuses the paused banner and its dialog (#1353), Hệ thống the policy dialog. The App
-//! decides every change; a desk sends one intent at a time and reads the record again after each
-//! one.
+//! Automated moderation (#882 AC-01/AC-02): the Works review policy (AI · Thủ công · Kết hợp,
+//! USER-05) with what it means now, and the MOD-14 emergency switch. Three pages show it and none
+//! owns it: `/moderation` the whole panel, Tổng quan the paused banner (#1353), Hệ thống the policy
+//! dialog. The App decides every change; a desk sends one intent at a time and reads the record
+//! again after each one.
+
+mod state;
 
 use leptos::prelude::*;
 use vink_ui::{
@@ -10,16 +12,15 @@ use vink_ui::{
     RadioGroup, RadioVariant, RecoveryAction, RecoveryIntent, Tone,
 };
 
-use super::state::{
-    AutomationCommand, AutomationIntent, parse_policy, policy_help, policy_key, policy_label,
-    readiness_key, review_note,
-};
+pub use state::{parse_policy, policy_key, policy_label, readiness_key};
+
 use crate::api::{self, Automation, Failure};
 use crate::ask::Ask;
 use crate::ask_dialog::{AskConfirm, AskIds};
 use crate::drafts::Drafts;
 use crate::reauth::Reauth;
 use crate::session::AdminSession;
+use state::{AutomationCommand, AutomationIntent, policy_help, review_note};
 
 /// Read tickets: a read or write answer applies only if no newer read or write began after it.
 #[derive(Clone, Copy)]

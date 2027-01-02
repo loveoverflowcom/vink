@@ -13,6 +13,7 @@ use vink_ui::{Avatar, AvatarKind, AvatarSize, IconButton, IconName, TextField, T
 use super::state::is_uuid;
 use crate::api::{self, Failure, PersonRef};
 use crate::identity::avatar_image;
+use crate::page_nav::focus_target;
 use crate::session::AdminSession;
 
 const DEBOUNCE: Duration = Duration::from_millis(300);
@@ -177,7 +178,7 @@ pub fn PeoplePicker(
         stop_timer();
         search.update(Search::close);
         on_pick.run(Some(chosen));
-        crate::focus_target(format!("{id}-clear"));
+        focus_target(format!("{id}-clear"));
     };
     let open = Memo::new(move |_| search.with(|s| !s.people().is_empty()));
     let on_key = move |ev: KeyboardEvent| {
@@ -269,7 +270,7 @@ pub fn PeoplePicker(
                         <IconButton id=format!("{id}-clear") icon=IconName::Close label=remove
                             on_press=move |_| {
                                 on_pick.run(None);
-                                crate::focus_target(id);
+                                focus_target(id);
                             } />
                     </div>
                 </div>

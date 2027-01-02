@@ -1128,6 +1128,32 @@ export async function adminSystemPhase(page, { args, check, openPage }) {
     cli('admin', 'add', admin1, `${REASON} restore`);
   }
 
+  // ---- #1492 AC-03: a page of the queue still on its way when the Admin signs in again --------
+  check(ageStaffSessions(10) >= 1, 'age the session before the slow queue');
+  await staff.goto(origin + '/moderation');
+  await staff.waitFor(settled, 'automation before the slow queue');
+  if ((await panel(staff)).mode === 'enabled') {
+    await confirmIntent(staff, '#automation-pause', 'prepare slow queue', false, check);
+    await staff.waitFor(settled + " && document.querySelector('#automation-mode')?.dataset.mode === 'paused'", 'paused before the slow queue');
+  }
+  const slow = new Wire(staff);
+  try {
+    slow.holdResponse = { method: 'GET', suffix: '/api/v1/staff/moderation/comments' };
+    await slow.enable(['*/api/v1/staff/moderation/comments*']);
+    await staff.click('#mod-tab-comments');
+    await slow.heldAnswer();
+    await confirmIntent(staff, '#automation-resume', 'resume over a slow queue', true, check);
+    await reauthenticate(staff, account1, ctx, check, { task: 'Chạy lại tự động duyệt', act: 'Chạy lại' });
+    await staff.waitFor(settled + " && document.querySelector('#automation-mode')?.dataset.mode === 'enabled'", 'resumed over the slow queue');
+    await slow.releaseAnswer();
+    await frame(staff);
+    const queue = await staff.eval(`({ reload: document.getElementById('mod-reload').getAttribute('aria-disabled') ?? 'false',
+      retry: [...document.querySelectorAll('#mod-results button')].some((b) => b.textContent.includes('Thử lại')) })`);
+    check(queue.reload === 'false' && queue.retry, `#1492 AC-03: an answer of the old session leaves the queue ready to read again ${JSON.stringify(queue)}`);
+    await staff.eval("[...document.querySelectorAll('#mod-results button')].find((b) => b.textContent.includes('Thử lại')).click()");
+    await staff.waitFor("document.querySelector('#mod-tab-comments')?.getAttribute('aria-selected') === 'true' && !document.querySelector('#mod-results [aria-busy=true]') && ![...document.querySelectorAll('#mod-results button')].some((b) => b.textContent.includes('Thử lại'))", 'the queue reads in the new session');
+  } finally { await slow.close(); }
+
   // Recovery on the same browser with a different Admin must discard the confirmed command.
   check(ageStaffSessions(10) >= 1, 'age the session before switching Admin');
   await staff.goto(origin + '/moderation');

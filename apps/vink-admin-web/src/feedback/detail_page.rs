@@ -28,16 +28,17 @@ use super::state::{
     kind_label, moderation_target_path, needs_related_decision, no_decision_copy, person_display,
     reason_label, reconcile, reconcile_selected_candidate, report_event_role_label,
     reported_by_viewer, role_display_label, row_kind_pill, status_kind, status_label, target_view,
-    with_report_return,
 };
 use crate::api::{
     self, Failure, ReportLane, ResolveStaffReport, StaffReportDetail, StaffReportDisposition,
 };
+use crate::ask::{MAX_DECISION_REASON, decision_reason_error};
 use crate::drafts::Drafts;
 use crate::identity::{CopyButton, ReferenceBlock, ReferenceRow, avatar_image, email_display};
-use crate::members::browser_back;
-use crate::moderation::shared::{ActionNotice, ActionNoticeView};
-use crate::moderation::state::{InFlightGuard, MAX_DECISION_REASON, decision_reason_error};
+use crate::notice::{ActionNotice, ActionNoticeView, NotFound};
+use crate::page_nav::{BackToList, browser_back, focus_target, focus_target_or_main};
+use crate::report_return::{ReportReturn, with_report_return};
+use crate::subject::{Landed, SubjectPage};
 
 fn lane_from_segment(segment: &str) -> Option<ReportLane> {
     match segment {
@@ -45,21 +46,6 @@ fn lane_from_segment(segment: &str) -> Option<ReportLane> {
         "escalated" => Some(ReportLane::Escalated),
         _ => None,
     }
-}
-
-fn focus_element(id: &'static str) {
-    #[cfg(target_arch = "wasm32")]
-    request_animation_frame(move || {
-        use wasm_bindgen::JsCast;
-        if let Some(el) = document()
-            .get_element_by_id(id)
-            .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-        {
-            let _ = el.focus();
-        }
-    });
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = id;
 }
 
 fn copy_draft_to_clipboard(
@@ -122,7 +108,7 @@ pub fn ReportDetailPage() -> impl IntoView {
         Memo::new(move |_| params.with(|p| lane_from_segment(&p.get("lane").unwrap_or_default())));
     move || match lane.get() {
         Some(lane) => view! { <ReportDetail lane /> }.into_any(),
-        None => view! { <crate::pages::NotFound /> }.into_any(),
+        None => view! { <NotFound /> }.into_any(),
     }
 }
 
@@ -237,13 +223,12 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     let uncertain_ack = RwSignal::new(false);
     let conflict_unwritten = RwSignal::new(false);
     let notice = RwSignal::new(None::<ActionNotice>);
-    let in_flight = RwSignal::new(InFlightGuard::default());
     let active_disposition = RwSignal::new(None::<StaffReportDisposition>);
     let candidates = RwSignal::new(Candidates::Idle);
     let selected_candidate = RwSignal::new(None::<i64>);
     let dismiss_open = RwSignal::new(false);
-    // A read is applied only if it is still the latest one for this page (ABA-safe).
-    let read_seq = StoredValue::new(0_u64);
+    let page = SubjectPage::new(session, report_id);
+    let returning = ReportReturn::get();
     let candidate_seq = StoredValue::new(0_u64);
     // The command whose answer was lost, kept only until the next read settles it.
     let unsettled = StoredValue::new(None::<ResolveStaffReport>);
@@ -361,14 +346,9 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let load = move |id: String, clear_notice: bool| {
-        if id.is_empty() {
-            return;
-        }
-        let Some(scope) = session.scope() else {
+        let Some(ticket) = page.begin_read(&id) else {
             return;
         };
-        let seq = read_seq.get_value() + 1;
-        read_seq.set_value(seq);
         let reading_back = stale.get_untracked();
         if clear_notice
             || reading_back
@@ -380,22 +360,25 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         load_error.set(None);
         leptos::task::spawn_local(async move {
             let reply = api::get_staff_report(lane, &id).await;
-            if loading.is_disposed()
-                || session.scope().as_ref() != Some(&scope)
-                || read_seq.get_value() != seq
-                || report_id.with_untracked(|current| current != &id)
-            {
+            if !page.read_current(&ticket) {
                 return;
             }
             loading.set(false);
+            let reply = match reply {
+                Ok(d) if d.report.report_id != id => Err(Failure::NotFound),
+                reply => reply,
+            };
+            // Back from moderation, focus waited for this read: on the conclusion once it shows
+            // (below), until then on why it does not.
+            let returned = returning.expects(&id);
+            if reply.is_ok() {
+                returning.take(&id);
+            } else if returned {
+                focus_target_or_main("feedback-detail-heading");
+            }
             match reply {
-                Ok(d) if d.report.report_id != id => forget(&id),
                 Ok(d) => {
                     let report_open = is_open(&d.report.status);
-                    let returning_to_conclusion = store.take_return_to_conclusion(&id);
-                    if returning_to_conclusion {
-                        via_moderation.set_value(true);
-                    }
                     let just_submitted = focus_resolution_next.get_value();
                     focus_resolution_next.set_value(false);
                     let mut reconciled_outcome = None;
@@ -484,11 +467,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                     stale.set(false);
                     uncertain_ack.set(false);
                     if !report_open && (reading_back || just_submitted) {
-                        focus_element("fb-resolution");
-                    } else if returning_to_conclusion {
-                        focus_element("fb-actions-heading");
+                        focus_target("fb-resolution");
+                    } else if returned {
+                        focus_target("fb-actions-heading");
                     } else if reading_back && report_open {
-                        focus_element(if lane == ReportLane::Feedback {
+                        focus_target(if lane == ReportLane::Feedback {
                             "fb-resolve-reason"
                         } else {
                             "fb-actions-heading"
@@ -503,7 +486,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 Err(err) => {
                     if focus_resolution_next.get_value() {
                         focus_resolution_next.set_value(false);
-                        focus_element("fb-resolution");
+                        focus_target("fb-resolution");
                     }
                     if detail.with_untracked(Option::is_none) {
                         load_error.set(Some(err.message()));
@@ -521,8 +504,8 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
 
     Effect::new(move |_| {
         let id = report_id.get();
-        via_moderation.set_value(false);
-        read_seq.update_value(|seq| *seq += 1);
+        via_moderation.set_value(returning.expects(&id));
+        page.open_subject();
         candidate_seq.update_value(|seq| *seq += 1);
         loading.set(false);
         detail.set(None);
@@ -542,12 +525,11 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         resolve_err.set(None);
         unsent_draft.set(None);
         copy_status.set(None);
-        in_flight.update(InFlightGuard::clear);
         load(id, true);
     });
 
     let reload = move || {
-        if !loading.get_untracked() && !in_flight.with_untracked(InFlightGuard::busy) {
+        if !loading.get_untracked() && !page.is_busy() {
             load(report_id.get_untracked(), false);
         }
     };
@@ -569,10 +551,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
     };
 
     let submit = move |disposition: StaffReportDisposition| {
-        if loading.get_untracked()
-            || stale.get_untracked()
-            || in_flight.with_untracked(InFlightGuard::busy)
-        {
+        if loading.get_untracked() || stale.get_untracked() || page.is_busy() {
             return;
         }
         let Some(current) = detail.get_untracked() else {
@@ -592,7 +571,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         let raw_reason = reason.get_untracked();
         if let Some(msg) = decision_reason_error(&raw_reason) {
             reason_err.set(Some(msg.into()));
-            focus_element("fb-resolve-reason");
+            focus_target("fb-resolve-reason");
             return;
         }
         let related_decision_version = if needs_related_decision(lane, disposition) {
@@ -603,13 +582,10 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         } else {
             None
         };
-        let Some(scope) = session.scope() else {
+        let id = current.report.report_id.clone();
+        let Some(write) = page.begin_write(&id) else {
             return;
         };
-        let id = current.report.report_id.clone();
-        let mut ticket = None;
-        in_flight.update(|g| ticket = g.begin(&id));
-        let Some(ticket) = ticket else { return };
         active_disposition.set(Some(disposition));
         resolve_err.set(None);
         notice.set(None);
@@ -621,17 +597,15 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
         };
         leptos::task::spawn_local(async move {
             let reply = api::resolve_staff_report(lane, &id, &command).await;
-            if session.scope().as_ref() != Some(&scope) {
-                return;
-            }
+            let landed = page.land(&write, &reply);
             // The inbox and the saved draft outlive this visit to the report.
-            if let Ok(resolution) = &reply {
+            if landed != Landed::Dropped
+                && let Ok(resolution) = &reply
+            {
                 store.patch(lane, &id, &resolution.status, resolution.version);
                 drafts.forget_sent(&draft_reason_key(lane, &id), &command.reason);
             }
-            if report_id.try_with_untracked(|current| current == &id) != Some(true)
-                || in_flight.try_update(|guard| guard.finish(&ticket)) != Some(true)
-            {
+            if landed != Landed::Here {
                 return;
             }
             active_disposition.set(None);
@@ -678,21 +652,21 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                 }
                 Err(Failure::Invalid) => {
                     resolve_err.set(Some(Failure::Invalid.message()));
-                    focus_element("fb-resolve-error");
+                    focus_target("fb-resolve-error");
                 }
                 Err(Failure::NotFound | Failure::Forbidden) => forget(&id),
                 Err(err) if err.write_outcome_uncertain() => {
                     uncertain_ack.set(true);
                     stale.set(true);
                     unsettled.set_value(Some(command));
-                    focus_element("fb-stale-notice");
+                    focus_target("fb-stale-notice");
                     load(id, false);
                 }
                 Err(Failure::Conflict | Failure::ReportClosed) => {
                     conflict_unwritten.set(true);
                     uncertain_ack.set(false);
                     stale.set(true);
-                    focus_element("fb-stale-notice");
+                    focus_target("fb-stale-notice");
                     load(id, false);
                 }
                 Err(err) => {
@@ -701,13 +675,13 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                         message: err.message(),
                         reconcile: false,
                     }));
-                    focus_element("fb-outcome");
+                    focus_target("fb-outcome");
                 }
             }
         });
     };
 
-    let busy = Signal::derive(move || in_flight.with(InFlightGuard::busy));
+    let busy = page.busy();
     let locked = Signal::derive(move || busy.get() || stale.get() || loading.get());
     let field_mode = Signal::derive(move || {
         if locked.get() {
@@ -747,7 +721,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
             ReportLane::Escalated => "escalated",
         }>
             <div class="vk-admin-backbar">
-                <crate::BackToList id="fb-back" href="/feedback" label=back_label on_back=move |()| go_back() />
+                <BackToList id="fb-back" href="/feedback" label=back_label on_back=move |()| go_back() />
                 <Show when=move || !stale.get()>
                 <Button
                     id="fb-reload-detail"
@@ -1262,7 +1236,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_target("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1275,7 +1249,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         state=open_dismiss_state
                                                                                         on_press=move |_| {
                                                                                             dismiss_open.set(true);
-                                                                                            focus_element("fb-resolve-reason");
+                                                                                            focus_target("fb-resolve-reason");
                                                                                         }
                                                                                     >"Bỏ qua báo cáo"</Button>
                                                                                 </div>
@@ -1303,7 +1277,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_target("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1323,7 +1297,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         state=open_dismiss_state
                                                                                         on_press=move |_| {
                                                                                             dismiss_open.set(true);
-                                                                                            focus_element("fb-resolve-reason");
+                                                                                            focus_target("fb-resolve-reason");
                                                                                         }
                                                                                     >"Bỏ qua báo cáo"</Button>
                                                                                 </div>
@@ -1375,7 +1349,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         id="fb-cancel-dismiss"
                                                                                         variant=ButtonVariant::Text
                                                                                         state=open_dismiss_state
-                                                                                        on_press=move |_| { dismiss_open.set(false); focus_element("fb-open-dismiss"); }
+                                                                                        on_press=move |_| { dismiss_open.set(false); focus_target("fb-open-dismiss"); }
                                                                                     >"Thôi"</Button>
                                                                                 </div>
                                                                             }.into_any()
@@ -1398,7 +1372,7 @@ fn ReportDetail(lane: ReportLane) -> impl IntoView {
                                                                                         state=open_dismiss_state
                                                                                         on_press=move |_| {
                                                                                             dismiss_open.set(true);
-                                                                                            focus_element("fb-resolve-reason");
+                                                                                            focus_target("fb-resolve-reason");
                                                                                         }
                                                                                     >"Bỏ qua báo cáo"</Button>
                                                                                 </div>

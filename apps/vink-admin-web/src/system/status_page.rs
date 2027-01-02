@@ -8,9 +8,11 @@ use vink_ui::{
     InlineNotice, Stack, Surface, SurfaceTone, Tone,
 };
 
-use super::state::{UNREAD, evaluator_fact, policy_key, policy_label, readiness_key};
-use super::{AutomationDesk, AutomationDialog, AutomationNotice};
+use super::state::{UNREAD, evaluator_fact};
 use crate::api::{self, SystemStatus};
+use crate::automation::{
+    AutomationDesk, AutomationDialog, AutomationNotice, policy_key, policy_label, readiness_key,
+};
 use crate::identity::OwnIdentity;
 use crate::reauth::Reauth;
 use crate::session::{AdminSession, Gate};

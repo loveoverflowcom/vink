@@ -22,9 +22,11 @@ pub use work_case_page::WorkCasePage;
 pub use work_page::WorkPage;
 
 use crate::api;
-use crate::members::{browser_back, read_window_scroll_y};
+use crate::page_nav::{BackToList, browser_back, read_window_scroll_y};
+use crate::queue::{PageRead, QueuePageData, QueueTabState, ReadIntent};
+use crate::report_return::ReportReturn;
 use crate::session::AdminSession;
-use state::{QueuePageData, QueueReadTicket, QueueTab, QueueTabState, ReadOutcome};
+use state::QueueTab;
 
 #[derive(Clone, Copy)]
 pub struct ModerationStore {
@@ -94,29 +96,7 @@ impl ModerationStore {
     }
 
     pub fn refresh_tab(self, tab: QueueTab) {
-        match tab {
-            QueueTab::Works => {
-                let mut ticket = None;
-                self.works.update(|q| ticket = Some(q.begin_refresh()));
-                if let Some(t) = ticket {
-                    self.dispatch_works(t);
-                }
-            }
-            QueueTab::Comments => {
-                let mut ticket = None;
-                self.comments.update(|q| ticket = Some(q.begin_refresh()));
-                if let Some(t) = ticket {
-                    self.dispatch_comments(t);
-                }
-            }
-            QueueTab::Appeals => {
-                let mut ticket = None;
-                self.appeals.update(|q| ticket = Some(q.begin_refresh()));
-                if let Some(t) = ticket {
-                    self.dispatch_appeals(t);
-                }
-            }
-        }
+        self.read(tab, ReadIntent::Refresh);
     }
 
     pub fn refresh_active(self) {
@@ -124,143 +104,67 @@ impl ModerationStore {
     }
 
     pub fn load_more_active(self) {
-        match self.active_tab.get_untracked() {
-            QueueTab::Works => {
-                let mut ticket = None;
-                self.works.update(|q| ticket = q.begin_more());
-                if let Some(t) = ticket {
-                    self.dispatch_works(t);
-                }
-            }
-            QueueTab::Comments => {
-                let mut ticket = None;
-                self.comments.update(|q| ticket = q.begin_more());
-                if let Some(t) = ticket {
-                    self.dispatch_comments(t);
-                }
-            }
-            QueueTab::Appeals => {
-                let mut ticket = None;
-                self.appeals.update(|q| ticket = q.begin_more());
-                if let Some(t) = ticket {
-                    self.dispatch_appeals(t);
-                }
-            }
-        }
+        self.read(self.active_tab.get_untracked(), ReadIntent::More);
     }
 
     pub fn retry_active(self) {
-        match self.active_tab.get_untracked() {
-            QueueTab::Works => {
-                let mut ticket = None;
-                self.works.update(|q| ticket = q.retry());
-                if let Some(t) = ticket {
-                    self.dispatch_works(t);
-                }
-            }
-            QueueTab::Comments => {
-                let mut ticket = None;
-                self.comments.update(|q| ticket = q.retry());
-                if let Some(t) = ticket {
-                    self.dispatch_comments(t);
-                }
-            }
-            QueueTab::Appeals => {
-                let mut ticket = None;
-                self.appeals.update(|q| ticket = q.retry());
-                if let Some(t) = ticket {
-                    self.dispatch_appeals(t);
-                }
-            }
+        self.read(self.active_tab.get_untracked(), ReadIntent::Retry);
+    }
+
+    fn read(self, tab: QueueTab, intent: ReadIntent) {
+        match tab {
+            QueueTab::Works => self.read_works(intent),
+            QueueTab::Comments => self.read_comments(intent),
+            QueueTab::Appeals => self.read_appeals(intent),
         }
     }
 
-    fn dispatch_works(self, ticket: QueueReadTicket) {
-        let Some(scope) = self.session.scope() else {
+    fn read_works(self, intent: ReadIntent) {
+        let Some(read) = PageRead::start(self.session, self.works, intent) else {
             return;
         };
         let work_filter = self.work_filter.get_untracked();
         leptos::task::spawn_local(async move {
-            let reply =
-                api::list_work_cases_page(ticket.cursor.as_deref(), Some(25), work_filter).await;
-            if self.works.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
-            }
+            let reply = api::list_work_cases_page(read.cursor(), Some(25), work_filter).await;
             let mapped = reply.map(|page| QueuePageData {
                 items: page.items,
                 next_cursor: page.next_cursor,
                 authority_key: Some(page.authority_key),
                 pending_total: None,
             });
-            let mut outcome = ReadOutcome::Stale;
-            self.works.update(|q| {
-                outcome = q.complete_page(&ticket, mapped, |c| &c.id);
-            });
-            let _ = outcome;
+            read.commit(mapped, |c| &c.id);
         });
     }
 
-    fn dispatch_comments(self, ticket: QueueReadTicket) {
-        let Some(scope) = self.session.scope() else {
+    fn read_comments(self, intent: ReadIntent) {
+        let Some(read) = PageRead::start(self.session, self.comments, intent) else {
             return;
         };
         leptos::task::spawn_local(async move {
-            let reply = api::list_comment_queue(ticket.cursor.as_deref(), Some(25)).await;
-            if self.comments.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
-            }
+            let reply = api::list_comment_queue(read.cursor(), Some(25)).await;
             let mapped = reply.map(|page| QueuePageData {
                 items: page.items,
                 next_cursor: page.next_cursor,
                 authority_key: None,
                 pending_total: Some(page.pending_total),
             });
-            let mut outcome = ReadOutcome::Stale;
-            self.comments.update(|q| {
-                outcome = q.complete_page(&ticket, mapped, |c| &c.comment_id);
-            });
-            let _ = outcome;
+            read.commit(mapped, |c| &c.comment_id);
         });
     }
 
-    fn dispatch_appeals(self, ticket: QueueReadTicket) {
-        let Some(scope) = self.session.scope() else {
+    fn read_appeals(self, intent: ReadIntent) {
+        let Some(read) = PageRead::start(self.session, self.appeals, intent) else {
             return;
         };
         leptos::task::spawn_local(async move {
-            let reply = api::list_appeals_page(ticket.cursor.as_deref(), Some(25)).await;
-            if self.appeals.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
-            }
+            let reply = api::list_appeals_page(read.cursor(), Some(25)).await;
             let mapped = reply.map(|page| QueuePageData {
                 items: page.items,
                 next_cursor: page.next_cursor,
                 authority_key: Some(page.authority_key),
                 pending_total: None,
             });
-            let mut outcome = ReadOutcome::Stale;
-            self.appeals.update(|q| {
-                outcome = q.complete_page(&ticket, mapped, |a| &a.id);
-            });
-            let _ = outcome;
+            read.commit(mapped, |a| &a.id);
         });
     }
 
@@ -348,20 +252,7 @@ pub fn back_to_queue_or(fallback: &str, navigate: &impl Fn(&str)) {
     }
 }
 
-fn report_return() -> Memo<Option<String>> {
-    let query = leptos_router::hooks::use_query_map();
-    Memo::new(move |_| {
-        query.with(|q| {
-            let values = q.get_all("from")?;
-            let [raw] = values.as_slice() else {
-                return None;
-            };
-            crate::feedback::state::valid_report_return_path(raw)
-        })
-    })
-}
-
-/// Keep a real href for opening another tab, intercept only plain activation.
+/// Back to the report this page was opened from, else to the queue.
 #[component]
 fn ModerationBackLink(
     id: &'static str,
@@ -372,19 +263,12 @@ fn ModerationBackLink(
         let report = return_report.get();
         let from_report = report.is_some();
         view! {
-            <vink_ui::BackLink
+            <BackToList
+                id
                 href=report.unwrap_or_else(|| "/moderation".into())
                 label=if from_report { "báo cáo" } else { "Kiểm duyệt & AI" }
                 show_destination=from_report
-                attr:id=id
-                on:click=move |ev: leptos::ev::MouseEvent| {
-                    if ev.button() == 0
-                        && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key())
-                    {
-                        ev.prevent_default();
-                        on_back.run(());
-                    }
-                }
+                on_back
             />
         }
     }
@@ -394,45 +278,16 @@ fn ModerationBackLink(
 /// back to the moderation queue.
 fn navigate_back_from_moderation(
     return_report: Option<String>,
-    fb_store: crate::feedback::FeedbackStore,
+    returning: ReportReturn,
     queue: ModerationStore,
     navigate: &impl Fn(&str),
 ) {
-    if let Some(report_path) = return_report {
-        if let Some(report_id) = crate::feedback::state::report_id_from_return_path(&report_path) {
-            fb_store.expect_return_to_conclusion(report_id);
-        }
-        navigate(&report_path);
+    if let Some(report) = return_report {
+        returning.expect(&report);
+        navigate(&report);
     } else if queue.return_restore.get_untracked() {
         back_to_queue_or("/moderation", navigate);
     } else {
         navigate("/moderation");
     }
-}
-
-pub fn restore_hub_scroll_and_focus(scroll_y: f64, focus_element_id: Option<String>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        request_animation_frame(move || {
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, scroll_y);
-            }
-            let target = focus_element_id
-                .as_deref()
-                .and_then(|id| document().get_element_by_id(id))
-                .or_else(|| document().get_element_by_id("mod-heading"))
-                .or_else(|| document().get_element_by_id("main"));
-            if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
-                let options = web_sys::FocusOptions::new();
-                options.set_prevent_scroll(true);
-                let _ = html.focus_with_options(&options);
-            }
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, scroll_y);
-            }
-        });
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (scroll_y, focus_element_id);
 }

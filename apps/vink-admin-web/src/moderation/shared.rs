@@ -13,14 +13,7 @@ use super::state::{ProvenanceKind, group_work_history, outcome_label};
 use crate::api::{self, Failure};
 use crate::ask::Ask;
 use crate::ask_dialog::{AskConfirm, AskIds};
-use crate::pages::PageState;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ActionNotice {
-    pub tone: Tone,
-    pub message: String,
-    pub reconcile: bool,
-}
+use crate::notice::{ActionNotice, PageState};
 
 /// The confirmation dialog of `/moderation/*`: what [`Ask`] says, one field at most.
 #[component]
@@ -47,43 +40,12 @@ pub fn AskDialog(
     }
 }
 
-/// Native radios inside a dialog as one row of short names that wraps, given as `(key, label)`.
-/// Each radio has the id `{id}-{key}`. Options that need a sentence use
-/// [`vink_ui::RadioVariant::Tiles`].
-#[component]
-pub fn OptionRow(
-    id: &'static str,
-    legend: &'static str,
-    options: Vec<(&'static str, &'static str)>,
-    #[prop(into)] value: Signal<Option<String>>,
-    #[prop(into)] disabled: Signal<bool>,
-    on_change: Callback<&'static str>,
-) -> impl IntoView {
-    view! {
-        <fieldset id=id class="vk-admin-options">
-            <legend class="vk-ui-field__label">{legend}</legend>
-            {options.into_iter().map(|(key, label)| {
-                let input = format!("{id}-{key}");
-                view! {
-                    <label class="vk-admin-option" for=input.clone()>
-                        <input type="radio" id=input.clone() name=id value=key
-                            prop:checked=move || value.with(|v| v.as_deref() == Some(key))
-                            disabled=disabled
-                            on:change=move |_| on_change.run(key) />
-                        <span class="vk-admin-option__label">{label}</span>
-                    </label>
-                }
-            }).collect_view()}
-        </fieldset>
-    }
-}
-
 #[component]
 pub fn StaleBanner(
     id: &'static str,
     #[prop(into)] visible: Signal<bool>,
     /// What the refused or unanswered write reported. The banner says it once for the page; the
-    /// action card passes `quiet` to its [`ActionNoticeView`].
+    /// action card passes `quiet` to its `ActionNoticeView`.
     #[prop(optional, into)]
     notice: Signal<Option<ActionNotice>>,
     on_reload: Callback<()>,
@@ -119,39 +81,6 @@ pub fn StaleNote(id: &'static str, #[prop(into)] visible: Signal<bool>) -> impl 
         visible.get().then(|| {
             view! { <p id=id class="vk-admin-summary">"Đọc lại để quyết định tiếp."</p> }
         })
-    }
-}
-
-#[component]
-pub fn ActionNoticeView(
-    id: &'static str,
-    #[prop(into)] notice: Signal<Option<ActionNotice>>,
-    /// The page's [`StaleBanner`] already says what needs reading again.
-    #[prop(optional, into)]
-    quiet: Signal<bool>,
-    on_reconcile: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <div id=id role="status" aria-live="polite">
-            {move || notice.get().filter(|n| !(n.reconcile && quiet.get())).map(|n| {
-                if n.reconcile {
-                    view! {
-                        <InlineNotice
-                            tone=n.tone
-                            message=n.message
-                            action=RecoveryAction {
-                                intent: RecoveryIntent::Reconcile,
-                                label: "Đọc lại".into(),
-                            }
-                            on_recover=move |_| on_reconcile.run(())
-                        />
-                    }
-                    .into_any()
-                } else {
-                    view! { <InlineNotice tone=n.tone message=n.message /> }.into_any()
-                }
-            })}
-        </div>
     }
 }
 

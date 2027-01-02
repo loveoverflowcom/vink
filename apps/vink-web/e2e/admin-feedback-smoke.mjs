@@ -475,6 +475,39 @@ async function returnToReport(staff, id, button, before) {
   assert.equal(await staff.eval('performance.timeOrigin'), before, 'round trip did not replace the document');
 }
 
+/** Back from moderation to a report that cannot be read: the keyboard lands on what happened, reading
+ * again leads on to the conclusion, and leaving goes to the inbox row, not into moderation again. */
+async function failedReturn(staff, id, check) {
+  const path = escalatedPath + '/' + id;
+  const wire = new Wire(staff);
+  await wire.enable(['*' + path]);
+  const comeBack = async () => {
+    await staff.click('#fb-open-moderation a');
+    await staff.waitFor("document.querySelector('#work-back')?.textContent.includes('Về báo cáo')", 'moderation opened from the report');
+    wire.failBefore = { method: 'GET', suffix: path };
+    await tabTo(staff, '#work-back');
+    await staff.key('Enter');
+    await staff.waitFor(q('#fb-read-retry'), 'the report could not be read on return');
+    await frame(staff);
+    const focused = await staff.eval("document.activeElement?.id || document.activeElement?.tagName");
+    check(focused === 'feedback-detail-heading', `#1492 AC-03: a failed return says so where the keyboard is (${focused})`);
+  };
+  try {
+    await comeBack();
+    await tabTo(staff, '#fb-read-retry');
+    await staff.key('Enter');
+    await staff.waitFor("document.activeElement?.id === 'fb-actions-heading'", 'reading again leads on to the conclusion');
+    await comeBack();
+    await staff.click('#fb-back');
+    await staff.waitFor(`location.pathname !== '/feedback/escalated/${id}'`, 'left the unread report');
+    await frame(staff);
+    const left = await staff.eval("[location.pathname, document.activeElement?.id].join()");
+    check(left === `/feedback,fb-item-${id}`, `#1492 AC-03: leaving it returns to the same inbox row (${left})`);
+  } finally { await wire.close(); }
+  await staff.click('#fb-item-' + id);
+  await staff.waitFor(q('#fb-open-moderation a'), 'the report reads again');
+}
+
 async function commentRoundTrip(staff, staff2, origin, commenter, mod, reporter, workId, commenterId, authorId, check) {
   const created = await post(commenter, `/api/v1/works/${workId}/discussion/comments`, {
     target_id: null, body_format: 'plain', body: 'Nhận xét mẫu cho hai quyết định.', command_key: randomUUID(),
@@ -1012,6 +1045,7 @@ export async function adminFeedbackPhase(page, { args, check, openPage }) {
     '#1459 AC-01: escalated report without eligible decision shows Mở trang kiểm duyệt + Bỏ qua báo cáo, without Ghi đã xử lý or #fb-resolve-related',
   );
   await reportLayout(staff, 'empty', '#fb-open-moderation', check);
+  await failedReturn(staff, workReport, check);
   const workResolvePath = escalatedPath + '/' + workReport + '/resolve';
   const workWire = new Wire(staff);
   const workVersions = observeVersions(staff, workResolvePath);

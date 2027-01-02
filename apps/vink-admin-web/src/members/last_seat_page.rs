@@ -17,6 +17,7 @@ use super::state::{
 };
 use crate::api::{self, Failure};
 use crate::identity::{OwnIdentity, PasswordHint};
+use crate::page_nav::focus_target;
 use crate::reauth::Reauth;
 use crate::session::Answer;
 
@@ -180,7 +181,7 @@ pub fn LastSeatPage() -> impl IntoView {
                             f.restart_challenge(scope);
                         }
                     });
-                    crate::focus_target("last-seat-password");
+                    focus_target("last-seat-password");
                 }
                 session.waiting.set(session.principal());
             }
@@ -305,7 +306,7 @@ pub fn LastSeatPage() -> impl IntoView {
         };
         if composing.get_value() || secret.is_empty() {
             credentials_err.set(Some("Nhập mật khẩu.".into()));
-            crate::focus_target("last-seat-password");
+            focus_target("last-seat-password");
             return;
         }
         let Some(scope) = store.session.scope() else {
@@ -350,7 +351,7 @@ pub fn LastSeatPage() -> impl IntoView {
                             "Đã gửi mã 6 chữ số tới email đã xác minh, gắn riêng cho phiên và ghế cuối này."
                                 .into(),
                         )));
-                        crate::focus_target("last-seat-code");
+                        focus_target("last-seat-code");
                     }
                 }
                 Err(Failure::Reauthenticate) => {
@@ -382,7 +383,7 @@ pub fn LastSeatPage() -> impl IntoView {
                 Err(Failure::InvalidCredentials) => {
                     password.set(String::new());
                     credentials_err.set(Some(Failure::InvalidCredentials.message()));
-                    crate::focus_target("last-seat-password");
+                    focus_target("last-seat-password");
                 }
                 Err(err) => {
                     notice.set(Some((Tone::Error, err.message())));
@@ -734,7 +735,7 @@ pub fn LastSeatPage() -> impl IntoView {
                                                             reason_err.set(None);
                                                             confirm_err.set(None);
                                                             notice.set(None);
-                                                            crate::focus_target("last-seat-password");
+                                                            focus_target("last-seat-password");
                                                         }
                                                         Err(Blocked::Reason(msg)) => {
                                                             reason_err.set(Some(msg.into()));

@@ -11,18 +11,19 @@ use vink_ui::{
     SurfaceTone, Text, Tone, TypeRole,
 };
 
+use super::MembersStore;
+use super::option_row::OptionRow;
 use super::state::{
     Action, ModeratorOffer, SeatStatus, Seen, intent_still_valid, moderation_status,
     now_unix_seconds, seat_status, term_expiry, term_label, terms_after,
 };
-use super::{MembersStore, browser_back};
 use crate::api::{self, Failure};
 use crate::ask::{Ask, BOT_HOLDS_NO_ROLE};
 use crate::ask_dialog::{AskConfirm, AskIds};
 use crate::drafts::{Drafts, dialog_key};
 use crate::identity::{BotLabel, avatar_image};
-use crate::moderation::shared::OptionRow;
-use crate::pages::PageState;
+use crate::notice::PageState;
+use crate::page_nav::{BackToList, browser_back, focus_target};
 use crate::reauth::Reauth;
 use crate::session::Answer;
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
@@ -222,7 +223,7 @@ impl ProfileDesk {
                         .active_element()
                         .is_some_and(|el| el.id() == "profile-heading")
                     {
-                        crate::focus_target("profile-heading");
+                        focus_target("profile-heading");
                     }
                     self.profile.set(None);
                     self.missing.set(true);
@@ -520,7 +521,7 @@ pub fn ProfilePage() -> impl IntoView {
     view! {
         <section id="profile-page" class="vk-admin-page" aria-labelledby="profile-heading">
             <div id="profile-back" class="vk-admin-backbar">
-                <crate::BackToList id="profile-back-btn" href="/members" label="Thành viên" on_back=go_back_to_list />
+                <BackToList id="profile-back-btn" href="/members" label="Thành viên" on_back=go_back_to_list />
             </div>
 
             {move || desk.load_error.get().map(|message| view! {
@@ -886,7 +887,7 @@ fn OvertakenDialog(desk: ProfileDesk) -> impl IntoView {
     let overtaken = desk.overtaken;
     let close = move || {
         overtaken.set(None);
-        crate::focus_target("profile-heading");
+        focus_target("profile-heading");
     };
     view! {
         <Dialog
