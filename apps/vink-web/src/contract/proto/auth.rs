@@ -174,6 +174,31 @@ impl From<&crate::contract::DeletionProof> for auth_pb::AccountDeletionConfirmRe
     }
 }
 
+impl TryFrom<auth_pb::AccountDeletionReceipt> for crate::contract::DeletionReceipt {
+    type Error = Refusal;
+    fn try_from(receipt: auth_pb::AccountDeletionReceipt) -> Result<Self, Refusal> {
+        use crate::contract::DeletionStage;
+        let state = match auth_pb::AccountDeletionStage::try_from(receipt.state) {
+            Ok(auth_pb::AccountDeletionStage::Accepted) => DeletionStage::Accepted,
+            Ok(auth_pb::AccountDeletionStage::Deleted) => DeletionStage::Deleted,
+            _ => return Err("unknown or unspecified account deletion stage"),
+        };
+        Ok(Self { state })
+    }
+}
+
+impl WireDecode for crate::contract::DeletionReceipt {
+    type Proto = auth_pb::AccountDeletionReceipt;
+
+    fn matches_status(&self, status: u16) -> bool {
+        use crate::contract::DeletionStage;
+        match self.state {
+            DeletionStage::Accepted => status == 202,
+            DeletionStage::Deleted => status == 200,
+        }
+    }
+}
+
 impl From<&ProvisionPrincipalRequest> for auth_pb::ProvisionPrincipalRequest {
     fn from(request: &ProvisionPrincipalRequest) -> Self {
         Self {
@@ -199,8 +224,8 @@ mod browser {
     use super::*;
     use crate::api::wire::WireEncode;
     use crate::contract::{
-        DeletionChallenge, DeletionProof, DeletionReceipt, DeletionStatus, RecoveryChallenge,
-        RecoveryProof, RecoveryReceipt, RecoveryStart, VerifiedEmail,
+        DeletionChallenge, DeletionProof, DeletionStatus, RecoveryChallenge, RecoveryProof,
+        RecoveryReceipt, RecoveryStart, VerifiedEmail,
     };
 
     macro_rules! request {
@@ -319,22 +344,5 @@ mod browser {
 
     impl WireDecode for DeletionChallenge {
         type Proto = auth_pb::AccountDeletionChallenge;
-    }
-
-    impl TryFrom<auth_pb::AccountDeletionReceipt> for DeletionReceipt {
-        type Error = Refusal;
-        fn try_from(receipt: auth_pb::AccountDeletionReceipt) -> Result<Self, Refusal> {
-            use crate::account::DeletionStage;
-            let state = match auth_pb::AccountDeletionStage::try_from(receipt.state) {
-                Ok(auth_pb::AccountDeletionStage::Accepted) => DeletionStage::Accepted,
-                Ok(auth_pb::AccountDeletionStage::Deleted) => DeletionStage::Deleted,
-                _ => return Err("unknown or unspecified account deletion stage"),
-            };
-            Ok(Self { state })
-        }
-    }
-
-    impl WireDecode for DeletionReceipt {
-        type Proto = auth_pb::AccountDeletionReceipt;
     }
 }

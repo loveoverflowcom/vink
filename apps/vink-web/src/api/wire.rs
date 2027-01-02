@@ -64,6 +64,12 @@ pub fn parse_codec_override(value: Option<&str>, default: WireCodec) -> WireCode
 /// A response type with a generated Protobuf binding (Epic #884). JSON stays its serde form.
 pub trait WireDecode: DeserializeOwned + Sized {
     type Proto: Message + Default + TryInto<Self>;
+
+    /// An auth receipt may bind a particular state to just one of the allowed success codes.
+    #[cfg(any(test, feature = "browser"))]
+    fn matches_status(&self, _status: u16) -> bool {
+        true
+    }
 }
 
 /// A request type with a generated Protobuf binding. `()` is the empty body of a read.

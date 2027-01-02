@@ -270,7 +270,9 @@ mod tests {
             leave_message(
                 notice,
                 text,
-                Some(&TagStatus::Failed(Failure::Unavailable)),
+                Some(&TagStatus::Failed(
+                    crate::tag_state::TagFailure::Unavailable
+                )),
                 (false, true)
             )
             .starts_with("Thẻ chưa lưu được.")

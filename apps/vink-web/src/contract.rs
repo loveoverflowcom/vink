@@ -1020,10 +1020,18 @@ pub(crate) struct DeletionChallenge {
     pub challenge_id: String,
 }
 
-#[cfg(feature = "browser")]
-#[derive(Deserialize)]
+/// Server-confirmed stage of an account deletion receipt (`202 accepted` vs `200 deleted`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DeletionStage {
+    Accepted,
+    Deleted,
+}
+
+#[cfg(any(test, feature = "browser"))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) struct DeletionReceipt {
-    pub state: crate::account::DeletionStage,
+    pub state: DeletionStage,
 }
 
 /// A success body. `204 No Content` (and any empty body) decodes as JSON `null`, so `()` is a

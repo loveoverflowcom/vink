@@ -1,6 +1,6 @@
 use super::super::SessionRetry;
 use super::*;
-use crate::contract::{DeletionMethod, DeletionProof};
+use crate::contract::{DeletionMethod, DeletionProof, DeletionStage};
 use vink_ui::{Dialog, DismissPolicy};
 
 const DIALOG_TITLE: &str = "account-deletion-dialog-title";
@@ -22,11 +22,19 @@ fn deletion_invalid_credentials_message(needs_email: bool) -> &'static str {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub(crate) enum DeletionStage {
-    Accepted,
-    Deleted,
+fn deletion_result_message(stage: Option<DeletionStage>, not_found: bool) -> &'static str {
+    match stage {
+        Some(DeletionStage::Deleted) => "Tài khoản đã được xóa vĩnh viễn.",
+        Some(DeletionStage::Accepted) => {
+            "Yêu cầu đã được tiếp nhận. Bạn đã đăng xuất và Vink đang dọn dữ liệu."
+        }
+        None if not_found => "Vink chưa tìm thấy yêu cầu xóa này.",
+        None => "Chưa nhận được kết quả xóa tài khoản.",
+    }
+}
+
+fn deletion_finished(stage: Option<DeletionStage>) -> bool {
+    stage == Some(DeletionStage::Deleted)
 }
 
 // Owned by the page, never the epoch-scoped form. Only the operation ID survives a switch.
@@ -213,13 +221,10 @@ pub(in crate::account) fn AccountDeletion() -> impl IntoView {
             </Dialog>
             <Show when=move || receipt.with(Option::is_some)>
                 <div class="vk-account-form">
-                    <p id="account-deletion-result" role="status" tabindex="-1">{move || match stage.get() {
-                        Some(DeletionStage::Deleted) => "Tài khoản đã được xóa vĩnh viễn.",
-                        Some(DeletionStage::Accepted) => "Yêu cầu đã được tiếp nhận. Bạn đã đăng xuất và Vink đang dọn dữ liệu.",
-                        None if not_found.get() => "Vink chưa tìm thấy yêu cầu xóa này.",
-                        None => "Chưa nhận được kết quả xóa tài khoản.",
-                    }}</p>
-                    <Show when=move || stage.get() != Some(DeletionStage::Deleted)>
+                    <p id="account-deletion-result" role="status" tabindex="-1">
+                        {move || deletion_result_message(stage.get(), not_found.get())}
+                    </p>
+                    <Show when=move || !deletion_finished(stage.get())>
                         {move || error.get().filter(|_| !not_found.get()).map(|failure| view! {
                             <p class="vk-account-error" role="alert">{failure.message()}</p>
                         })}
@@ -639,7 +644,9 @@ mod tests {
             (Err(AuthError::CodeRejected), false),
             (Err(AuthError::ChallengeClosed), false),
             (Err(AuthError::Network), true),
+            (Err(AuthError::Unexpected { status: 202 }), true),
             (Ok(Reply::Deletion(DeletionStage::Accepted)), true),
+            (Ok(Reply::Deletion(DeletionStage::Deleted)), true),
         ] {
             let mut attempt = DeletionAttempt::Sending {
                 epoch: 1,
@@ -650,6 +657,27 @@ mod tests {
             assert_eq!(attempt.lookup_id(2).is_some(), keep);
             assert!(!attempt.interrupted(2));
         }
+    }
+
+    #[test]
+    fn deletion_result_distinguishes_accepted_deleted_uncertain_and_not_found() {
+        let accepted = deletion_result_message(Some(DeletionStage::Accepted), false);
+        assert!(accepted.contains("đã được tiếp nhận"));
+        assert!(!accepted.contains("đã được xóa vĩnh viễn"));
+        assert!(!deletion_finished(Some(DeletionStage::Accepted)));
+
+        let deleted = deletion_result_message(Some(DeletionStage::Deleted), false);
+        assert!(deleted.contains("đã được xóa vĩnh viễn"));
+        assert!(deletion_finished(Some(DeletionStage::Deleted)));
+
+        let uncertain = deletion_result_message(None, false);
+        assert!(uncertain.contains("Chưa nhận được kết quả"));
+        assert!(!uncertain.contains("đã được xóa vĩnh viễn"));
+        assert!(!deletion_finished(None));
+
+        let missing = deletion_result_message(None, true);
+        assert!(missing.contains("chưa tìm thấy yêu cầu xóa"));
+        assert!(!deletion_finished(None));
     }
 
     #[test]

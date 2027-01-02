@@ -124,6 +124,21 @@ Further judgment calls:
   compose. Each feature keeps its endpoints, filters and refusal rules; the member list keeps its own state because a
   refusal empties it. The [`levels` test](../../../../apps/vink-admin-web/src/levels.rs) pins every edge. Rejected:
   routing the return through callbacks in the shell, which adds wiring for one ID, and a shared crate with Product.
+- **Product Web contract and editor state (`apps/vink-web/src`)** cut two upward cycles without adding a crate or
+  touching `vink-web-auth` (#1493). [`DeletionStage`](../../../../apps/vink-web/src/contract.rs) was demoted from
+  `account/forms/deletion.rs` into `contract` beside `DeletionReceipt` because both wire codecs and the form share the
+  same two confirmed states (`Accepted`, `Deleted`), with `DeletionReceipt` and its Protobuf decoder gated by
+  `any(test, feature = "browser")` so host unit tests exercise both codecs and provider fixtures. Draft-tag reads and
+  writes own [`TagFailure`](../../../../apps/vink-web/src/tag_state.rs) (8 transport/resource outcomes with `retryable`
+  and `uncertain`) instead of borrowing `desk_state::Failure`, which carries text-only `InvalidTitle` and
+  `ImageUnusable`; [`desk_state`](../../../../apps/vink-web/src/desk_state.rs) widens `TagFailure` into `Failure` and
+  delegates shared `retryable`/`uncertain` rules to it, while [`save_status`](../../../../apps/vink-web/src/pages/save_status.rs)
+  maps `ApiError` to `TagFailure` and extends it with `ImageUnusable` for text. The
+  [`levels` test](../../../../apps/vink-web/src/levels.rs) pins `contract`, `tag_state` and `desk_state` with negative
+  controls over Rust tokens, including `browser`-gated modules and paths in macro input. The dev-only tokenizer
+  does not expand macros. Rejected: a duplicate form-side deletion stage enum,
+  demoting `desk_state::Failure` with text-only variants below `tag_state`, and nesting `Failure::Transport(...)` in a
+  new top-level module.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

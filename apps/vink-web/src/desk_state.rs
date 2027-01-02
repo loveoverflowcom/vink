@@ -11,7 +11,7 @@
 //! Pictures (WR-08) upload on their own. The session only keeps [`Pictures`], the sum of what
 //! leaving would lose: no save can confirm a picture that has no id yet.
 
-use crate::tag_state::{TagSession, TagStatus, TagTicket};
+use crate::tag_state::{TagFailure, TagSession, TagStatus, TagTicket};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failure {
@@ -29,8 +29,42 @@ pub enum Failure {
 }
 
 impl Failure {
+    fn shared(self) -> Option<TagFailure> {
+        match self {
+            Self::Offline => Some(TagFailure::Offline),
+            Self::Network => Some(TagFailure::Network),
+            Self::Unavailable => Some(TagFailure::Unavailable),
+            Self::Unauthenticated => Some(TagFailure::Unauthenticated),
+            Self::Forbidden => Some(TagFailure::Forbidden),
+            Self::NotFound => Some(TagFailure::NotFound),
+            Self::Invalid => Some(TagFailure::Invalid),
+            Self::Unexpected => Some(TagFailure::Unexpected),
+            Self::InvalidTitle | Self::ImageUnusable => None,
+        }
+    }
+
     pub fn retryable(self) -> bool {
-        matches!(self, Self::Offline | Self::Network | Self::Unavailable)
+        self.shared().is_some_and(TagFailure::retryable)
+    }
+
+    /// A missing or ambiguous answer: the save may have committed.
+    pub fn uncertain(self) -> bool {
+        self.shared().is_some_and(TagFailure::uncertain)
+    }
+}
+
+impl From<TagFailure> for Failure {
+    fn from(failure: TagFailure) -> Self {
+        match failure {
+            TagFailure::Offline => Self::Offline,
+            TagFailure::Network => Self::Network,
+            TagFailure::Unavailable => Self::Unavailable,
+            TagFailure::Unauthenticated => Self::Unauthenticated,
+            TagFailure::Forbidden => Self::Forbidden,
+            TagFailure::NotFound => Self::NotFound,
+            TagFailure::Invalid => Self::Invalid,
+            TagFailure::Unexpected => Self::Unexpected,
+        }
     }
 }
 
@@ -786,18 +820,23 @@ mod tests {
     #[test]
     fn autosave_retries_only_transient_failures_with_a_permit() {
         for reason in [
-            Failure::Network,
-            Failure::Offline,
-            Failure::Unavailable,
-            Failure::Forbidden,
-            Failure::Invalid,
-            Failure::Unauthenticated,
-            Failure::Unexpected,
+            TagFailure::Network,
+            TagFailure::Offline,
+            TagFailure::Unavailable,
+            TagFailure::Forbidden,
+            TagFailure::Invalid,
+            TagFailure::Unauthenticated,
+            TagFailure::NotFound,
+            TagFailure::Unexpected,
         ] {
+            let text_reason = Failure::from(reason);
+            assert_eq!(text_reason.retryable(), reason.retryable(), "{reason:?}");
+            assert_eq!(text_reason.uncertain(), reason.uncertain(), "{reason:?}");
+
             let mut s = draft(true, true);
             let both = s.begin_autosave(false);
             s.text
-                .save_rejected(both.text.unwrap(), SaveRejection::Failed(reason));
+                .save_rejected(both.text.unwrap(), SaveRejection::Failed(text_reason));
             s.tags.as_mut().unwrap().save_rejected(
                 both.tags.unwrap(),
                 crate::tag_state::TagRejection::Failed(reason),
@@ -808,11 +847,28 @@ mod tests {
             let retry = s.begin_autosave(true);
             let allowed = matches!(
                 reason,
-                Failure::Network | Failure::Offline | Failure::Unavailable
+                TagFailure::Network | TagFailure::Offline | TagFailure::Unavailable
             );
             assert_eq!(retry.text.is_some(), allowed);
             assert_eq!(retry.tags.is_some(), allowed);
             assert!(s.begin_autosave(true).is_empty());
+        }
+        // Text-only refusals are neither retryable nor uncertain and do not block tag retries.
+        for text_only in [Failure::InvalidTitle, Failure::ImageUnusable] {
+            assert!(!text_only.retryable(), "{text_only:?}");
+            assert!(!text_only.uncertain(), "{text_only:?}");
+            let mut s = draft(true, true);
+            let both = s.begin_autosave(false);
+            s.text
+                .save_rejected(both.text.unwrap(), SaveRejection::Failed(text_only));
+            s.tags.as_mut().unwrap().save_rejected(
+                both.tags.unwrap(),
+                crate::tag_state::TagRejection::Failed(TagFailure::Network),
+            );
+            assert!(s.needs_retry());
+            let retry = s.begin_autosave(true);
+            assert!(retry.text.is_none(), "{text_only:?}");
+            assert!(retry.tags.is_some(), "{text_only:?}");
         }
     }
 
@@ -1272,7 +1328,7 @@ mod tests {
         let first = d.begin_save().tags.unwrap();
         let tags = d.tags.as_mut().unwrap();
         tags.remove_theme("ky-uc");
-        tags.save_rejected(first, TagRejection::Failed(Failure::Network));
+        tags.save_rejected(first, TagRejection::Failed(TagFailure::Network));
         let mut guard = LeaveGuard::<DraftTicket>::default();
         assert!(guard.request(&d, "/"));
         let retry = d.begin_save();
@@ -1292,7 +1348,7 @@ mod tests {
         let sent = guard.save_and_leave(&mut d).unwrap();
         d.tags.as_mut().unwrap().save_rejected(
             sent.tags.unwrap(),
-            TagRejection::Failed(Failure::Unavailable),
+            TagRejection::Failed(TagFailure::Unavailable),
         );
         assert_eq!(guard.save_settled(&d), None);
         d.text.save_succeeded(sent.text.unwrap(), 2);

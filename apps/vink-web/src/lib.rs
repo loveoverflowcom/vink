@@ -20,6 +20,8 @@ pub mod endorsement_state;
 pub mod follow_state;
 pub mod freshness;
 pub mod image_upload;
+#[cfg(test)]
+mod levels;
 pub mod navigation;
 mod notifications;
 mod pages;

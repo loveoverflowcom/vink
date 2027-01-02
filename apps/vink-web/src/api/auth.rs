@@ -23,14 +23,16 @@ fn decode_auth<T: WireDecode>(
         if !expected.contains(&status) {
             return Err(AuthError::Unexpected { status });
         }
-        let answer = match format {
+        let answer: Option<T> = match format {
             Some(WireCodec::Json) => std::str::from_utf8(body).ok().and_then(decode_success),
             Some(WireCodec::Protobuf) if codec == WireCodec::Protobuf => T::Proto::decode(body)
                 .ok()
                 .and_then(|pb| pb.try_into().ok()),
             _ => None,
         };
-        return answer.ok_or(AuthError::Unexpected { status });
+        return answer
+            .filter(|reply| reply.matches_status(status))
+            .ok_or(AuthError::Unexpected { status });
     }
 
     let (code, field) = match format {
@@ -406,5 +408,160 @@ mod tests {
             decode_auth::<()>(WireCodec::Protobuf, 204, &[204], None, None, b""),
             Ok(())
         );
+    }
+
+    #[test]
+    fn deletion_receipt_auth_decoder_matches_json_and_protobuf_and_fails_closed() {
+        use crate::contract::proto::auth_pb;
+        use crate::contract::{DeletionReceipt, DeletionStage};
+
+        let read = |name| std::fs::read(format!("{FIXTURES}/{name}")).unwrap();
+        let accepted_pb = read("auth.deletion.receipt.accepted.pb");
+        let deleted_pb = read("auth.deletion.receipt.deleted.pb");
+
+        for (codec, status, media, body, expected) in [
+            (
+                WireCodec::Json,
+                202,
+                Some("application/json"),
+                br#"{"state":"accepted"}"#.as_slice(),
+                DeletionStage::Accepted,
+            ),
+            (
+                WireCodec::Json,
+                200,
+                Some("application/json"),
+                br#"{"state":"deleted"}"#.as_slice(),
+                DeletionStage::Deleted,
+            ),
+            (
+                WireCodec::Protobuf,
+                202,
+                Some("application/protobuf"),
+                accepted_pb.as_slice(),
+                DeletionStage::Accepted,
+            ),
+            (
+                WireCodec::Protobuf,
+                200,
+                Some("application/protobuf"),
+                deleted_pb.as_slice(),
+                DeletionStage::Deleted,
+            ),
+            // Negotiated Protobuf still accepts a JSON response from an older server.
+            (
+                WireCodec::Protobuf,
+                202,
+                Some("application/json"),
+                br#"{"state":"accepted"}"#.as_slice(),
+                DeletionStage::Accepted,
+            ),
+        ] {
+            let decoded: DeletionReceipt =
+                decode_auth(codec, status, &[200, 202], media, None, body).unwrap();
+            assert_eq!(decoded, DeletionReceipt { state: expected });
+        }
+
+        // Unspecified (0 / empty), unknown enum numbers, corrupt bytes, unrequested protobuf,
+        // unknown JSON values and unexpected 2xx statuses all become uncertain failures.
+        let unknown_pb = auth_pb::AccountDeletionReceipt { state: 99 }.encode_to_vec();
+        for (codec, status, media, body) in [
+            // A contradictory success must leave the operation available for lookup.
+            (
+                WireCodec::Json,
+                202,
+                Some("application/json"),
+                br#"{"state":"deleted"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                200,
+                Some("application/json"),
+                br#"{"state":"accepted"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                202,
+                Some("application/protobuf"),
+                deleted_pb.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                200,
+                Some("application/protobuf"),
+                accepted_pb.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                202,
+                Some("application/protobuf"),
+                b"".as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                200,
+                Some("application/protobuf"),
+                unknown_pb.as_slice(),
+            ),
+            (
+                WireCodec::Protobuf,
+                200,
+                Some("application/protobuf"),
+                &[0xff, 0xff, 0x00][..],
+            ),
+            (
+                WireCodec::Json,
+                202,
+                Some("application/protobuf"),
+                accepted_pb.as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                202,
+                Some("application/json"),
+                br#"{"state":"unspecified"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                200,
+                Some("application/json"),
+                br#"{"state":"completed"}"#.as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                200,
+                Some("application/json"),
+                b"".as_slice(),
+            ),
+            (
+                WireCodec::Json,
+                204,
+                Some("application/json"),
+                br#"{"state":"deleted"}"#.as_slice(),
+            ),
+        ] {
+            let err = decode_auth::<DeletionReceipt>(codec, status, &[200, 202], media, None, body)
+                .unwrap_err();
+            assert_eq!(err, AuthError::Unexpected { status });
+            assert!(err.uncertain(), "status={status}");
+        }
+
+        // Definitive refusals stay typed (not uncertain) across both codecs.
+        for (media, file) in [
+            ("application/protobuf", "error.challenge_closed.pb"),
+            ("application/json", "error.challenge_closed.json"),
+        ] {
+            let err = decode_auth::<DeletionReceipt>(
+                WireCodec::Protobuf,
+                409,
+                &[200, 202],
+                Some(media),
+                None,
+                &read(file),
+            )
+            .unwrap_err();
+            assert_eq!(err, AuthError::ChallengeClosed);
+            assert!(!err.uncertain());
+        }
     }
 }

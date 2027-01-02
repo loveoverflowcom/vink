@@ -25,10 +25,11 @@ use crate::pages::desk_return::DeskReturn;
 use crate::pages::desk_review;
 use crate::pages::publication::{self, Action, MISSING_BODY, MISSING_H1, Publication};
 use crate::pages::save_status::{
-    TagLoad, failure_reason, failure_short_label, tag_failure_reason, tag_status_detail,
+    TagLoad, failure_reason, failure_short_label, tag_failure_reason, tag_failure_short_label,
+    tag_status_detail,
 };
 use crate::pages::work_deletion::{DeleteWorkDialog, WorkDeletion};
-use crate::tag_state::TagStatus;
+use crate::tag_state::{TagFailure, TagStatus};
 use crate::ui::empty_state::{EmptyState, ExploreRecovery};
 use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_submission};
 use vink_patterns::{SaveSlot, SaveSlotProblem, SaveSlotState};
@@ -593,7 +594,7 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
             recovery: Some(RowRecoveryAction::TextConflict),
         },
         SaveStatus::Failed(failure) => {
-            let tone = if crate::tag_state::uncertain(failure) {
+            let tone = if failure.uncertain() {
                 SaveRowTone::Warning
             } else {
                 SaveRowTone::Error
@@ -675,13 +676,13 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
             recovery: Some(RowRecoveryAction::TagRefused),
         },
         (Some(TagStatus::Failed(failure)), _, pending_newer) => {
-            let uncertain = crate::tag_state::uncertain(*failure);
+            let uncertain = failure.uncertain();
             let tone = if uncertain {
                 SaveRowTone::Warning
             } else {
                 SaveRowTone::Error
             };
-            let value = failure_short_label(*failure);
+            let value = tag_failure_short_label(*failure);
             let base = format!(
                 "{} Lựa chọn còn trên trang này.",
                 tag_failure_reason(*failure)
@@ -715,8 +716,8 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
         },
         (None, TagLoad::Failed(reason), _) => {
             let label = match reason {
-                Failure::Network | Failure::Unexpected | Failure::InvalidTitle => "Lỗi tải thẻ",
-                other => failure_short_label(other),
+                TagFailure::Network | TagFailure::Unexpected => "Lỗi tải thẻ",
+                other => tag_failure_short_label(other),
             };
             SaveRowView {
                 tone: SaveRowTone::Error,
@@ -1976,7 +1977,7 @@ fn text_detail(status: SaveStatus, pending_newer: bool) -> String {
 }
 
 fn failure_detail(failure: Failure) -> String {
-    let uncertainty = if crate::tag_state::uncertain(failure) {
+    let uncertainty = if failure.uncertain() {
         " Máy chủ chưa xác nhận."
     } else {
         ""
@@ -2288,19 +2289,28 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             };
             ("Xung đột", SaveSlotState::Conflict, action)
         }
-        (SaveStatus::Failed(reason), _) | (_, Some(TagStatus::Failed(reason))) => {
-            let action = match facts.text {
-                SaveStatus::Failed(Failure::InvalidTitle) => {
+        (SaveStatus::Failed(reason), _) => {
+            let action = match reason {
+                Failure::InvalidTitle => {
                     tags_only.unwrap_or(recover("Sửa tiêu đề", RecoveryTarget::Title))
                 }
-                SaveStatus::Failed(Failure::ImageUnusable) => {
+                Failure::ImageUnusable => {
                     tags_only.unwrap_or(recover("Xem ảnh lỗi", RecoveryTarget::Picture))
                 }
-                SaveStatus::Unsaved => save,
                 _ => retry,
             };
             let label = failure_short_label(*reason);
-            let problem = if crate::tag_state::uncertain(*reason) {
+            let problem = if reason.uncertain() {
+                SaveSlotProblem::Uncertain
+            } else {
+                SaveSlotProblem::Rejected
+            };
+            (label, SaveSlotState::Failed(problem), action)
+        }
+        (_, Some(TagStatus::Failed(reason))) => {
+            let action = if text_dirty { save } else { retry };
+            let label = tag_failure_short_label(*reason);
+            let problem = if reason.uncertain() {
                 SaveSlotProblem::Uncertain
             } else {
                 SaveSlotProblem::Rejected
@@ -2331,8 +2341,8 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
             };
             // A failed read never implies an unconfirmed write.
             let label = match reason {
-                Failure::Network | Failure::Unexpected | Failure::InvalidTitle => "Lỗi tải thẻ",
-                other => failure_short_label(other),
+                TagFailure::Network | TagFailure::Unexpected => "Lỗi tải thẻ",
+                other => tag_failure_short_label(other),
             };
             (
                 label,
@@ -2402,6 +2412,45 @@ mod editor_presentation_tests {
     }
 
     #[test]
+    fn tag_write_failure_keeps_the_text_action_and_priority() {
+        let tags = TagStatus::Failed(TagFailure::Network);
+        let dirty = slot_view(SaveStatus::Unsaved, Some(&tags));
+        assert_eq!(dirty.action, SaveSlotAction::SAVE);
+        assert_eq!(
+            dirty.state,
+            SaveSlotState::Failed(SaveSlotProblem::Uncertain)
+        );
+        let saved = slot_view(SaveStatus::Saved { version: 3 }, Some(&tags));
+        assert!(matches!(
+            saved.action,
+            SaveSlotAction::Retry {
+                label: "Thử lưu lại",
+                ..
+            }
+        ));
+
+        for (failure, label) in [
+            (Failure::InvalidTitle, "Tiêu đề cần sửa"),
+            (Failure::ImageUnusable, "Ảnh cần bỏ"),
+        ] {
+            let failed = slot_view(SaveStatus::Failed(failure), Some(&tags));
+            assert_eq!(failed.status_text, label);
+            assert_eq!(
+                failed.state,
+                SaveSlotState::Failed(SaveSlotProblem::Rejected)
+            );
+            assert!(matches!(
+                failed.action,
+                SaveSlotAction::Retry {
+                    label: "Thử lưu lại thẻ",
+                    ..
+                }
+            ));
+            assert!(failed.detail_text.contains("chưa rõ thẻ"));
+        }
+    }
+
+    #[test]
     fn toolbar_summarizes_both_resources_and_keeps_versions_in_details() {
         let saved_tags = TagStatus::Saved { version: 2 };
         let text = SaveStatus::Saved { version: 7 };
@@ -2426,11 +2475,11 @@ mod editor_presentation_tests {
             SaveSlotState::Saving
         );
         assert_eq!(
-            slot_view(text, Some(&TagStatus::Failed(Failure::Network))).status_text,
+            slot_view(text, Some(&TagStatus::Failed(TagFailure::Network))).status_text,
             "Chưa rõ đã lưu"
         );
         assert_eq!(
-            slot_view(text, Some(&TagStatus::Failed(Failure::Unauthenticated))).status_text,
+            slot_view(text, Some(&TagStatus::Failed(TagFailure::Unauthenticated))).status_text,
             "Phiên hết hạn"
         );
         // Text conflict keeps conflict priority while still naming dirty tags truthfully.
@@ -2481,7 +2530,7 @@ mod editor_presentation_tests {
 
         // Failed tag catalog/draft load while text saved is disclosed truthfully in detail.
         let tag_load_failed = project_save_slot(&SaveSlotFacts {
-            tags_read: TagLoad::Failed(Failure::Unavailable),
+            tags_read: TagLoad::Failed(TagFailure::Unavailable),
             ..facts(SaveStatus::Saved { version: 5 }, None)
         });
         assert_eq!(
@@ -2493,7 +2542,7 @@ mod editor_presentation_tests {
         );
         assert_eq!(tag_load_failed.status_text, "Máy chủ lỗi");
         let tag_load_network_failed = project_save_slot(&SaveSlotFacts {
-            tags_read: TagLoad::Failed(Failure::Network),
+            tags_read: TagLoad::Failed(TagFailure::Network),
             ..facts(SaveStatus::Saved { version: 5 }, None)
         });
         assert_eq!(tag_load_network_failed.status_text, "Lỗi tải thẻ");
@@ -2854,7 +2903,7 @@ mod editor_presentation_tests {
             ),
             (
                 SaveStatus::Unsaved,
-                Some(TagStatus::Failed(Failure::Network)),
+                Some(TagStatus::Failed(TagFailure::Network)),
                 "Chưa rõ đã lưu",
             ),
             (
@@ -2937,7 +2986,7 @@ mod editor_presentation_tests {
             assert_eq!(view.status_text, expected_label, "{failure:?}");
             assert_eq!(
                 view.state,
-                SaveSlotState::Failed(if crate::tag_state::uncertain(failure) {
+                SaveSlotState::Failed(if failure.uncertain() {
                     SaveSlotProblem::Uncertain
                 } else {
                     SaveSlotProblem::Rejected
@@ -3018,7 +3067,7 @@ mod editor_presentation_tests {
         // Draft saved + tags failed (uncertain network vs refused)
         let tags_net = project_work_save_details(&facts(
             saved_draft,
-            Some(TagStatus::Failed(Failure::Network)),
+            Some(TagStatus::Failed(TagFailure::Network)),
         ));
         assert_eq!(tags_net.draft.tone, SaveRowTone::Ok);
         assert_eq!(tags_net.draft.value, "v2 · Đã lưu");
@@ -3028,7 +3077,7 @@ mod editor_presentation_tests {
 
         let tags_offline = project_work_save_details(&facts(
             saved_draft,
-            Some(TagStatus::Failed(Failure::Offline)),
+            Some(TagStatus::Failed(TagFailure::Offline)),
         ));
         assert_eq!(tags_offline.tags.tone, SaveRowTone::Warning);
         assert_eq!(tags_offline.tags.value, "Mất kết nối");
@@ -3039,7 +3088,7 @@ mod editor_presentation_tests {
 
         let tags_forbidden = project_work_save_details(&facts(
             saved_draft,
-            Some(TagStatus::Failed(Failure::Forbidden)),
+            Some(TagStatus::Failed(TagFailure::Forbidden)),
         ));
         assert_eq!(tags_forbidden.tags.tone, SaveRowTone::Error);
         assert_eq!(tags_forbidden.tags.value, "Bị từ chối");

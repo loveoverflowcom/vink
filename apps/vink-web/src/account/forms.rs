@@ -5,7 +5,6 @@ mod deletion;
 mod email;
 mod recovery;
 pub(super) use deletion::AccountDeletion;
-pub(crate) use deletion::DeletionStage;
 pub(in crate::account) use email::EmailSettings;
 
 use leptos::{html::Input, prelude::*};

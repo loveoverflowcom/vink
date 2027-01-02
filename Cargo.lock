@@ -4793,6 +4793,7 @@ dependencies = [
  "leptos_meta",
  "leptos_router",
  "percent-encoding",
+ "proc-macro2",
  "proptest",
  "prost",
  "send_wrapper",

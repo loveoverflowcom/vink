@@ -4,7 +4,7 @@
 #[cfg(any(feature = "browser", test))]
 use crate::contract::ApiError;
 use crate::desk_state::Failure;
-use crate::tag_state::TagStatus;
+use crate::tag_state::{TagFailure, TagStatus};
 
 /// The read of the tags a draft already has. A draft the server never had needs none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -12,7 +12,7 @@ use crate::tag_state::TagStatus;
 pub(crate) enum TagLoad {
     Loading,
     Ready,
-    Failed(Failure),
+    Failed(TagFailure),
 }
 
 pub(crate) fn failure_short_label(failure: Failure) -> &'static str {
@@ -25,6 +25,10 @@ pub(crate) fn failure_short_label(failure: Failure) -> &'static str {
         Failure::InvalidTitle => "Tiêu đề cần sửa",
         Failure::ImageUnusable => "Ảnh cần bỏ",
     }
+}
+
+pub(crate) fn tag_failure_short_label(failure: TagFailure) -> &'static str {
+    failure_short_label(failure.into())
 }
 
 pub(crate) fn failure_reason(failure: Failure) -> &'static str {
@@ -51,9 +55,7 @@ pub(crate) fn tag_status_label(status: &TagStatus) -> Option<&'static str> {
         TagStatus::Unsaved => "Chưa lưu thẻ",
         TagStatus::Saving => "Đang lưu thẻ…",
         TagStatus::Conflict { .. } => "Thẻ đã đổi ở nơi khác",
-        TagStatus::Failed(failure) if crate::tag_state::uncertain(*failure) => {
-            "Chưa xác nhận lưu thẻ"
-        }
+        TagStatus::Failed(failure) if failure.uncertain() => "Chưa xác nhận lưu thẻ",
         TagStatus::Failed(_) | TagStatus::Refused(_) => "Thẻ chưa lưu được",
     })
 }
@@ -74,29 +76,41 @@ pub(crate) fn tag_status_detail(status: &TagStatus) -> String {
     }
 }
 
-pub(crate) fn tag_failure_reason(failure: Failure) -> &'static str {
+pub(crate) fn tag_load_reason(failure: TagFailure) -> &'static str {
     match failure {
-        Failure::Network => "Mất phản hồi từ máy chủ; chưa rõ thẻ đã được lưu hay chưa.",
-        Failure::Unexpected => "Phản hồi không xác định; chưa rõ thẻ đã được lưu hay chưa.",
-        other => failure_reason(other),
+        TagFailure::Network => "Mất phản hồi từ máy chủ khi tải thẻ.",
+        TagFailure::Unexpected => "Phản hồi khi tải thẻ không hợp lệ.",
+        TagFailure::Unauthenticated => {
+            "Phiên đăng nhập đã hết. Hãy đăng nhập lại ở mục Tôi trong một thẻ khác rồi thử lại."
+        }
+        TagFailure::Invalid => "Yêu cầu tải thẻ không hợp lệ.",
+        other => failure_reason(other.into()),
     }
 }
 
-/// Why the draft could not be read or written, in the terms the author is told.
+pub(crate) fn tag_failure_reason(failure: TagFailure) -> &'static str {
+    match failure {
+        TagFailure::Network => "Mất phản hồi từ máy chủ; chưa rõ thẻ đã được lưu hay chưa.",
+        TagFailure::Unexpected => "Phản hồi không xác định; chưa rõ thẻ đã được lưu hay chưa.",
+        other => failure_reason(other.into()),
+    }
+}
+
+/// Why a tag read or write failed, without text-only title or image refusal variants.
 #[cfg(any(feature = "browser", test))]
-pub(crate) fn failure(error: &ApiError) -> Failure {
+pub(crate) fn tag_failure(error: &ApiError) -> TagFailure {
     match error {
-        ApiError::Network if is_offline() => Failure::Offline,
-        ApiError::Network => Failure::Network,
-        ApiError::Unavailable => Failure::Unavailable,
-        ApiError::Unauthenticated => Failure::Unauthenticated,
-        ApiError::Forbidden => Failure::Forbidden,
-        ApiError::NotFound => Failure::NotFound,
-        ApiError::Invalid { .. } | ApiError::InvalidSubmission { .. } => Failure::Invalid,
-        ApiError::ImagesUnusable { .. } => Failure::ImageUnusable,
-        // Draft routes never answer the discussion or endorsement codes; treat them like any
-        // unexpected reply.
-        ApiError::VersionConflict { .. }
+        ApiError::Network if is_offline() => TagFailure::Offline,
+        ApiError::Network => TagFailure::Network,
+        ApiError::Unavailable => TagFailure::Unavailable,
+        ApiError::Unauthenticated => TagFailure::Unauthenticated,
+        ApiError::Forbidden => TagFailure::Forbidden,
+        ApiError::NotFound => TagFailure::NotFound,
+        ApiError::Invalid { .. } | ApiError::InvalidSubmission { .. } => TagFailure::Invalid,
+        // Tag routes handle TagConflict and TagRefused before calling this; other endpoint codes
+        // (including text-only ImagesUnusable) are unexpected here.
+        ApiError::ImagesUnusable { .. }
+        | ApiError::VersionConflict { .. }
         | ApiError::CommentsClosed
         | ApiError::TargetUnavailable
         | ApiError::KeyReused
@@ -122,7 +136,16 @@ pub(crate) fn failure(error: &ApiError) -> Failure {
         | ApiError::CollectionLimit
         | ApiError::SavedWorksLimit
         | ApiError::HandleRefused(_)
-        | ApiError::Unexpected { .. } => Failure::Unexpected,
+        | ApiError::Unexpected { .. } => TagFailure::Unexpected,
+    }
+}
+
+/// Why the draft could not be read or written, in the terms the author is told.
+#[cfg(any(feature = "browser", test))]
+pub(crate) fn failure(error: &ApiError) -> Failure {
+    match error {
+        ApiError::ImagesUnusable { .. } => Failure::ImageUnusable,
+        other => Failure::from(tag_failure(other)),
     }
 }
 
@@ -135,5 +158,103 @@ fn is_offline() -> bool {
     #[cfg(not(feature = "browser"))]
     {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn failed_tag_reads_never_suggest_an_unconfirmed_write() {
+        for reason in [
+            TagFailure::Offline,
+            TagFailure::Network,
+            TagFailure::Unavailable,
+            TagFailure::Unauthenticated,
+            TagFailure::Forbidden,
+            TagFailure::NotFound,
+            TagFailure::Invalid,
+            TagFailure::Unexpected,
+        ] {
+            let message = tag_load_reason(reason);
+            assert!(!message.contains("lưu"), "{reason:?}: {message}");
+        }
+    }
+
+    #[test]
+    fn api_error_maps_text_and_tag_failures_with_distinct_boundaries() {
+        for (error, expected_tag, expected_text) in [
+            (ApiError::Network, TagFailure::Network, Failure::Network),
+            (
+                ApiError::Unavailable,
+                TagFailure::Unavailable,
+                Failure::Unavailable,
+            ),
+            (
+                ApiError::Unauthenticated,
+                TagFailure::Unauthenticated,
+                Failure::Unauthenticated,
+            ),
+            (
+                ApiError::Forbidden,
+                TagFailure::Forbidden,
+                Failure::Forbidden,
+            ),
+            (ApiError::NotFound, TagFailure::NotFound, Failure::NotFound),
+            (
+                ApiError::Invalid {
+                    field: Some("title".into()),
+                },
+                TagFailure::Invalid,
+                Failure::Invalid,
+            ),
+            (
+                ApiError::ImagesUnusable {
+                    asset_ids: vec!["a".into()],
+                },
+                TagFailure::Unexpected,
+                Failure::ImageUnusable,
+            ),
+            (
+                ApiError::Unexpected { status: 500 },
+                TagFailure::Unexpected,
+                Failure::Unexpected,
+            ),
+        ] {
+            assert_eq!(tag_failure(&error), expected_tag, "{error:?}");
+            assert_eq!(failure(&error), expected_text, "{error:?}");
+        }
+
+        // Tag failure labels and copy stay truthful and never borrow text-only copy.
+        for reason in [
+            TagFailure::Offline,
+            TagFailure::Network,
+            TagFailure::Unavailable,
+            TagFailure::Unauthenticated,
+            TagFailure::Forbidden,
+            TagFailure::NotFound,
+            TagFailure::Invalid,
+            TagFailure::Unexpected,
+        ] {
+            assert_eq!(
+                tag_failure_short_label(reason),
+                failure_short_label(reason.into())
+            );
+            let label = tag_status_label(&TagStatus::Failed(reason)).unwrap();
+            assert_eq!(
+                label,
+                if reason.uncertain() {
+                    "Chưa xác nhận lưu thẻ"
+                } else {
+                    "Thẻ chưa lưu được"
+                },
+                "{reason:?}"
+            );
+            assert!(!tag_failure_reason(reason).contains("Tiêu đề"));
+            assert!(!tag_failure_reason(reason).contains("ảnh"));
+        }
+        assert!(tag_failure_reason(TagFailure::Network).contains("chưa rõ thẻ"));
+        assert!(tag_failure_reason(TagFailure::Unexpected).contains("chưa rõ thẻ"));
     }
 }

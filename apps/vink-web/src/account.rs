@@ -13,15 +13,13 @@ use vink_ui::{
 };
 
 use crate::contract::{
-    DeletionProof, PasswordCredentials, RecoveryProof, Registration, VerifiedEmail,
+    DeletionProof, DeletionStage, PasswordCredentials, RecoveryProof, Registration, VerifiedEmail,
 };
 use crate::session::{AuthError, Millis, SessionOwner, Standing};
 
 #[cfg(feature = "browser")]
 pub(crate) use browser::strip_google_query;
 use flow::{AuthGate, Operation};
-#[cfg(feature = "browser")]
-pub(crate) use forms::DeletionStage;
 use forms::{AuthHeading, EmailSettings, GuestAuth, PenName, SignOut, SignedInSettings};
 
 /// The mounted /me page owns the one-shot navigation intent, never session authority.
@@ -93,7 +91,7 @@ enum Reply {
     RecoveryChallenge(String, Millis),
     RecoveryReceipt(bool),
     DeletionChallenge(String),
-    Deletion(forms::DeletionStage),
+    Deletion(DeletionStage),
 }
 
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
