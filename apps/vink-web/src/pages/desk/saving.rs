@@ -12,7 +12,7 @@ use leptos::prelude::*;
 #[cfg(any(feature = "browser", test))]
 use crate::contract::{ApiError, DocumentDto, SaveDraftTagsRequest, SavedDraftTags};
 use crate::contract::{Draft, SaveDraftRequest};
-#[cfg(any(feature = "browser", test))]
+#[cfg(feature = "browser")]
 use crate::desk_state::Failure;
 use crate::desk_state::{
     DraftSession, DraftTicket, LeaveGuard, LeaveNotice, LeaveStage, SaveStatus, SaveTicket,
@@ -20,10 +20,12 @@ use crate::desk_state::{
 use crate::editor::BodySource;
 #[cfg(feature = "browser")]
 use crate::editor::BodyState;
-#[cfg(any(feature = "browser", test))]
+#[cfg(feature = "browser")]
 use crate::pages::save_status::failure;
 #[cfg(any(feature = "browser", test))]
-use crate::tag_state::{Selection, TagRejection, TagSession};
+use crate::pages::save_status::tag_failure;
+#[cfg(any(feature = "browser", test))]
+use crate::tag_state::{Selection, TagFailure, TagRejection, TagSession};
 use crate::tag_state::{TagStatus, TagTicket};
 use crate::ui::adapters::TagLabels;
 
@@ -528,8 +530,8 @@ impl DraftSaving {
                             crate::ui::adapters::tag_selection(&stored),
                         );
                     }
-                    Ok(_) => Failure::Unexpected,
-                    Err(error) => failure(&error),
+                    Ok(_) => TagFailure::Unexpected,
+                    Err(error) => tag_failure(&error),
                 };
                 tags.read_failed(ticket, reason);
                 false
@@ -561,7 +563,6 @@ impl DraftSaving {
 
     async fn deliver_text(self, send: TextSend, sender: Sender) {
         use crate::desk_state::SaveRejection;
-        use crate::tag_state::uncertain;
         let TextSend {
             ticket,
             reconcile,
@@ -586,7 +587,7 @@ impl DraftSaving {
             return;
         }
         let answer = sender.accept(answer);
-        if !matches!(&answer, Err(error) if uncertain(failure(error))) {
+        if !matches!(&answer, Err(error) if failure(error).uncertain()) {
             self.unconfirmed.set_value(None);
         }
         let save_was_focused = self.save_focused.run(());
@@ -620,7 +621,7 @@ impl DraftSaving {
                 .save_rejected(ticket, SaveRejection::Failed(Failure::Invalid)),
             Err(error) => {
                 let reason = failure(&error);
-                if put_started && uncertain(reason) {
+                if put_started && reason.uncertain() {
                     self.unconfirmed.set_value(Some(document));
                 }
                 s.pictures.refused(&refused);
@@ -956,7 +957,7 @@ fn settle_tags(
                 Selection::new(saved.form, saved.themes),
             );
         }
-        Ok(_) => TagRejection::Failed(Failure::Unexpected),
+        Ok(_) => TagRejection::Failed(TagFailure::Unexpected),
         Err(ApiError::TagConflict {
             current_version,
             stored,
@@ -965,7 +966,7 @@ fn settle_tags(
             stored: Selection::new(stored.form, stored.themes),
         },
         Err(ApiError::TagRefused(refusal)) => TagRejection::Refused(refusal),
-        Err(error) => TagRejection::Failed(failure(&error)),
+        Err(error) => TagRejection::Failed(tag_failure(&error)),
     };
     tags.save_rejected(ticket, rejection);
 }
@@ -1072,7 +1073,7 @@ mod tests {
             tags.status()
         };
         assert_eq!(settle(Ok(saved.clone())), TagStatus::Saved { version: 2 });
-        let uncertain = TagStatus::Failed(Failure::Unexpected);
+        let uncertain = TagStatus::Failed(TagFailure::Unexpected);
         for wrong in [
             SavedDraftTags {
                 work_id: "other".into(),
@@ -1095,7 +1096,30 @@ mod tests {
         }
         assert_eq!(
             settle(Err(ApiError::Network)),
-            TagStatus::Failed(Failure::Network)
+            TagStatus::Failed(TagFailure::Network)
+        );
+        assert_eq!(
+            settle(Err(ApiError::Unauthenticated)),
+            TagStatus::Failed(TagFailure::Unauthenticated)
+        );
+        assert_eq!(
+            settle(Err(ApiError::ImagesUnusable {
+                asset_ids: vec!["a".into()],
+            })),
+            TagStatus::Failed(TagFailure::Unexpected)
+        );
+        assert_eq!(
+            settle(Err(ApiError::TagConflict {
+                current_version: 2,
+                stored: crate::contract::StoredTags {
+                    form: Some("tan-van".into()),
+                    themes: vec![],
+                },
+            })),
+            TagStatus::Conflict {
+                server_version: 2,
+                stored: Selection::new(Some("tan-van".into()), Vec::new()),
+            }
         );
     }
 

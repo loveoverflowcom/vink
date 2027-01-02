@@ -9,7 +9,33 @@
 //! earlier write at the next version. Other conflicts require an explicit choice from the author.
 
 use crate::contract::{TagRefusal, TagRefusalCode};
-use crate::desk_state::Failure;
+
+/// Failure classes of draft-tag reads and writes (free of text-only title/image refusals).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TagFailure {
+    Offline,
+    Network,
+    Unavailable,
+    Unauthenticated,
+    Forbidden,
+    NotFound,
+    Invalid,
+    Unexpected,
+}
+
+impl TagFailure {
+    pub fn retryable(self) -> bool {
+        matches!(self, Self::Offline | Self::Network | Self::Unavailable)
+    }
+
+    /// A missing or ambiguous answer: the save may have committed.
+    pub fn uncertain(self) -> bool {
+        matches!(
+            self,
+            Self::Offline | Self::Network | Self::Unavailable | Self::Unexpected
+        )
+    }
+}
 
 /// At most three distinct themes per work (`too_many_themes` otherwise).
 pub const MAX_THEMES: usize = 3;
@@ -61,7 +87,7 @@ pub enum TagRejection {
         stored: Selection,
     },
     Refused(TagRefusal),
-    Failed(Failure),
+    Failed(TagFailure),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,7 +103,7 @@ pub enum TagStatus {
         stored: Selection,
     },
     Refused(TagRefusal),
-    Failed(Failure),
+    Failed(TagFailure),
 }
 
 impl TagStatus {
@@ -92,14 +118,6 @@ impl TagStatus {
             Self::Failed(_) => "failed",
         }
     }
-}
-
-/// A missing or ambiguous answer: the save may have committed.
-pub fn uncertain(failure: Failure) -> bool {
-    matches!(
-        failure,
-        Failure::Offline | Failure::Network | Failure::Unavailable | Failure::Unexpected
-    )
 }
 
 /// Selections remembered while their outcome is unknown; enough for repeated retries.
@@ -117,7 +135,7 @@ pub struct TagSession {
     unconfirmed: Vec<Selection>,
     conflict: Option<(i64, Selection)>,
     refusal: Option<TagRefusal>,
-    failure: Option<Failure>,
+    failure: Option<TagFailure>,
 }
 
 impl TagSession {
@@ -224,7 +242,7 @@ impl TagSession {
 
     /// A failed GET never submitted this ticket. Do not add the author's newer
     /// choice to the set of writes the server might have seen.
-    pub fn read_failed(&mut self, ticket: TagTicket, reason: Failure) {
+    pub fn read_failed(&mut self, ticket: TagTicket, reason: TagFailure) {
         if self.in_flight() == Some(ticket) {
             self.in_flight = None;
             self.failure = Some(reason);
@@ -316,7 +334,7 @@ impl TagSession {
                 }
             }
             TagRejection::Failed(failure) => {
-                if uncertain(failure) {
+                if failure.uncertain() {
                     self.unconfirmed.push(submitted);
                     if self.unconfirmed.len() > UNCERTAIN_KEPT {
                         self.unconfirmed.remove(0);
@@ -364,7 +382,7 @@ impl TagSession {
             TagStatus::Failed(failure)
         } else if !self.unconfirmed.is_empty() {
             // A later refusal does not tell us whether a prior request committed.
-            TagStatus::Failed(Failure::Unexpected)
+            TagStatus::Failed(TagFailure::Unexpected)
         } else if self.current == self.saved {
             TagStatus::Saved {
                 version: self.base_version,
@@ -533,10 +551,10 @@ mod tests {
             let mut tags = TagSession::loaded(2, Selection::default());
             tags.choose_form(Some("sent".into()));
             let sent = tags.begin_save().unwrap();
-            tags.save_rejected(sent, TagRejection::Failed(Failure::Network));
+            tags.save_rejected(sent, TagRejection::Failed(TagFailure::Network));
             tags.choose_form(Some("new".into()));
             let read = tags.begin_save().unwrap();
-            tags.read_failed(read, Failure::Network);
+            tags.read_failed(read, TagFailure::Network);
             let retry = tags.begin_save().unwrap();
             assert!(!tags.reconcile(read, 3, sel(Some("sent"), &[])));
             assert_eq!(tags.in_flight(), Some(retry));
@@ -550,7 +568,7 @@ mod tests {
         let mut tags = TagSession::loaded(2, Selection::default());
         tags.choose_form(Some("sent".into()));
         let sent = tags.begin_save().unwrap();
-        tags.save_rejected(sent, TagRejection::Failed(Failure::Offline));
+        tags.save_rejected(sent, TagRejection::Failed(TagFailure::Offline));
         tags.choose_form(Some("new".into()));
         let retry = tags.begin_save().unwrap();
         assert!(tags.reconcile(retry, 2, Selection::default()));
@@ -558,6 +576,59 @@ mod tests {
         assert_eq!(tags.current(), &sel(Some("new"), &[]));
         assert_eq!(tags.status(), TagStatus::Unsaved);
         assert_eq!(tags.begin_save().unwrap().expected_version, 3);
+    }
+
+    #[test]
+    fn tag_failure_classification_governs_retryable_and_unconfirmed_writes() {
+        let cases = [
+            (TagFailure::Offline, true, true),
+            (TagFailure::Network, true, true),
+            (TagFailure::Unavailable, true, true),
+            (TagFailure::Unexpected, false, true),
+            (TagFailure::Unauthenticated, false, false),
+            (TagFailure::Forbidden, false, false),
+            (TagFailure::NotFound, false, false),
+            (TagFailure::Invalid, false, false),
+        ];
+        for (reason, retryable, uncertain) in cases {
+            assert_eq!(reason.retryable(), retryable, "{reason:?} retryable");
+            assert_eq!(reason.uncertain(), uncertain, "{reason:?} uncertain");
+
+            let mut s = TagSession::loaded(2, Selection::default());
+            s.add_theme("ky-uc").unwrap();
+            let sent = s.begin_save().unwrap();
+            s.save_rejected(sent, TagRejection::Failed(reason));
+            assert_eq!(s.status(), TagStatus::Failed(reason));
+            assert_eq!(s.needs_readback(), uncertain, "{reason:?} needs_readback");
+            assert!(s.has_unsaved());
+
+            // A subsequent 409 carrying the earlier choice only reconciles when uncertain.
+            s.remove_theme("ky-uc");
+            s.add_theme("mua").unwrap();
+            let retry = s.begin_save().unwrap();
+            s.save_rejected(
+                retry,
+                TagRejection::Conflict {
+                    current_version: 3,
+                    stored: sel(None, &["ky-uc"]),
+                },
+            );
+            if uncertain {
+                assert_eq!(s.status(), TagStatus::Unsaved, "{reason:?}");
+                assert_eq!(s.saved(), &sel(None, &["ky-uc"]));
+            } else {
+                assert!(
+                    matches!(
+                        s.status(),
+                        TagStatus::Conflict {
+                            server_version: 3,
+                            ..
+                        }
+                    ),
+                    "{reason:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -612,12 +683,12 @@ mod tests {
         s.choose_form(Some("tho".into()));
         let first = s.begin_save().unwrap();
         assert_eq!(s.begin_save(), None);
-        s.save_rejected(first, TagRejection::Failed(Failure::Unavailable));
-        assert_eq!(s.status(), TagStatus::Failed(Failure::Unavailable));
+        s.save_rejected(first, TagRejection::Failed(TagFailure::Unavailable));
+        assert_eq!(s.status(), TagStatus::Failed(TagFailure::Unavailable));
         let second = s.begin_save().unwrap();
         // A duplicate delivery of the first outcome cannot settle the second request.
         s.save_succeeded(first, 2, sel(Some("tho"), &[]));
-        s.save_rejected(first, TagRejection::Failed(Failure::Network));
+        s.save_rejected(first, TagRejection::Failed(TagFailure::Network));
         assert_eq!(s.status(), TagStatus::Saving);
         s.save_succeeded(second, 2, sel(Some("tho"), &[]));
         assert_eq!(s.status(), TagStatus::Saved { version: 2 });
@@ -629,7 +700,7 @@ mod tests {
         let mut s = TagSession::loaded(3, Selection::default());
         s.add_theme("ky-uc").unwrap();
         let lost = s.begin_save().unwrap();
-        s.save_rejected(lost, TagRejection::Failed(Failure::Network));
+        s.save_rejected(lost, TagRejection::Failed(TagFailure::Network));
         assert!(s.has_unsaved(), "uncertain is not saved");
         let retry = s.begin_save().unwrap();
         assert_eq!(retry.expected_version, 3, "never refreshed silently");
@@ -648,7 +719,7 @@ mod tests {
         let mut s = TagSession::loaded(3, Selection::default());
         s.add_theme("ky-uc").unwrap();
         let lost = s.begin_save().unwrap();
-        s.save_rejected(lost, TagRejection::Failed(Failure::Unexpected));
+        s.save_rejected(lost, TagRejection::Failed(TagFailure::Unexpected));
         s.add_theme("mua").unwrap();
         let retry = s.begin_save().unwrap();
         // The stored tags are this tab's earlier (unconfirmed) choice.
@@ -669,7 +740,7 @@ mod tests {
         let mut s = TagSession::loaded(3, Selection::default());
         s.add_theme("ky-uc").unwrap();
         let first = s.begin_save().unwrap();
-        s.save_rejected(first, TagRejection::Failed(Failure::Network));
+        s.save_rejected(first, TagRejection::Failed(TagFailure::Network));
         s.add_theme("do-thi").unwrap();
         let second = s.begin_save().unwrap();
         s.revert();
@@ -679,7 +750,7 @@ mod tests {
         );
         assert_eq!(s.current(), s.saved());
         assert!(s.has_unsaved());
-        assert_eq!(s.status(), TagStatus::Failed(Failure::Unexpected));
+        assert_eq!(s.status(), TagStatus::Failed(TagFailure::Unexpected));
         let retry = s.begin_save().unwrap();
         assert_eq!(retry.expected_version, 3);
     }
@@ -689,7 +760,7 @@ mod tests {
         let mut s = TagSession::loaded(3, Selection::default());
         s.add_theme("ky-uc").unwrap();
         let lost = s.begin_save().unwrap();
-        s.save_rejected(lost, TagRejection::Failed(Failure::Network));
+        s.save_rejected(lost, TagRejection::Failed(TagFailure::Network));
         s.add_theme("mua").unwrap();
         let retry = s.begin_save().unwrap();
         let stored = sel(None, &["ky-uc"]);
@@ -757,7 +828,7 @@ mod tests {
         let mut s = TagSession::loaded(2, Selection::default());
         s.add_theme("ky-uc").unwrap();
         let ticket = s.begin_save().unwrap();
-        s.save_rejected(ticket, TagRejection::Failed(Failure::Unauthenticated));
+        s.save_rejected(ticket, TagRejection::Failed(TagFailure::Unauthenticated));
         s.remove_theme("ky-uc");
         s.add_theme("mua").unwrap();
         let retry = s.begin_save().unwrap();

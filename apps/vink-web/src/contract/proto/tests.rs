@@ -230,6 +230,61 @@ fn auth_bindings_read_and_write_the_provider_fixtures() {
 }
 
 #[test]
+fn deletion_receipt_decodes_both_codecs_and_rejects_unspecified_or_unknown_stages() {
+    use crate::contract::{DeletionReceipt, DeletionStage};
+
+    for (fixture, json_body, expected) in [
+        (
+            "auth.deletion.receipt.accepted.pb",
+            r#"{"state":"accepted"}"#,
+            DeletionStage::Accepted,
+        ),
+        (
+            "auth.deletion.receipt.deleted.pb",
+            r#"{"state":"deleted"}"#,
+            DeletionStage::Deleted,
+        ),
+    ] {
+        let from_pb: DeletionReceipt = raw::<auth_pb::AccountDeletionReceipt, _>(fixture);
+        let from_json: DeletionReceipt = serde_json::from_str(json_body).unwrap();
+        assert_eq!(from_pb, DeletionReceipt { state: expected }, "{fixture}");
+        assert_eq!(from_json, from_pb, "{fixture}");
+    }
+    assert_ne!(DeletionStage::Accepted, DeletionStage::Deleted);
+
+    // Protobuf: unspecified (0 / empty wire bytes) and unknown enum values fail closed.
+    let empty_pb = auth_pb::AccountDeletionReceipt::decode(&[][..]).unwrap();
+    assert!(DeletionReceipt::try_from(empty_pb).is_err());
+    for raw_stage in [0, 3, 99, -1] {
+        assert!(
+            DeletionReceipt::try_from(auth_pb::AccountDeletionReceipt { state: raw_stage })
+                .is_err(),
+            "raw_stage={raw_stage}"
+        );
+    }
+
+    // JSON: unspecified, wrong casing, wrong type, empty or unknown strings fail closed.
+    for bad in [
+        r#"{"state":"unspecified"}"#,
+        r#"{"state":"pending"}"#,
+        r#"{"state":"done"}"#,
+        r#"{"state":"Accepted"}"#,
+        r#"{"state":"Deleted"}"#,
+        r#"{"state":""}"#,
+        r#"{"state":null}"#,
+        r#"{"state":1}"#,
+        r#"{}"#,
+        r#"null"#,
+        r#""accepted""#,
+    ] {
+        assert!(
+            serde_json::from_str::<DeletionReceipt>(bad).is_err(),
+            "json={bad}"
+        );
+    }
+}
+
+#[test]
 fn profile_and_handle_bindings_read_and_write_the_provider_fixtures() {
     use crate::contract::profile::{
         AvatarReceipt, HandleCommand, HandleIntent, HandleReceipt, OwnHandle, OwnProfile, Policies,

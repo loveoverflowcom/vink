@@ -54,7 +54,7 @@ pub fn WorkInfo(
                     tag_load.try_set(TagLoad::Ready);
                 }
                 Err(error) => {
-                    tag_load.try_set(TagLoad::Failed(super::save_status::failure(&error)));
+                    tag_load.try_set(TagLoad::Failed(super::save_status::tag_failure(&error)));
                 }
             }
         });
@@ -202,7 +202,7 @@ pub fn WorkInfo(
                 TagLoad::Failed(failure) => view! {
                     <section class=RECOVERY_CLASS data-tone="error" data-testid="tags-unavailable" aria-label="Không tải được thẻ">
                         <InlineNotice tone=Tone::Error announce=Announce::Off title="Chưa tải được thẻ của bản nháp."
-                            message=format!("{} Chữ vẫn sửa và lưu được.", failure_reason(failure)) />
+                            message=format!("{} Chữ vẫn sửa và lưu được.", failure_reason(failure.into())) />
                         <div class="vk-notice__actions">
                             <Button variant=ButtonVariant::Text id="tags-reload" leading=IconName::Refresh
                                 on_press=move |_| load_tags()>"Thử lại"</Button>
