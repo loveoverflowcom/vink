@@ -16,6 +16,9 @@ pub mod expressions;
 mod navigation;
 mod notifications;
 mod screens;
+// Mounted only in the browser; native builds keep its rules under test.
+#[cfg_attr(not(feature = "csr"), allow(dead_code))]
+mod sketches;
 mod states;
 mod tags;
 #[cfg(feature = "csr")]
@@ -804,14 +807,17 @@ fn read_effective() -> Vec<(String, String)> {
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {
     console_error_panic_hook::set_once();
-    if web_sys::window()
-        .and_then(|w| w.location().pathname().ok())
-        .as_deref()
-        == Some("/taxonomy-playground/")
-    {
-        leptos::mount::mount_to_body(taxonomy_playground::Playground);
-    } else {
-        leptos::mount::mount_to_body(App);
+    let path = web_sys::window().and_then(|w| w.location().pathname().ok());
+    // `data-specimen` names the page where the host serves it at an address of its own.
+    let specimen = document()
+        .document_element()
+        .and_then(|root| root.get_attribute("data-specimen"));
+    match (path.as_deref(), specimen.as_deref()) {
+        (Some("/taxonomy-playground/"), _) => {
+            leptos::mount::mount_to_body(taxonomy_playground::Playground);
+        }
+        (_, Some("sketches")) => leptos::mount::mount_to_body(sketches::Specimen),
+        _ => leptos::mount::mount_to_body(App),
     }
 }
 

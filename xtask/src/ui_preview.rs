@@ -96,11 +96,10 @@ pub(crate) fn leptos_build(root: &Path) -> Result<(), String> {
         .arg(&pkg)
         .arg(root.join("target/wasm32-unknown-unknown/debug/vink_ui_preview.wasm"));
     process::run(&mut bindgen, "wasm-bindgen → target/ui-preview/leptos/pkg")?;
-    std::fs::copy(
-        root.join(LEPTOS_HOST).join("index.html"),
-        out.join("index.html"),
-    )
-    .map_err(|e| format!("copy {LEPTOS_HOST}/index.html: {e}"))?;
+    for page in ["index.html", "sketches.html"] {
+        std::fs::copy(root.join(LEPTOS_HOST).join(page), out.join(page))
+            .map_err(|e| format!("copy {LEPTOS_HOST}/{page}: {e}"))?;
+    }
     // Remove unbundled legacy CSS files from earlier builds so only `vink-preview.css` is served.
     for stale in ["tokens.css", "vink-ui.css", "patterns.css", "preview.css"] {
         let path = out.join(stale);
