@@ -10,7 +10,7 @@ rồi mời họ viết thử. Yêu cầu có ID nằm ở [trang miền](README
 | Sản phẩm | Chủ sản phẩm đã trả lời các điểm ở phần A của [VDR-SKETCHES@r1](../../decisions/proposals/sketches/VDR-SKETCHES.r1.toml) ngày 01/01/2027. Revision này vẫn `PENDING`, chưa được ký |
 | Kiến trúc | Chưa chọn nơi lưu và cách phục vụ HTML. Các phương án ở #1510 |
 | Triển khai | Chưa có mã |
-| Bằng chứng | Chưa có. Chưa thử nội dung hay giao diện |
+| Bằng chứng | [Sáu nhan đề đề xuất](#thử-nội-dung) đang chờ duyệt. Chưa có kết quả thử đọc hay thử giao diện |
 
 ## Ai làm được gì
 
@@ -45,6 +45,23 @@ Admin duyệt rồi bài mới hiện lại.
 3. **Thử công khai trên Web trong 4 tuần.** Tối đa 6 Nét. Bài đi theo bản phát hành sau khi Admin duyệt. App có
    danh sách rút riêng theo [SKT-07](README.md#skt-07).
 4. **Mở rộng khi đạt ngưỡng.** Lúc này mới làm màn hình soạn cho Moderator và màn hình duyệt cho Admin.
+
+## Thử nội dung
+
+Ở [mốc 1](https://github.com/loveoverflowcom/vink/issues/1515), bản chữ, phiếu nguồn và ghi chú duyệt
+được giữ riêng. Bảng công khai chỉ ghi nhan đề, tổng giờ công và kết luận của từng bài.
+
+| Nhan đề đề xuất | Giờ công | Kết luận |
+| --- | --- | --- |
+| Chiếc ghế đẩu | Chưa có số liệu | Chờ Admin duyệt |
+| Canh còn nóng | Chưa có số liệu | Chờ Admin duyệt |
+| Lúc dây chùng | Chưa có số liệu | Chờ Admin duyệt |
+| Mười ngón tay bằng phấn | Chưa có số liệu | Chờ Admin duyệt |
+| Mua hành ở đầu ngõ | Chưa có số liệu | Chờ Admin duyệt |
+| Hai lần qua ngõ | Chưa có số liệu | Chờ Admin duyệt |
+
+Chưa đủ số liệu để so trung vị với mức đề xuất 3 giờ mỗi bài. Admin chưa chọn hai bài cho mốc 2
+và chưa kết luận đi tiếp, sửa cách làm hay dừng.
 
 ## Còn mở
 
