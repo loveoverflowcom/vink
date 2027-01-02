@@ -1764,6 +1764,30 @@ async function searchRefresh(page, { args, check }) {
   check(await page.eval(`document.activeElement.id === 'public-query' && document.activeElement.value === 'gõ tiếp'
     && new URL(location.href).searchParams.get('q') === 'mua'`), '#1250 new data leaves the unsent draft and focus in place');
   await page.eval("delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme");
+  // #1495 AC-03/04: same-scope out-of-order responses — A is held while B completes, then A arrives late.
+  const outOfOrderA = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'kiem');
+  let expectedBIds;
+  try {
+    await submit('kiem');
+    check(await outOfOrderA.held() === 200, '#1495 older same-scope keyword A reached App');
+    await submit('ben hiem sau trang dau');
+    await page.waitFor(`new URL(location.href).searchParams.get('q') === 'ben hiem sau trang dau'
+      && document.querySelectorAll('.vk-public-row').length === 1
+      && !document.querySelector('#search-results [inert]')`, '#1495 newer same-scope keyword B completes while A is held');
+    expectedBIds = await page.eval("[...document.querySelectorAll('.vk-public-row')].map(row => row.dataset.workId)");
+  } finally {
+    await outOfOrderA.finish(false, true);
+  }
+  const afterLateA = await page.eval(`({
+    q: new URL(location.href).searchParams.get('q'),
+    scope: new URL(location.href).searchParams.get('search'),
+    ids: [...document.querySelectorAll('.vk-public-row')].map(row => row.dataset.workId),
+    inert: !!document.querySelector('#search-results [inert]'),
+    busy: document.querySelector('#search-results')?.getAttribute('aria-busy'),
+  })`);
+  check(afterLateA.q === 'ben hiem sau trang dau' && afterLateA.scope === 'works'
+    && JSON.stringify(afterLateA.ids) === JSON.stringify(expectedBIds) && !afterLateA.inert && afterLateA.busy === 'false',
+    '#1495 late same-scope A cannot overwrite B rows, order or URL ' + JSON.stringify({ expectedBIds, afterLateA }));
   const failed = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'mưa');
   await submit('mưa');
   check(await failed.held() === 200, '#1250 Works error fixture starts from a real answer');

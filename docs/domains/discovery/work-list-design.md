@@ -120,7 +120,7 @@ Nét ngăn hàng chỉ đạt 1,31 (sáng) và 2,05 (tối). Nét là trang trí
 
 ## Mã và kiểm thử
 
-- [WorkCardRow](../../../apps/vink-web/src/pages/discovery.rs) giữ nhan đề trước trong DOM và đặt tác giả trước số liệu.
+- [WorkCardRow](../../../apps/vink-web/src/pages/discovery/work_row.rs) giữ nhan đề trước trong DOM và đặt tác giả trước số liệu.
   [CSS Khám phá](../../../apps/vink-web/style/vink.css) giới hạn các luật hàng phẳng trong `.vk-discovery` vì Đã lưu cũng dùng `.vk-public-row`.
   [Hồ sơ](../../../apps/vink-web/src/pages/handle.rs) dùng cùng biến thể `WorkStatsVariant::Quiet`.
 - [LoadingView](../../../packages/ui-system/leptos/src/loading.rs) dùng `SkeletonShape::WorkRow` cho hai danh sách Khám phá.

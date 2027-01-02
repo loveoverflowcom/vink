@@ -35,6 +35,21 @@ pub(crate) fn PendingRead(
     }
 }
 
+/// Render `text` with Vietnamese-aware folded query highlights without rewriting authored text.
+pub(crate) fn highlighted_text(text: &str, query: &str) -> AnyView {
+    crate::search::highlight_spans(text, query)
+        .into_iter()
+        .map(|(part, matched)| {
+            if matched {
+                view! { <mark class="vk-search-mark">{part}</mark> }.into_any()
+            } else {
+                part.into_any()
+            }
+        })
+        .collect_view()
+        .into_any()
+}
+
 /// Overlays the retained list; rows and their focus stay in normal flow.
 #[component]
 pub(crate) fn RefreshProgress(active: Signal<bool>) -> impl IntoView {

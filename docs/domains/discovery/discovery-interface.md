@@ -86,7 +86,9 @@ dòng trạng thái chỉ đếm tác phẩm trên trang.
 ## Owner và kiểm chứng
 
 - [URL/query](../../../apps/vink-web/src/discovery.rs): serialization once, safe local return, reset cursor.
-- [Page glue](../../../apps/vink-web/src/pages/discovery.rs): GET một thẻ, states, picker/focus.
+- [Page glue](../../../apps/vink-web/src/pages/discovery.rs),
+  [bộ lọc thẻ](../../../apps/vink-web/src/pages/discovery/filters.rs),
+  [kết quả & phân trang](../../../apps/vink-web/src/pages/discovery/results.rs): GET một thẻ, states, picker/focus.
 - [SSR adapter](../../../services/vink-app/src/http/ssr.rs): public use cases trong tiến trình.
 - [Cache](../../../apps/vink-web/src/public_reads.rs), [store](../../../apps/vink-web/src/freshness.rs):
   scoped snapshots và authority-removal fence.
@@ -137,7 +139,7 @@ Trong Tất cả, `WorkResults` sở hữu Suspense của public list. Trong Đa
 
 | Vùng và caller Product Web | Loại pending | Áp dụng |
 | --- | --- | --- |
-| Tất cả, trang thẻ · `pages/discovery.rs` | Initial, retained refresh, catalog trong sheet | FIX · PendingRead + RefreshProgress. Catalog đóng giữ thông báo phi thị giác. Phân trang công khai qua GET. |
+| Tất cả, trang thẻ · `pages/discovery/{results,filters}.rs` | Initial, retained refresh, catalog trong sheet | FIX · PendingRead + RefreshProgress. Catalog đóng giữ thông báo phi thị giác. Phân trang công khai qua GET. |
 | Đang theo dõi · `discovery/feed{,/browser}.rs` | Kiểm phiên, initial, refresh, append | FIX · PendingRead cho hai read độc lập, EdgeProgress khi refresh. ALREADY_CORRECT · nút tải thêm dùng ActionState, ReadOwner kiểm ticket và PageChain kiểm cursor. |
 | Tác giả · `pages/author_discovery.rs` | Tìm, đề xuất, tải thêm | FIX · PendingRead theo vùng. Liên kết GET tải thêm giữ đích SSR, owner chặn request trùng. Danh sách phẳng theo #622. |
 | Hồ sơ, quan hệ · `pages/handle.rs`, `profile{,/browser}.rs`, `follow.rs` | Đọc công khai, đọc hồ sơ của mình, danh sách quan hệ | FIX · chỉ báo tại fallback, số đếm quan hệ, lần đọc trạng thái Follow và địa chỉ tác giả. ALREADY_CORRECT · action Follow và retry giữ trạng thái do caller cấp. |

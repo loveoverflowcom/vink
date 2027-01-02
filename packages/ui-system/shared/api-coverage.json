@@ -1275,8 +1275,28 @@
       },
       {
         "owner": "apps/vink-web/src/pages/discovery.rs",
-        "reason": "Lưới kết quả và trạng thái tìm kiếm theo breakpoint.",
-        "families": "#community-stream #discovery-search-dock #open-public-search #public-collection #public-results #ranking-growth-help-dialog #tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-mode-row .vk-discovery-option .vk-discovery-query-miss .vk-discovery-search-navigation .vk-discovery-sheet-footer .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__heading .vk-explore__top .vk-public-list .vk-public-pagination .vk-public-row__byline .vk-public-row__card .vk-public-row__foot .vk-public-row__link .vk-public-row__main .vk-public-scope .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-reader-tag .vk-search-group-heading .vk-search-more .vk-search-scopes .vk-tag-dock .vk-tag-launcher .vk-tag-loading-card .vk-tag-recovery"
+        "reason": "Khung Khám phá, dock tìm kiếm, thanh chế độ và ngữ cảnh xếp hạng theo breakpoint.",
+        "families": "#community-stream #discovery-search-dock #open-public-search #ranking-growth-help-dialog .vk-discovery .vk-discovery--following .vk-discovery--tag .vk-discovery-mode-row .vk-discovery-option .vk-discovery-search-navigation .vk-discovery-toolbar .vk-discovery-tools .vk-explore .vk-explore-modes .vk-explore__top .vk-public-search .vk-ranking-context .vk-ranking-context__all .vk-ranking-context__summary .vk-ranking-controls .vk-search-scopes"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery/filters.rs",
+        "reason": "Tờ chọn thẻ, nhánh chủ đề và dải thẻ đang lọc của Khám phá.",
+        "families": "#tag-picker .vk-applied-filter .vk-applied-filters__clear .vk-applied-tag .vk-applied-tag__context .vk-applied-tag__label .vk-applied-tag__note .vk-applied-tag__placeholder .vk-discovery-branch .vk-discovery-branch__clear .vk-discovery-branch__head .vk-discovery-branch__label .vk-discovery-catalog-error .vk-discovery-clear .vk-discovery-filter-form .vk-discovery-legacy .vk-discovery-limit .vk-discovery-sheet-footer .vk-tag-dock .vk-tag-launcher"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery/results.rs",
+        "reason": "Vùng kết quả công khai, phân trang, tiêu đề nhóm tìm kiếm và phục hồi lỗi.",
+        "families": "#public-collection #public-results .vk-discovery-query-miss .vk-explore__heading .vk-public-pagination .vk-public-scope .vk-search-group-heading .vk-search-more .vk-tag-loading-card .vk-tag-recovery"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/discovery/work_row.rs",
+        "reason": "Danh sách và hàng tác phẩm dùng chung giữa kết quả công khai và Đang theo dõi.",
+        "families": ".vk-public-list .vk-public-row .vk-public-row__byline .vk-public-row__card .vk-public-row__foot .vk-public-row__link .vk-public-row__main"
+      },
+      {
+        "owner": "apps/vink-web/src/pages/public_tags.rs",
+        "reason": "Nhóm liên kết thẻ ở chân trang đọc và bản gửi duyệt.",
+        "families": ".vk-reader-tag"
       },
       {
         "owner": "apps/vink-web/src/pages/discovery/feed.rs",
@@ -1331,7 +1351,7 @@
       {
         "owner": "apps/vink-web/src/pages/mod.rs",
         "reason": "Điều chỉnh bố cục và trạng thái con riêng của màn hình theo container.",
-        "families": "#reader-return .vk-public-row .vk-read-bar .vk-reader-endorsement .vk-reader-page .vk-reader__header"
+        "families": "#reader-return .vk-read-bar .vk-reader-endorsement .vk-reader-page .vk-reader__header"
       },
       {
         "owner": "apps/vink-web/src/pages/profile/browser/handle.rs",

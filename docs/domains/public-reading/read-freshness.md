@@ -103,7 +103,7 @@ Hydrate            Resource lấy dữ liệu hydration ─┐
             → HTTP cache trình duyệt gửi If-None-Match (ETag READ-01) → 304 được merge thành 200
 ```
 
-View (`PublicResults` trong `pages/discovery.rs`, `ReaderLoaded` trong `pages/mod.rs`) render `Live { data,
+View (`PublicResults` trong `pages/discovery/results.rs`, `ReaderLoaded` trong `pages/mod.rs`) render `Live { data,
 cached_unverified, refreshing, failed, removed, rejected, key }` và gửi ý định “Thử lại” / “Xem bản mới” / “Thử từ trang đầu” / “Bỏ toàn bộ bộ lọc”.
 
 ## Quyết định chọn owner và thư viện (mốc pilot ban đầu)

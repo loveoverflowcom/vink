@@ -448,8 +448,7 @@ fn search_author_identity(author: PublicAuthorRef, id: String, q: &str) -> AnyVi
             .as_ref()
             .is_some_and(|profile| profile.handle.eq_ignore_ascii_case(requested))
     });
-    let name_view =
-        (!handle_query).then(|| super::discovery::highlighted_text(&author.pen_name, q));
+    let name_view = (!handle_query).then(|| crate::ui::highlighted_text(&author.pen_name, q));
     let is_bot = author.is_bot();
     let author = Author {
         image: author.avatar_image(false),

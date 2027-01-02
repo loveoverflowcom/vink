@@ -18,6 +18,7 @@ pub(crate) mod me;
 mod metadata;
 pub(crate) mod moderation;
 pub(crate) mod profile;
+mod public_tags;
 pub(crate) mod publication;
 mod reader_images;
 mod reader_outline;
@@ -487,7 +488,7 @@ fn PublicationContent(
             // #711: the work ends in one footer that owns its tags and Thấm/Lưu, so the
             // header leads straight into the text and Nhận xét starts as a separate surface.
             <footer class=READER_FOOTER_CLASS>
-                <discovery::PublicTags tags=publication.tags child_tags=publication.child_tags />
+                <public_tags::PublicTags tags=publication.tags child_tags=publication.child_tags />
                 // SSR resolves the summary before HTML. On a client read, the fallback
                 // reserves the pair and the inline affordance inside the same footer group.
                 <div data-nosnippet="" id="work-endorsement" tabindex="-1" class="vk-reader-endorsement min-w-0">
@@ -728,9 +729,7 @@ pub(super) fn focus_recovery(id: impl Into<String>) {
 }
 
 #[cfg(feature = "browser")]
-use crate::profile_return::{
-    clear_profile_return, has_profile_return, profile_return_href, profile_return_work,
-};
+use crate::profile_return::{clear_profile_return, has_profile_return};
 
 #[cfg(feature = "browser")]
 fn is_primary_link_click(event: &web_sys::MouseEvent) -> bool {
@@ -740,189 +739,6 @@ fn is_primary_link_click(event: &web_sys::MouseEvent) -> bool {
         && !event.ctrl_key()
         && !event.alt_key()
         && !event.shift_key()
-}
-
-/// Mark only the current history entry. A new tab/modifier click must not move it.
-#[cfg(feature = "browser")]
-fn remember_public_position(
-    event: &web_sys::MouseEvent,
-    context: &crate::discovery::ExploreContext,
-    work_id: &str,
-    navigate: &impl Fn(&str, leptos_router::NavigateOptions),
-) -> bool {
-    if !is_primary_link_click(event) {
-        return false;
-    }
-    if let Ok(history) = window().history() {
-        clear_profile_return();
-        // Use the router's replace so its path stack also learns the row fragment. A raw
-        // replaceState leaves the prior path in Leptos: Back doesn't pop Reader, so opening
-        // that same Reader again may render its tree without pushing its URL.
-        navigate(
-            &context.href(Some(work_id)),
-            leptos_router::NavigateOptions {
-                replace: true,
-                scroll: false,
-                state: leptos_router::location::State::new(history.state().ok()),
-                ..Default::default()
-            },
-        );
-        true
-    } else {
-        false
-    }
-}
-
-#[cfg(feature = "browser")]
-#[derive(Clone, PartialEq, Eq)]
-enum ExploreRestore {
-    Public,
-    Feed {
-        ticket: crate::read_lifecycle::ReadTicket<String>,
-        anchor: Option<String>,
-    },
-}
-
-/// Restore a row fragment once for the settled route, not on background list refresh.
-#[cfg(feature = "browser")]
-fn restore_public_position(stream: NodeRef<leptos::html::Section>, settled: Memo<bool>) {
-    let ready = Signal::derive(move || settled.get().then_some(ExploreRestore::Public));
-    restore_explore_position(stream, ready, None);
-}
-
-#[cfg(feature = "browser")]
-fn restore_explore_position(
-    stream: NodeRef<leptos::html::Section>,
-    ready: Signal<Option<ExploreRestore>>,
-    private: Option<(&'static str, RwSignal<bool>)>,
-) {
-    use leptos_router::hooks::use_location;
-    use wasm_bindgen::JsCast;
-
-    let location = use_location();
-    Effect::new(move |_| {
-        let path = location.pathname.get();
-        let query = location.search.get();
-        let hash = location.hash.get();
-        let fallback_heading = private.map(|(heading, _)| heading);
-        let author_work = private.and_then(|_| profile_return_work());
-        let author_href = author_work.as_ref().and_then(|_| profile_return_href());
-        let id = hash.trim_start_matches('#');
-        if author_work.is_none() && id != "community-stream" && !id.starts_with("work-") {
-            return;
-        }
-        let row_id = author_work
-            .as_ref()
-            .map_or_else(|| id.to_owned(), |work| format!("work-{work}"));
-        let Some(permit) = ready.get() else {
-            return;
-        };
-        let Some(stream) = stream.get() else {
-            return;
-        };
-        let align = move || {
-            let address = window().location();
-            // Own the exact mounted result region and URL. Same row IDs can occur in
-            // several queries, even when a stale callback sees the same path and hash.
-            // A later author click can intentionally leave that row fragment in place.
-            if !stream.is_connected()
-                || ready.try_get_untracked().flatten().as_ref() != Some(&permit)
-                || if fallback_heading.is_some() {
-                    author_work != profile_return_work()
-                } else {
-                    has_profile_return()
-                }
-                || address.pathname().ok().as_deref() != Some(path.as_str())
-                || address
-                    .search()
-                    .ok()
-                    .as_deref()
-                    .map(|s| s.trim_start_matches('?'))
-                    != Some(query.as_str())
-                || address.hash().ok().as_deref() != Some(hash.as_str())
-            {
-                return;
-            }
-            let allow_anchor = match permit {
-                ExploreRestore::Public => true,
-                ExploreRestore::Feed { ref anchor, .. } => anchor
-                    .as_ref()
-                    .is_some_and(|work| row_id.strip_prefix("work-") == Some(work.as_str())),
-            };
-            let row = allow_anchor
-                .then(|| document().get_element_by_id(&row_id))
-                .flatten()
-                .filter(|row| {
-                    row.class_list().contains("vk-public-row") && stream.contains(Some(row))
-                });
-            let anchor = row.as_ref().and_then(|row| {
-                let selector = if author_work.is_some() {
-                    "a[data-profile-return]"
-                } else {
-                    ".vk-public-row__link"
-                };
-                row.query_selector(selector)
-                    .ok()
-                    .flatten()
-                    .filter(|link| {
-                        author_work.is_none() || link.get_attribute("href") == author_href
-                    })
-                    .and_then(|link| link.dyn_into::<web_sys::HtmlElement>().ok())
-            });
-            let fallback = match fallback_heading {
-                Some(id) => stream
-                    .query_selector("[data-explore-restore-heading]")
-                    .ok()
-                    .flatten()
-                    .or_else(|| document().get_element_by_id(id))
-                    .filter(|heading| stream.contains(Some(heading)))
-                    .and_then(|heading| heading.dyn_into::<web_sys::HtmlElement>().ok()),
-                None => Some(stream.clone().unchecked_into()),
-            };
-            let Some(target) = anchor.as_ref().or(fallback.as_ref()) else {
-                return;
-            };
-            if let Some((_, completed)) = private {
-                completed.set(true);
-            }
-            // The result may arrive after the reader has already focused search or another
-            // control. Leave both their focus and viewport alone in that case.
-            if document().active_element().is_some_and(|active| {
-                active.tag_name() != "BODY"
-                    && active.id() != "community-stream"
-                    && !fallback_heading
-                        .is_some_and(|id| active.id() == id || active.id() == "noi-dung")
-                    && !row.as_ref().is_some_and(|row| row == &active)
-                    && !target.is_same_node(Some(&active))
-            }) {
-                return;
-            }
-            if author_work.is_none()
-                && let (Some(row), Some(_)) = (row, anchor.as_ref())
-            {
-                row.scroll_into_view();
-            } else {
-                target.scroll_into_view();
-            }
-            let options = web_sys::FocusOptions::new();
-            options.set_prevent_scroll(true);
-            let _ = target.focus_with_options(&options);
-        };
-
-        // A newly mounted result can still use the previous viewport's row sizes in its
-        // first rendering opportunity. Align once after that layout has been painted.
-        let pending = StoredValue::new(None);
-        if let Ok(first) = request_animation_frame_with_handle(move || {
-            pending.set_value(request_animation_frame_with_handle(align).ok());
-        }) {
-            pending.set_value(Some(first));
-            on_cleanup(move || {
-                if let Some(Some(frame)) = pending.try_get_value() {
-                    frame.cancel();
-                }
-            });
-        }
-    });
 }
 
 #[component]

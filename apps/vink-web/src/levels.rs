@@ -1,6 +1,9 @@
-//! Owner-local check of top-level and public-read module levels in Product Web (#1493, #1494).
+//! Owner-local check of top-level, public-read and discovery module levels in Product Web (#1493, #1494, #1495).
 //!
 //! - `contract` owns wire DTOs and `wire` codecs with zero edges into other Product Web modules.
+//! - `public_list` and `search` are pure leaf modules with zero edges into other Product Web modules.
+//! - `discovery` (including `discovery/branch`) owns URL/query identity, `FollowingAccess`, and
+//!   Taxonomy V2 branch selection without Leptos, DOM, HTTP, `api`, `public_reads`, `ui` or `pages`.
 //! - `freshness` owns policy, state machine and `LoadError` above `read_cache`/`read_lifecycle`.
 //! - `public_snapshot` owns `PublicKey`, `Snapshot` and RAM budget accounting without Leptos/I/O.
 //! - `public_transport` owns conditional HTTP fetching and wire refusal classification below
@@ -9,7 +12,7 @@
 //!   `contract` and `discovery`.
 //! - `server` (SSR) sits below `api` and `public_reads` with no reverse edge to either.
 //! - `public_reads` owns Khám phá/Reader resources and browser tab coordination without touching
-//!   `api`; `api` never reaches `public_reads`, `public_persistence` or `public_snapshot`.
+//!   `api`, `ui` or `pages`; `api` never reaches `public_reads`, `public_persistence` or `public_snapshot`.
 //! - `tag_state` owns draft-tag state and `TagFailure` without depending on `desk_state`;
 //!   `desk_state` composes `tag_state` in `DraftSession` and maps `TagFailure` into `Failure`.
 //!
@@ -23,23 +26,32 @@ use std::path::Path;
 /// Exact top-level modules each guarded owner may name. Update this table only with an explicit
 /// design decision.
 const GUARDED: &[(&str, &[&str])] = &[
-    // Level 0: pure wire contracts, snapshot retention cache, and read lifecycle primitives.
+    // Level 0: pure wire contracts, anchor/search leaves, snapshot retention cache, and read lifecycle primitives.
     ("contract", &[]),
+    ("public_list", &[]),
     ("read_cache", &[]),
     ("read_lifecycle", &[]),
-    // Level 1: pure freshness policy, state machine, and LoadError.
+    ("search", &[]),
+    // Level 1: pure freshness policy/state machine, canonical routes, and session standing.
     ("freshness", &["read_cache", "read_lifecycle"]),
-    // Level 2: pure public-read model, HTTP transport, tab wake events, and SSR port.
+    ("routes", &["author_works"]),
+    ("session", &["contract"]),
+    // Level 2: pure Khám phá query/mode/branch identity (zero UI, DOM, HTTP, api or public_reads).
+    (
+        "discovery",
+        &["contract", "public_list", "routes", "session"],
+    ),
+    // Level 3: pure public-read model, HTTP transport, tab wake events, and SSR port.
     ("public_snapshot", &["contract", "discovery", "read_cache"]),
     ("public_transport", &["contract", "freshness"]),
     ("read_events", &["freshness", "read_lifecycle"]),
     ("server", &["contract", "discovery", "freshness"]),
-    // Level 3: optional durable persistence (only depends on model + contract + discovery).
+    // Level 4: optional durable persistence (only depends on model + contract + discovery).
     (
         "public_persistence",
         &["contract", "discovery", "public_snapshot"],
     ),
-    // Level 4: public-read resources and browser tab owner (never names `api`).
+    // Level 5: public-read resources and browser tab owner (never names `api`, `ui` or `pages`).
     (
         "public_reads",
         &[
@@ -170,22 +182,12 @@ fn scan(stream: TokenStream, dir: &Path, owner: &str, depth: usize, graph: &mut 
         }
         // Scan actual identifiers in every production item (including nested modules
         // and items following test-only helpers). Comments and literals stay opaque.
-        if matches!(
-            owner,
-            "public_snapshot"
-                | "freshness"
-                | "read_cache"
-                | "read_lifecycle"
-                | "public_reads::coordinator"
-                | "public_reads::driver"
-        ) && let TokenTree::Ident(id) = token
-        {
+        if let TokenTree::Ident(id) = token {
             let name = id.to_string();
             let name = name.trim_start_matches("r#");
-            if matches!(
+            let forbidden_pure_crate = matches!(
                 name,
-                "browser"
-                    | "leptos"
+                "leptos"
                     | "leptos_router"
                     | "leptos_meta"
                     | "leptos_axum"
@@ -194,7 +196,21 @@ fn scan(stream: TokenStream, dir: &Path, owner: &str, depth: usize, graph: &mut 
                     | "gloo_net"
                     | "wasm_bindgen"
                     | "wasm_bindgen_futures"
-            ) {
+            );
+            let strict_no_browser = matches!(
+                owner,
+                "public_list"
+                    | "search"
+                    | "public_snapshot"
+                    | "freshness"
+                    | "read_cache"
+                    | "read_lifecycle"
+                    | "public_reads::coordinator"
+                    | "public_reads::driver"
+            );
+            if (strict_no_browser && (name == "browser" || forbidden_pure_crate))
+                || (owner == "discovery" && forbidden_pure_crate)
+            {
                 graph.get_mut(owner).unwrap().insert(name.to_owned());
             }
         }
@@ -353,6 +369,22 @@ fn contract_and_state_modules_stay_below_their_callers() {
     assert!(!reaches(&graph, "public_transport", "public_reads"));
     assert!(graph["public_reads"].contains("server"));
     assert!(!reaches(&graph, "server", "public_reads"));
+
+    // Discovery boundaries (#1495): query/branch identity, search highlighting, transport and
+    // public_reads stay strictly below UI and pages.
+    assert!(graph["pages"].contains("discovery"));
+    assert!(graph["ui"].contains("search"));
+    assert!(!reaches(&graph, "discovery", "pages"));
+    assert!(!reaches(&graph, "discovery", "ui"));
+    assert!(!reaches(&graph, "discovery", "api"));
+    assert!(!reaches(&graph, "discovery", "public_reads"));
+    assert!(!reaches(&graph, "discovery", "public_transport"));
+    assert!(!reaches(&graph, "public_reads", "pages"));
+    assert!(!reaches(&graph, "public_reads", "ui"));
+    assert!(!reaches(&graph, "public_transport", "pages"));
+    assert!(!reaches(&graph, "public_transport", "ui"));
+    assert!(!reaches(&graph, "search", "ui"));
+    assert!(!reaches(&graph, "search", "pages"));
 }
 
 /// Submodules inside `public_reads/` keep strict internal layers: pure coordinator below driver,
@@ -417,6 +449,11 @@ fn a_returning_edge_closes_a_cycle() {
         // Indirect injection through `public_snapshot` closes `public_persistence <-> public_reads` too.
         ("public_snapshot", "public_reads", "public_snapshot"),
         ("public_transport", "public_reads", "public_transport"),
+        // Returning edges around #1495 discovery query/search boundaries.
+        ("discovery", "public_reads", "discovery"),
+        ("discovery", "pages", "discovery"),
+        ("public_list", "discovery", "public_list"),
+        ("search", "ui", "search"),
     ] {
         let mut graph = base.clone();
         assert!(!reaches(&graph, from, to), "base graph has {from} -> {to}");
@@ -565,6 +602,31 @@ fn the_check_sees_the_edges_it_forbids() {
             "contract/proto/auth.rs",
             "use crate::api::wire::WireDecode;",
             "api",
+        ),
+        (
+            "discovery.rs",
+            "use crate::public_reads::works_resource;",
+            "public_reads",
+        ),
+        (
+            "discovery/branch.rs",
+            "use crate::api::tag_sheet_resource;",
+            "api",
+        ),
+        (
+            "discovery.rs",
+            "fn render() { let _ = leptos::prelude::view; }",
+            "leptos",
+        ),
+        (
+            "public_reads/browser.rs",
+            "use crate::pages::discovery::ExplorePage;",
+            "pages",
+        ),
+        (
+            "public_transport.rs",
+            "use crate::ui::highlighted_text;",
+            "ui",
         ),
     ] {
         assert!(
