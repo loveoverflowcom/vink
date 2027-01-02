@@ -1,7 +1,7 @@
 //! Fail-closed Protobuf mappings of the Moderator work cases (#1298).
 use super::moderation_pb;
-use crate::api::wire::{WireDecode, WireEncode};
 use crate::contract::DraftImage;
+use crate::contract::wire::{WireDecode, WireEncode};
 use crate::contract::work_cases::{
     AddWorkCaseNote, ConcludeWorkCase, WorkCase, WorkCaseDetail, WorkCaseNote, WorkCaseOutcome,
     WorkCasePage, WorkCaseStatus, WorkCaseVerdict, WorkCaseVersion,

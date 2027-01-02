@@ -132,7 +132,7 @@ fn ReaderScope(id: String) -> impl IntoView {
     let work_id = Memo::new(move |_| id.clone());
     let context = discovery::reader_context();
     let return_href = Memo::new(move |_| context.get().href(Some(&work_id.get())));
-    let reader = api::reader_resource(work_id);
+    let reader = public_reads::reader_resource(work_id);
     let status = ResponseStatus::capture();
     view! {
         <Suspense fallback=|| view! {

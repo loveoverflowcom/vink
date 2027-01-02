@@ -111,4 +111,4 @@ cookie và hợp đồng ghi. Đọc lại phiên cho Auth. Với Publication, g
 - [ADR hợp đồng API Protobuf](../architecture/protobuf-api-contracts.md)
 - [Thiết kế và kiểm chứng API Vink](api-engineering.md)
 - [Danh mục thao tác Protobuf](../api/protobuf-inventory.md)
-- Mẫu thí điểm hoàn chỉnh: [follow.proto](../../services/vink-app/contracts/http/v1/proto/vink/product/follow/v1/follow.proto), `services/vink-app/src/http/follow.rs`, `apps/vink-web/src/api/wire.rs`
+- Mẫu thí điểm hoàn chỉnh: [follow.proto](../../services/vink-app/contracts/http/v1/proto/vink/product/follow/v1/follow.proto), `services/vink-app/src/http/follow.rs`, `apps/vink-web/src/contract/wire.rs`

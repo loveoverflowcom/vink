@@ -541,14 +541,14 @@ fn snapshot_command(snapshot: String) -> Option<SnapshotCommand> {
     })
 }
 
-pub(super) async fn get<T: crate::api::wire::WireDecode>(
+pub(super) async fn get<T: crate::contract::wire::WireDecode>(
     suffix: &str,
     scope: &str,
 ) -> Result<T, ApiError> {
     api::notification_request::<(), T>(&format!("{INBOX}/{suffix}"), scope, None).await
 }
 
-async fn post<B: crate::api::wire::WireEncode, T: crate::api::wire::WireDecode>(
+async fn post<B: crate::contract::wire::WireEncode, T: crate::contract::wire::WireDecode>(
     suffix: &str,
     scope: &str,
     command: &B,

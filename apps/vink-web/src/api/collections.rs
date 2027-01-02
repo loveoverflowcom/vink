@@ -164,8 +164,8 @@ pub(crate) use owner::*;
 #[cfg(feature = "browser")]
 mod owner {
     use super::page_path;
-    use crate::api::wire::{TypedCall, WireDecode, WireEncode};
     use crate::contract::proto::operations::{self, OperationMeta};
+    use crate::contract::wire::{TypedCall, WireDecode, WireEncode};
     use crate::contract::{ApiError, author_works::AuthorWorkList, collections::*};
     use crate::discovery::encode;
 

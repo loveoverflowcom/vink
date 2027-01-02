@@ -9,8 +9,10 @@ use prost::Message;
 use serde::de::DeserializeOwned;
 
 use super::*;
-use crate::api::wire::{MEDIA_TYPE_PROTOBUF, WireCodec, WireDecode, WireEncode, decode_response};
 use crate::contract::ApiError;
+use crate::contract::wire::{
+    MEDIA_TYPE_PROTOBUF, WireCodec, WireDecode, WireEncode, decode_response,
+};
 
 fn dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))

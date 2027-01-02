@@ -3,10 +3,10 @@ use serde::Deserialize;
 #[cfg(any(test, feature = "browser"))]
 use serde::Serialize;
 
-use crate::api::wire::WireDecode;
-#[cfg(any(test, feature = "browser"))]
-use crate::api::wire::WireEncode;
 use crate::contract::proto::notifications_pb as pb;
+use crate::contract::wire::WireDecode;
+#[cfg(any(test, feature = "browser"))]
+use crate::contract::wire::WireEncode;
 
 #[cfg(feature = "browser")]
 pub(super) const INBOX: &str = "/api/v1/me/notifications";
@@ -457,7 +457,7 @@ mod tests {
     use prost::Message;
 
     use super::*;
-    use crate::api::wire::{MEDIA_TYPE_PROTOBUF, WireCodec, decode_response};
+    use crate::contract::wire::{MEDIA_TYPE_PROTOBUF, WireCodec, decode_response};
 
     fn bytes(name: &str) -> Vec<u8> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))

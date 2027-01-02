@@ -1,11 +1,24 @@
 //! #203: typed, optional persistence below the public read owner. Never authority or HTTP cache.
 use crate::contract::{Publication, WorkList};
-use crate::public_reads::{PublicKey, Snapshot};
+use crate::public_snapshot::{PublicKey, Snapshot};
 use serde::{Deserialize, Serialize};
 #[cfg(feature = "browser")]
 mod idb;
 #[cfg(any(test, feature = "browser"))]
 mod state;
+#[cfg(test)]
+pub(crate) use state::{
+    Meta as StateMeta, Operation as StateOperation, transition as state_transition,
+};
+
+/// Expired is deliberately distinct from missing/unavailable; its UX is a later slice.
+#[cfg(any(test, feature = "browser"))]
+pub enum RestoreRead {
+    Hit(Box<Envelope>),
+    Expired,
+    Miss,
+    Unavailable,
+}
 
 /// POLICY-01/02 are OPEN. No production read/write or offline display until exact signoff.
 pub const ENABLED: bool = false;
@@ -200,7 +213,7 @@ pub mod browser {
     }
 
     /// Captured before request/restore, never obtained lazily when a delayed response arrives.
-    #[derive(Clone)]
+    #[derive(Clone, PartialEq, Eq)]
     pub struct Lease(state::Meta);
     pub async fn capture() -> Option<Lease> {
         if !ENABLED {
@@ -216,13 +229,7 @@ pub mod browser {
             .await
             .and_then(|v| v.as_bool())
     }
-    /// Expired is deliberately distinct from missing/unavailable; its UX is a later slice.
-    pub enum RestoreRead {
-        Hit(Box<Envelope>),
-        Expired,
-        Miss,
-        Unavailable,
-    }
+    pub use super::RestoreRead;
     #[derive(Deserialize)]
     #[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
     enum WireRead {

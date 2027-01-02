@@ -806,7 +806,7 @@ fn is_mobile_search() -> bool {
 
 fn works_for(context: &ExploreContext) -> Resource<(ExploreQuery, Result<WorkList, LoadError>)> {
     let initial_query = context.query.clone();
-    api::works_resource(Memo::new(move |_| initial_query.clone()))
+    public_reads::works_resource(Memo::new(move |_| initial_query.clone()))
 }
 
 fn work_header(

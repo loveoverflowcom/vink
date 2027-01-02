@@ -139,6 +139,25 @@ Further judgment calls:
   does not expand macros. Rejected: a duplicate form-side deletion stage enum,
   demoting `desk_state::Failure` with text-only variants below `tag_state`, and nesting `Failure::Transport(...)` in a
   new top-level module.
+- **Public reads in Product Web (`apps/vink-web/src`)** cut four upward cycles (`api ↔ public_reads`,
+  `public_reads ↔ public_persistence`, `server ↔ api` and `contract ↔ api`) without adding a crate or changing
+  `public_persistence::ENABLED = false` (#1494). `contract` now owns [`wire`](../../../../apps/vink-web/src/contract/wire.rs)
+  and stands at Level 0 (`[]`); `LoadError` moved beside `Rejection` in [`freshness`](../../../../apps/vink-web/src/freshness.rs)
+  so [`server`](../../../../apps/vink-web/src/server.rs) never names `api`. The pure public key/snapshot value model and
+  RAM weight accounting moved to [`public_snapshot`](../../../../apps/vink-web/src/public_snapshot.rs) below
+  [`public_persistence`](../../../../apps/vink-web/src/public_persistence.rs); conditional HTTP fetching, raw-304 single
+  reload fallback and wire refusal classification moved to [`public_transport`](../../../../apps/vink-web/src/public_transport.rs)
+  below `api` and `public_reads`. [`public_reads`](../../../../apps/vink-web/src/public_reads.rs) now owns
+  `works_resource` and `reader_resource` (calling `server::SharedPublicReads` per SSR request and `browser::load` in the
+  browser; unused `api::publication_resource` was removed) over three layered submodules: pure
+  [`coordinator`](../../../../apps/vink-web/src/public_reads/coordinator.rs), monomorphized async
+  [`driver`](../../../../apps/vink-web/src/public_reads/driver.rs) (letting host unit tests exercise the disabled
+  storage/lease/barrier/restore workflows through a `public_persistence::state`-backed test adapter without flipping
+  `ENABLED`), and browser-only [`browser`](../../../../apps/vink-web/src/public_reads/browser.rs). The
+  [`levels` test](../../../../apps/vink-web/src/levels.rs) pins every top-level and `public_reads` submodule edge with
+  negative controls. Rejected: a runtime DI container or dynamic `Box<dyn ...>` host registry in production browser
+  WASM (only one browser host exists; SSR never touches `Coordinator`), and keeping `works_resource`/`reader_resource`
+  in `api` while routing `fetch_public_typed` through callbacks.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

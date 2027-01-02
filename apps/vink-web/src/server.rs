@@ -6,8 +6,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use crate::api::LoadError;
 use crate::contract::{EndorsementSummaries, PublicDiscussionPage, Publication, WorkList};
+use crate::freshness::LoadError;
 
 pub type PortFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 

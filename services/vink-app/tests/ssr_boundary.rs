@@ -90,11 +90,17 @@ fn probe(reader: Result<ReaderResponse, LoadError>) -> Probe {
 }
 
 fn router(probe: Probe) -> Router {
-    router_with_routes(probe, generate_route_list(App))
+    router_with_reads(Arc::new(probe), generate_route_list(App))
 }
 
 fn router_with_routes(probe: Probe, routes: Vec<leptos_axum::AxumRouteListing>) -> Router {
-    let reads: SharedPublicReads = Arc::new(probe);
+    router_with_reads(Arc::new(probe), routes)
+}
+
+fn router_with_reads(
+    reads: SharedPublicReads,
+    routes: Vec<leptos_axum::AxumRouteListing>,
+) -> Router {
     let options = LeptosOptions::builder().output_name("vink").build();
     let rendered = options.clone();
     Router::new()
@@ -435,6 +441,174 @@ async fn head_downloads_yield_to_the_stylesheet() {
     }
 }
 
+/// #1494: SSR resolves every public read strictly per request without touching any browser tab
+/// store, so withdrawal or changing data between two separate or overlapping requests never leaks.
+async fn two_separate_ssr_requests_stay_isolated_for_reader_and_discovery() {
+    use std::collections::VecDeque;
+    use std::sync::Mutex;
+
+    type ReaderReply = (
+        Option<Arc<tokio::sync::Barrier>>,
+        Result<ReaderResponse, LoadError>,
+    );
+
+    struct SequencedReads {
+        readers: Mutex<VecDeque<ReaderReply>>,
+        works: Mutex<VecDeque<Result<WorkList, LoadError>>>,
+    }
+
+    impl PublicReads for SequencedReads {
+        fn works(
+            &self,
+            _: vink_web::discovery::ExploreQuery,
+        ) -> PortFuture<Result<WorkList, LoadError>> {
+            let answer = self
+                .works
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(Err(LoadError::Unavailable));
+            Box::pin(std::future::ready(answer))
+        }
+        fn catalog(&self) -> PortFuture<Result<TagList, LoadError>> {
+            Box::pin(std::future::ready(Ok(TagList {
+                tags: Vec::new(),
+                truncated: false,
+                next_cursor: None,
+                parent: None,
+            })))
+        }
+        fn publication(&self, _: String) -> PortFuture<Result<Publication, LoadError>> {
+            Box::pin(std::future::ready(Err(LoadError::Unavailable)))
+        }
+        fn reader(&self, _: String) -> PortFuture<Result<ReaderResponse, LoadError>> {
+            let (barrier, answer) = self
+                .readers
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or((None, Err(LoadError::Unavailable)));
+            Box::pin(async move {
+                if let Some(barrier) = barrier {
+                    barrier.wait().await;
+                }
+                answer
+            })
+        }
+        fn discussion(
+            &self,
+            _: String,
+        ) -> PortFuture<Result<vink_web::contract::PublicDiscussionPage, LoadError>> {
+            Box::pin(std::future::ready(Err(LoadError::Unavailable)))
+        }
+    }
+
+    let mut pub_one = publication();
+    pub_one.title = "Bản công khai đợt một".into();
+    pub_one.document.source = "Đoạn văn chỉ thuộc lượt một.".into();
+
+    let mut pub_concurrent_a = publication();
+    pub_concurrent_a.title = "Lượt đồng thời A".into();
+    pub_concurrent_a.document.source = "Nội dung riêng A.".into();
+
+    let mut pub_concurrent_b = publication();
+    pub_concurrent_b.title = "Lượt đồng thời B".into();
+    pub_concurrent_b.document.source = "Nội dung riêng B.".into();
+
+    let barrier = Arc::new(tokio::sync::Barrier::new(2));
+    let base_list: WorkList = serde_json::from_str(include_str!(
+        "../contracts/http/v1/fixtures/works.list.json"
+    ))
+    .unwrap();
+    let mut list_one = base_list.clone();
+    list_one.works.truncate(1);
+    list_one.works[0].work_id = "11111111-1111-4111-8111-111111111111".into();
+    list_one.works[0].title = "Bài Khám phá lượt một".into();
+    let mut list_two = base_list;
+    list_two.works.truncate(1);
+    list_two.works[0].work_id = "22222222-2222-4222-8222-222222222222".into();
+    list_two.works[0].title = "Bài Khám phá lượt hai".into();
+
+    let reads: SharedPublicReads = Arc::new(SequencedReads {
+        readers: Mutex::new(VecDeque::from([
+            (None, Ok(ReaderResponse::Published(pub_one))),
+            (
+                None,
+                Ok(ReaderResponse::Hidden {
+                    work_id: WORK.into(),
+                }),
+            ),
+            (None, Err(LoadError::NotFound)),
+            (
+                Some(barrier.clone()),
+                Ok(ReaderResponse::Published(pub_concurrent_a)),
+            ),
+            (
+                Some(barrier),
+                Ok(ReaderResponse::Published(pub_concurrent_b)),
+            ),
+        ])),
+        works: Mutex::new(VecDeque::from([Ok(list_one), Ok(list_two)])),
+    });
+    let app = router_with_reads(reads, generate_route_list(App));
+
+    let fetch = |app: Router, uri: String| async move {
+        let response = app
+            .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let cache = response
+            .headers()
+            .get(header::CACHE_CONTROL)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let bytes = response.into_body().collect().await.unwrap().to_bytes();
+        (status, cache, String::from_utf8(bytes.to_vec()).unwrap())
+    };
+
+    // 1. Sequential Reader requests to the same URL: published -> hidden -> 404.
+    let (s1, _, b1) = fetch(app.clone(), format!("/w/{WORK}")).await;
+    assert_eq!(s1, StatusCode::OK);
+    assert!(b1.contains("Bản công khai đợt một"));
+    assert!(b1.contains("Đoạn văn chỉ thuộc lượt một."));
+
+    let (s2, c2, b2) = fetch(app.clone(), format!("/w/{WORK}")).await;
+    assert_eq!(s2, StatusCode::OK);
+    assert_eq!(c2.as_deref(), Some("no-store"));
+    assert!(b2.contains("Nội dung đã được ẩn"));
+    assert!(!b2.contains("Bản công khai đợt một"));
+    assert!(!b2.contains("Đoạn văn chỉ thuộc lượt một."));
+
+    let (s3, _, b3) = fetch(app.clone(), format!("/w/{WORK}")).await;
+    assert_eq!(s3, StatusCode::NOT_FOUND);
+    assert!(!b3.contains("Bản công khai đợt một"));
+    assert!(!b3.contains("Đoạn văn chỉ thuộc lượt một."));
+
+    // 2. Concurrent overlapping Reader requests on the same URL stay isolated.
+    let ((sa, _, ba), (sb, _, bb)) = tokio::join!(
+        fetch(app.clone(), format!("/w/{WORK}")),
+        fetch(app.clone(), format!("/w/{WORK}")),
+    );
+    assert_eq!(sa, StatusCode::OK);
+    assert_eq!(sb, StatusCode::OK);
+    assert!(ba.contains("Lượt đồng thời A") && ba.contains("Nội dung riêng A."));
+    assert!(!ba.contains("Lượt đồng thời B") && !ba.contains("Nội dung riêng B."));
+    assert!(bb.contains("Lượt đồng thời B") && bb.contains("Nội dung riêng B."));
+    assert!(!bb.contains("Lượt đồng thời A") && !bb.contains("Nội dung riêng A."));
+
+    // 3. Two separate Discovery requests to `/`: withdrawn card never carries over.
+    let (d1, _, db1) = fetch(app.clone(), "/".into()).await;
+    assert_eq!(d1, StatusCode::OK);
+    assert!(db1.contains("Bài Khám phá lượt một"));
+    assert!(!db1.contains("Bài Khám phá lượt hai"));
+
+    let (d2, _, db2) = fetch(app, "/".into()).await;
+    assert_eq!(d2, StatusCode::OK);
+    assert!(db2.contains("Bài Khám phá lượt hai"));
+    assert!(!db2.contains("Bài Khám phá lượt một"));
+}
+
 // Leptos 0.8.8 SuppressResourceLoad uses a process-global AtomicBool while generating
 // routes. Keep this HTTP/scheduling matrix in its own integration-test process: concurrent
 // library tests generate the real App route list and can otherwise suppress a pending read.
@@ -446,6 +620,7 @@ async fn reader_ssr_boundary() {
         reader_long_default_document_ssr_streams_full_chunked_html().await;
         reader_control_and_errors_commit_safe_status_and_metadata().await;
         head_downloads_yield_to_the_stylesheet().await;
+        two_separate_ssr_requests_stay_isolated_for_reader_and_discovery().await;
     })
     .await
     .expect("SSR matrix must complete within 30 seconds");

@@ -7,17 +7,17 @@ pub(crate) mod auth;
 pub(crate) mod collections;
 #[cfg(feature = "browser")]
 pub(crate) mod draft_images;
-#[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
-pub(crate) mod wire;
 #[cfg(feature = "browser")]
 pub(crate) mod work_cases;
 
 use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::contract::EndorsementSummaries;
+#[cfg_attr(not(any(test, feature = "browser")), allow(unused_imports))]
+use crate::contract::wire;
 #[cfg(feature = "browser")]
 use crate::contract::{ApiError, Draft, DraftList, SaveDraftRequest, SavedDraft};
-use crate::contract::{EndorsementSummaries, Publication, WorkList};
 
 const DISCUSSION_ID: percent_encoding::AsciiSet =
     percent_encoding::NON_ALPHANUMERIC.remove(b'-').remove(b'_');
@@ -167,25 +167,7 @@ pub(crate) fn work_images_enabled() -> bool {
 }
 
 #[cfg(feature = "browser")]
-/// The codec of every migrated Product call, chosen before sending: Protobuf unless the page
-/// carries `<meta name="vink-api-codec" content="json">` (rollback switch, Epic #884).
-pub(crate) fn api_codec() -> wire::WireCodec {
-    codec_from_document(wire::WireCodec::Protobuf)
-}
-
-#[cfg(feature = "browser")]
-fn codec_from_document(default: wire::WireCodec) -> wire::WireCodec {
-    let raw = web_sys::window()
-        .and_then(|window| window.document())
-        .and_then(|document| {
-            document
-                .query_selector("meta[name='vink-api-codec']")
-                .ok()
-                .flatten()
-        })
-        .and_then(|el| el.get_attribute("content"));
-    wire::parse_codec_override(raw.as_deref(), default)
-}
+pub(crate) use crate::public_transport::api_codec;
 
 /// A migrated Product read in the codec chosen before sending (Epic #884 PR 03).
 #[cfg(feature = "browser")]
@@ -546,21 +528,7 @@ pub async fn set_comments_mode(
     .await
 }
 
-pub use crate::freshness::{InputField as InvalidInputField, Rejection as InvalidRead};
-
-/// Public read failures; serialized into the hydration payload with the page data.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub enum LoadError {
-    NotFound,
-    Invalid(InvalidRead),
-    Unavailable,
-}
-
-impl LoadError {
-    pub const fn is_invalid(&self) -> bool {
-        matches!(self, Self::Invalid(_))
-    }
-}
+pub use crate::freshness::{InputField as InvalidInputField, LoadError, Rejection as InvalidRead};
 
 pub(crate) fn author_search_resource(
     q: StoredValue<String>,
@@ -618,48 +586,6 @@ pub(crate) async fn load_follow_membership(
         &follow_membership_path(handles),
     )
     .await
-}
-
-pub fn works_resource(
-    query: Memo<crate::discovery::ExploreQuery>,
-) -> Resource<(crate::discovery::ExploreQuery, Result<WorkList, LoadError>)> {
-    #[cfg(feature = "ssr")]
-    {
-        let port = use_context::<crate::server::SharedPublicReads>();
-        Resource::new(
-            move || query.get(),
-            move |query| {
-                let port = port.clone();
-                async move {
-                    let result = match port {
-                        Some(port) => port.works(query.clone()).await,
-                        None => Err(LoadError::Unavailable),
-                    };
-                    (query, result)
-                }
-            },
-        )
-    }
-    #[cfg(not(feature = "ssr"))]
-    {
-        Resource::new(
-            move || query.get(),
-            |query| {
-                browser(async move {
-                    let result =
-                        match public(crate::public_reads::PublicKey::Works(query.clone())).await {
-                            Ok(crate::public_reads::Snapshot::Works(list)) => Ok(list),
-                            Ok(
-                                crate::public_reads::Snapshot::Publication(_)
-                                | crate::public_reads::Snapshot::Control(_),
-                            ) => Err(LoadError::Unavailable),
-                            Err(error) => Err(error),
-                        };
-                    (query, result)
-                })
-            },
-        )
-    }
 }
 
 /// `GET /api/v1/tags?parent=`: the first page of one active root's children (Taxonomy V2 #738).
@@ -833,78 +759,6 @@ pub fn tag_sheet_resource(
     )
 }
 
-pub fn publication_resource(work_id: Memo<String>) -> Resource<Result<Publication, LoadError>> {
-    #[cfg(feature = "ssr")]
-    {
-        let port = use_context::<crate::server::SharedPublicReads>();
-        Resource::new(
-            move || work_id.get(),
-            move |id| {
-                let port = port.clone();
-                async move {
-                    match port {
-                        Some(port) => port.publication(id).await,
-                        None => Err(LoadError::Unavailable),
-                    }
-                }
-            },
-        )
-    }
-    #[cfg(not(feature = "ssr"))]
-    {
-        Resource::new(
-            move || work_id.get(),
-            |id| {
-                browser(async move {
-                    match public(crate::public_reads::PublicKey::Reader(id)).await? {
-                        crate::public_reads::Snapshot::Publication(p) => Ok(p),
-                        crate::public_reads::Snapshot::Works(_)
-                        | crate::public_reads::Snapshot::Control(_) => Err(LoadError::Unavailable),
-                    }
-                })
-            },
-        )
-    }
-}
-
-pub fn reader_resource(
-    work_id: Memo<String>,
-) -> Resource<Result<crate::contract::ReaderResponse, LoadError>> {
-    #[cfg(feature = "ssr")]
-    {
-        let port = use_context::<crate::server::SharedPublicReads>();
-        Resource::new(
-            move || work_id.get(),
-            move |id| {
-                let port = port.clone();
-                async move {
-                    match port {
-                        Some(port) => port.reader(id).await,
-                        None => Err(LoadError::Unavailable),
-                    }
-                }
-            },
-        )
-    }
-    #[cfg(not(feature = "ssr"))]
-    {
-        Resource::new(
-            move || work_id.get(),
-            |id| {
-                browser(async move {
-                    match public(crate::public_reads::PublicKey::Reader(id)).await? {
-                        crate::public_reads::Snapshot::Publication(p) => {
-                            Ok(crate::contract::ReaderResponse::Published(p))
-                        }
-                        crate::public_reads::Snapshot::Control(control) => Ok(control),
-                        _ => Err(LoadError::Unavailable),
-                    }
-                })
-            },
-        )
-    }
-}
-
 /// The descriptive ASCII segment is never a taxonomy key (e.g. ma and má).
 /// SSR passes the resolved key in request context. SPA navigation asks the document host
 /// by ID using HEAD, without adding an API operation or fetching the complete catalog.
@@ -1019,31 +873,6 @@ async fn public_typed_get<T: wire::WireDecode>(
         let _ = (meta, path);
         Err(LoadError::Unavailable)
     }
-}
-
-/// Browser public reads go through the tab's READ-02 owner (cache-first, single-flight).
-#[cfg(not(feature = "ssr"))]
-async fn public(
-    key: crate::public_reads::PublicKey,
-) -> Result<crate::public_reads::Snapshot, LoadError> {
-    #[cfg(feature = "browser")]
-    {
-        crate::public_reads::load(key).await
-    }
-    #[cfg(not(feature = "browser"))]
-    {
-        let _ = key;
-        Err(LoadError::Unavailable)
-    }
-}
-
-/// One public read for the READ-02 owner, revalidated through the browser HTTP cache in the
-/// codec chosen before sending.
-#[cfg(feature = "browser")]
-pub(crate) async fn fetch_public_typed<T: wire::WireDecode>(
-    path: &str,
-) -> crate::freshness::Outcome<T> {
-    http::typed_public(path, api_codec()).await
 }
 
 #[cfg(feature = "browser")]
@@ -1875,69 +1704,6 @@ mod http {
         .map_err(|_| ApiError::Unexpected { status: 0 })?;
         let response = request.send().await.map_err(|_| ApiError::Network)?;
         decode_typed::<T, T::Proto>(call.codec, path, response).await
-    }
-
-    /// [`public`] in the negotiated codec: the browser cache keeps one representation per
-    /// `Accept` (`Vary: Accept`), and the answer decodes by its actual `Content-Type`.
-    pub async fn typed_public<T: super::wire::WireDecode>(
-        path: &str,
-        codec: super::wire::WireCodec,
-    ) -> crate::freshness::Outcome<T> {
-        use crate::freshness::{Outcome, PublicStatus, public_status};
-        use web_sys::RequestCache;
-
-        let temporary = Outcome::Temporary { retry_after: None };
-        for cache in [RequestCache::NoCache, RequestCache::Reload] {
-            let Ok(deadline) = Deadline::new() else {
-                return temporary;
-            };
-            let signal = deadline.0.signal();
-            let Ok(response) = Request::get(path)
-                .cache(cache)
-                .abort_signal(Some(&signal))
-                .header("accept", codec.accept_header())
-                .send()
-                .await
-            else {
-                return temporary;
-            };
-            let status = response.status();
-            match public_status(status) {
-                PublicStatus::Body => {
-                    let content_type = response.headers().get("content-type");
-                    let Ok(bytes) = response.binary().await else {
-                        return temporary;
-                    };
-                    return super::wire::decode_response::<T, T::Proto>(
-                        codec,
-                        status,
-                        content_type.as_deref(),
-                        &bytes,
-                    )
-                    .map_or(temporary, Outcome::Fresh);
-                }
-                PublicStatus::Unconditional => continue,
-                PublicStatus::Removed => return Outcome::Removed,
-                PublicStatus::Rejected => {
-                    let content_type = response.headers().get("content-type");
-                    let body = response.binary().await.ok();
-                    let rejection = crate::contract::classify_public_read_wire(
-                        status,
-                        content_type.as_deref(),
-                        body.as_deref(),
-                    );
-                    return Outcome::Rejected(rejection);
-                }
-                PublicStatus::Temporary => {
-                    let retry_after = response
-                        .headers()
-                        .get("retry-after")
-                        .and_then(|value| crate::freshness::retry_after_ms(&value));
-                    return Outcome::Temporary { retry_after };
-                }
-            }
-        }
-        temporary
     }
 
     pub(super) async fn typed_send<B, BP, T, TP>(

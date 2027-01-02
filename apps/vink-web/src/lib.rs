@@ -30,6 +30,8 @@ mod profile_return;
 pub mod public_list;
 pub mod public_persistence;
 pub mod public_reads;
+pub mod public_snapshot;
+pub(crate) mod public_transport;
 pub mod publication_state;
 pub mod read_cache;
 pub mod read_events;

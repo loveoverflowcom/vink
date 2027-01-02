@@ -1,8 +1,17 @@
-//! Owner-local check of top-level module levels in Product Web (#1493).
+//! Owner-local check of top-level and public-read module levels in Product Web (#1493, #1494).
 //!
-//! `contract` owns wire DTOs and codecs without depending on `account` forms.
-//! `tag_state` owns draft-tag state and `TagFailure` without depending on `desk_state`.
-//! `desk_state` composes `tag_state` in `DraftSession` and maps `TagFailure` into `Failure`.
+//! - `contract` owns wire DTOs and `wire` codecs with zero edges into other Product Web modules.
+//! - `freshness` owns policy, state machine and `LoadError` above `read_cache`/`read_lifecycle`.
+//! - `public_snapshot` owns `PublicKey`, `Snapshot` and RAM budget accounting without Leptos/I/O.
+//! - `public_transport` owns conditional HTTP fetching and wire refusal classification below
+//!   `public_reads` and `api`.
+//! - `public_persistence` sits below `public_reads` and depends only on `public_snapshot`,
+//!   `contract` and `discovery`.
+//! - `server` (SSR) sits below `api` and `public_reads` with no reverse edge to either.
+//! - `public_reads` owns Khám phá/Reader resources and browser tab coordination without touching
+//!   `api`; `api` never reaches `public_reads`, `public_persistence` or `public_snapshot`.
+//! - `tag_state` owns draft-tag state and `TagFailure` without depending on `desk_state`;
+//!   `desk_state` composes `tag_state` in `DraftSession` and maps `TagFailure` into `Failure`.
 //!
 //! The check follows production module declarations from `lib.rs`, including
 //! `browser`-gated code that unit tests (`--features ssr`) do not otherwise compile.
@@ -14,9 +23,38 @@ use std::path::Path;
 /// Exact top-level modules each guarded owner may name. Update this table only with an explicit
 /// design decision.
 const GUARDED: &[(&str, &[&str])] = &[
-    // `api` (wire traits/codec) and `freshness` (public-read rejection helper) stay outside #1493
-    // and are tracked beside PR 08 (#1494); `account` must never return here.
-    ("contract", &["api", "freshness"]),
+    // Level 0: pure wire contracts, snapshot retention cache, and read lifecycle primitives.
+    ("contract", &[]),
+    ("read_cache", &[]),
+    ("read_lifecycle", &[]),
+    // Level 1: pure freshness policy, state machine, and LoadError.
+    ("freshness", &["read_cache", "read_lifecycle"]),
+    // Level 2: pure public-read model, HTTP transport, tab wake events, and SSR port.
+    ("public_snapshot", &["contract", "discovery", "read_cache"]),
+    ("public_transport", &["contract", "freshness"]),
+    ("read_events", &["freshness", "read_lifecycle"]),
+    ("server", &["contract", "discovery", "freshness"]),
+    // Level 3: optional durable persistence (only depends on model + contract + discovery).
+    (
+        "public_persistence",
+        &["contract", "discovery", "public_snapshot"],
+    ),
+    // Level 4: public-read resources and browser tab owner (never names `api`).
+    (
+        "public_reads",
+        &[
+            "contract",
+            "discovery",
+            "freshness",
+            "public_persistence",
+            "public_snapshot",
+            "public_transport",
+            "read_cache",
+            "read_events",
+            "server",
+        ],
+    ),
+    // Editor state levels (#1493).
     ("tag_state", &["contract"]),
     ("desk_state", &["tag_state"]),
 ];
@@ -224,7 +262,7 @@ fn contract_and_state_modules_stay_below_their_callers() {
         assert_eq!(graph[*module], expected, "{module}");
     }
     for (from, next) in &graph {
-        if reaches(&graph, "tag_state", from) {
+        if reaches(&graph, "tag_state", from) || reaches(&graph, "public_reads", from) {
             for target in next {
                 assert!(
                     graph.contains_key(target),
@@ -238,26 +276,138 @@ fn contract_and_state_modules_stay_below_their_callers() {
     assert!(!reaches(&graph, "contract", "account"));
     assert!(graph["desk_state"].contains("tag_state"));
     assert!(!reaches(&graph, "tag_state", "desk_state"));
+
+    // Public-read levelization (#1494): no bidirectional knowledge between api, public_reads,
+    // public_persistence, public_snapshot, public_transport, contract and server.
+    assert!(graph["api"].contains("contract"));
+    assert!(!reaches(&graph, "contract", "api"));
+    assert!(graph["api"].contains("server"));
+    assert!(!reaches(&graph, "server", "api"));
+    assert!(graph["api"].contains("public_transport"));
+    assert!(!reaches(&graph, "public_transport", "api"));
+    assert!(!reaches(&graph, "api", "public_reads"));
+    assert!(!reaches(&graph, "api", "public_persistence"));
+    assert!(!reaches(&graph, "api", "public_snapshot"));
+    assert!(!reaches(&graph, "public_reads", "api"));
+    assert!(graph["public_reads"].contains("public_persistence"));
+    assert!(!reaches(&graph, "public_persistence", "public_reads"));
+    assert!(graph["public_persistence"].contains("public_snapshot"));
+    assert!(!reaches(&graph, "public_snapshot", "public_persistence"));
+    assert!(!reaches(&graph, "public_snapshot", "public_reads"));
+    assert!(graph["public_reads"].contains("public_transport"));
+    assert!(!reaches(&graph, "public_transport", "public_reads"));
+    assert!(graph["public_reads"].contains("server"));
+    assert!(!reaches(&graph, "server", "public_reads"));
 }
 
-/// Re-introducing either pre-#1493 edge immediately closes its cycle.
+/// Submodules inside `public_reads/` keep strict internal layers: pure coordinator below driver,
+/// driver below browser runtime, and zero `api` or `server` coupling in any of the three.
+#[test]
+fn public_reads_submodules_keep_strict_layers_and_ssr_isolation() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/public_reads");
+    let scan_file = |file: &str| -> BTreeSet<String> {
+        let mut g = Graph::from([("public_reads".to_owned(), BTreeSet::new())]);
+        scan(read(&root.join(file)), &root, "public_reads", 2, &mut g);
+        g.remove("public_reads").unwrap()
+    };
+    let expected = |names: &[&str]| -> BTreeSet<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    };
+
+    assert_eq!(
+        scan_file("coordinator.rs"),
+        expected(&["freshness", "public_snapshot", "read_cache"]),
+        "coordinator must stay pure (no Leptos, HTTP, storage, api or server)"
+    );
+    assert_eq!(
+        scan_file("driver.rs"),
+        expected(&["freshness", "public_persistence", "public_snapshot"]),
+        "driver must stay decoupled from transport implementation, api, server and read_events"
+    );
+    assert_eq!(
+        scan_file("browser.rs"),
+        expected(&[
+            "contract",
+            "freshness",
+            "public_persistence",
+            "public_snapshot",
+            "public_transport",
+            "read_events",
+        ]),
+        "browser runtime must never touch api or server"
+    );
+
+    // Also verify coordinator.rs and driver.rs never import Leptos or browser DOM APIs.
+    for file in ["coordinator.rs", "driver.rs"] {
+        let source = std::fs::read_to_string(root.join(file)).unwrap();
+        let prod = source.split("\n#[cfg(test)]\n").next().unwrap();
+        for forbidden in ["leptos", "web_sys", "js_sys", "gloo_net", "wasm_bindgen"] {
+            assert!(
+                !prod.contains(forbidden),
+                "public_reads/{file} production code must not depend on {forbidden}"
+            );
+        }
+    }
+}
+
+/// Re-introducing any pre-#1493 or pre-#1494 edge immediately closes its cycle.
 #[test]
 fn a_returning_edge_closes_a_cycle() {
-    let mut graph = graph();
-    for (from, to) in [("contract", "account"), ("tag_state", "desk_state")] {
+    let base = graph();
+    for (from, to, inject_in) in [
+        ("contract", "account", "contract"),
+        // Indirect injection through `contract` proves an unchanged immediate edge set on
+        // `tag_state` still cannot hide a transitive cycle back to `desk_state`.
+        ("tag_state", "desk_state", "contract"),
+        ("contract", "api", "contract"),
+        ("server", "api", "server"),
+        ("public_persistence", "public_reads", "public_persistence"),
+        // Indirect injection through `public_snapshot` closes `public_persistence <-> public_reads` too.
+        ("public_snapshot", "public_reads", "public_snapshot"),
+        ("public_transport", "public_reads", "public_transport"),
+    ] {
+        let mut graph = base.clone();
         assert!(!reaches(&graph, from, to), "base graph has {from} -> {to}");
         assert!(reaches(&graph, to, from), "base graph lacks {to} -> {from}");
         let source = format!(
             "#[cfg(test)] mod tests; #[cfg(feature = \"browser\")] mod browser {{ pub(crate) use super::super::{to} as Up; }}"
         );
-        // Inject through api so even an unchanged immediate edge set cannot hide the cycle.
-        scan(source.parse().unwrap(), Path::new(""), "api", 1, &mut graph);
+        scan(
+            source.parse().unwrap(),
+            Path::new(""),
+            inject_in,
+            1,
+            &mut graph,
+        );
         assert!(
             reaches(&graph, from, to) && reaches(&graph, to, from),
             "{from} <-> {to}"
         );
-        graph.get_mut("api").unwrap().remove(to);
     }
+
+    // Re-introducing both sides of the pre-#1494 `api <-> public_reads` cycle immediately closes it.
+    let mut graph = base;
+    assert!(!reaches(&graph, "api", "public_reads"));
+    assert!(!reaches(&graph, "public_reads", "api"));
+    scan(
+        "async fn public() { let _ = crate::public_reads::load; }"
+            .parse()
+            .unwrap(),
+        Path::new(""),
+        "api",
+        1,
+        &mut graph,
+    );
+    scan(
+        "async fn fetch() { let _ = crate::api::fetch_public_typed; }"
+            .parse()
+            .unwrap(),
+        Path::new(""),
+        "public_reads",
+        1,
+        &mut graph,
+    );
+    assert!(reaches(&graph, "api", "public_reads") && reaches(&graph, "public_reads", "api"));
 }
 
 /// Exact pre-#1493 import forms are caught, while look-alikes stay silent.
@@ -342,6 +492,27 @@ fn the_check_sees_the_edges_it_forbids() {
             "tag_state.rs",
             "use super::desk_state::Failure;",
             "desk_state",
+        ),
+        (
+            "public_persistence.rs",
+            "use crate::public_reads::{PublicKey, Snapshot};",
+            "public_reads",
+        ),
+        (
+            "public_reads/browser.rs",
+            "async fn f() { let _ = crate::api::fetch_public_typed; }",
+            "api",
+        ),
+        (
+            "api.rs",
+            "#[cfg(feature = \"browser\")] async fn p() { crate::public_reads::load(k).await; }",
+            "public_reads",
+        ),
+        ("server.rs", "use crate::api::LoadError;", "api"),
+        (
+            "contract/proto/auth.rs",
+            "use crate::api::wire::WireDecode;",
+            "api",
         ),
     ] {
         assert!(

@@ -3,7 +3,7 @@
 //! Missing required messages or unknown enums fail closed.
 
 use super::{discovery_pb, discussion_pb, endorsement_pb, reputation_pb};
-use crate::api::wire::{WireDecode, WireEncode};
+use crate::contract::wire::{WireDecode, WireEncode};
 use crate::contract::{
     AuthorProjection, CommentAuthor, CommentDto, CommentEndorsementRequest,
     CommentEndorsementSummary, CommentFormat, CommentOwnEndorsement, CommentStatus,
@@ -678,11 +678,11 @@ impl WireDecode for EndorsementWrite {
 mod governance {
     use super::super::{moderation_pb, reports_pb};
     use super::{Refusal, comment_format, required};
-    use crate::api::wire::{WireDecode, WireEncode};
     use crate::contract::reports::{
         Disposition, ReportKind, ReportQueue, ReportReceipt, ReportResolution, ReportStatus,
         ReportSummary, ResolveReport, SubmitReport,
     };
+    use crate::contract::wire::{WireDecode, WireEncode};
     use crate::contract::{
         CommentPostReview, ModerationDecision, ModerationDecisionRequest, ModerationQueue,
         QueueEntry, UnpublishedWork, WorkPostReview,
