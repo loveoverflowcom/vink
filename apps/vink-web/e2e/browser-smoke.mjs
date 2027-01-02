@@ -445,7 +445,7 @@ async function bottomNavigationLinks(page) {
     `location.pathname === '${href}' && document.querySelector('${link(href)}').getAttribute('aria-current') === 'page'`,
     `mobile Router and current destination for ${href}`,
   );
-  for (const href of ['/', '/desk', '/me']) {
+  for (const href of publicBottomRoutes) {
     await page.click(link(href));
     await selected(href);
   }
@@ -469,7 +469,7 @@ async function bottomNavigationRegression(page) {
       await page.viewport(width);
       for (const scale of [100, 200]) {
         let reference;
-        for (const route of ['/me', '/', '/desk']) {
+        for (const route of ['/me', '/', '/sketches', '/desk']) {
           // Exercise the same links as a reader while changing the viewport and text size.
           await page.eval(`if (location.pathname !== ${JSON.stringify(route)}) {
             document.querySelector('.vk-ui-bottom-nav a[href="${route}"]').click();
@@ -3352,7 +3352,7 @@ async function shellWithDirtyEditor(page, editorPath, written, view, selected) {
   const focusedSelection = `document.activeElement?.matches('.cm-content') && ${selected} === ${JSON.stringify(LAST_LINE)}`;
   const selectionAfterEscape = `!document.querySelector('[data-testid=leave-editor]').open && ${focusedSelection}`;
   check(await page.eval(`!document.querySelector('#editor-review-status')`), 'private draft without review history has no review link');
-  for (const destination of ['/', '/desk', '/me']) {
+  for (const destination of publicBottomRoutes) {
     if (destination === '/me') {
       await page.click(RAIL_ME);
     } else {
