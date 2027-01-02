@@ -4,7 +4,7 @@
 
 [Danh mục API](README.md) · [ADR Protobuf](../architecture/protobuf-api-contracts.md)
 
-Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **261 operation** (`baseline_total = 207`).
+Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef42` gồm **263 operation** (`baseline_total = 207`).
 
 ## Tổng hợp theo bề mặt và lát PR
 
@@ -12,20 +12,20 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | --- | ---: |
 | Surface `identity-rpc` | 34 |
 | Surface `notifications-rpc` | 13 |
-| Surface `product` | 154 |
+| Surface `product` | 156 |
 | Surface `staff` | 60 |
 | Nhóm `PR-01` | 2 |
 | Nhóm `PR-02` | 46 |
 | Nhóm `PR-03` | 56 |
 | Nhóm `PR-04` | 51 |
-| Nhóm `PR-05` | 46 |
+| Nhóm `PR-05` | 48 |
 | Nhóm `PR-06` | 60 |
 | Trạng thái `compat_alias_pending_retire` | 3 |
 | Trạng thái `http_redirect` | 1 |
 | Trạng thái `non_business_probe` | 6 |
 | Trạng thái `non_business_scratch` | 4 |
 | Trạng thái `protobuf_default` | 10 |
-| Trạng thái `protobuf_dual` | 237 |
+| Trạng thái `protobuf_dual` | 239 |
 
 ## Ngoại biên ngoài phạm vi API nghiệp vụ
 
@@ -233,6 +233,8 @@ Mốc khởi điểm đối chiếu từ `4e73bb193cc97848b4359ab6644cadcd26d1ef
 | `product.reports.submit` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reports/v1/reports.proto |
 | `product.reputation.board_page` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reputation/v1/reputation.proto |
 | `product.reputation.score` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/reputation/v1/reputation.proto |
+| `product.sketches.detail` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/sketches/v1/sketches.proto |
+| `product.sketches.list` | `product` | `vink-app` | `vink-web` | `PR-05` | `protobuf_dual` | vink/product/sketches/v1/sketches.proto |
 | `product.taxonomy_playground.change` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.fixtures` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |
 | `product.taxonomy_playground.run` | `product` | `vink-app` | `dev-scratch` | `PR-05` | `non_business_scratch` | Route thử nghiệm taxonomy chỉ mount ở cấu hình scratch (taxonomy_playground); không phát hành production |

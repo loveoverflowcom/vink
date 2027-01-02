@@ -30,6 +30,7 @@ mod reports;
 mod reputation;
 mod saved_works;
 mod sitemap;
+mod sketches;
 #[cfg(feature = "legacy-ssr")]
 mod ssr;
 mod staff_analytics;

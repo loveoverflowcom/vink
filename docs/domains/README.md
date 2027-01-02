@@ -23,7 +23,7 @@ README của mỗi miền được sinh từ TOML và kho quyết định. Trang
 | [Hồ sơ và Theo dõi](social-graph/README.md) | `SOC` `UX-04` | [sổ triển khai](social-graph/implementation.md) |
 | [Thông báo](notifications/README.md) | `NOTIF` | [sổ triển khai](notifications/implementation.md) · [Web Push](notifications/web-push.md) |
 | [Thống kê quản trị](analytics/README.md) | `ANL` | [sổ triển khai](analytics/implementation.md) |
-| [Nét](sketches/README.md) | `SKT` | [đặc tả bản thử, chưa có mã](sketches/specification.md) · [LayoutSpec R2](sketches/layout.md) · [thiết kế kỹ thuật, đề xuất](sketches/technical-design.md) |
+| [Nét](sketches/README.md) | `SKT` | [đặc tả bản thử, đã có App và API](sketches/specification.md) · [LayoutSpec R2](sketches/layout.md) · [thiết kế kỹ thuật, đề xuất](sketches/technical-design.md) |
 | [Biểu cảm](expressions/README.md) | | [sổ triển khai](expressions/implementation.md) |
 | [Bất biến hệ thống](../architecture/requirements-and-evidence.md) | `INV` `ARCH` | Kiểm bằng `cargo xtask verify static repo` |
 | [Vận hành và phục hồi](../engineering/requirements-and-evidence.md) | `OPS` | [production](../../infra/production/README.md) |

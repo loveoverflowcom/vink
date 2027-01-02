@@ -48,6 +48,7 @@ pub mod reputation_read;
 pub mod reputation_statistics;
 mod saved_works;
 pub mod sitemap;
+mod sketches;
 mod snapshot;
 mod social_retirement;
 mod taxonomy;

@@ -416,6 +416,7 @@ async fn cutover_converts_retired_drafts_exactly_once(pool: PgPool) {
             ANALYTICS_MEMBERS_MIGRATION,
             REPORT_CONTENT_CHANGED_MIGRATION,
             ESCALATED_REPORT_STATUS_MIGRATION,
+            SKETCHES_MIGRATION,
         ]
     );
     let (title, document, version) = stored(&pool, WorkId::from_uuid(work)).await;

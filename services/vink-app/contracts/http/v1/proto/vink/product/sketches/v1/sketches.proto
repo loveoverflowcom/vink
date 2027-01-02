@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package vink.product.sketches.v1;
+
+// Public projections only. ID strings are UUIDs. Tag slugs are stable.
+message Tag {
+  string id = 1;
+  string slug = 2;
+  string label = 3;
+}
+message Summary {
+  string id = 1;
+  string slug = 2;
+  string title = 3;
+  string description = 4;
+  string lang = 5;
+  string opening = 6;
+  int32 frame_count = 7;
+  repeated Tag tags = 8;
+}
+message List {
+  repeated Summary sketches = 1;
+}
+message Block {
+  string voice = 1; // work (requires source) or editor
+  bool verse = 2;
+  string text = 3;
+  optional string source = 4;
+}
+message Frame {
+  string id = 1;
+  repeated Block blocks = 2;
+}
+message Source {
+  string id = 1;
+  string credit = 2;
+  optional string url = 3;
+}
+message Ending {
+  string kind = 1; // write_prompt
+  string text = 2;
+}
+message Detail {
+  Summary summary = 1;
+  int32 revision = 2;
+  string published_on = 3; // Vietnamese calendar date, YYYY-MM-DD
+  optional string corrected_on = 4;
+  int32 schema_version = 5;
+  repeated Frame frames = 6;
+  repeated Source sources = 7;
+  string ai_assistance = 8;
+  Ending ending = 9;
+}

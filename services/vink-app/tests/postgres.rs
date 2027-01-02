@@ -115,6 +115,7 @@ const WORK_REJECTION_KIND_MIGRATION: i64 = 20270114000000;
 const BOT_SUBMISSION_MIGRATION: i64 = 20270115000000;
 const ANALYTICS_MEMBERS_MIGRATION: i64 = 20270116000000;
 const REPORT_CONTENT_CHANGED_MIGRATION: i64 = 20270117000000;
+const SKETCHES_MIGRATION: i64 = 20270119000000;
 const ESCALATED_REPORT_STATUS_MIGRATION: i64 = 20270118000000;
 const ANALYTICS_SEARCH_MIGRATION: i64 = 20270101000000;
 const PROFILE_AVATAR_MIGRATION: i64 = 20261220000000;
@@ -153,6 +154,8 @@ mod author_works;
 mod automation;
 #[path = "postgres/bot_publication.rs"]
 mod bot_publication;
+#[path = "postgres/sketches.rs"]
+mod sketches;
 
 #[path = "postgres/canonical_document.rs"]
 mod canonical_document;

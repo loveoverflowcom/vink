@@ -1,0 +1,55 @@
+{
+  "id": "00000000-1518-4000-8000-000000000001",
+  "title": "Nét thử",
+  "description": "Dữ liệu kiểm thử tổng hợp",
+  "slug": "net-thu",
+  "lang": "vi",
+  "tags": [
+    {
+      "id": "00000000-1518-4000-8000-000000000002",
+      "label": "Thẻ thử",
+      "slug": "thẻ-thử"
+    }
+  ],
+  "opening": "Dòng thử\n  02\n\n03",
+  "frame_count": 2,
+  "revision": 1,
+  "published_on": "2027-01-02",
+  "schema_version": 1,
+  "frames": [
+    {
+      "id": "f1",
+      "blocks": [
+        {
+          "voice": "work",
+          "verse": true,
+          "text": "Dòng thử\n  02\n\n03",
+          "source": "s1"
+        }
+      ]
+    },
+    {
+      "id": "f2",
+      "blocks": [
+        {
+          "voice": "editor",
+          "verse": false,
+          "text": "Đoạn thử nghiệm.",
+          "source": null
+        }
+      ]
+    }
+  ],
+  "sources": [
+    {
+      "id": "s1",
+      "credit": "Nguồn kiểm thử",
+      "url": "https://example.org/test"
+    }
+  ],
+  "ai_assistance": "none",
+  "ending": {
+    "kind": "write_prompt",
+    "text": "Viết dòng thử."
+  }
+}
