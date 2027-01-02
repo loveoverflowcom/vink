@@ -49,6 +49,10 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
   không phụ thuộc phân loại và mới có hai nơi dùng.
 - Khóa ghế Admin dùng `moderation_directory` có sẵn. Không gọi `moderation` hay `publication`, vì duyệt Nét không phải một
   ca kiểm duyệt. Thêm `sketches` vào [bảng levels](../../../services/vink-app/src/persistence/levels.rs) với danh sách rỗng.
+- Ở Web, [bảng levels](../../../apps/vink-web/src/levels.rs) có từ #1531 chốt `contract` không gọi lên module phía trên. #1519 thêm
+  hàng `sketches` chỉ gọi `contract`, và `contract` không gọi lại `sketches`.
+- [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đang dời phần đọc công khai của Web sang các module mới. Người nhận #1519 đối chiếu lại chỗ đặt lần
+  đọc của Nét sau khi PR đó vào `develop`.
 - Thẻ hiển thị dùng chung chỉ chuyển sang `vink-patterns` khi Product có nơi gọi thật, ở #1519 và #1522. Trước đó chúng
   nằm trong Preview.
 
@@ -385,7 +389,7 @@ Mỗi dòng giao cho một issue có sẵn. Nghiệp vụ và dữ liệu đã c
 | NET-AC-04 | Nhập bài có thẻ chưa tồn tại bị từ chối và không tạo thẻ | #1518 |
 | NET-AC-05 | Đoạn `work` thiếu `source` bị từ chối. Bài thứ bảy không đăng được | #1518 |
 | **Kỹ thuật** | | |
-| NET-AC-06 | `domain/sketches` biên dịch và kiểm được mà không có SQLx, Axum, Leptos. Bảng levels có `sketches` và không có cạnh tới `taxonomy`, `publication`, `moderation` | #1518 |
+| NET-AC-06 | `domain/sketches` biên dịch và kiểm được mà không có SQLx, Axum, Leptos. Bảng levels có `sketches` và không có cạnh tới `taxonomy`, `publication`, `moderation`. Ở Web, module thuần `sketches` chỉ gọi `contract` | #1518, #1519 |
 | NET-AC-07 | Rút bài rồi gửi lại ETag cũ: 404 ở API và HTML, danh sách và bảng thẻ không còn dấu vết | #1518, #1519 |
 | NET-AC-08 | Lùi về bản App liền trước: Văn đàn và Bàn viết chạy như cũ, bài đã rút không hiện lại | #1518, #1524 |
 | **Giao diện** | | |
