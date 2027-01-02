@@ -1,4 +1,4 @@
-//! Khám phá route shell: wires URL/navigation (`navigation`), tag filters (`filters`),
+//! Văn đàn route shell: wires URL/navigation (`navigation`), tag filters (`filters`),
 //! public work results (`results`), retained keyword search (`search`), and the private
 //! Following feed (`feed`) strictly downwards without reverse edges (#1495).
 use super::{ResponseStatus, focus_recovery};
@@ -478,7 +478,7 @@ fn DiscoverShell(
                     data-ranking-stuck=move || (mode.get() == ExploreMode::Ranking && ranking_stuck.get()).then_some("true")>
                     <ExploreBrand />
                     <div id="explore-heading" class=results::EXPLORE_HEADING_CLASS>
-                        <h1 class="vk-ui-heading vk-ui-type-page-title">"Khám phá"</h1>
+                        <h1 class="vk-ui-heading vk-ui-type-page-title">"Văn đàn"</h1>
                     </div>
                     <Show when=move || mode.get() == ExploreMode::Ranking>
                         <nav id="ranking-scroll-context" class="vk-ranking-context" aria-label="Ngữ cảnh xếp hạng">
@@ -742,7 +742,7 @@ fn TagDiscovery(context: ExploreContext) -> impl IntoView {
     view! {
         <div id="explore" class="vk-explore vk-discovery vk-discovery--tag">
             <div class=EXPLORE_TOP_CLASS>
-                <vink_ui::BackLink href="/" label="Khám phá" show_destination=true />
+                <vink_ui::BackLink href="/" label="Văn đàn" show_destination=true />
                 <Suspense fallback=|| view! { <header id="explore-heading" class=results::EXPLORE_HEADING_CLASS>
                     <Heading level=HeadingLevel::H1 role=TypeRole::Title><span data-nosnippet="">"Đang mở thẻ…"</span></Heading>
                 </header> }>
@@ -769,7 +769,7 @@ fn ExploreBrand() -> impl IntoView {
 fn ExploreModes(mode: Memo<ExploreMode>, access: Memo<FollowingAccess>) -> impl IntoView {
     let ranking_enabled = api::reputation_reads_enabled();
     view! {
-        <nav class="vk-explore-modes" aria-label="Chế độ Khám phá">
+        <nav class="vk-explore-modes" aria-label="Chế độ Văn đàn">
             <a id="explore-mode-works" href="/"
                 aria-current=move || (mode.get() == ExploreMode::Works).then_some("page")>
                 "Tất cả"
@@ -986,7 +986,7 @@ mod tests {
                     let access = following_access();
                     view! { <ExploreModes mode access /> }.to_html()
                 });
-                assert!(html.contains(r#"aria-label="Chế độ Khám phá""#));
+                assert!(html.contains(r#"aria-label="Chế độ Văn đàn""#));
                 assert_eq!(html.matches("<a ").count(), 1, "{html}");
                 assert_eq!(
                     html.matches(r#"aria-current="page""#).count(),

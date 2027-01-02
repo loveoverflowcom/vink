@@ -469,19 +469,19 @@ a {
 .vk-account-settings :is(h2, h3) { margin: 0; }
 /* Centre the 32px avatar on the shared icon axis, including in the expanded rail. */
 .vk-nav-account-avatar { display: inline-flex; align-items: center; justify-content: center; }
-/* The account destination shows the member's own name. A long name stays on one line and ends
- * with an ellipsis, so it never pushes the rail wider or wraps the bottom bar unevenly; the full
- * name remains in the link's accessible name. */
-.vk-ui-nav-item:has(.vk-nav-account-avatar) .vk-ui-nav-item__label {
-  display: block;
-  max-inline-size: 100%;
-  overflow: hidden;
-  overflow-wrap: normal;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+#bottom-navigation .vk-ui-nav-item__indicator {
+  inline-size: min(calc(100% - 8px), 64px);
 }
-@container vk-ui-rail (max-width: 100px) {
-  .vk-ui-nav-item:has(.vk-nav-account-avatar) .vk-ui-nav-item__label { display: none; }
+/* Give the longer fifth label space while keeping Nét a full touch target. */
+@media (width < 460px) {
+  #bottom-navigation:has(> [data-destination="notifications"]) {
+    grid-template-columns: minmax(48px, 1fr) minmax(48px, .78fr) minmax(48px, 1fr) minmax(48px, 1.26fr) minmax(48px, 1.08fr);
+    padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+    column-gap: 0;
+  }
+  #bottom-navigation:has(> [data-destination="notifications"]) .vk-ui-nav-item__label {
+    font-size: min(var(--vk-type-caption-size), 6.6vw);
+  }
 }
 .vk-account-session { display: grid; gap: var(--vk-space-3); justify-items: start; }
 .vk-account-session:empty { display: none; }
@@ -6928,6 +6928,107 @@ a.vk-review-history__row:hover .vk-review-history__label { text-decoration: unde
 #mod-outcome-close { background-color: var(--vk-surface-container-low); }
 @media (forced-colors: active) {
   .vk-mod-field .vk-ui-input, .vk-mod-pill, .vk-mod-card, .vk-mod-entry { border: 1px solid CanvasText; }
+}
+
+/* R2 · Nét has its own public column. The reader and the footer remain narrow. */
+.vk-sketches {
+  display: grid;
+  gap: var(--vk-space-8);
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+  max-inline-size: 1040px;
+  overflow-wrap: anywhere;
+}
+.vk-sketches :is(h1,h2,h3) { text-wrap: balance; }
+.vk-sketch-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--vk-space-1) var(--vk-space-4); }
+.vk-sketch-head > :first-child { flex: 1 0 auto; }
+.vk-sketch-head > p { order: 1; flex: 1 0 100%; }
+.vk-sketch-rows, .vk-sketch-choices {
+  display: grid;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vk-space-8) var(--vk-space-12);
+}
+.vk-sketch-stack { position: relative; isolation: isolate; padding-block-end: 12px; }
+.vk-sketch-edge {
+  position: absolute;
+  z-index: calc(4 - var(--edge));
+  inset-inline: calc(var(--edge) * 9px);
+  inset-block-end: calc(12px - var(--edge) * 4px);
+  block-size: 56px;
+  border-radius: var(--vk-radius-xl);
+  overflow: hidden;
+  pointer-events: none;
+}
+.vk-sketch-edge::after { content: ""; position: absolute; inset: 0; background: currentColor; opacity: calc(var(--edge) * .1); }
+.vk-sketch-entry, .vk-sketch-lead { display: grid; position: relative; grid-template-columns: minmax(0, 1fr); gap: var(--vk-space-3); }
+.vk-sketch-lead {
+  z-index: 4;
+  padding: min(var(--vk-space-6), 7vw);
+  border-radius: var(--vk-radius-xl);
+  gap: var(--vk-space-6);
+}
+.vk-sketch-lead :is(h2, a) { color: inherit; }
+.vk-sketch-opening {
+  margin: 0;
+  align-self: end;
+  font-family: var(--vk-font-reading);
+  font-size: var(--vk-type-title-size);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+.vk-sketch-opening img, .vk-sketch-entry img {
+  display: block;
+  max-inline-size: 100%;
+  block-size: auto;
+}
+.vk-sketch-link { color: inherit; text-decoration: none; }
+.vk-sketch-link::after { content: ""; position: absolute; inset: 0; }
+.vk-sketch-link:hover { text-decoration: underline; text-underline-offset: .18em; }
+.vk-sketch-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--vk-space-4);
+  color: var(--vk-on-surface-variant);
+}
+.vk-sketch-lead .vk-sketch-meta { color: inherit; }
+.vk-sketch-meta a, .vk-sketch-action {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 48px;
+  min-inline-size: 48px;
+  color: inherit;
+  z-index: 1;
+}
+.vk-sketch-choices { gap: var(--vk-space-1) var(--vk-space-4); }
+.vk-sketch-choice {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--vk-space-3);
+  min-block-size: 48px;
+  padding: var(--vk-space-2) var(--vk-space-3);
+  border-radius: var(--vk-radius-md);
+  color: var(--vk-on-surface);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.vk-sketch-choice > :last-child { flex: none; }
+.vk-sketch-choice:hover { background: var(--vk-surface-container); }
+.vk-sketch-choice[aria-current] { background: var(--vk-secondary-container); color: var(--vk-on-secondary-container); }
+@media (min-width: 760px) {
+  .vk-sketch-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .vk-sketch-head > * { grid-column: 1; }
+  .vk-sketch-head > div { grid-area: 1 / 2 / span 2; }
+  .vk-sketch-lead, .vk-sketch-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vk-sketch-lead { padding: min(var(--vk-space-12), 5vw); gap: var(--vk-space-8); }
+}
+@media (min-width: 1100px) {
+  .vk-sketch-rows { grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); }
 }
 
 /* Nét · continuous reading, including the initial HTML before hydration. */

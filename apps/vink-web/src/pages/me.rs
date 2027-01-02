@@ -79,7 +79,7 @@ pub fn Me() -> impl IntoView {
         })
     });
     view! {
-        <Title text="Tài khoản — Vink" />
+        <Title text="Cá nhân — Vink" />
         <Meta name="robots" content=PRIVATE_ROBOTS_CONTENT />
         <section id="me" class="vk-me grid gap-vk-6" aria-labelledby="me-title">
             <AccountHub>

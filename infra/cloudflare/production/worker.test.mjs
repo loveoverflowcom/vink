@@ -592,6 +592,26 @@ test('shared canonical URL fixture matches Worker GET/HEAD 301, POST refusal and
 test('document probe combines host and path, omits credentials and rejects external destinations', async () => {
   const fixture = JSON.parse(readFileSync(new URL('../../../docs/architecture/canonical-urls-fixtures.json', import.meta.url)));
   const bindings = {...env, ASSETS: {fetch: () => new Response('<head></head><body></body>', {headers:{'content-type':'text/html'}})}};
+  for (const {input,filtered} of fixture.sketch_indexes) {
+    for (const method of ['GET','HEAD']) {
+      const serve = handler({'/':{}}, req => {
+        assert.equal(req.method,'HEAD');
+        assert.equal(new URL(req.url).search, new URL('https://vink.forum'+input).search);
+        return new Response(null,{headers:{'x-vink-public-path':'/sketches'}});
+      });
+      const res = await serve(new Request('https://vink.forum'+input, {method, headers:{'CF-Connecting-IP':'192.0.2.1'}}),bindings);
+      assert.equal(res.status,200);
+      assert.equal(res.headers.get('cache-control'),'no-store');
+      assert.equal(res.headers.has('x-robots-tag'),filtered);
+      const html=await res.text();
+      if(method==='HEAD') assert.equal(html,'');
+      else {
+        assert.ok(html.includes('rel="canonical" href="https://vink.forum/sketches"'));
+        assert.ok(html.includes('<title>Nét — Vink</title>'));
+        assert.equal(html.includes('name="robots"'),filtered);
+      }
+    }
+  }
   for (const {input,location} of [...fixture.reader_documents, ...fixture.sketch_documents]) {
     for (const host of ['vink.forum','www.vink.forum']) for (const method of ['GET','HEAD']) {
       let calls = 0;

@@ -29,8 +29,13 @@ fn Reading(id: String) -> impl IntoView {
     crate::read_events::observe_projection(move |_| read.refetch());
     view! {
         <div class="vk-sketch">
-            // #1522 will replace this return destination with the filtered list.
-            <BackLink href=crate::routes::HOME_PATH.to_string() label="Khám phá" />
+            <BackLink href="/sketches".to_string() label="Nét" attr:id="sketch-back"
+                on:click=move |_event| {
+                    #[cfg(feature="browser")]
+                    if super::is_primary_link_click(&_event) && let Ok(history)=window().history()
+                        && history.state().ok().and_then(|s|s.as_string()).as_deref()==Some("vink-sketch-list")
+                        && history.back().is_ok() { _event.prevent_default(); }
+                } />
             <Suspense fallback=|| view! { <crate::ui::PendingRead label="Đang mở Nét…" shape=vink_ui::SkeletonShape::Card /> }>
                 {move || match current.get()? {
                     Ok(page) => {
@@ -150,11 +155,10 @@ fn article((detail, others): Page) -> AnyView {
                 {detail.corrected_on.map(|date|view! {<div><dt>"Đính chính"</dt><dd>{date}</dd></div>})}
             </dl>
             <div><Link href=report variant=LinkVariant::Standalone>"Báo sai sót"</Link></div>
-            // Text only until #1522 supplies a real destination for tag_href.
             <section aria-labelledby="sketch-tags">
-                <Heading id="sketch-tags" level=HeadingLevel::H2 role=TypeRole::Label>"Thẻ của Nét"</Heading>
+                <Heading id="sketch-tags" level=HeadingLevel::H2 role=TypeRole::Label>"Đọc tiếp theo thẻ"</Heading>
                 <ul class="m-0 p-0 list-none flex flex-wrap gap-vk-3">
-                    {detail.tags.into_iter().map(|t|view!{<li>{t.label}</li>}).collect_view()}
+                    {detail.tags.into_iter().map(|t|view!{<li><Link variant=LinkVariant::Standalone href=crate::sketches::tag_href(&t.slug)>{t.label}</Link></li>}).collect_view()}
                 </ul>
             </section>
             {(!others.is_empty()).then(|| view! {

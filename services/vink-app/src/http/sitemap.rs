@@ -69,7 +69,7 @@ async fn index(State(state): State<AppState>) -> Response {
     let origin = xml_origin(&state);
     let mut xml = xml_start("sitemapindex");
     for (section, path) in SECTIONS {
-        if !matches!(section, Works) {
+        if !matches!(section, Works | Sketches) {
             match state.vink.store().sitemap_keys(section, 1).await {
                 Ok(keys) if keys.is_empty() => continue,
                 Err(_) => return unavailable(),
@@ -85,7 +85,8 @@ async fn index(State(state): State<AppState>) -> Response {
 async fn page(state: AppState, section: SitemapSection) -> Response {
     let origin = xml_origin(&state);
     let home = matches!(section, Works);
-    let capacity = MAX_URLS - usize::from(home);
+    let sketches = matches!(section, Sketches);
+    let capacity = MAX_URLS - usize::from(home || sketches);
     let keys = state
         .vink
         .store()
@@ -96,7 +97,10 @@ async fn page(state: AppState, section: SitemapSection) -> Response {
         writeln!(xml, "<url><loc>{origin}/</loc></url>").unwrap();
     }
     let Ok(keys) = keys else { return unavailable() };
-    if !home && keys.is_empty() {
+    if sketches {
+        writeln!(xml, "<url><loc>{origin}/sketches</loc></url>").unwrap();
+    }
+    if !home && !sketches && keys.is_empty() {
         return (StatusCode::NOT_FOUND, [(header::CACHE_CONTROL, "no-store")]).into_response();
     }
     if keys.len() > capacity {

@@ -415,7 +415,7 @@ pub(crate) fn AccountDeletionPage() -> impl IntoView {
                 view! { <BackLink href="/settings/account#account-deletion-link" label="Quản lý tài khoản"
                     attr:id="account-deletion-back" attr:data-profile-return="true" /> }.into_any()
             } else {
-                view! { <BackLink href=crate::routes::ME_PATH label="Tài khoản" /> }.into_any()
+                view! { <BackLink href=crate::routes::ME_PATH label="Cá nhân" /> }.into_any()
             }}</div>
             <h1 id="account-deletion-title" class="vk-ui-type-title" tabindex="-1">"Quản lý xóa tài khoản"</h1>
             <p>"Bạn có thể yêu cầu xóa tài khoản bằng mật khẩu hoặc mã gửi đến email đã xác minh."</p>
@@ -499,7 +499,7 @@ pub(crate) fn AccountManagementPage() -> impl IntoView {
                             </Link>
                         }.into_any(),
                         Standing::NeedsPrincipal => view! {
-                            <p class="vk-muted">"Hãy đặt bút danh trong Tài khoản để tiếp tục."</p>
+                            <p class="vk-muted">"Hãy đặt bút danh trong mục Cá nhân để tiếp tục."</p>
                         }.into_any(),
                     }
                 }}
@@ -525,7 +525,7 @@ pub(crate) fn AccountHub(children: Children) -> impl IntoView {
     view! {
         <div id="page-account" class="vk-account grid gap-vk-4 min-w-0">
             <Show when=active fallback=|| view! {
-                <h1 id="me-title" class="vk-ui-visually-hidden" tabindex="-1">"Tài khoản"</h1>
+                <h1 id="me-title" class="vk-ui-visually-hidden" tabindex="-1">"Cá nhân"</h1>
             }>
                 <div class="vk-account-hero min-w-0 gap-vk-4 rounded-vk-xl bg-vk-surface-container-low p-vk-4">
                     <div class="vk-account-status grid min-w-0 items-center gap-vk-3">
@@ -610,7 +610,7 @@ fn origin_label(href: &str) -> Option<&'static str> {
     Some(if path.starts_with(crate::routes::WORK_PREFIX) {
         "Tác phẩm"
     } else if path == crate::routes::HOME_PATH {
-        "Khám phá"
+        "Văn đàn"
     } else if path.starts_with("/@") {
         "Hồ sơ"
     } else if under(crate::routes::DESK_PATH) {
@@ -678,7 +678,7 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
                 }
                 .into_any()
             }
-            None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Tài khoản" /> }.into_any(),
+            None => view! { <BackLink attr:id="library-back" attr:data-profile-return="true" href=back label="Cá nhân" /> }.into_any(),
         }
     };
     view! {
@@ -692,7 +692,7 @@ pub(crate) fn LibraryPage(saved: bool) -> impl IntoView {
                     Standing::Active(_) => view! { <SignedInSettings epoch fixture /> }.into_any(),
                     Standing::Unknown => view! { <crate::ui::PendingRead label="Đang kiểm tra phiên…" /> }.into_any(),
                     Standing::Unavailable => view! { <UnavailableSession id="session-retry" /> }.into_any(),
-                    _ => view! { <Link variant=LinkVariant::Standalone href=crate::routes::ME_PATH>"Mở Tài khoản để tiếp tục"</Link> }.into_any(),
+                    _ => view! { <Link variant=LinkVariant::Standalone href=crate::routes::ME_PATH>"Mở Cá nhân để tiếp tục"</Link> }.into_any(),
                 }
             }}
         </div>
@@ -733,7 +733,7 @@ mod tests {
                 "/w/0190a7c2-0000-7000-8000-000000000001/tieu-de",
                 "Tác phẩm",
             ),
-            ("/?mode=ranking", "Khám phá"),
+            ("/?mode=ranking", "Văn đàn"),
             ("/@an", "Hồ sơ"),
             ("/desk/collections", "Bàn viết"),
             ("/notifications", "Thông báo"),

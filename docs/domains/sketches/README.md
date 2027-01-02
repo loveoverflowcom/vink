@@ -71,7 +71,7 @@ Nét là tab riêng tại `/sketches`, có dòng phụ “Chuyện văn chương
 
 - **Nghiệm thu** — Văn đàn không có khối hay hàng Nét, giữ nguyên thứ tự và phân trang. Nút lọc chỉ hiện khi ít nhất hai thẻ có bài và lọc làm danh sách ngắn lại. Bảng lọc không có thẻ rỗng, luôn có lối bỏ lọc, và đường dẫn giữ thẻ đang lọc. Tab rỗng và tab lỗi có câu chữ khác nhau, lỗi cho thử lại. Ở 320 CSS px và chữ 200%, các nhãn vẫn đọc được và trang không cuộn ngang. Mở một Nét rồi quay lại thì về đúng bộ lọc, vị trí cuộn và focus.
 - **Đề xuất UX và dữ liệu** — Danh sách rộng tối đa 1040 px trên màn rộng, là ngoại lệ của cột trang 768 px. URL `/` và `/me` giữ nguyên. Chi tiết ở [LayoutSpec R2](layout.md).
-- **Phạm vi lát triển khai gốc** — Chưa có. Web hiện dùng nhãn Khám phá, Bàn viết, Tài khoản, và hiện bút danh ở mục tài khoản của thành viên
+- **Phạm vi lát triển khai gốc** — Web có danh sách, lọc thẻ và bốn đích điều hướng. Biểu tượng Nét chờ chủ sản phẩm chốt ở #1522. Bản thử dùng câu mở đầu vì schema v1 chưa có ảnh.
 - **Mốc truy vết trong nguồn** — VDR-SKETCHES@r3 A1, A4, A8, A10, B9, C1–C4 · #1510
 
 <a name="skt-06"></a>

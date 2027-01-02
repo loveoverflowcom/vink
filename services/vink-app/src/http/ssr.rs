@@ -440,8 +440,15 @@ pub fn routes(state: &AppState) -> Router<AppState> {
                 .get::<super::documents::SketchRead>()
                 .cloned()
         }) {
-            let page = to_web(&(&*read.0, &*read.1));
-            provide_context(vink_web::server::SketchSeed(page));
+            use super::documents::SketchRead;
+            match read {
+                SketchRead::List(list) => {
+                    provide_context(vink_web::server::SketchListSeed(to_web(&*list)))
+                }
+                SketchRead::Detail(detail, others) => {
+                    provide_context(vink_web::server::SketchSeed(to_web(&(&*detail, &*others))))
+                }
+            }
         } else if unavailable == Some(true) {
             provide_context(vink_web::server::SketchSeed(Err(LoadError::Unavailable)));
         }

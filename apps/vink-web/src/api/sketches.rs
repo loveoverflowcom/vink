@@ -55,6 +55,7 @@ pub(crate) fn resource(id: String) -> Resource<Result<Page, LoadError>> {
                 .map(|list| {
                     list.sketches
                         .into_iter()
+                        .map(|s| s.link)
                         .filter(|s| &s.id != id && crate::sketches::link_is_valid(s))
                         .take(2)
                         .collect()
@@ -62,6 +63,33 @@ pub(crate) fn resource(id: String) -> Resource<Result<Page, LoadError>> {
                 .unwrap_or_default();
                 Ok((detail, related))
             })
+        },
+    )
+}
+
+pub(crate) fn list_resource() -> Resource<Result<crate::contract::sketches::List, LoadError>> {
+    #[cfg(feature = "ssr")]
+    {
+        let seed = use_context::<crate::server::SketchListSeed>();
+        Resource::new(
+            || (),
+            move |()| {
+                std::future::ready(
+                    seed.clone()
+                        .ok_or(LoadError::Unavailable)
+                        .and_then(|seed| seed.0),
+                )
+            },
+        )
+    }
+    #[cfg(not(feature = "ssr"))]
+    Resource::new(
+        || (),
+        move |()| {
+            super::browser(super::public_typed_get(
+                &crate::contract::proto::operations::PRODUCT_SKETCHES_LIST,
+                "/api/v1/sketches".into(),
+            ))
         },
     )
 }

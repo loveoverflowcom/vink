@@ -579,6 +579,11 @@
     { "path": "/desk/abc/extra", "destination": null, "inbox_page": false, "editor_context": false },
     { "path": "/kiem-duyet", "destination": null, "inbox_page": false, "editor_context": false }
   ],
+  "sketch_indexes": [
+    {"input": "/sketches", "filtered": false},
+    {"input": "/sketches?tag=unknown", "filtered": true},
+    {"input": "/sketches?tag=a&tag=b", "filtered": true}
+  ],
   "sketch_documents": [
     {"input": "/sketches/00000000-1519-4000-8000-000000000001", "location": "/sketches/00000000-1519-4000-8000-000000000001/net-thu"},
     {"input": "/sketches/00000000-1519-4000-8000-000000000001/ten-cu", "location": "/sketches/00000000-1519-4000-8000-000000000001/net-thu"},

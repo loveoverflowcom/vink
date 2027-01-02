@@ -16,8 +16,19 @@ pub struct Link {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct Summary {
+    #[serde(flatten)]
+    pub link: Link,
+    pub description: String,
+    pub lang: String,
+    pub opening: String,
+    pub frame_count: i32,
+    pub tags: Vec<Tag>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct List {
-    pub sketches: Vec<Link>,
+    pub sketches: Vec<Summary>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -72,6 +83,30 @@ impl From<pb::Summary> for Link {
         }
     }
 }
+impl From<pb::Summary> for Summary {
+    fn from(s: pb::Summary) -> Self {
+        Self {
+            description: s.description,
+            lang: s.lang,
+            opening: s.opening,
+            frame_count: s.frame_count,
+            tags: s
+                .tags
+                .into_iter()
+                .map(|t| Tag {
+                    slug: t.slug,
+                    label: t.label,
+                })
+                .collect(),
+            link: Link {
+                id: s.id,
+                slug: s.slug,
+                title: s.title,
+            },
+        }
+    }
+}
+
 impl WireDecode for List {
     type Proto = pb::List;
 }
@@ -89,19 +124,13 @@ impl WireDecode for Detail {
 impl TryFrom<pb::Detail> for Detail {
     type Error = ();
     fn try_from(d: pb::Detail) -> Result<Self, ()> {
-        let mut s = d.summary.ok_or(())?;
+        let s = Summary::from(d.summary.ok_or(())?);
         let ending = d.ending.ok_or(())?;
         Ok(Self {
-            description: std::mem::take(&mut s.description),
-            lang: std::mem::take(&mut s.lang),
-            tags: std::mem::take(&mut s.tags)
-                .into_iter()
-                .map(|t| Tag {
-                    slug: t.slug,
-                    label: t.label,
-                })
-                .collect(),
-            link: s.into(),
+            description: s.description,
+            lang: s.lang,
+            tags: s.tags,
+            link: s.link,
             schema_version: d.schema_version,
             frames: d
                 .frames
@@ -163,5 +192,6 @@ fn sketches_wire_formats_render_identical_fields() {
     )
     .unwrap();
     assert_eq!(List::from(proto), list);
-    assert_eq!(list.sketches, [json.link]);
+    assert_eq!(list.sketches[0].link, json.link);
+    assert_eq!(list.sketches[0].tags, json.tags);
 }

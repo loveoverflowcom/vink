@@ -293,6 +293,7 @@ export function spaRoute(path, method, accept) {
 // Standalone and the loopback host share the same credential-free document probe.
 // Do not intercept the older private endorsers destination or the saved-profile exception.
 export function dynamicDocument(path) {
+  if (path === "/sketches") return true;
   return /^\/(?:w|tags|collections|sketches|the|bo-suu-tap)\//.test(path) ||
     /^\/tac-pham\/[^/]+\/*$/.test(path) ||
     /^\/@[^/]+(?:\/(?:followers|following|nguoi-theo-doi|dang-theo-doi))?\/*$/.test(path);
@@ -306,6 +307,7 @@ function publicPath(path) {
       (parts.length === 2 || (parts.length === 3 && ['followers', 'following'].includes(parts[2])));
   }
   if (parts[1] === 'sketches') {
+    if (parts.length === 2) return true;
     return parts.length === 4 && UUID_RE.test(parts[2]) && parts[3].length <= 160 &&
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(parts[3]);
   }
@@ -338,13 +340,19 @@ export async function publicDocument(request, probe, shell, site, normalizeHost 
       headers.set("location", site + path + url.search);
       return new Response(null, {status:301, headers});
     }
-    if (path) headers.delete("x-robots-tag");
+    const filtered = path === "/sketches" && url.searchParams.has("tag");
+    if (path && !filtered) headers.delete("x-robots-tag");
     const key = facts.headers.get("x-vink-tag-key");
     if (key && url.pathname.startsWith("/tags/") && status === 200) headers.set("x-vink-tag-key", key);
     headers.set("content-type","text/html; charset=utf-8");
     if (request.method === "HEAD") return new Response(null, {status, headers});
-    const html = await shell();
+    let html = await shell();
     if (!html.includes("</head>")) return fail();
+    if (path === "/sketches") {
+      html = html.replace(/<title>.*?<\/title>/i, "").replace("</head>",
+        '<title>Nét — Vink</title><meta data-vink-document name="description" content="Chuyện văn chương do Vink biên tập">' +
+        (filtered ? '<meta data-vink-document name="robots" content="noindex">' : '') + '</head>');
+    }
     const head = path ?
       '<link data-vink-document rel="canonical" href="' + site + path + '">' +
       '<meta data-vink-document property="og:url" content="' + site + path + '">' :

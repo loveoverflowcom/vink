@@ -718,7 +718,7 @@ export async function contextualReaderAuth(owner, { args, check, openPage, seen 
       'R3.3 Reader save opens the shared login; its primary button carries no icon');
     check(await page.eval(`
       ${q('#reader-auth-title')}.textContent === 'Đăng nhập để lưu bài' &&
-      ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Tài khoản.' &&
+      ${q('#reader-auth-lead')}.textContent === 'Bạn có thể tìm lại bài trong mục Đã lưu của Cá nhân.' &&
       ${q(DIALOG)}.getAttribute('aria-describedby') === 'reader-auth-lead'
     `), '#559 Reader save keeps its contextual title and lead');
     const saveR3 = await checkAuthR31(page, check, 'Reader save desktop');

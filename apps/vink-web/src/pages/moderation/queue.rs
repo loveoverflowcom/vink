@@ -173,7 +173,7 @@ pub(super) fn Queue(viewer: Viewer, refused: Refused) -> impl IntoView {
     view! {
         {outcome.map(|finished| view! { <super::outcome::OutcomeDialog finished /> })}
         <header class="vk-mod-head">
-            <div class="vk-mod-compact-only"><BackLink attr:id="mod-queue-back" href=crate::routes::ME_PATH.to_owned() label="Tài khoản" /></div>
+            <div class="vk-mod-compact-only"><BackLink attr:id="mod-queue-back" href=crate::routes::ME_PATH.to_owned() label="Cá nhân" /></div>
             <h1 id="mod-queue-title" class="vk-ui-heading vk-ui-type-page-title" tabindex="-1">"Kiểm duyệt"</h1>
         </header>
         <Show when=move || ready.get() fallback=move || view! {

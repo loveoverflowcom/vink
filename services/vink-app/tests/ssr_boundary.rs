@@ -118,7 +118,7 @@ fn router_with_reads(
 
 fn reader_route_retains_async_as_the_rollback_baseline() {
     let routes = generate_route_list(App);
-    for pattern in ["/sketches/{id}", "/sketches/{id}/{slug}"] {
+    for pattern in ["/sketches", "/sketches/{id}", "/sketches/{id}/{slug}"] {
         let sketch = routes
             .iter()
             .find(|r| r.path() == pattern)

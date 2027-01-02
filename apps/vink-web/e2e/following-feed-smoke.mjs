@@ -227,7 +227,7 @@ async function layout(page, check, textContrast) {
           `#296 ${width}/${theme}/${scaleLabel} overflow, links and touch targets (${JSON.stringify(got)})`);
         const nav = got.nav;
         check(width < 760
-          ? nav.mobile && nav.tabs.join(',') === '/,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
+          ? nav.mobile && nav.tabs.join(',') === '/,/sketches,/desk,/notifications,/me' && nav.current === '/' && nav.pill &&
             nav.pill.width <= 64 && nav.pill.height <= 32 && nav.axisDelta <= 1 && nav.iconDelta <= 1
           : !nav.mobile && nav.rail > 0 && nav.railAccount && nav.railTargets.join(',') === '/,/desk',
           `#355 shell destinations and icon alignment ${width}/${theme}/${scaleLabel} (${JSON.stringify(nav)})`);

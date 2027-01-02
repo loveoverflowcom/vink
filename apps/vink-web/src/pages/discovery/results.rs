@@ -1,4 +1,4 @@
-//! Public work results, header metadata, pagination driver, and recovery views for Khám phá.
+//! Public work results, header metadata, pagination driver, and recovery views for Văn đàn.
 //! Reuses `public_reads` as the single read/freshness owner and drives pure transitions in `paging`.
 use super::filters::{AppliedFilters, FilterRead};
 use super::navigation::mode_from;
@@ -149,7 +149,7 @@ fn DiscoveryHeader(
                 <Meta name="robots" content="noindex" />
                 {is_tag.then(|| view! {
                     <header id="explore-heading" class=EXPLORE_HEADING_CLASS>
-                        <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Khám phá"</Heading>
+                        <Heading level=HeadingLevel::H1 role=TypeRole::Title>"Văn đàn"</Heading>
                     </header>
                 })}
             }
@@ -204,7 +204,7 @@ fn DiscoveryHeader(
                 if is_tag {
                     "Không tìm thấy thẻ".into()
                 } else {
-                    "Khám phá".into()
+                    "Văn đàn".into()
                 }
             })
     };
@@ -243,7 +243,7 @@ fn DiscoveryHeader(
             <header id="explore-heading" class=EXPLORE_HEADING_CLASS>
                 <Heading level=HeadingLevel::H1 role=TypeRole::Title>{move || title.get()}</Heading>
                 {move || match tag.get() {
-                    Some(filter) if filter.resolution == "not_found" => view! { <p><span data-nosnippet="">"Không tìm thấy thẻ này. Hãy quay về Khám phá để chọn thẻ khác."</span></p> }.into_any(),
+                    Some(filter) if filter.resolution == "not_found" => view! { <p><span data-nosnippet="">"Không tìm thấy thẻ này. Hãy quay về Văn đàn để chọn thẻ khác."</span></p> }.into_any(),
                     Some(filter) => {
                         let retired = filter.resolution == "retired";
                         let tag = filter.tag;
@@ -826,26 +826,26 @@ fn DiscoveryFailure(
             InputField::Limit => (
                 "limit",
                 "Số lượng kết quả không hợp lệ",
-                "Về Khám phá",
+                "Về Văn đàn",
                 "/".to_owned(),
             ),
             InputField::Parameter => (
                 "query",
                 "Đường dẫn tìm kiếm không hợp lệ",
-                "Về Khám phá",
+                "Về Văn đàn",
                 "/".to_owned(),
             ),
         },
         LoadError::Invalid(Rejection::Fallback) => (
             "fallback",
             "Yêu cầu tìm kiếm không hợp lệ",
-            "Về Khám phá",
+            "Về Văn đàn",
             "/".to_owned(),
         ),
         LoadError::NotFound => (
             "missing",
             "Không tìm thấy danh sách tác phẩm",
-            "Về Khám phá",
+            "Về Văn đàn",
             "/".to_owned(),
         ),
         LoadError::Unavailable => unreachable!(),
@@ -861,7 +861,7 @@ fn DiscoveryFailure(
     view! {
         <div data-testid=if kind == "missing" { "public-not-found" } else { "public-invalid" } data-invalid-kind=kind>
             <EmptyState icon=IconName::Error heading=HeadingLevel::H2 title alert=true>
-                {if label == "Về Khám phá" {
+                {if label == "Về Văn đàn" {
                     view! { <crate::ui::empty_state::ExploreRecovery attr:id=id href label /> }.into_any()
                 } else {
                     view! { <LinkButton attr:id=id variant=ButtonVariant::Tonal href>{label}</LinkButton> }.into_any()
@@ -919,11 +919,11 @@ mod tests {
             header.cleanup();
             text
         };
-        let explore = render("Khám phá");
+        let explore = render("Văn đàn");
         let tag = render("Truyện ngắn");
 
         // The server injects <title> after the first HTML chunk is ready.
-        assert_eq!(&*explore.get(), "Khám phá — Vink");
+        assert_eq!(&*explore.get(), "Văn đàn — Vink");
         assert_eq!(&*tag.get(), "Truyện ngắn — Vink");
     }
 

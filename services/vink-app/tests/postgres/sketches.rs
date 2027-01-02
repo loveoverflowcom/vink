@@ -736,14 +736,56 @@ async fn sketch_documents_track_the_public_pointer(pool: PgPool) {
         let (code, headers, bytes) =
             send_raw_request(&app, "GET", sitemap, None, &[], vec![]).await;
         let xml = String::from_utf8(bytes.to_vec()).unwrap();
-        assert_eq!(code.as_u16(), status);
+        let list_status = if status == 503 { 503 } else { 200 };
+        assert_eq!(code.as_u16(), list_status);
+        assert_eq!(
+            xml.contains(&format!("<loc>{ORIGIN}/sketches</loc>")),
+            list_status == 200
+        );
+        assert!(!xml.contains("?tag="));
         assert_eq!(headers[header::CACHE_CONTROL], "no-store");
         assert_eq!(
             xml.contains(&format!("<loc>{ORIGIN}{path}</loc>")),
             status == 200
         );
         let (_, _, index) = call(&app, "GET", "/sitemap.xml", None, None, None).await;
-        assert_eq!(index.contains(sitemap), status == 200);
+        assert!(index.contains(sitemap));
+        for case in vectors["sketch_indexes"].as_array().unwrap() {
+            let url = case["input"].as_str().unwrap();
+            let filtered = case["filtered"].as_bool().unwrap();
+            for method in ["GET", "HEAD"] {
+                let (code, headers, bytes) =
+                    send_raw_request(&app, method, url, None, &[], vec![]).await;
+                assert_eq!(code.as_u16(), list_status, "{method} {url} {phase}");
+                assert_eq!(headers[header::CACHE_CONTROL], "no-store");
+                assert_eq!(
+                    headers.contains_key("x-robots-tag"),
+                    filtered || list_status == 503
+                );
+                if method == "HEAD" {
+                    assert!(bytes.is_empty());
+                    continue;
+                }
+                let html = String::from_utf8(bytes.to_vec()).unwrap();
+                assert!(html.contains("Chuyện văn chương do Vink biên tập"));
+                assert!(html.contains(&format!("{ORIGIN}/sketches")));
+                assert!(!html.contains("private-reason"));
+                if list_status == 503 {
+                    assert!(
+                        html.contains("Chưa tải được danh sách Nét") && html.contains("Thử lại")
+                    );
+                    assert!(!html.contains("Chưa có Nét nào"));
+                } else if filtered {
+                    assert!(
+                        html.contains("Không có Nét nào mang thẻ này")
+                            && html.contains("Xem mọi Nét")
+                    );
+                } else {
+                    assert_eq!(html.contains("Chưa có Nét nào"), status != 200);
+                    assert_eq!(html.contains(&path), status == 200);
+                }
+            }
+        }
         for case in vectors["sketch_documents"].as_array().unwrap() {
             let input = case["input"].as_str().unwrap();
             let location = case["location"].as_str().filter(|_| status == 200);

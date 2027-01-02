@@ -13,7 +13,7 @@ const examples = json('../../../services/vink-app/contracts/http/v1/fixtures/not
 const gateway = json('../../../services/vink-app/contracts/http/v1/fixtures/notifications-gateway.json');
 const bell = '#notification-bell';
 const mobile = '#bottom-navigation [data-destination=notifications]';
-const publicTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/desk|/me'
+const publicTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/sketches|/desk|/me'
   && !document.querySelector(${JSON.stringify(mobile + ', ' + bell)})`;
 const popup = '#notification-popover';
 const inbox = '/api/v1/me/notifications';
@@ -385,7 +385,7 @@ async function inboxSessionStates(page, { args, check }, controlled) {
     await page.goto(args.base + path);
     await page.waitFor(`document.documentElement.dataset.hydrated === 'true' && document.querySelector('${explore}')`, 'hydrated '+scene);
     const {ax} = await collectElementAccessibility(page, explore);
-    check(!ax.ignored && ax.role === 'link' && ax.name === 'Về Khám phá', 'named recovery link in the accessibility tree: ' + scene);
+    check(!ax.ignored && ax.role === 'link' && ax.name === 'Về Văn đàn', 'named recovery link in the accessibility tree: ' + scene);
     for (const [width, height, theme, scale] of [[390,844,'dark',100],[390,844,'light',100],[390,844,'light',150],[390,844,'dark',200],
       [320,540,'light',100],[320,540,'light',150],[320,540,'dark',200],[1440,900,'light',100]]) {
       await preferences(page,width,theme,scale,height);
@@ -413,12 +413,12 @@ async function inboxSessionStates(page, { args, check }, controlled) {
         const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
         return {
           focus: link.matches(':focus-visible') && document.activeElement === link,
-          label: link.textContent.trim(), leading: !!icon && label?.textContent.trim() === 'Về Khám phá' && icon.getBoundingClientRect().right <= label.getBoundingClientRect().left + 1,
+          label: link.textContent.trim(), leading: !!icon && label?.textContent.trim() === 'Về Văn đàn' && icon.getBoundingClientRect().right <= label.getBoundingClientRect().left + 1,
           visible: link.contains(hit), hit: hit?.tagName + '.' + hit?.getAttribute('class'),
           titleColor, bottomLimit: bar.height ? bar.top : innerHeight, rect: rect.toJSON(), viewport: innerWidth, overflow: document.documentElement.scrollWidth - innerWidth,
         };
       })()`);
-      check(recovery.focus && recovery.label === 'Về Khám phá' && recovery.leading &&
+      check(recovery.focus && recovery.label === 'Về Văn đàn' && recovery.leading &&
         recovery.visible && recovery.titleColor && recovery.rect.bottom + 2 <= recovery.bottomLimit &&
         recovery.rect.height >= 48 && recovery.rect.left >= 0 &&
         recovery.rect.right <= recovery.viewport && recovery.overflow <= 0,
@@ -852,10 +852,10 @@ export async function notifications(page, { args, check, checkBottomNavigation, 
   check(await page.eval(`!document.querySelector('${popup}').open && ${visible(mobile)} && !(${visible(bell)})`),
     '#608 resize closes the popover and exposes the mobile tab');
   await page.click('#bottom-navigation a[href="/me"]');
-  await page.waitFor(`location.pathname === '/me' && document.querySelector('#me-title')`, 'Tài khoản opened');
+  await page.waitFor(`location.pathname === '/me' && document.querySelector('#me-title')`, 'Cá nhân opened');
   for (const [width, scale, theme, height] of [[390, 100, 'light', 844], [390, 150, 'dark', 844], [320, 200, 'dark', 800]]) {
     await preferences(page, width, theme, scale, height);
-    await checkBottomNavigation(page, '/me', `Tài khoản ${width}/${scale}/${theme}`);
+    await checkBottomNavigation(page, '/me', `Cá nhân ${width}/${scale}/${theme}`);
     check(await page.eval(`document.querySelectorAll('main h1').length === 1 &&
       document.querySelector('#me-title').matches('h1.vk-ui-type-title') &&
       !document.querySelector('main [href="/notifications"]') &&

@@ -47,7 +47,7 @@ const contains = (text) => `${q(PANEL)}?.innerText.includes(${JSON.stringify(tex
 const bodyText = (draft) => draft.document.source;
 const notificationTab = '#bottom-navigation [data-destination=notifications]';
 const openInbox = 'location.pathname === "/notifications"';
-const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/desk|/me'`;
+const guestTabs = `[...document.querySelectorAll('#bottom-navigation a')].map(a => a.getAttribute('href')).join('|') === '/|/sketches|/desk|/me'`;
 
 const read = (page, path) => page.eval(`fetch(${JSON.stringify(path)}).then(async r => ({
   status: r.status, cache: r.headers.get('cache-control'), data: r.ok ? await r.json() : null

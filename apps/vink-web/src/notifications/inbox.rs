@@ -186,7 +186,7 @@ fn InboxBody(owner: Notifications, #[prop(optional)] compact: bool) -> impl Into
                     PageAccess::Anonymous => return ().into_any(),
                     PageAccess::UnavailableToAccount => return view! {
                         <EmptyState compact hook="vk-notif-empty" icon=IconName::Lock message="Đăng nhập để xem thông báo của bạn.">
-                            <LinkButton variant=ButtonVariant::Tonal href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
+                            <LinkButton variant=ButtonVariant::Tonal href=crate::routes::ME_PATH>"Mở Cá nhân"</LinkButton>
                         </EmptyState>
                     }.into_any(),
                     PageAccess::Available => {}

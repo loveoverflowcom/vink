@@ -416,8 +416,8 @@ pub(super) fn DeskWorks(scope: String, session: crate::account::Session) -> AnyV
         </DeskHeading>
         {move || access_error.get().map(|error| view! {
             <DeskAccess title=if error == ApiError::Unauthenticated { "Phiên đăng nhập cần được kiểm tra lại" } else { "Bạn không có quyền xem danh sách tác phẩm" }
-                message="Mở Tài khoản để kiểm tra phiên hiện tại.">
-                <LinkButton href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
+                message="Mở Cá nhân để kiểm tra phiên hiện tại.">
+                <LinkButton href=crate::routes::ME_PATH>"Mở Cá nhân"</LinkButton>
             </DeskAccess>
         })}
         <Show when=allowed>

@@ -349,7 +349,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         const mid=r=>(r.top+r.bottom)/2;
         return {order: modes.top >= top.bottom - 1 && row.top >= modes.bottom,
           closed: explore.dataset.search==='closed' && !input && launcherEl.getAttribute('aria-expanded')==='false' && launcherEl.getAttribute('aria-label')==='Tìm tác phẩm hoặc tác giả',
-          title: h1.textContent==='Khám phá' && font.fontWeight==='600' && font.fontFamily.startsWith('"Be Vietnam Pro"') && font.fontSize===(${wide}?'24px':'22px') && title.width>1,
+          title: h1.textContent==='Văn đàn' && font.fontWeight==='600' && font.fontFamily.startsWith('"Be Vietnam Pro"') && font.fontSize===(${wide}?'24px':'22px') && title.width>1,
           row: title.right < launcher.left && Math.abs(mid(title)-mid(launcher))<=2 && Math.abs(mid(modes)-mid(filter))<=2 && filter.left>=modes.right-1 && Math.abs(mid(brand)-mid(launcher))<=2,
           titleGap: title.left - brand.right,
           edges: Math.abs(brand.left-row.left)<=1 && Math.abs(launcher.right-row.right)<=1,
@@ -392,7 +392,7 @@ export async function discoveryReading(page, { args, check, textContrast }) {
         if (width === 320) {
           await page.send('Accessibility.enable');
           const {present, ax} = await collectElementAccessibility(page, '#explore-heading h1');
-          check(mobile.clippedHeading && present && !ax.ignored && ax.role === 'heading' && ax.name === 'Khám phá',
+          check(mobile.clippedHeading && present && !ax.ignored && ax.role === 'heading' && ax.name === 'Văn đàn',
             '#404/#427 at 320px the heading is visually clipped and remains in Chrome AX ' + label + '/' +
             JSON.stringify({mobile, ax}));
         }
@@ -972,7 +972,7 @@ export async function tagRecovery(page, { args, check }, standing) {
     check(await page.eval(`(() => {
       const a=document.querySelector('.vk-ui-back-link'), h=document.querySelector('#explore-heading h1'),
         input=document.querySelector('#public-query'), search=input.closest('form'), main=document.querySelector('#community-stream');
-      return a.getAttribute('href')==='/' && a.textContent.trim()==='Về Khám phá' && a.firstElementChild.matches('[data-icon=arrow-back][aria-hidden=true]') &&
+      return a.getAttribute('href')==='/' && a.textContent.trim()==='Về Văn đàn' && a.firstElementChild.matches('[data-icon=arrow-back][aria-hidden=true]') &&
         h.textContent==='Thơ' && h.classList.contains('vk-ui-type-title') &&
         getComputedStyle(h).fontSize === (22 * ${scale} / 100) + 'px' && a.getBoundingClientRect().bottom<=h.getBoundingClientRect().top+1 &&
         search.getBoundingClientRect().top>=h.getBoundingClientRect().bottom-1 && input.labels[0].textContent==='Tìm trong thẻ' &&
@@ -983,7 +983,7 @@ export async function tagRecovery(page, { args, check }, standing) {
   }
   const up = await collectElementAccessibility(page, '.vk-ui-back-link');
   const search = await collectElementAccessibility(page, '#public-query');
-  check(!up.ax.ignored && up.ax.role === 'link' && up.ax.name === 'Về Khám phá' &&
+  check(!up.ax.ignored && up.ax.role === 'link' && up.ax.name === 'Về Văn đàn' &&
     !search.ax.ignored && search.ax.role === 'searchbox' && search.ax.name === 'Tìm trong thẻ',
     'tag navigation and search expose their native accessible names');
   await goto(poetry+'?q=muc-603');
@@ -1228,7 +1228,7 @@ export async function checkExploreModesTabAndAx(page, {check, label, member = tr
   }
   const {nodes} = await page.send('Accessibility.getFullAXTree');
   const nav = nodes.filter(node => !node.ignored && node.role?.value === 'navigation' &&
-    node.name?.value === 'Chế độ Khám phá');
+    node.name?.value === 'Chế độ Văn đàn');
   const byId = new Map(nodes.map(node => [node.nodeId, node]));
   const exposed = [];
   const queue = [...(nav[0]?.childIds ?? [])];

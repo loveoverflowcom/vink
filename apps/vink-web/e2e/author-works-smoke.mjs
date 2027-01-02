@@ -264,7 +264,7 @@ export async function authorWorks(page, {args,check,DraftGate,sleep}) {
       };
       return reads('${works[0].work_id}', 'waiting', 'Bản sửa đang chờ duyệt · đang đăng “Tên của bản đang công khai”', '. Người đọc vẫn thấy bản đang đăng. Xem kiểm duyệt') &&
         reads('${works[2].work_id}', 'rejected', 'Không được duyệt', '. Người đọc vẫn thấy bản đang đăng. Xem lý do') &&
-        reads('${works[6].work_id}', 'hidden', 'Đang ẩn khỏi Khám phá và hồ sơ', '. Chỉ bạn thấy. Xem kiểm duyệt') &&
+        reads('${works[6].work_id}', 'hidden', 'Đang ẩn khỏi Văn đàn và hồ sơ', '. Chỉ bạn thấy. Xem kiểm duyệt') &&
         document.querySelector('#draft-row-${works[0].work_id} .vk-author-work').dataset.review === 'waiting' &&
         !document.querySelector('#draft-row-${works[0].work_id} .vk-author-work__status').textContent.includes('Bản mới chờ duyệt');
     })()`), '#1371 AC-04 each strip shows one sentence and speaks its explanation');

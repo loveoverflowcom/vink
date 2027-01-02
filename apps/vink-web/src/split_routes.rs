@@ -78,6 +78,7 @@ route_group!(legal, load_legal, LEGAL, LegalPage {
 });
 
 route_group!(sketches, load_sketches, SKETCHES, SketchPage {
+    sketch_list: List => crate::pages::sketch_list::SketchList,
     sketch: Sketch => crate::pages::sketch::SketchPage
 });
 

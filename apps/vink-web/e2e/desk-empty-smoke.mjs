@@ -44,7 +44,7 @@ export async function deskGuest(page, {args, check}, signInOpen) {
           document.querySelectorAll('.vk-desk-access .vk-ui-button--filled').length===1;
       })()`), '#411 the primary guest action signs in and returns to the Desk');
     }
-    const label = signInOpen ? 'Đăng nhập' : 'Tài khoản';
+    const label = signInOpen ? 'Đăng nhập' : 'Cá nhân';
     const { root } = await page.send('DOM.getDocument');
     const { nodeId: exploreNode } = await page.send('DOM.querySelector', { nodeId: root.nodeId, selector: explore });
     const { nodes: [exploreLink] } = await page.send('Accessibility.getPartialAXTree', {
@@ -158,9 +158,9 @@ export async function deskGuest(page, {args, check}, signInOpen) {
     const activeAccountIcon = signInOpen ? 'login' : 'person';
     const guestDeskRail = await guestIcons('#navigation');
     const guestDeskBar = await guestIcons('#bottom-navigation');
-    check(guestDeskRail.explore.icon === 'explore-outline' && guestDeskRail.desk.icon === 'edit' && guestDeskRail.desk.current &&
+    check(guestDeskRail.explore.icon === 'auto-stories-outline' && guestDeskRail.desk.icon === 'edit' && guestDeskRail.desk.current &&
       guestDeskRail.me.icon === inactiveAccountIcon && !guestDeskRail.me.current && Boolean(guestDeskRail.me.path) &&
-      guestDeskBar.explore.icon === 'explore-outline' && guestDeskBar.desk.icon === 'edit' && guestDeskBar.me.icon === inactiveAccountIcon,
+      guestDeskBar.explore.icon === 'auto-stories-outline' && guestDeskBar.desk.icon === 'edit' && guestDeskBar.me.icon === inactiveAccountIcon,
       `#427 AC-04 guest /ban-viet uses outlined Explore, filled Desk and the gate-appropriate account icon (${JSON.stringify({ guestDeskRail, guestDeskBar })})`);
     check(await page.eval(`!document.querySelector('#profile-trigger, #navigation .vk-ui-nav-utility')`),
       'no appearance utility button remains on the rail');
@@ -173,10 +173,10 @@ export async function deskGuest(page, {args, check}, signInOpen) {
       document.querySelector('${signInOpen?'#password-login':'#sign-in-closed'}')`, '#308 rail goes to Account');
     const guestMeRail = await guestIcons('#navigation');
     const guestMeBar = await guestIcons('#bottom-navigation');
-    check(guestMeRail.explore.icon === 'explore-outline' && guestMeRail.desk.icon === 'edit-outline' &&
+    check(guestMeRail.explore.icon === 'auto-stories-outline' && guestMeRail.desk.icon === 'edit-outline' &&
       guestMeRail.me.icon === activeAccountIcon && guestMeRail.me.current && Boolean(guestMeRail.me.path) &&
       (guestMeRail.me.path === guestDeskRail.me.path) === signInOpen && guestMeRail.desk.path !== guestDeskRail.desk.path &&
-      guestMeBar.explore.icon === 'explore-outline' && guestMeBar.desk.icon === 'edit-outline' && guestMeBar.me.icon === activeAccountIcon,
+      guestMeBar.explore.icon === 'auto-stories-outline' && guestMeBar.desk.icon === 'edit-outline' && guestMeBar.me.icon === activeAccountIcon,
       `#427 AC-04 guest /toi selects Account and keeps the correct gate-specific icon (${JSON.stringify({ guestMeRail, guestMeBar })})`);
     check(await page.eval(`!document.querySelector('#page-appearance, #auth-appearance') &&
       !document.documentElement.dataset.text && getComputedStyle(document.documentElement).fontSize === '16px'`),

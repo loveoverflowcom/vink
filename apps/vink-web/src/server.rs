@@ -125,3 +125,6 @@ pub struct ReputationReadsEnabled(pub bool);
 /// Public result of this request's visibility check. Never shared between requests.
 #[derive(Clone)]
 pub struct SketchSeed(pub Result<crate::contract::sketches::Page, LoadError>);
+
+#[derive(Clone)]
+pub struct SketchListSeed(pub Result<crate::contract::sketches::List, LoadError>);

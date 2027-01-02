@@ -1839,6 +1839,19 @@ fn seed_discovery_fixture(server: &Server) -> Result<(), String> {
     })
 }
 
+fn seed_sketches(server: &Server) -> Result<(), String> {
+    let (_, url) = server
+        .env
+        .iter()
+        .find(|(k, _)| k == "VINK_MIGRATE_DATABASE_URL")
+        .ok_or("scratch migrator URL missing")?;
+    crate::identity::sql(
+        url,
+        include_str!("../../apps/vink-web/e2e/fixtures/sketches.sql"),
+    )?;
+    Ok(())
+}
+
 /// Real App/PostgreSQL synthetic journey fixture. #100 contributes works 1..14;
 /// this opt-in delta contributes 15..200 and one hot thread of 1,000 comments.
 fn seed_perf_journey(server: &Server) -> Result<(), String> {
@@ -2024,15 +2037,7 @@ fn run_web_checks(
             };
             if !report.step(&format!("scenario {} ({phase})", scenario.name()), || {
                 if *scenario == Scenario::Sketches {
-                    let (_, url) = server
-                        .env
-                        .iter()
-                        .find(|(k, _)| k == "VINK_MIGRATE_DATABASE_URL")
-                        .ok_or("scratch migrator URL missing")?;
-                    crate::identity::sql(
-                        url,
-                        include_str!("../../apps/vink-web/e2e/fixtures/sketches.sql"),
-                    )?;
+                    seed_sketches(server)?;
                     return guest_reader_phase(phase);
                 }
                 if *scenario == Scenario::Discovery {
@@ -2249,6 +2254,11 @@ fn run_web_checks(
                     seed_discovery_fixture(server)?;
                 }
                 seed_perf_journey(server)?;
+                if selected.contains(&Scenario::ReturnPosition)
+                    && !selected.contains(&Scenario::Sketches)
+                {
+                    seed_sketches(server)?;
+                }
                 // LocalFixture performs an additional actor reconciliation on mount. Don't
                 // benchmark it as if it were part of a guest's public journey.
                 let guest = server.as_guest();

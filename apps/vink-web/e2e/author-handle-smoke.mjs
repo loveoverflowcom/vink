@@ -365,7 +365,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
   await openAccount(guest, base, 'anonymous');
   await guest.send('Page.navigate', { url: base + '/toi/dia-chi' });
   await guest.waitFor(`location.pathname + location.hash === ${JSON.stringify(canonical)}
-    && ${has('.vk-profile-edit a[href="/me"]')}?.textContent.includes('Mở Tài khoản') && !${has(edit)} && !${has(field)}`,
+    && ${has('.vk-profile-edit a[href="/me"]')}?.textContent.includes('Mở Cá nhân') && !${has(edit)} && !${has(field)}`,
     'guest redirect exposes no own Handle controls');
   async function visit(alias, target) {
     await guest.send('Page.navigate', { url: base + '/@' + alias + '?next=elsewhere#doc' });
@@ -484,7 +484,7 @@ export async function authorHandles(page, { base, openPage, check, holdAnswer, t
     check(retiredList.status === 410 && !retiredList.headers.has('location') &&
       retiredList.headers.get('cache-control') === 'no-store' && !html.includes(formerName) &&
       !html.includes('id="relationship-count"') && !html.includes('id="relationship-empty"') &&
-      html.includes('data-icon="explore-outline"') && html.includes('Về Khám phá'),
+      html.includes('data-icon="explore-outline"') && html.includes('Về Văn đàn'),
       segment + ' retired list returns Gone with Explore and omits relationship data');
   }
   await guest.eval('history.back()');

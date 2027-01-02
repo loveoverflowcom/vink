@@ -139,7 +139,7 @@ pub(crate) fn ReadFailure(
 #[component]
 pub(crate) fn ExploreRecovery(
     #[prop(default = "/".to_owned())] href: String,
-    #[prop(default = "Về Khám phá".into(), into)] label: TextProp,
+    #[prop(default = "Về Văn đàn".into(), into)] label: TextProp,
 ) -> impl IntoView {
     view! {
         <vink_ui::LinkButton href variant=vink_ui::ButtonVariant::Tonal leading=vink_ui::IconName::Explore
@@ -165,7 +165,7 @@ pub(crate) fn NotFoundContent(
             TextProp::from(move || reading_language::current().copy(CopyKey::ReaderCheckLink));
         let label = TextProp::from(move || {
             match reading_language::current() {
-                Language::Vi => "Về Khám phá",
+                Language::Vi => "Về Văn đàn",
                 Language::En => Language::En.copy(CopyKey::NavExplore),
             }
             .to_owned()
@@ -212,7 +212,7 @@ mod tests {
         assert!(
             svg.contains("data-icon=\"explore-outline\"") && svg.contains("aria-hidden=\"true\"")
         );
-        assert!(label.contains("Về Khám phá"));
+        assert!(label.contains("Về Văn đàn"));
         assert!(out.contains("<h1") && out.contains("vk-ui-type-title"));
     }
 
@@ -221,7 +221,7 @@ mod tests {
         let out = html(|| {
             view! {
                 <EmptyState title="Chưa có" message="Thử lại sau." announce=true>
-                    <a href="/">"Về Khám phá"</a>
+                    <a href="/">"Về Văn đàn"</a>
                 </EmptyState>
             }
             .into_any()

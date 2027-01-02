@@ -240,7 +240,7 @@ async function accountR5Layouts(page, check) {
             name:back.getAttribute('aria-label'), href:back.getAttribute('href'),
             inside:document.documentElement.scrollWidth<=innerWidth+1 };
         })()`);
-        check(facts.hit && facts.inline && facts.inside && facts.name === 'Về Tài khoản' &&
+        check(facts.hit && facts.inline && facts.inside && facts.name === 'Về Cá nhân' &&
           facts.href === '/me#edit-profile-link', `profile Back, form and viewport at ${width}/${theme}/${scale}`);
         await page.capture(`r5-profile-${width}-${theme}-${scale}`, {
           textScale:Number(scale), textScaleLane:'app-appearance-control',

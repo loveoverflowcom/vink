@@ -38,11 +38,12 @@ const RAIL_MODAL: &str = "navigation-modal";
 #[derive(Clone, Copy)]
 pub(crate) struct OwnProfileNav(pub RwSignal<Option<String>>);
 
-/// Vink's destinations. Reader pages belong to Khám phá, the editor to Bàn viết. Order is a
+/// Vink's destinations. Reader pages belong to Văn đàn, the editor to Bàn viết. Order is a
 /// navigation policy: it never changes the launch route `/`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Destination {
     Explore,
+    Sketches,
     Desk,
     Moderation,
     Notifications,
@@ -60,6 +61,7 @@ impl Destination {
             | ["tac-pham", _]
             | ["bo-suu-tap", _]
             | ["the", _] => Some(Self::Explore),
+            ["sketches"] | ["sketches", _] | ["sketches", _, _] => Some(Self::Sketches),
             ["desk"] | ["desk", _] | ["desk", _, "read"] | ["desk", _, "revisions", _] => {
                 Some(Self::Desk)
             }
@@ -84,6 +86,7 @@ impl Destination {
     const fn key(self) -> &'static str {
         match self {
             Self::Explore => "explore",
+            Self::Sketches => "sketches",
             Self::Desk => "desk",
             Self::Moderation => "moderation",
             Self::Notifications => "notifications",
@@ -93,11 +96,12 @@ impl Destination {
 
     fn nav(self) -> NavDestination {
         let (label, icon, href) = match self {
-            Self::Explore => ("Khám phá", IconName::Explore, "/"),
+            Self::Explore => ("Văn đàn", IconName::AutoStories, "/"),
+            Self::Sketches => ("Nét", IconName::Article, "/sketches"),
             Self::Desk => ("Bàn viết", IconName::Edit, DESK_PATH),
             Self::Moderation => ("Kiểm duyệt", IconName::VerifiedUserOutline, MODERATION_PATH),
             Self::Notifications => ("Thông báo", IconName::NotificationsNone, INBOX_PATH),
-            Self::Me => ("Tài khoản", IconName::Person, ME_PATH),
+            Self::Me => ("Cá nhân", IconName::Person, ME_PATH),
         };
         NavDestination::new(self.key(), label, icon, href)
     }
@@ -266,18 +270,22 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
         move |destination: Destination| Signal::derive(move || current.get() == Some(destination));
     let notification_name = Signal::derive(move || badge.get().trigger_name("Thông báo"));
     let primary = move |modal: bool| {
-        [Destination::Explore, Destination::Desk]
-            .into_iter()
-            .map(|destination| {
-                let selected = Signal::derive(move || {
-                    (!modal || rail_open.get()) && current.get() == Some(destination)
-                });
-                (destination.nav(), selected)
-            })
-            .collect::<Vec<_>>()
+        [
+            Destination::Explore,
+            Destination::Sketches,
+            Destination::Desk,
+        ]
+        .into_iter()
+        .map(|destination| {
+            let selected = Signal::derive(move || {
+                (!modal || rail_open.get()) && current.get() == Some(destination)
+            });
+            (destination.nav(), selected)
+        })
+        .collect::<Vec<_>>()
     };
     // #1298: only a live Moderator of works has this item. It follows Bàn viết in the rail; the
-    // four tabs of the mobile bar stay as they are and Tài khoản stands for its pages there.
+    // mobile destinations stay as they are and Cá nhân stands for its pages there.
     let reviews = Memo::new(move |_| session.standing.with(crate::pages::moderation::can_review));
     let review_item = move |modal: bool| {
         let selected = Signal::derive(move || {
@@ -322,12 +330,13 @@ pub(crate) fn AdaptiveShell(children: Children) -> impl IntoView {
     let nav_label = || reading_language::copy(CopyKey::NavMain);
     let item_label = Callback::new(move |key: String| match key.as_str() {
         "explore" => reading_language::copy(CopyKey::NavExplore).to_owned(),
-        "desk" => "Bàn viết".to_owned(),
+        "sketches" => reading_language::copy(CopyKey::NavSketches).to_owned(),
+        "desk" => reading_language::copy(CopyKey::NavDesk).to_owned(),
         "notifications" => "Thông báo".to_owned(),
-        _ => "Tài khoản".to_owned(),
+        _ => "Cá nhân".to_owned(),
     });
     let item_lang = Callback::new(move |key: String| match key.as_str() {
-        "explore" => Some(reading_language::current_code()),
+        "explore" | "sketches" | "desk" => Some(reading_language::current_code()),
         _ => Some("vi"),
     });
 
@@ -456,66 +465,26 @@ fn restore_inbox_focus() {
     focus_without_scroll(trigger);
 }
 
-/// The confirmed member's display name, trimmed; `None` until the session is Active.
-fn account_name() -> Memo<Option<String>> {
-    let session = crate::account::Session::current();
-    Memo::new(move |_| match session.standing.get() {
-        crate::session::Standing::Active(profile) if session.profile_scope.get().is_some() => {
-            let name = profile.display_name.trim();
-            (!name.is_empty()).then(|| name.to_owned())
-        }
-        _ => None,
-    })
-}
-
 #[component]
 fn AccountLink(guest: Signal<bool>, current: Signal<bool>) -> impl IntoView {
     let sign_in_open = crate::api::sign_in_open();
-    let (label, icon) = if sign_in_open {
-        ("Đăng nhập", IconName::Login)
-    } else {
-        ("Tài khoản", IconName::Person)
-    };
+    let lang = Signal::derive(reading_language::current_code);
+    let profile = Signal::derive(|| reading_language::copy(CopyKey::NavProfile).to_owned());
     move || {
-        if guest.get() {
-            let visible = Signal::derive(move || {
-                if sign_in_open {
-                    reading_language::copy(CopyKey::NavSignIn).to_owned()
-                } else {
-                    label.to_owned()
-                }
-            });
-            let lang = Signal::derive(move || {
-                if sign_in_open {
-                    reading_language::current_code()
-                } else {
-                    "vi"
-                }
-            });
+        let destination = Destination::Me.nav();
+        if guest.get() && sign_in_open {
+            let sign_in = Signal::derive(|| reading_language::copy(CopyKey::NavSignIn).to_owned());
             view! {
-                <NavItem destination=NavDestination::new(Destination::Me.key(), label, icon, ME_PATH)
-                    active=current visible_label=visible accessible_label=visible label_lang=lang />
-            }
-            .into_any()
+                <NavItem destination=NavDestination::new(Destination::Me.key(), "Đăng nhập", IconName::Login, ME_PATH)
+                    active=current visible_label=sign_in accessible_label=sign_in label_lang=lang />
+            }.into_any()
+        } else if guest.get() {
+            view! { <NavItem destination active=current visible_label=profile accessible_label=profile label_lang=lang /> }.into_any()
         } else {
-            // The member's own name replaces the generic label once the session confirms it;
-            // the accessible name keeps the destination and contains the visible name.
-            let destination = Destination::Me.nav();
-            let generic = destination.label.clone();
-            let name = account_name();
-            let visible = Signal::derive({
-                let generic = generic.clone();
-                move || name.get().unwrap_or_else(|| generic.clone())
-            });
-            let accessible = Signal::derive(move || {
-                name.get()
-                    .map_or_else(|| generic.clone(), |name| format!("{name}, {generic}"))
-            });
             view! {
-                <NavItem destination active=current visible_label=visible accessible_label=accessible
+                <NavItem destination active=current visible_label=profile accessible_label=profile label_lang=lang
                     leading=move || view! { <AccountAvatar navigation=true /> } />
-            }
-            .into_any()
+            }.into_any()
         }
     }
 }
@@ -819,14 +788,7 @@ mod tests {
     /// tab; only these pages belong to no tab.
     #[test]
     fn every_route_marks_its_destination() {
-        // The Nét list and its tab land together in #1522.
-        const NO_TAB: [&str; 5] = [
-            "/sketches/:id",
-            "/sketches/:id/:slug",
-            "/privacy",
-            "/terms",
-            "/:author/da-luu",
-        ];
+        const NO_TAB: [&str; 3] = ["/privacy", "/terms", "/:author/da-luu"];
         let mut without = Vec::new();
         for tag in include_str!("lib.rs").split("<Route path=path!(\"").skip(1) {
             let (pattern, _) = tag.split_once("\") view=").unwrap();
@@ -922,6 +884,7 @@ mod tests {
     fn destinations_keep_the_locked_order_and_real_hrefs() {
         let hrefs: Vec<_> = [
             Destination::Explore,
+            Destination::Sketches,
             Destination::Desk,
             Destination::Notifications,
             Destination::Me,
@@ -932,10 +895,11 @@ mod tests {
         assert_eq!(
             hrefs,
             [
-                ("Khám phá".to_string(), "/".to_string()),
+                ("Văn đàn".to_string(), "/".to_string()),
+                ("Nét".to_string(), "/sketches".to_string()),
                 ("Bàn viết".to_string(), "/desk".to_string()),
                 ("Thông báo".to_string(), "/notifications".to_string()),
-                ("Tài khoản".to_string(), "/me".to_string()),
+                ("Cá nhân".to_string(), "/me".to_string()),
             ]
         );
     }

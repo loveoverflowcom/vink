@@ -81,7 +81,7 @@ fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
         <Meta name="robots" content=PRIVATE_ROBOTS_CONTENT />
         <section class="vk-me vk-profile-edit grid w-full [max-inline-size:var(--vk-measure)] min-w-0 gap-vk-6" aria-labelledby=heading>
             <header class="grid min-w-0 justify-items-start gap-vk-3">
-                <BackLink href=back label=if page == ProfilePage::Privacy { "Cài đặt" } else { "Tài khoản" } attr:id=back_id attr:data-profile-return="true" />
+                <BackLink href=back label=if page == ProfilePage::Privacy { "Cài đặt" } else { "Cá nhân" } attr:id=back_id attr:data-profile-return="true" />
                 <Heading id=heading level=HeadingLevel::H1 role=TypeRole::Title
                     class:wrap-anywhere=true attr:tabindex="-1">
                     {title}
@@ -103,7 +103,7 @@ fn PrivateProfilePage(page: ProfilePage) -> impl IntoView {
                             </vink_ui::Button>
                         }.into_any()
                     } else {
-                        view! { <p><Link href=ME_PATH>"Mở Tài khoản"</Link></p> }.into_any()
+                        view! { <p><Link href=ME_PATH>"Mở Cá nhân"</Link></p> }.into_any()
                     }}
                 </Show>
             </div>

@@ -151,13 +151,13 @@ pub(super) fn DeskSession(
             }.into_any()
         },
         Standing::NeedsPrincipal => view! {
-            <DeskAccess title="Đặt bút danh để bắt đầu" message="Hoàn tất bút danh trong Tài khoản để viết và mở bản thảo của bạn.">
+            <DeskAccess title="Đặt bút danh để bắt đầu" message="Hoàn tất bút danh trong mục Cá nhân để viết và mở bản thảo của bạn.">
                 <LinkButton attr:id="desk-pen-name" prop:replace=writing href=sign_in>"Đặt bút danh"</LinkButton>
             </DeskAccess>
         }.into_any(),
         Standing::Suspended => view! {
-            <DeskAccess title="Tài khoản đang bị tạm khóa" message="Hãy mở Tài khoản để xem thông tin về phiên của bạn.">
-                <LinkButton href=crate::routes::ME_PATH>"Mở Tài khoản"</LinkButton>
+            <DeskAccess title="Tài khoản đang bị tạm khóa" message="Hãy mở Cá nhân để xem thông tin về phiên của bạn.">
+                <LinkButton href=crate::routes::ME_PATH>"Mở Cá nhân"</LinkButton>
             </DeskAccess>
         }.into_any(),
         Standing::Unavailable | Standing::Active(_) => view! {

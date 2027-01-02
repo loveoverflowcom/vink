@@ -541,7 +541,7 @@ async function profileRecovery(guest, base, handle, { check, textContrast }) {
     await guest.viewport(390);
     await guest.goto(missing);
     check(await guest.eval(`${q(heading)}?.textContent === 'Không tìm thấy trang này.' &&
-      ${q(missingExplore)}?.textContent === 'Về Khám phá' &&
+      ${q(missingExplore)}?.textContent === 'Về Văn đàn' &&
       document.querySelector('meta[name=robots][content=noindex]') &&
       !document.documentElement.dataset.hydrated`), '404 uses shared NotFound and offers Khám phá with JavaScript disabled');
     await guest.eval(`${q(heading)}.focus()`);
