@@ -135,7 +135,8 @@ Further judgment calls:
   delegates shared `retryable`/`uncertain` rules to it, while [`save_status`](../../../../apps/vink-web/src/pages/save_status.rs)
   maps `ApiError` to `TagFailure` and extends it with `ImageUnusable` for text. The
   [`levels` test](../../../../apps/vink-web/src/levels.rs) pins `contract`, `tag_state` and `desk_state` with negative
-  controls over raw sources, including `browser`-gated files. Rejected: a duplicate form-side deletion stage enum,
+  controls over Rust tokens, including `browser`-gated modules and paths in macro input. The dev-only tokenizer
+  does not expand macros. Rejected: a duplicate form-side deletion stage enum,
   demoting `desk_state::Failure` with text-only variants below `tag_state`, and nesting `Failure::Transport(...)` in a
   new top-level module.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
