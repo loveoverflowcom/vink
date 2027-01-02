@@ -8,6 +8,8 @@
 //! The check reads paths of this crate and of `vink_ui`. A callback names no module and stays
 //! invisible here; what it carries is part of the owner's own interface.
 
+use crate::levels::{after_test_item, punct};
+use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -274,21 +276,7 @@ const DISCOVERY_TAG_READS: &[&str] = &["tag_sheet_resource"];
 
 type Graph = BTreeMap<String, BTreeSet<String>>;
 
-/// Strip trailing test modules (`#[cfg(test)] mod ...` or `#[cfg(all(test, feature = "ssr"))] mod ...`).
-fn production_prefix(text: &str) -> &str {
-    let mut end = text.len();
-    for marker in [
-        "\n#[cfg(test)]\nmod ",
-        "\n#[cfg(all(test, feature = \"ssr\"))]\nmod ",
-    ] {
-        if let Some(pos) = text.find(marker) {
-            end = end.min(pos);
-        }
-    }
-    &text[..end]
-}
-
-/// `(module path below pages, source without tests)` of every file, this one excepted.
+/// Read the facade too: a second sender can hide in pages/mod.rs.
 fn sources() -> Vec<(String, String)> {
     fn visit(root: &Path, dir: &Path, found: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -298,16 +286,14 @@ fn sources() -> Vec<(String, String)> {
             } else if path.extension().is_some_and(|e| e == "rs") {
                 let name = path.strip_prefix(root).unwrap().with_extension("");
                 let text = std::fs::read_to_string(&path).unwrap();
-                let code = production_prefix(&text);
-                found.push((name.to_str().unwrap().to_owned(), code.to_owned()));
+                found.push((name.to_str().unwrap().to_owned(), text));
             }
         }
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pages");
     let mut found = Vec::new();
     visit(&root, &root, &mut found);
-    // `mod.rs` declares and re-exports the pages; it has no level of its own.
-    found.retain(|(name, _)| name != "mod" && name != "levels");
+    found.retain(|(name, _)| name != "levels");
     assert!(found.len() > 40, "the walk reads the real module tree");
     found
 }
@@ -316,49 +302,66 @@ fn sources() -> Vec<(String, String)> {
 /// already; the attribute says so to the navigation scan, which reads files one by one.
 #[cfg(test)]
 fn paths(code: &str) -> Vec<Vec<String>> {
-    let code: String = code
-        .lines()
-        .map(|line| line.split("//").next().unwrap_or(""))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let mut tokens = Vec::new();
-    let mut rest = code.as_str();
-    while let Some(first) = rest.chars().next() {
-        let word = rest
-            .find(|c: char| !c.is_alphanumeric() && c != '_')
-            .unwrap_or(rest.len());
-        let length = match first {
-            _ if word > 0 => word,
-            ':' if rest.starts_with("::") => 2,
-            _ => first.len_utf8(),
-        };
-        if !first.is_whitespace() {
-            tokens.push(&rest[..length]);
-        }
-        rest = &rest[length..];
-    }
-    let is_word = |token: &str| token.starts_with(|c: char| c.is_alphabetic() || c == '_');
     let mut found = Vec::new();
-    // Prefixes of the braces that are open, innermost last; `None` is a block, not a `use` group.
-    let mut open: Vec<Option<Vec<String>>> = Vec::new();
-    let mut path: Vec<String> = Vec::new();
-    for (at, token) in tokens.iter().enumerate() {
-        let joined = at > 0 && tokens[at - 1] == "::";
-        if is_word(token) || *token == "*" && joined {
-            if !joined {
-                path = open.last().cloned().flatten().unwrap_or_default();
-            }
-            path.push((*token).to_owned());
-            if tokens.get(at + 1) != Some(&"::") {
-                found.push(path.clone());
-            }
-        } else if *token == "{" {
-            open.push(joined.then(|| path.clone()));
-        } else if *token == "}" {
-            open.pop();
-        }
-    }
+    scan_paths(code.parse().expect("page tokens"), &[], 0, &mut found);
     found
+}
+
+/// Expand grouped imports and account for inline modules when resolving
+/// `super`. Keep paths in macro arguments but ignore literals and comments.
+fn scan_paths(stream: TokenStream, prefix: &[String], depth: usize, found: &mut Vec<Vec<String>>) {
+    let tokens: Vec<_> = stream.into_iter().collect();
+    let mut rest = tokens.as_slice();
+    let mut path = Vec::new();
+    while let Some((token, tail)) = rest.split_first() {
+        if let Some(after) = after_test_item(rest) {
+            rest = after;
+            continue;
+        }
+        if matches!(token, TokenTree::Ident(id) if id == "mod")
+            && let [TokenTree::Ident(_), TokenTree::Group(body), after @ ..] = tail
+            && body.delimiter() == Delimiter::Brace
+        {
+            scan_paths(body.stream(), &[], depth + 1, found);
+            rest = after;
+            continue;
+        }
+        rest = tail;
+        if let TokenTree::Group(group) = token {
+            scan_paths(group.stream(), &path, depth, found);
+            path.clear();
+            continue;
+        }
+        let name = match token {
+            TokenTree::Ident(id) => id.to_string().trim_start_matches("r#").to_owned(),
+            t if punct(t, '*') && (!path.is_empty() || !prefix.is_empty()) => "*".into(),
+            _ => {
+                path.clear();
+                continue;
+            }
+        };
+        if path.is_empty() {
+            path.extend_from_slice(prefix);
+        }
+        path.push(name);
+        if let [a, b, after @ ..] = rest
+            && punct(a, ':')
+            && punct(b, ':')
+        {
+            rest = after;
+            continue;
+        }
+        let supers = path.iter().take_while(|s| *s == "super").count();
+        if supers <= depth && supers > 0 {
+            // Still inside this file. Only a child at file scope may be a separate page.
+            if supers == depth && supers < path.len() {
+                found.push(path[supers..].to_vec());
+            }
+        } else {
+            found.push(path[depth.min(supers)..].to_vec());
+        }
+        path.clear();
+    }
 }
 
 struct Pages {
@@ -450,7 +453,9 @@ impl Pages {
 }
 
 fn graph() -> Graph {
-    let sources = sources();
+    let mut sources = sources();
+    // The facade declares and re-exports pages but has no level of its own.
+    sources.retain(|(name, _)| name != "mod");
     Pages::read(&sources).graph(&sources)
 }
 
@@ -522,6 +527,8 @@ fn discovery_paging_stays_pure_without_leptos_dom_or_transport() {
                         | "js_sys"
                         | "gloo_net"
                         | "wasm_bindgen"
+                        | "wasm_bindgen_futures"
+                        | "leptos_axum"
                         | "vink_ui"
                 ) {
                     return Some(head.to_owned());
@@ -549,6 +556,16 @@ fn discovery_paging_stays_pure_without_leptos_dom_or_transport() {
         BTreeSet::new(),
         "discovery/paging must stay pure"
     );
+    let after_tests = r#"
+#[cfg(test)]
+mod tests { use leptos::prelude::*; }
+#[cfg(feature = "browser")]
+mod browser { fn run() { r#web_sys::window(); } }
+"#;
+    assert_eq!(
+        forbidden(after_tests),
+        BTreeSet::from(["web_sys".to_owned()])
+    );
     // Negative control: the same check flags UI/DOM/transport imports immediately.
     assert_eq!(
         forbidden(
@@ -570,6 +587,9 @@ fn only_the_known_groups_name_each_other() {
 /// Each edge below closed a cycle before #1491/#1495, or would tie an owner to the page it serves.
 #[test]
 fn a_returning_edge_closes_a_cycle() {
+    let sources = sources();
+    let pages = Pages::read(&sources);
+    let original = graph();
     for (module, target) in [
         ("desk/images", "desk"),
         ("desk/leaving", "desk"),
@@ -599,8 +619,14 @@ fn a_returning_edge_closes_a_cycle() {
         ("discovery/feed", "discovery"),
         ("discovery/search", "discovery"),
     ] {
-        let mut graph = graph();
-        graph.get_mut(module).unwrap().insert(target.to_owned());
+        let mut graph = original.clone();
+        let code = format!(
+            "#[cfg(test)] mod tests {{}} mod nested {{ use crate::pages::{}::Item; }}",
+            target.replace('/', "::")
+        );
+        let detected = pages.edges(module, &code);
+        assert!(detected.contains(target), "{module} -> {target}");
+        graph.get_mut(module).unwrap().extend(detected);
         let grown = cycles(&graph);
         assert!(
             grown.iter().any(|group| [module, target]
@@ -634,19 +660,52 @@ fn one_module_sends_what_the_editor_saves() {
     }
 }
 
+/// The operation name remains visible through a module alias. A glob
+/// import could hide a bare call, so require explicit imports at this boundary.
+fn names_read(path: &[String], owner: &str, call: &str) -> bool {
+    matches!(path, [.., module, name] if name == call || (module == owner && name == "*"))
+}
+
+#[test]
+fn discovery_reads_stay_visible_after_tests_and_through_aliases() {
+    for (owner, calls) in [
+        ("public_reads", DISCOVERY_WORK_READS),
+        ("api", DISCOVERY_TAG_READS),
+    ] {
+        for call in calls {
+            for code in [
+                format!(
+                    r#"#[cfg(all(test, feature = "ssr"))] mod tests {{}} mod nested {{ use crate::{{{owner}::{{{call} as other}}}}; }}"#
+                ),
+                format!(r#"use crate::{owner} as reads; probe!("https://", reads::{call}());"#),
+                format!("use crate::{owner}::*;"),
+            ] {
+                assert!(
+                    paths(&code).iter().any(|p| names_read(p, owner, call)),
+                    "{code}"
+                );
+            }
+            let harmless = format!(
+                r#"#[cfg(test)] mod tests {{ use crate::{owner}::{call}; }} const S: &str = "{owner}::{call}";"#
+            );
+            assert!(!paths(&harmless).iter().any(|p| names_read(p, owner, call)));
+        }
+    }
+}
+
 /// One page module owns public Khám phá work-list reads (`discovery/results`) and one owns
 /// tag-sheet reads (`discovery/filters`).
 #[test]
 fn one_module_owns_discovery_work_reads_and_tag_sheet_reads() {
+    let paths_by_file: Vec<_> = sources()
+        .into_iter()
+        .map(|(file, code)| (file, paths(&code)))
+        .collect();
     let callers = |owner: &str, call: &str| -> BTreeSet<String> {
-        sources()
-            .into_iter()
-            .filter(|(_, code)| {
-                paths(code)
-                    .iter()
-                    .any(|path| path.ends_with(&[owner.to_owned(), call.to_owned()]))
-            })
-            .map(|(file, _)| file)
+        paths_by_file
+            .iter()
+            .filter(|(_, paths)| paths.iter().any(|p| names_read(p, owner, call)))
+            .map(|(file, _)| file.clone())
             .collect()
     };
     for read in DISCOVERY_WORK_READS {
@@ -717,6 +776,11 @@ fn the_check_sees_real_edges() {
         ("desk/saving", "<vink_ui::Dialog />", "vink_ui"),
         // Pre-#1495 upward and cyclic edges around Khám phá.
         ("discovery/search", "use super::*;", "discovery"),
+        (
+            "discovery/search",
+            "mod inner { use super::super::results::WorkResults; }",
+            "discovery/results",
+        ),
         (
             "discovery/feed/browser",
             "use super::super::WorkCardRow;",

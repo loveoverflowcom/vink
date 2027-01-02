@@ -90,7 +90,7 @@ fn read(path: &Path) -> TokenStream {
         .unwrap_or_else(|e| panic!("{}: {e}", path.display()))
 }
 
-fn punct(token: &TokenTree, ch: char) -> bool {
+pub(crate) fn punct(token: &TokenTree, ch: char) -> bool {
     matches!(token, TokenTree::Punct(p) if p.as_char() == ch)
 }
 
@@ -113,24 +113,30 @@ fn test_only(attr: &Group) -> bool {
     }
 }
 
+/// Skip just the attributed item. Any following production item, including
+/// an inline module, still belongs to both the crate and page checks.
+pub(crate) fn after_test_item(tokens: &[TokenTree]) -> Option<&[TokenTree]> {
+    let [hash, TokenTree::Group(attr), after @ ..] = tokens else {
+        return None;
+    };
+    if !punct(hash, '#') || attr.delimiter() != Delimiter::Bracket || !test_only(attr) {
+        return None;
+    }
+    let end = after
+        .iter()
+        .position(|t| {
+            punct(t, ';') || matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace)
+        })
+        .expect("test item must end in a body or semicolon");
+    Some(&after[end + 1..])
+}
+
 fn scan(stream: TokenStream, dir: &Path, owner: &str, depth: usize, graph: &mut Graph) {
     let tokens: Vec<_> = stream.into_iter().collect();
     let mut rest = tokens.as_slice();
     while let Some((token, tail)) = rest.split_first() {
-        if punct(token, '#')
-            && let [TokenTree::Group(attr), after @ ..] = tail
-            && attr.delimiter() == Delimiter::Bracket
-            && test_only(attr)
-        {
-            // A test module may have extra attributes and visibility. Its body is one group.
-            let end = after
-                .iter()
-                .position(|t| {
-                    punct(t, ';')
-                        || matches!(t, TokenTree::Group(g) if g.delimiter() == Delimiter::Brace)
-                })
-                .expect("test item must end in a body or semicolon");
-            rest = &after[end + 1..];
+        if let Some(after) = after_test_item(rest) {
+            rest = after;
             continue;
         }
         // Do not silently bypass the walk via an alternate module file or a root alias.
@@ -605,7 +611,7 @@ fn the_check_sees_the_edges_it_forbids() {
         ),
         (
             "discovery.rs",
-            "use crate::public_reads::works_resource;",
+            r#"#[cfg(test)] mod tests {} mod nested { use super::super::public_reads::works_resource; }"#,
             "public_reads",
         ),
         (
@@ -615,7 +621,7 @@ fn the_check_sees_the_edges_it_forbids() {
         ),
         (
             "discovery.rs",
-            "fn render() { let _ = leptos::prelude::view; }",
+            r#"#[cfg(test)] mod tests {} mod browser { use r#leptos::prelude::*; }"#,
             "leptos",
         ),
         (
