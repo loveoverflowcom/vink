@@ -8299,6 +8299,292 @@
       },
       "enums": {}
     },
+    "vink/product/sketches/v1/sketches.proto": {
+      "package": "vink.product.sketches.v1",
+      "messages": {
+        "Block": {
+          "fields": {
+            "1": {
+              "name": "voice",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "verse",
+              "wire_type": "Bool",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "text",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "source",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Detail": {
+          "fields": {
+            "1": {
+              "name": "summary",
+              "wire_type": ".vink.product.sketches.v1.Summary",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "revision",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "published_on",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "corrected_on",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            },
+            "5": {
+              "name": "schema_version",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "frames",
+              "wire_type": ".vink.product.sketches.v1.Frame",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "sources",
+              "wire_type": ".vink.product.sketches.v1.Source",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "ai_assistance",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "9": {
+              "name": "ending",
+              "wire_type": ".vink.product.sketches.v1.Ending",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Ending": {
+          "fields": {
+            "1": {
+              "name": "kind",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "text",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Frame": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "blocks",
+              "wire_type": ".vink.product.sketches.v1.Block",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "List": {
+          "fields": {
+            "1": {
+              "name": "sketches",
+              "wire_type": ".vink.product.sketches.v1.Summary",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Source": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "credit",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "url",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": true,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Summary": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "slug",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "title",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "4": {
+              "name": "description",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "5": {
+              "name": "lang",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "6": {
+              "name": "opening",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "7": {
+              "name": "frame_count",
+              "wire_type": "Int32",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "8": {
+              "name": "tags",
+              "wire_type": ".vink.product.sketches.v1.Tag",
+              "label": "repeated",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        },
+        "Tag": {
+          "fields": {
+            "1": {
+              "name": "id",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "2": {
+              "name": "slug",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            },
+            "3": {
+              "name": "label",
+              "wire_type": "String",
+              "label": "optional",
+              "proto3_optional": false,
+              "oneof": null
+            }
+          },
+          "oneofs": {},
+          "reserved_numbers": [],
+          "reserved_names": []
+        }
+      },
+      "enums": {}
+    },
     "vink/product/tags/v1/tags.proto": {
       "package": "vink.product.tags.v1",
       "messages": {

@@ -26,6 +26,7 @@ pub mod reports;
 pub mod reputation;
 pub mod revision;
 pub mod saved_work;
+pub mod sketches;
 pub mod taxonomy;
 pub mod work_image;
 pub mod work_view;

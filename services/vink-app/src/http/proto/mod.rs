@@ -82,6 +82,11 @@ pub mod vink {
                 include!("generated/vink.product.writing.v1.rs");
             }
         }
+        pub mod sketches {
+            pub mod v1 {
+                include!("generated/vink.product.sketches.v1.rs");
+            }
+        }
         pub mod tags {
             pub mod v1 {
                 include!("generated/vink.product.tags.v1.rs");

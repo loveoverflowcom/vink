@@ -23,6 +23,7 @@ pub mod recent_reads;
 pub mod reports;
 pub mod reputation;
 pub mod saved_works;
+pub mod sketches;
 pub mod social_retirement;
 pub mod taxonomy;
 pub mod taxonomy_provider;

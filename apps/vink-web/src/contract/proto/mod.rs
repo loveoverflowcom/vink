@@ -41,6 +41,11 @@ pub mod vink {
                 include!("generated/vink.product.writing.v1.rs");
             }
         }
+        pub mod sketches {
+            pub mod v1 {
+                include!("generated/vink.product.sketches.v1.rs");
+            }
+        }
         pub mod tags {
             pub mod v1 {
                 include!("generated/vink.product.tags.v1.rs");
@@ -121,6 +126,44 @@ mod auth;
 mod community;
 #[cfg(test)]
 mod community_tests;
+
+#[cfg(test)]
+mod sketches_tests {
+    use super::vink::product::sketches::v1::{Detail, List};
+    use prost::Message;
+
+    #[test]
+    fn sketches_consumer_decodes_provider_fixtures() {
+        let list = List::decode(
+            include_bytes!(
+                "../../../../../services/vink-app/contracts/http/v1/fixtures/sketches.list.pb"
+            )
+            .as_slice(),
+        )
+        .unwrap();
+        let detail = Detail::decode(
+            include_bytes!(
+                "../../../../../services/vink-app/contracts/http/v1/fixtures/sketches.detail.pb"
+            )
+            .as_slice(),
+        )
+        .unwrap();
+        assert_eq!(list.sketches.len(), 1);
+        assert_eq!(list.sketches.first(), detail.summary.as_ref());
+        assert_eq!(list.sketches[0].tags[0].slug, "thẻ-thử");
+        assert_eq!(
+            detail.frames[0].blocks[0].text,
+            "Do\u{300}ng thử\n  02\n\n03"
+        );
+        assert_eq!(
+            detail.frames[0].blocks[0].source.as_deref(),
+            Some(detail.sources[0].id.as_str())
+        );
+        assert_eq!(detail.ending.unwrap().kind, "write_prompt");
+        assert!(detail.corrected_on.is_none());
+    }
+}
+
 mod desk;
 mod product;
 #[cfg(any(test, feature = "browser"))]

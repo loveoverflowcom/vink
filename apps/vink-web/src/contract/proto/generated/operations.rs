@@ -1710,6 +1710,34 @@ pub const PRODUCT_SAVED_WORKS_STATE: OperationMeta = OperationMeta {
     cacheable: false,
 };
 
+pub const PRODUCT_SKETCHES_DETAIL: OperationMeta = OperationMeta {
+    operation_id: "product.sketches.detail",
+    domain: "sketches",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/sketches/{id}",
+    proto_schema: "vink/product/sketches/v1/sketches.proto",
+    proto_request: None,
+    proto_response: "vink.product.sketches.v1.Detail",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
+pub const PRODUCT_SKETCHES_LIST: OperationMeta = OperationMeta {
+    operation_id: "product.sketches.list",
+    domain: "sketches",
+    surface: "product",
+    method: "GET",
+    path_template: "/api/v1/sketches",
+    proto_schema: "vink/product/sketches/v1/sketches.proto",
+    proto_request: None,
+    proto_response: "vink.product.sketches.v1.List",
+    proto_error: "vink.product.common.v1.ErrorEnvelope",
+    max_request_bytes: None,
+    cacheable: true,
+};
+
 pub const PRODUCT_TAGS_GET_DRAFT_TAGS: OperationMeta = OperationMeta {
     operation_id: "product.tags.get_draft_tags",
     domain: "tags",

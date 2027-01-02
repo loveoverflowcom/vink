@@ -19,6 +19,8 @@
 
 #[path = "cli/bot.rs"]
 mod bot_cli;
+#[path = "cli/sketch.rs"]
+mod sketch_cli;
 #[path = "cli/tag.rs"]
 mod tag_cli;
 
@@ -41,7 +43,7 @@ use vink_app::http::{AppState, StaffEntrance, router};
 use vink_app::persistence::{self, PgStore, lazy_pool};
 use vink_app::{dev_seed, identity, runtime};
 
-const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator appoint|renew <principal-uuid> <RFC3339|never> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app bot create <subject-uuid> <pen-name>\n       vink-app bot rename <principal-uuid> <pen-name>\n       vink-app bot bio <principal-uuid> [<bio>]\n       vink-app bot avatar <principal-uuid> <avatar-id|none>\n       vink-app bot list\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag create-child <catalog-version> <parent-uuid> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app tag merge <catalog-version> <source-uuid> <target-uuid>\n       vink-app tag overrides <work-uuid> <revision-uuid>\n       vink-app tag override add|exclude|clear <override-version> <work-uuid> <revision-uuid> <tag-uuid> <reason>\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
+const USAGE: &str = "usage: vink-app [serve|serve-api|migrate|dev-seed]\n       vink-app migrate --open-live <note>\n       vink-app admin add <principal-uuid> [<reason>]\n       vink-app admin remove <principal-uuid> [<reason>]\n       vink-app admin list\n       vink-app moderator appoint|renew <principal-uuid> <RFC3339|never> <note>\n       vink-app moderator revoke <principal-uuid>\n       vink-app moderator list\n       vink-app principal suspend <principal-uuid> <reason>\n       vink-app principal reinstate <principal-uuid>\n       vink-app principal list|backfill-handles\n       vink-app bot create <subject-uuid> <pen-name>\n       vink-app bot rename <principal-uuid> <pen-name>\n       vink-app bot bio <principal-uuid> [<bio>]\n       vink-app bot avatar <principal-uuid> <avatar-id|none>\n       vink-app bot list\n       vink-app sketch list\n       vink-app sketch import <file.json> --admin|--moderator <uuid>\n       vink-app sketch publish <id> <revision> <digest> --admin <uuid> --replaces none|<revision>|withdrawn:<revision>\n       vink-app sketch withdraw <id> --current <revision> --admin|--moderator <uuid> --reason <reason>\n       vink-app sketch-tag list\n       vink-app sketch-tag create <label> --admin <uuid>\n       vink-app sketch-tag rename <id> <label> --admin <uuid>\n       vink-app sketch-tag retire <id> --admin <uuid>\n       vink-app tag list\n       vink-app tag history [<limit>]\n       vink-app tag create <catalog-version> <form|theme> <label>\n       vink-app tag create-child <catalog-version> <parent-uuid> <label>\n       vink-app tag rename <catalog-version> <tag-uuid> <label>\n       vink-app tag describe <catalog-version> <tag-uuid> [<description>]\n       vink-app tag alias <catalog-version> <tag-uuid> <label>\n       vink-app tag retire <catalog-version> <tag-uuid> [<successor-uuid>]\n       vink-app tag merge <catalog-version> <source-uuid> <target-uuid>\n       vink-app tag overrides <work-uuid> <revision-uuid>\n       vink-app tag override add|exclude|clear <override-version> <work-uuid> <revision-uuid> <tag-uuid> <reason>\n       vink-app outbox status\n       vink-app outbox dead [<limit>]\n       vink-app outbox requeue <event-uuid> <consumer> <note>\n       vink-app notifications status\n       vink-app notifications activate|deactivate <note>\n       vink-app notifications dead [<limit>]\n       vink-app notifications requeue <event-uuid> <note>\n       vink-app notifications replay <since-rfc3339> <note>\n       vink-app reputation status\n       vink-app reputation activate|deactivate <note>\n       vink-app reputation backfill dry-run|apply\n       vink-app reputation recover dry-run|apply\n       vink-app reputation coverage\n       vink-app reputation reconcile check|fix\n       vink-app reputation correct dry-run|apply <key> <impact|contribution|pair>:<uuid>:<uuid> <note>\n       vink-app post-review request|result|status|pending\n       vink-app maintenance prune\n       vink-app recovery status|close <note>|export <file>|reapply <file> <note>\n       vink-app recovery open live|reapplied <note>|open physical <end-lsn> <note>";
 
 #[derive(Debug, PartialEq, Eq)]
 enum AdminCommand {
@@ -403,6 +405,8 @@ fn main() -> ExitCode {
             | "moderator"
             | "principal"
             | "bot"
+            | "sketch"
+            | "sketch-tag"
             | "tag"
             | "outbox"
             | "notifications"
@@ -456,6 +460,18 @@ fn main() -> ExitCode {
             Ok(parsed) => Some(parsed),
             Err(error) => {
                 eprintln!("vink-app bot: {error}\n{USAGE}");
+                return ExitCode::from(2);
+            }
+        }
+    } else {
+        None
+    };
+    let sketch_command = if matches!(command.as_str(), "sketch" | "sketch-tag") {
+        let args: Vec<_> = std::env::args().skip(2).collect();
+        match sketch_cli::parse(&command, &args) {
+            Ok(value) => Some(value),
+            Err(e) => {
+                eprintln!("vink-app {command}: {e}\n{USAGE}");
                 return ExitCode::from(2);
             }
         }
@@ -604,6 +620,9 @@ fn main() -> ExitCode {
             }
             Loaded::App(config) if let Some(operation) = bot_command => {
                 bot_cli::run(&config, operation).await
+            }
+            Loaded::App(config) if let Some(operation) = sketch_command => {
+                sketch_cli::run(&config, operation).await
             }
             Loaded::App(config) if let Some(operation) = tag_command => {
                 tag_cli::run(&config, operation).await

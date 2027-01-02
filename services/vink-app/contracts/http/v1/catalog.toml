@@ -3416,6 +3416,48 @@ max_request_bytes = 4096
 cacheable = false
 
 [[operation]]
+operation_id = "product.sketches.list"
+domain = "sketches"
+owner = "services/vink-app/src/http/sketches.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/sketches"
+admission = "Công khai, tối đa 6 bài, private, no-cache, kiểm lại trước 304, lỗi no-store"
+fixtures = ["sketches.list.json"]
+test_selector = "http::sketches::"
+disposition = "DOCUMENT"
+provider = "vink-app"
+callers = ["vink-web"]
+migration_pr = "PR-05"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/sketches/v1/sketches.proto"
+proto_response = "vink.product.sketches.v1.List"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["sketches.list.pb"]
+cacheable = true
+
+[[operation]]
+operation_id = "product.sketches.detail"
+domain = "sketches"
+owner = "services/vink-app/src/http/sketches.rs"
+surface = "product"
+method = "GET"
+path = "/api/v1/sketches/{id}"
+admission = "Công khai, chỉ bản đang đăng, private, no-cache, kiểm lại trước 304, lỗi no-store"
+fixtures = ["sketches.detail.json"]
+test_selector = "http::sketches::"
+disposition = "DOCUMENT"
+provider = "vink-app"
+callers = ["vink-web"]
+migration_pr = "PR-05"
+wire_status = "protobuf_dual"
+proto_schema = "vink/product/sketches/v1/sketches.proto"
+proto_response = "vink.product.sketches.v1.Detail"
+proto_error = "vink.product.common.v1.ErrorEnvelope"
+proto_fixtures = ["sketches.detail.pb"]
+cacheable = true
+
+[[operation]]
 operation_id = "product.tags.list_tags"
 domain = "tags"
 owner = "services/vink-app/src/http/api.rs"

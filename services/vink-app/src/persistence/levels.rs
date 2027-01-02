@@ -47,6 +47,7 @@ const FROM_COMMANDS: &[(&str, &[Taken])] = &[
         ],
     ),
     ("evaluation", &[]),
+    ("sketches", &[]),
     ("moderation", &[]),
     (
         "publication",
@@ -267,6 +268,14 @@ fn reads_locks_and_writes_stay_below_every_command() {
     for (module, allowed) in BELOW_COMMANDS {
         assert_eq!(targets[*module], owned(allowed), "{module}");
     }
+}
+
+#[test]
+fn sketches_only_uses_shared_storage_and_authority() {
+    assert_eq!(
+        targets()["sketches"],
+        owned(&["error", "moderation_directory", "postgres", "principal"])
+    );
 }
 
 #[test]

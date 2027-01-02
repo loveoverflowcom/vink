@@ -1,0 +1,20 @@
+{
+  "sketches": [
+    {
+      "id": "00000000-1518-4000-8000-000000000001",
+      "title": "Nét thử",
+      "description": "Dữ liệu kiểm thử tổng hợp",
+      "slug": "net-thu",
+      "lang": "vi",
+      "tags": [
+        {
+          "id": "00000000-1518-4000-8000-000000000002",
+          "label": "Thẻ thử",
+          "slug": "thẻ-thử"
+        }
+      ],
+      "opening": "Dòng thử\n  02\n\n03",
+      "frame_count": 2
+    }
+  ]
+}

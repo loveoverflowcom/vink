@@ -132,9 +132,11 @@ pub fn routes(state: AppState) -> Router<AppState> {
             HeaderValue::from_static("no-store"),
         ));
     // Public reads (READ-01): a success sets its own validator and `private, no-cache`; errors
-    // carry `no-store` so a 404/503 never outlives recovery in a cache. All three public reads
+    // carry `no-store` so a 404/503 never outlives recovery in a cache. All public reads
     // negotiate Protobuf/JSON with per-representation validators and `Vary: Accept`.
     let public = Router::new()
+        .route("/sketches", get(super::sketches::list))
+        .route("/sketches/{id}", get(super::sketches::detail))
         .route("/works", get(list_works))
         .route("/works/{work_id}/publication", get(get_publication))
         .route("/works/{work_id}/reader", get(get_reader))

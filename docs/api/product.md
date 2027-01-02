@@ -1140,6 +1140,22 @@ Phiên Product; ghi qua Origin Product; private, no-store.
 - Bộ lọc test: `http::saved_works::tests::`
 - Fixture: [saved-work.state.json](../../services/vink-app/contracts/http/v1/fixtures/saved-work.state.json), [error.saved-work-conflict.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-work-conflict.json), [error.saved-works-limit.json](../../services/vink-app/contracts/http/v1/fixtures/error.saved-works-limit.json)
 
+## `GET /api/v1/sketches`
+
+Công khai, tối đa 6 bài, private, no-cache, kiểm lại trước 304, lỗi no-store.
+
+- `product.sketches.list` · sketches · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/sketches.rs)
+- Bộ lọc test: `http::sketches::`
+- Fixture: [sketches.list.json](../../services/vink-app/contracts/http/v1/fixtures/sketches.list.json)
+
+## `GET /api/v1/sketches/{id}`
+
+Công khai, chỉ bản đang đăng, private, no-cache, kiểm lại trước 304, lỗi no-store.
+
+- `product.sketches.detail` · sketches · DOCUMENT · [mã nguồn](../../services/vink-app/src/http/sketches.rs)
+- Bộ lọc test: `http::sketches::`
+- Fixture: [sketches.detail.json](../../services/vink-app/contracts/http/v1/fixtures/sketches.detail.json)
+
 ## `GET /api/v1/drafts/{work_id}/tags`
 
 Phiên tác giả; ghi qua Origin Product; no-store.

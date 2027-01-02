@@ -6,10 +6,10 @@ Trang này đề xuất **nơi lưu, mô hình nội dung, thẻ, API, quyền v
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Kiến trúc | `DESIGN_PROPOSED`. Trả lời CHOICE-01 và CHOICE-02 của [#1518](https://github.com/loveoverflowcom/vink/issues/1518), người nhận lát đó có thể đổi khi có bằng chứng mới |
+| Kiến trúc | `DESIGN_PROPOSED`. App áp dụng NET-TD-01, 02, 03 và 05. NET-TD-04 chờ Web |
 | Sản phẩm | [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) đã [ký](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027. Bản này chốt danh mục thẻ riêng (C5), 1–4 thẻ mỗi bài (C6), đoạn có vai trò (C7) và lời mời cuối là trường riêng (C8) |
-| Triển khai | Chưa có mã Product, migration hay API |
-| Bằng chứng | Đọc mã tĩnh tại `develop@d5fce53a85babc7aaf0a03b52e6d8ae4edc3e5e7` ngày 02/01/2027. Quy tắc lọc, chia khung và địa chỉ đã chạy thử trong Preview. Chưa chạy App, chưa đo truy vấn, chưa xem danh mục thẻ production |
+| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web mới có binding và fixture hợp đồng |
+| Bằng chứng | [Test PostgreSQL](../../../services/vink-app/tests/postgres/sketches.rs) và [kiểm thuần](../../../services/vink-app/src/domain/sketches/tests.rs). Kết quả theo SHA ở [#1518](https://github.com/loveoverflowcom/vink/issues/1518). Chưa có bằng chứng nội dung thật hay Product Web |
 
 ## Các lựa chọn
 
@@ -27,9 +27,9 @@ Mũi tên chỉ chiều được phép gọi tên. Không có chiều ngược l
 
 ```text
 services/vink-app
-  http/sketches ──► application/sketches ──► domain/sketches ──► domain/taxonomy (TagLabel, TagSlug, SearchKey)
-  cli/sketch ─────►        ▲                                └──► domain/ids
-                     persistence/sketches ──► error, snapshot, moderation_directory, principal
+  http/sketches ──► application/sketches ──► domain/sketches
+  cli/sketch ─────►        ▲                └─► domain/taxonomy (chỉ chữ của thẻ)
+                     persistence/sketches ──► error, moderation_directory, principal
 
 apps/vink-web
   pages/sketches, pages/sketch ──► sketches (kiểu, lọc, chia khung: thuần) ──► contract
@@ -43,15 +43,14 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
 | Ai đang biết quá nhiều | Nếu nhét Nét vào `works`, mọi truy vấn tác phẩm, Thấm, Lưu, Ấn và xếp hạng phải biết loại trừ Nét. Nếu nhét thẻ Nét vào `tags`, bảy nơi đọc thẻ phải biết phạm vi của thẻ |
 | Phần nào bị cắt bỏ | Nét không đọc `works`, `tags`, `publications`. Văn đàn, Bàn viết và Reader không nhập module nào của Nét |
 | Kiểm được gì riêng | Kiểm tài liệu, quyết định đăng và rút, lọc thẻ, chia khung đều là hàm thuần, không cần PostgreSQL hay trình duyệt |
-| Chi phí mới | Một nhóm module ở App, một nhóm ở Web, sáu bảng. Không có crate, trait dùng chung hay service mới |
+| Chi phí mới | Sáu bảng, một view và một port SketchStore để application không biết SQL. Không thêm crate hay service |
 
-- `domain/sketches` chỉ lấy ba kiểu chữ của `domain/taxonomy`. Chưa tách ba kiểu này thành module riêng, vì chúng đã
-  không phụ thuộc phân loại và mới có hai nơi dùng.
-- Khóa ghế Admin dùng `moderation_directory` có sẵn. Không gọi `moderation` hay `publication`, vì duyệt Nét không phải một
-  ca kiểm duyệt. Thêm `sketches` vào [bảng levels](../../../services/vink-app/src/persistence/levels.rs) với danh sách rỗng.
+- `domain/sketches` kiểm cấu trúc và quyết định đăng bằng các giá trị thuần. Chỉ phần quản lý thẻ dùng `TagLabel`, slug và khóa tìm kiếm. Không gọi luật phân loại tác phẩm.
+- [Bảng levels](../../../services/vink-app/src/persistence/levels.rs) không cho module lệnh khác mượn lệnh Nét.
+  [Adapter](../../../services/vink-app/src/persistence/sketches.rs) lấy ghế hoặc bổ nhiệm ở `moderation_directory`, khóa trạng thái tài khoản qua `principal`. Không dùng quy trình duyệt Work.
 - Ở Web, [bảng levels](../../../apps/vink-web/src/levels.rs) có từ #1531 chốt `contract` không gọi lên module phía trên. #1519 thêm
   hàng `sketches` chỉ gọi `contract`, và `contract` không gọi lại `sketches`.
-- [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đang dời phần đọc công khai của Web sang các module mới. Người nhận #1519 đối chiếu lại chỗ đặt lần
+- [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đã dời phần đọc công khai của Web sang các module mới. Người nhận #1519 đối chiếu lại chỗ đặt lần
   đọc của Nét sau khi PR đó vào `develop`.
 - Thẻ hiển thị dùng chung chỉ chuyển sang `vink-patterns` khi Product có nơi gọi thật, ở #1519 và #1522. Trước đó chúng
   nằm trong Preview.
@@ -71,33 +70,23 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
 | Việc ở cuối bài | Lời mời sau khung cuối | Trong tài liệu của bản |
 | Ảnh | Chưa có trong bản thử, thêm bằng `schema_version` sau | Chưa có |
 
-```json
-{
-  "schema_version": 1,
-  "frames": [
-    { "id": "k1", "blocks": [
-      { "voice": "work", "verse": true, "text": "Buồn trông cửa bể chiều hôm,\nThuyền ai thấp thoáng cánh buồm xa xa?", "source": "kieu" } ] },
-    { "id": "k2", "blocks": [
-      { "voice": "editor", "verse": false, "text": "Không câu nào nói Kiều nhớ nhà." } ] }
-  ],
-  "sources": [ { "id": "kieu", "credit": "Nguyễn Du, Truyện Kiều, câu 1047–1048", "url": null } ],
-  "ai_assistance": "none",
-  "ending": { "kind": "write_prompt", "text": "Tả một ô cửa sổ qua mắt người đang chờ tin." }
-}
-```
+[Tệp nhập mẫu tổng hợp](../../../services/vink-app/tests/fixtures/sketch.json) chứa `id` UUID, `revision` nguyên dương tăng dần,
+`title`, `description`, `lang` (mã ngôn ngữ chữ thường), `slug` (ASCII thường và số, nối bằng gạch ngang),
+`tags` (mảng UUID theo thứ tự) và `document`. Schema v1 không nhận trường lạ. Dùng `ai_assistance` để ghi
+phần hỗ trợ được phép công khai, `none` nếu không có. Nếu ghi URL nguồn, dùng HTTPS.
 
 - **Vai trò thay cho mẫu hiển thị.** #1510 lưu `template` là `opening`, `detail` hoặc `commentary`. Cách đó trộn giao diện
   vào nội dung. Tài liệu chỉ cần biết đoạn nào là lời của tác phẩm (`work`) và đoạn nào là lời của ban biên tập (`editor`).
   Trình đọc tự suy ra khung mở đầu từ vị trí và khung trích từ vai trò.
 - Đoạn `work` bắt buộc có `source`. Máy chặn được câu trích thiếu nguồn, không chỉ dựa vào người duyệt.
-- `verse` giữ xuống dòng và khổ thơ. Chữ thuần Unicode, không nhận HTML hay Markdown.
+- `verse` giữ xuống dòng và khổ thơ. Chữ thuần Unicode. Từ chối HTML và giữ nguyên các ký tự Markdown như chữ thường, không diễn giải thành định dạng.
 - Giọng đọc sau này đọc `blocks` theo thứ tự và phân biệt được lời tác phẩm với lời bình. Ảnh và chuyển động gắn theo ID
   khung, không đổi chữ. Bản thử không thêm trường trống cho các phần đó.
 - `ending.kind` là danh sách đóng trong mã, [không suy từ tên thẻ](#việc-ở-cuối-bài).
 - Nhan đề, mô tả, slug, ngôn ngữ, câu mở đầu và số khung là cột riêng để danh sách không phải đọc tài liệu.
 
-**Giới hạn đề xuất:** 2–8 khung, mỗi khung tối đa 600 ký tự, cả tài liệu tối đa 32 KiB, nhan đề 120 ký tự, mô tả 200 ký tự,
-1–4 thẻ, tối đa 8 nguồn. Bài dài hơn nên để sau bản thử và chỉ có đọc liền. Cần đối chiếu sáu bài của #1515 trước khi chốt số.
+**Giới hạn đang kiểm khi nhập** 2–8 khung, mỗi khung tối đa 600 ký tự, cả tệp JSON UTF-8 tối đa 32 KiB, nhan đề 120 ký tự, mô tả 200 ký tự,
+1–4 thẻ, tối đa 8 nguồn. Bài dài hơn nên để sau bản thử và chỉ có đọc liền. Đếm ký tự theo cụm tự vị. Đối chiếu lại khi có nội dung thật của #1515.
 
 ### Việc ở cuối bài
 
@@ -116,72 +105,23 @@ hợp với Viết thử, kèm một bài tiểu sử hoặc giải thưởng đ
 
 ## Dữ liệu
 
-```sql
-CREATE TABLE sketches (
-    id uuid PRIMARY KEY,
-    created_at timestamptz NOT NULL DEFAULT now()
-);
+[Migration của App](../../../services/vink-app/migrations/20270119000000_sketches.sql) là nguồn cấu trúc bảng, khóa và trigger.
+`sketch_cards` chỉ đọc bản đang công khai, kể cả khi có bản mới chờ duyệt. Mỗi API dùng một câu SQL
+để lấy cả thẻ theo thứ tự. Chỉ trang chi tiết lấy `document`. Ngày tính theo giờ Việt Nam.
 
-CREATE TABLE sketch_revisions (            -- bất biến, có trigger chặn UPDATE và DELETE
-    sketch_id uuid NOT NULL REFERENCES sketches (id),
-    revision integer NOT NULL CHECK (revision >= 1),
-    title text NOT NULL, description text NOT NULL, slug text NOT NULL, lang text NOT NULL,
-    opening text NOT NULL,                 -- đoạn đầu, tối đa 160 ký tự, suy từ tài liệu lúc nhập
-    frame_count smallint NOT NULL,
-    document jsonb NOT NULL,
-    digest text NOT NULL CHECK (digest ~ '^[0-9a-f]{64}$'),
-    imported_at timestamptz NOT NULL DEFAULT now(),
-    PRIMARY KEY (sketch_id, revision)
-);
+- Mã băm SHA-256 của JSON tuần tự hóa lại từ kiểu đã kiểm bao gồm ID, revision, slug, nhan đề, mô tả,
+  ngôn ngữ, ID thẻ theo thứ tự và tài liệu. Không chuẩn hóa chữ trong bài. Đổi thẻ cần bản mới và duyệt lại.
+- Phiếu quyền và ghi chú nội bộ ở nơi lưu riêng của Admin. Không đưa vào tệp, lệnh, log hay Git.
+  Nhật ký giữ ID người thực hiện, vai trò, phiên bản liên quan, thời điểm, tài khoản DB và lý do rút.
+- Bảng đếm của [#1523](https://github.com/loveoverflowcom/vink/issues/1523) chỉ cần tham chiếu `sketches (id)`.
 
-CREATE TABLE sketch_tags (
-    id uuid PRIMARY KEY,
-    slug text NOT NULL UNIQUE,             -- cố định từ lúc tạo
-    label text NOT NULL,
-    label_key text NOT NULL UNIQUE,        -- nhãn sau chuẩn hóa, chặn hai thẻ cùng tên
-    retired_at timestamptz
-);
-
-CREATE TABLE sketch_revision_tags (        -- bất biến cùng bản
-    sketch_id uuid NOT NULL, revision integer NOT NULL,
-    position smallint NOT NULL CHECK (position BETWEEN 1 AND 4),
-    tag_id uuid NOT NULL REFERENCES sketch_tags (id),
-    PRIMARY KEY (sketch_id, revision, position),
-    UNIQUE (sketch_id, revision, tag_id),
-    FOREIGN KEY (sketch_id, revision) REFERENCES sketch_revisions
-);
-
-CREATE TABLE sketch_publications (         -- một hàng cho mỗi bài từng được đăng
-    sketch_id uuid PRIMARY KEY REFERENCES sketches (id),
-    revision integer NOT NULL,
-    first_published_at timestamptz NOT NULL,
-    published_at timestamptz NOT NULL,
-    withdrawn_at timestamptz,
-    FOREIGN KEY (sketch_id, revision) REFERENCES sketch_revisions
-);
-
-CREATE TABLE sketch_events (               -- chỉ thêm
-    id uuid PRIMARY KEY,
-    sketch_id uuid REFERENCES sketches (id), tag_id uuid REFERENCES sketch_tags (id),
-    action text NOT NULL CHECK (action IN ('import','publish','withdraw','tag_create','tag_rename','tag_retire')),
-    revision integer,
-    admin_id uuid REFERENCES principals (id),   -- người duyệt, bắt buộc khi publish
-    reported_by uuid REFERENCES principals (id),-- Moderator báo rút, nếu có
-    reason text,                                -- bắt buộc khi withdraw
-    database_role text NOT NULL DEFAULT session_user,
-    recorded_at timestamptz NOT NULL DEFAULT now()
-);
-```
-
-- Mã băm gồm nhan đề, mô tả, ngôn ngữ, tài liệu và ID thẻ theo thứ tự. Đổi thẻ của bài đã đăng là một bản mới và cần duyệt lại.
-  Đổi nhãn của thẻ thì không.
-- Tài liệu kiểm quyền và ghi chú nội bộ **không vào PostgreSQL** ở bản thử. Chúng ở nơi lưu riêng của Admin. App không có thì
-  App không thể lộ.
-- Khi xóa tài khoản của người duyệt, `admin_id` theo đúng cách nhật ký kiểm duyệt hiện có đang giữ tham chiếu.
-- Bảng đếm của [#1523](https://github.com/loveoverflowcom/vink/issues/1523) chỉ tham chiếu `sketches (id)`.
-
-**Migration.** Một tệp cộng thêm, không sửa bảng cũ, không backfill. Bản App liền trước không biết các bảng này nên lùi bản phát
-hành vẫn chạy, và trạng thái rút vẫn nằm trong DB. Lùi hẳn tính năng là rút sáu bài rồi gỡ route, không cần xóa bảng.
+**Lùi bản.** Migration chỉ thêm đối tượng, không backfill. Rút bài bằng lệnh trên App hiện hành trước khi gỡ tính năng.
+Binary cũ báo `diverged` trên DB đã nâng cấp, không chuyển lưu lượng sang đó. Không sửa lịch sử migration.
+Theo [quy trình PostgreSQL](../../../services/postgres/README.md), nếu cần schema trước Nét, khôi phục bản sao lưu
+trước migration vào DB riêng, đối soát thay đổi phát sinh, áp lại biên nhận xóa và kiểm recovery fence, readiness,
+Văn đàn, Bàn viết cùng URL bài đã rút trước khi đổi đích. Giữ DB hiện hành và lịch sử rút.
+Khi khôi phục bản sao có bảng Nét, đối soát con trỏ với lịch sử rút mới nhất **trước khi mở phục vụ**.
+Biên nhận xóa tài khoản và tác phẩm không bao hàm việc rút Nét.
 
 ## Thẻ
 
@@ -241,9 +181,13 @@ Một thẻ không được có ý nghĩa gì trong mã. Tên thẻ không chọ
 Bản thử chưa có màn hình soạn. Người vận hành chạy lệnh, Admin duyệt đúng bản và mã băm.
 
 ```text
-vink-app sketch import  <tệp.json>                                   # kiểm rồi ghi một bản mới
-vink-app sketch publish <id> <bản> <mã băm> --admin <uuid> --replaces <bản|none>
-vink-app sketch withdraw <id> --current <bản> --admin <uuid>|--moderator <uuid> --reason "…"
+vink-app sketch-tag create "<nhãn>" --admin <uuid>
+vink-app sketch-tag rename <id-thẻ> "<nhãn>" --admin <uuid>
+vink-app sketch-tag retire <id-thẻ> --admin <uuid>
+vink-app sketch-tag list
+vink-app sketch import <tệp.json> --admin|--moderator <uuid>
+vink-app sketch publish <id> <bản> <mã-băm> --admin <uuid> --replaces none|<bản>|withdrawn:<bản>
+vink-app sketch withdraw <id> --current <bản> --admin|--moderator <uuid> --reason "<lý do>"
 vink-app sketch list
 ```
 
@@ -259,7 +203,7 @@ sequenceDiagram
     P->>P: Kiểm tài liệu, thẻ và giới hạn
     P-->>V: id, bản 2, mã băm
     V->>P: publish id, 2, 9f3c…, thay bản 1
-    P->>P: Khóa ghế Admin, khóa bảng công khai
+    P->>P: Khóa bảng công khai, ghế Admin và trạng thái tài khoản
     P->>P: Kiểm ghế, mã băm, bản đang công khai, số bài dưới 6
     P->>P: Đổi con trỏ và ghi nhật ký trong một giao dịch
     P-->>V: Đã đăng
@@ -275,6 +219,11 @@ sequenceDiagram
 | Hai người cùng đăng bài thứ sáu và thứ bảy | `LOCK TABLE sketch_publications IN SHARE ROW EXCLUSIVE MODE` xếp hàng hai lệnh, lệnh sau bị từ chối. Người đọc không bị chặn |
 | Rút đúng lúc có người đọc | Lần đọc bắt đầu sau khi rút thấy 404. Lần đọc đã bắt đầu trả bản cũ một lần |
 
+`sketch list` in ID, bản nhập mới nhất, mã băm và giá trị cho `--replaces`. Lần đầu dùng `none`.
+Sau khi rút bản N, gửi lại dưới số bản mới, Admin duyệt mã băm mới và dùng `withdrawn:N`.
+Cách này chặn cả lệnh đăng cũ đến muộn và lệnh rút bản N gửi lại nhầm vào lần đăng sau.
+Lỗi nhập hoặc từ chối trả mã 2. Khi mất phản hồi hay gặp lỗi lưu trữ, kiểm lại trạng thái trước khi thử lại.
+
 **Giới hạn cần nói rõ:** lệnh ghi ID của Admin do người vận hành nhập. PostgreSQL xác nhận ghế còn hiệu lực nhưng không chứng minh
 chính Admin đó đã bấm duyệt. Bằng chứng duyệt của bản thử là lời duyệt kèm mã băm ở nơi lưu riêng. Muốn mạnh hơn thì cần màn hình
 duyệt ở Vink Admin, thuộc giai đoạn sau.
@@ -288,20 +237,20 @@ duyệt ở Vink Admin, thuộc giai đoạn sau.
 | Duyệt và đăng | Không | Không | Có | Không | Lệnh vận hành |
 | Rút khẩn cấp | Không | Có | Có | Không | Lệnh vận hành, ghi người báo |
 | Tạo, đổi tên, ngừng thẻ | Không | Không | Có | Không | Lệnh vận hành |
-| Xem nháp, bài chờ, lý do rút | Không | Không qua API | Không qua API | Không | `sketch list` |
+| Xem trạng thái nháp, bản chờ và con trỏ hiện hành | Không | Không qua API | Không qua API | Không | `sketch list` chỉ in ID, bản, mã băm và con trỏ. Lý do rút chỉ có trong nhật ký |
 
 Không có đường ghi nào qua HTTP. Danh sách 12 thao tác của bot ở
 [`http/automation.rs`](../../../services/vink-app/src/http/automation.rs) giữ nguyên.
 
 ## API
 
-Hai thao tác đọc công khai, khai trong [catalog](../../../services/vink-app/contracts/http/v1/catalog.toml) và
+JSON chi tiết đặt các trường tóm tắt ở cấp đầu. Protobuf nhóm chúng trong `summary`. Hai thao tác đọc công khai, khai trong [catalog](../../../services/vink-app/contracts/http/v1/catalog.toml) và
 [hợp đồng Protobuf](../../architecture/protobuf-api-contracts.md), có fixture JSON và Protobuf.
 
 | Thao tác | Trả về | Không trả |
 | --- | --- | --- |
 | `GET /api/v1/sketches` | `sketches[]`: `id`, `slug`, `title`, `description`, `lang`, `opening`, `frame_count`, `tags[{id, slug, label}]` | Khung, nguồn, số bản, ngày duyệt, người duyệt, số bài chưa đăng |
-| `GET /api/v1/sketches/{id}` | Các trường trên, `revision`, `frames[]`, `sources[]`, `ai_assistance`, `ending`, `published_on`, `corrected_on` nếu có | Người duyệt, lý do rút, ghi chú quyền, bản khác |
+| `GET /api/v1/sketches/{id}` | Các trường trên, `revision`, `schema_version`, `frames[]`, `sources[]`, `ai_assistance`, `ending`, `published_on`, `corrected_on` nếu có | Người duyệt, lý do rút, ghi chú quyền, bản khác |
 
 | Trạng thái | Khi nào | Lưu đệm |
 | --- | --- | --- |
@@ -370,7 +319,7 @@ sequenceDiagram
 | --- | --- |
 | Mở Văn đàn, Reader, Bàn viết không thêm request hay truy vấn vì Nét | So số request và số câu SQL trước, sau |
 | Trang Nét nằm trong nhóm tải `sketches` riêng, không nới trần của [`web_split_budget.rs`](../../../xtask/src/web_split_budget.rs) | Bản release, so Brotli của lõi và của nhóm |
-| Danh sách dùng hai câu SQL, trang đọc dùng hai câu SQL, không phụ thuộc số thẻ | Đếm trong test PostgreSQL |
+| Danh sách dùng một câu SQL, trang đọc dùng một câu SQL, không phụ thuộc số thẻ | Đếm trong test PostgreSQL |
 | Danh sách không đọc cột `document` | Đọc câu SQL |
 | Ghi lại kích thước HTML tăng thêm do thanh điều hướng | Đo HTML của `/` trước, sau |
 
