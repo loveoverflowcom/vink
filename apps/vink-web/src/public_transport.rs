@@ -28,22 +28,20 @@ pub fn classify_public_read_envelope(status: u16, envelope: Option<&ErrorEnvelop
     )
 }
 
-/// Decodes bounded error response bytes cleanly as [`ErrorEnvelope`] (falling back to `None`
-/// on malformed, non-JSON, empty, or oversized bodies) and classifies the public-read rejection.
-/// [`classify_public_read_bytes`] for a negotiated read: the refusal decodes by its actual
-/// `Content-Type` (Protobuf `ErrorEnvelope` or JSON), with the same size bound.
+const MAX_ERROR_BYTES: usize = 64 * 1024;
+
+/// Match the negotiated wire decoder: only a missing Content-Type permits implicit JSON.
+/// Unknown media types cannot turn arbitrary bytes into an instruction to restart a cursor.
 #[cfg_attr(not(any(test, feature = "browser")), allow(dead_code))]
 pub fn classify_public_read_wire(
     status: u16,
     content_type: Option<&str>,
     body: Option<&[u8]>,
 ) -> Rejection {
-    const MAX_ERROR_BYTES: usize = 64 * 1024;
-    let protobuf = content_type
-        .and_then(WireCodec::from_content_type)
-        .is_some_and(|codec| codec == WireCodec::Protobuf);
-    if !protobuf {
-        return classify_public_read_bytes(status, body);
+    match content_type.map(WireCodec::from_content_type) {
+        None | Some(Some(WireCodec::Json)) => return classify_public_read_bytes(status, body),
+        Some(None) => return Rejection::Fallback,
+        Some(Some(WireCodec::Protobuf)) => {}
     }
     let envelope = body
         .filter(|bytes| bytes.len() <= MAX_ERROR_BYTES)
@@ -53,7 +51,6 @@ pub fn classify_public_read_wire(
 }
 
 pub fn classify_public_read_bytes(status: u16, body: Option<&[u8]>) -> Rejection {
-    const MAX_ERROR_BYTES: usize = 64 * 1024;
     let envelope = body
         .filter(|bytes| bytes.len() <= MAX_ERROR_BYTES)
         .and_then(|bytes| serde_json::from_slice::<ErrorEnvelope>(bytes).ok());
@@ -273,6 +270,23 @@ mod tests {
             );
         }
 
+        let cursor = payload("validation_failed", Some("cursor"), "ignored");
+        for (header, expected) in [
+            (None, Rejection::RestartCursor),
+            (
+                Some("application/json; charset=UTF-8"),
+                Rejection::RestartCursor,
+            ),
+            (Some("text/html"), Rejection::Fallback),
+            (Some(MEDIA_TYPE_PROTOBUF), Rejection::Fallback),
+        ] {
+            assert_eq!(
+                classify_public_read_wire(422, header, Some(&cursor)),
+                expected,
+                "{header:?}"
+            );
+        }
+
         // Protobuf ErrorEnvelope classifies identically by status + code + field.
         let pb_cursor = common_pb::ErrorEnvelope {
             error: Some(common_pb::ErrorBody {
@@ -360,7 +374,8 @@ mod tests {
                             status: 304,
                             content_type: Some(MEDIA_TYPE_JSON.into()),
                             retry_after: None,
-                            body: None,
+                            // Even a syntactically valid payload on 304 must be ignored.
+                            body: Some(body),
                         }),
                         PublicCacheMode::Reload => Some(RawPublicResponse {
                             status: 200,
