@@ -6,7 +6,7 @@
 use leptos::prelude::*;
 use vink_ui::{Button, ButtonVariant, PlainTooltip};
 
-use super::{EditorIcon, blocked, render_editor_icon};
+use super::controls::{EditorIcon, blocked, render_editor_icon};
 use crate::desk_state::DraftSession;
 use crate::editor::BodySource;
 use crate::image_upload::Gate;

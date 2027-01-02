@@ -1,5 +1,10 @@
 //! Desk controls submit generation-bound edits to the existing document view.
-use super::*;
+
+use leptos::prelude::*;
+use vink_ui::{Button, ButtonVariant, Icon, IconName, IconSize, PlainTooltip};
+
+use super::controls::blocked;
+use crate::editor::{BodySource, BodyState, OutlineItem, OutlineStatus};
 
 type FormerTitle = RwSignal<Option<(u64, String)>>;
 
@@ -572,4 +577,50 @@ fn row(c: Controls, generation: u64, item: OutlineItem, children: Option<AnyView
             {children.map(|list|view!{<div hidden=move || folded.get()>{list}</div>})}
         </div>
     }.into_any()
+}
+
+fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
+    if is_first_h1 {
+        ("vk-editor-outline__item vk-editor-outline__item--title", 0)
+    } else {
+        match level {
+            1 | 2 => ("vk-editor-outline__item vk-editor-outline__item--h2", 0),
+            3 => ("vk-editor-outline__item vk-editor-outline__item--sub", 1),
+            4 => ("vk-editor-outline__item vk-editor-outline__item--sub", 2),
+            _ => ("vk-editor-outline__item vk-editor-outline__item--sub", 3),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn outline_item_tier_assigns_title_to_first_h1_and_caps_subheadings() {
+        assert_eq!(
+            outline_item_tier(1, true),
+            ("vk-editor-outline__item vk-editor-outline__item--title", 0)
+        );
+        assert_eq!(
+            outline_item_tier(2, false),
+            ("vk-editor-outline__item vk-editor-outline__item--h2", 0)
+        );
+        assert_eq!(
+            outline_item_tier(3, false),
+            ("vk-editor-outline__item vk-editor-outline__item--sub", 1)
+        );
+        assert_eq!(
+            outline_item_tier(4, false),
+            ("vk-editor-outline__item vk-editor-outline__item--sub", 2)
+        );
+        assert_eq!(
+            outline_item_tier(5, false),
+            ("vk-editor-outline__item vk-editor-outline__item--sub", 3)
+        );
+        assert_eq!(
+            outline_item_tier(6, false),
+            ("vk-editor-outline__item vk-editor-outline__item--sub", 3)
+        );
+    }
 }

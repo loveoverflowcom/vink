@@ -1,7 +1,6 @@
 //! Bàn viết: private drafts, loaded only in the browser through the authenticated API.
 //! Server rendering emits the shell and a loading state, never draft content.
 
-use leptos::html;
 use leptos::prelude::*;
 use leptos::tachys::html::attribute::custom::custom_attribute;
 use leptos_meta::{Meta, Title};
@@ -10,127 +9,48 @@ use leptos_router::hooks::use_params_map;
 use vink_ui::{
     ActionState, ActionSurface, Announce, Button, ButtonVariant, Dialog, DialogKind, DismissPolicy,
     Heading, HeadingLevel, Icon, IconButton, IconName, IconSize, InlineNotice, LinkButton,
-    PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, TabItem, Tabs, Tone, TypeRole,
+    PanelContent, PanelKind, PlainTooltip, ProblemKind, StatePanel, Tone, TypeRole,
 };
 
 use crate::contract::{ApiError, Draft};
-use crate::desk_state::{
-    DraftSession, DraftTicket, Failure, LeaveGuard, LeaveNotice, LeaveStage, SaveStatus, SaveTicket,
-};
+use crate::desk_state::{DraftSession, Failure, SaveStatus};
 use crate::document::NotEditable;
 use crate::draft_list::display_title as untitled;
 use crate::editor::{
     BODY_HINT_ID, BODY_LABEL_ID, BODY_TITLE_ERROR_ID, BodyEditor, BodySource, BodyState,
-    OutlineItem, OutlineStatus, StoredPicture,
+    StoredPicture,
 };
 use crate::navigation::NavigationGuard;
+use crate::pages::desk_return::DeskReturn;
 use crate::pages::desk_review;
-use crate::pages::publication::{Action, Host, MISSING_BODY, MISSING_H1, Publication};
+use crate::pages::publication::{self, Action, MISSING_BODY, MISSING_H1, Publication};
+use crate::pages::save_status::{
+    TagLoad, failure_reason, failure_short_label, tag_failure_reason, tag_status_detail,
+};
 use crate::pages::work_deletion::{DeleteWorkDialog, WorkDeletion};
-use crate::pages::work_info::TagLoad;
-use crate::tag_state::{TagStatus, TagTicket};
+use crate::tag_state::TagStatus;
 use crate::ui::empty_state::{EmptyState, ExploreRecovery};
 use vink_markdown_text::submission::{SubmissionBody, SubmissionIssues, check_submission};
 use vink_patterns::{SaveSlot, SaveSlotProblem, SaveSlotState};
 
+mod controls;
 mod images;
+mod leaving;
 mod outline;
+mod panel;
 mod prompts;
+mod saving;
 mod works;
 
+use controls::{EditorIcon, blocked, focus_element_by_id, render_editor_icon};
 use images::{DraftImages, ImageEntry};
+use leaving::{LeaveDialog, LeaveView};
+use panel::{EditorPanel, SidePanel};
+use saving::{DraftSaving, Host};
 use works::DeskWorks;
 
 const DESK_UNAVAILABLE_SSR: &str = "Bàn viết cần JavaScript để mở bản nháp riêng.";
 const DESK_SIGN_IN: &str = "/me?next=%2Fdesk";
-
-#[derive(Clone, Copy)]
-struct LastDesk {
-    tab: RwSignal<crate::author_works::DeskTab>,
-    place: StoredValue<Option<DeskPlace>>,
-}
-
-/// How the author left the list (#1153 AC-06): the “Đã đăng” tools and the row they opened.
-/// It belongs to one confirmed scope, so another account never sees the name that was typed.
-#[derive(Clone, Default)]
-struct DeskPlace {
-    scope: String,
-    name: String,
-    status: crate::author_works::StatusFilter,
-    sort: crate::draft_list::DraftSort,
-    opened: Option<OpenedRow>,
-}
-
-/// The row a link was followed from, by its position on screen rather than a scroll offset:
-/// the list may have changed by the time the author returns.
-#[derive(Clone, Debug, PartialEq)]
-struct OpenedRow {
-    tab: crate::author_works::DeskTab,
-    id: String,
-    top: f64,
-    pages: usize,
-}
-
-/// The Bàn viết tab this page last showed (VDR-DESK-TABS@r1) and the author's place in its list.
-/// Leaving the editor, a submission, a deletion or a review return there. Nothing is stored: a
-/// reload opens the default tab, unfiltered.
-#[derive(Clone, Copy)]
-pub(crate) struct DeskReturn(Option<LastDesk>);
-
-impl DeskReturn {
-    pub(crate) fn provide() {
-        provide_context(LastDesk {
-            tab: RwSignal::new(crate::author_works::DeskTab::Published),
-            place: StoredValue::new(None),
-        });
-    }
-
-    /// Read while a component is set up: event handlers run outside the owner of the context.
-    pub(crate) fn current() -> Self {
-        Self(use_context::<LastDesk>())
-    }
-
-    pub(crate) fn remember(self, tab: crate::author_works::DeskTab) {
-        if let Some(last) = self.0 {
-            last.tab.try_set(tab);
-        }
-    }
-
-    /// The place `scope` left, once per return: a later visit does not jump to an old row.
-    fn take_place(self, scope: &str) -> DeskPlace {
-        self.0
-            .and_then(|last| last.place.try_update_value(Option::take).flatten())
-            .filter(|place| place.scope == scope)
-            .unwrap_or_default()
-    }
-
-    #[cfg(any(feature = "browser", test))]
-    fn keep_place(self, place: DeskPlace) {
-        if let Some(last) = self.0 {
-            last.place.try_set_value(Some(place));
-        }
-    }
-
-    #[cfg(any(feature = "browser", test))]
-    fn keep_opened(self, row: OpenedRow) {
-        if let Some(last) = self.0 {
-            last.place.try_update_value(|place| {
-                if let Some(place) = place {
-                    place.opened = Some(row);
-                }
-            });
-        }
-    }
-
-    /// `/desk` or `/desk?tab=drafts`.
-    pub(crate) fn href(self) -> String {
-        crate::routes::desk_tab_href(
-            self.0
-                .and_then(|last| last.tab.try_get_untracked())
-                .unwrap_or(crate::author_works::DeskTab::Published),
-        )
-    }
-}
 
 #[component]
 pub fn DeskIndex() -> impl IntoView {
@@ -814,106 +734,6 @@ fn project_work_save_details(facts: &SaveSlotFacts) -> WorkSaveDetails {
     WorkSaveDetails { draft, tags }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EditorPanelTab {
-    Options,
-    Outline,
-}
-
-impl EditorPanelTab {
-    #[cfg(feature = "browser")]
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Options => "options",
-            Self::Outline => "outline",
-        }
-    }
-
-    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
-    fn parse(value: &str) -> Self {
-        match value {
-            "outline" => Self::Outline,
-            _ => Self::Options,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EditorViewport {
-    Desktop,
-    Tablet,
-    Mobile,
-}
-
-impl EditorViewport {
-    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
-    fn from_width(width: f64) -> Self {
-        if width >= 1024.0 {
-            Self::Desktop
-        } else if width >= 768.0 {
-            Self::Tablet
-        } else {
-            Self::Mobile
-        }
-    }
-
-    const fn as_str(self) -> &'static str {
-        match self {
-            Self::Desktop => "desktop",
-            Self::Tablet => "tablet",
-            Self::Mobile => "mobile",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct EditorLayoutState {
-    panel_expanded: bool,
-    panel_tab: EditorPanelTab,
-    writing_focus: bool,
-}
-
-impl EditorLayoutState {
-    fn desktop_default() -> Self {
-        Self {
-            panel_expanded: true,
-            panel_tab: EditorPanelTab::Options,
-            writing_focus: false,
-        }
-    }
-
-    fn toggle_focus(&mut self) {
-        self.writing_focus = !self.writing_focus;
-    }
-
-    fn toggle_panel(&mut self) {
-        if self.writing_focus {
-            self.writing_focus = false;
-            self.panel_expanded = true;
-        } else {
-            self.panel_expanded = !self.panel_expanded;
-        }
-    }
-
-    fn open_tab(&mut self, tab: EditorPanelTab) {
-        self.writing_focus = false;
-        self.panel_tab = tab;
-        self.panel_expanded = true;
-    }
-
-    const fn effective_panel_state(self, viewport: EditorViewport) -> &'static str {
-        if self.writing_focus {
-            "hidden"
-        } else if self.panel_expanded {
-            "expanded"
-        } else if matches!(viewport, EditorViewport::Mobile) {
-            "hidden"
-        } else {
-            "rail"
-        }
-    }
-}
-
 #[component]
 fn WorkActionsRow(
     part: &'static str,
@@ -1243,12 +1063,13 @@ enum Field {
     Tags,
 }
 
+/// The page of one open draft: it composes the owners of saving, layout, pictures and publication,
+/// and turns keys and presses into their intents. What is sent, and when, is theirs to decide.
 #[component]
 fn Editor(draft: Draft) -> impl IntoView {
     let work_id = StoredValue::new(draft.work_id.clone());
-    let confirmed = StoredValue::new(draft.document.source.clone());
     let pictures = StoredPicture::linked(&draft.work_id, &draft.images);
-    let body = BodySource::new(draft.document.source, pictures);
+    let body = BodySource::new(draft.document.source.clone(), pictures);
     let session = RwSignal::new(DraftSession::loaded(draft.version));
     let persisted = Memo::new(move |_| session.with(|s| s.text.acknowledged_version() > 0));
     let tag_load = RwSignal::new(if draft.version == 0 {
@@ -1258,61 +1079,32 @@ fn Editor(draft: Draft) -> impl IntoView {
     });
     let empty_edit =
         Memo::new(move |_| session.with(|s| s.text.is_empty() && s.text.has_unsaved_text()));
-    let empty_hint = RwSignal::new(false);
-    // A press on “Lưu” with nothing left to send answers “Đã lưu” for a moment.
-    let saved_hint = RwSignal::new(false);
-    #[cfg(feature = "browser")]
-    let saved_hint_timer: StoredValue<Option<TimeoutHandle>, LocalStorage> =
-        StoredValue::new_local(None);
-    let end_saved_hint = move || {
-        saved_hint.try_set(false);
-        #[cfg(feature = "browser")]
-        if let Some(Some(timer)) = saved_hint_timer.try_update_value(Option::take) {
-            timer.clear();
-        }
-    };
-    #[cfg(feature = "browser")]
-    on_cleanup(end_saved_hint);
-    let confirm_saved = move || {
-        end_saved_hint();
-        saved_hint.set(true);
-        #[cfg(feature = "browser")]
-        {
-            let timer = set_timeout_with_handle(
-                move || {
-                    saved_hint.try_set(false);
-                },
-                SAVED_HINT,
-            );
-            saved_hint_timer.set_value(timer.ok());
-        }
-    };
-    let observe_body = move |s: &mut DraftSession| {
-        let source = body.snapshot();
-        s.observe_pictures(&source);
-        confirmed.with_value(|saved| s.text.observe_source(&source, saved));
-    };
-    #[cfg(feature = "browser")]
-    let unconfirmed = StoredValue::new(None::<crate::contract::DocumentDto>);
-    #[cfg(feature = "browser")]
-    let canonicalize = {
-        let navigate = leptos_router::hooks::use_navigate();
-        Callback::new(move |id: String| {
-            navigate(
-                &crate::routes::desk_draft_href(&id),
-                leptos_router::NavigateOptions {
-                    replace: true,
-                    scroll: false,
-                    ..Default::default()
-                },
-            )
-        })
-    };
-    let leave = RwSignal::new(LeaveGuard::<DraftTicket>::default());
     let labels = RwSignal::new(crate::ui::adapters::TagLabels::default());
     let navigation = use_context::<NavigationGuard>();
     let desk_return = DeskReturn::current();
     let author_session = crate::account::Session::current();
+    let page_scroll = StoredValue::new(0.0_f64);
+    let saving = DraftSaving::new(
+        &draft,
+        Host {
+            body,
+            session,
+            labels,
+            save_focused: Callback::new(|()| active_element_id_is("save")),
+            on_settled: Callback::new(move |save_was_focused| {
+                #[cfg(feature = "browser")]
+                sync_save_slot_focus(save_was_focused, session, tag_load);
+                #[cfg(not(feature = "browser"))]
+                let _ = save_was_focused;
+            }),
+            on_go: Callback::new(move |destination: String| {
+                restore_scroll(page_scroll);
+                if let Some(navigation) = navigation {
+                    navigation.go(&destination);
+                }
+            }),
+        },
+    );
     let deletion = WorkDeletion::new(author_session, WORK_ACTIONS_TRIGGER);
     let on_deleted = Callback::new(move |_: String| {
         // The author already confirmed deletion, including any unsaved editor text.
@@ -1321,38 +1113,7 @@ fn Editor(draft: Draft) -> impl IntoView {
             super::focus_recovery("desk-title");
         }
     });
-    let composing = RwSignal::new(false);
-    #[cfg(feature = "browser")]
-    let tab = crate::account::Session::current();
-    #[cfg(feature = "browser")]
-    let edit_scope = StoredValue::new((None::<String>, false));
-    let leave_open = RwSignal::new(false);
-    let mark_edit = move || {
-        // An author who resumes editing while a silent departure is waiting
-        // keeps the editor. The outstanding acknowledgement still settles.
-        if !leave_open.get_untracked() && leave.with_untracked(|g| g.pending().is_some()) {
-            leave.update(LeaveGuard::stay);
-        }
-        empty_hint.set(false);
-        end_saved_hint();
-        #[cfg(feature = "browser")]
-        edit_scope.set_value((
-            tab.profile_scope.get_untracked(),
-            tab.standing
-                .with_untracked(|s| *s == crate::session::Standing::Unknown),
-        ));
-    };
-    let edited = move || {
-        mark_edit();
-        session.update(|s| {
-            s.text.edited();
-            if !composing.get_untracked() {
-                observe_body(s);
-            }
-        });
-    };
     let last_field = StoredValue::new(Field::Body);
-    let page_scroll = StoredValue::new(0.0_f64);
     let conflict_open = RwSignal::new(false);
     // Pictures stay in the browser until the App confirmed version 1 for the signed-in author. They
     // are never an edit by themselves, so pasting one into an empty draft creates nothing.
@@ -1372,48 +1133,13 @@ fn Editor(draft: Draft) -> impl IntoView {
     });
     let images = crate::api::work_images_enabled()
         .then(|| DraftImages::new(body, session, work_id, image_gate));
-    // Layout state: keeps the draft and its controls mounted across panel/focus transitions.
-    let layout = RwSignal::new(EditorLayoutState::desktop_default());
-    let viewport_tier = RwSignal::new(EditorViewport::Desktop);
-    let is_compact_overlay = RwSignal::new(false);
-    let drawer = NodeRef::<html::Dialog>::new();
-    #[cfg(feature = "browser")]
-    Effect::new(move |_| {
-        let Some(panel) = drawer.get() else { return };
-        let visible = layout.with(|l| l.panel_expanded && !l.writing_focus);
-        let modal = viewport_tier.get() != EditorViewport::Desktop;
-        if panel.open() && (!visible || panel.matches(":modal").unwrap_or(false) != modal) {
-            panel.close();
-        }
-        if visible && !panel.open() {
-            if modal {
-                let _ = panel.show_modal();
-                focus_element_by_id(
-                    if layout.with_untracked(|l| l.panel_tab == EditorPanelTab::Outline) {
-                        "editor-tab-outline"
-                    } else {
-                        "editor-tab-options"
-                    },
-                );
-            } else {
-                // Docked content must never take focus from a newly mounted editor.
-                panel.set_open(true);
-            }
-        }
-    });
-    // On a phone the options are a sheet. Keep it, and the field being typed in, above the
-    // on-screen keyboard (#1435).
-    #[cfg(feature = "browser")]
-    keep_sheet_above_keyboard(
-        drawer,
-        Signal::derive(move || {
-            viewport_tier.get() != EditorViewport::Desktop
-                && layout.with(|l| l.panel_expanded && !l.writing_focus)
-        }),
-    );
-    let writing_focus = Signal::derive(move || layout.with(|l| l.writing_focus));
-    let panel_expanded = Signal::derive(move || layout.with(|l| l.panel_expanded));
-    let panel_tab = Signal::derive(move || layout.with(|l| l.panel_tab));
+    // The draft and its controls stay mounted across every shape of the panel.
+    let panel = EditorPanel::new();
+    let EditorPanel {
+        writing_focus,
+        expanded: panel_expanded,
+        ..
+    } = panel;
     let issues = RwSignal::new(SubmissionIssues::default());
     let validate = Callback::new(move |()| {
         let source = body.snapshot();
@@ -1426,12 +1152,7 @@ fn Editor(draft: Draft) -> impl IntoView {
         issues.set(missing);
         #[cfg(feature = "browser")]
         if !missing.is_empty() {
-            if viewport_tier.get_untracked() != EditorViewport::Desktop
-                && let Some(panel) = drawer.get_untracked()
-            {
-                panel.close();
-                layout.update(|l| l.panel_expanded = false);
-            }
+            panel.uncover_paper();
             body.focus();
             if let Some(label) = document().get_element_by_id(BODY_LABEL_ID) {
                 label.scroll_into_view_with_bool(true);
@@ -1440,13 +1161,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     });
     // The submit panel only offers the way there; nothing moves until the author asks.
     let on_show_pictures = Callback::new(move |()| {
-        #[cfg(feature = "browser")]
-        if viewport_tier.get_untracked() != EditorViewport::Desktop
-            && let Some(panel) = drawer.get_untracked()
-        {
-            panel.close();
-            layout.update(|l| l.panel_expanded = false);
-        }
+        panel.uncover_paper();
         body.reveal_image();
     });
     // Only revisit reported fields, after a pause. Ordinary typing never parses a whole
@@ -1478,603 +1193,17 @@ fn Editor(draft: Draft) -> impl IntoView {
             on_cleanup(move || timer.clear());
         }
     });
-    let remember_panel_choice = move |expanded: bool, tab: EditorPanelTab| {
-        #[cfg(feature = "browser")]
-        {
-            let principal = author_session.appearance_principal.get_untracked();
-            if viewport_tier.get_untracked() == EditorViewport::Desktop {
-                crate::appearance::editor_options::remember_session_collapsed(
-                    principal.as_deref(),
-                    !expanded,
-                );
-                if let Some(ref p) = principal {
-                    crate::appearance::editor_options::remember(p, !expanded);
-                }
-            }
-            crate::appearance::editor_options::remember_session_tab(
-                principal.as_deref(),
-                tab.as_str(),
-            );
-        }
-        #[cfg(not(feature = "browser"))]
-        let _ = (expanded, tab);
-    };
-    #[cfg(feature = "browser")]
-    {
-        let sync_viewport = move || {
-            let width = window()
-                .inner_width()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(1280.0);
-            let next = EditorViewport::from_width(width);
-            let compact = width < 760.0;
-            if is_compact_overlay.get_untracked() != compact {
-                is_compact_overlay.set(compact);
-            }
-            let prev = viewport_tier.get_untracked();
-            if next != prev {
-                let restore = document().active_element().is_some_and(|element| {
-                    element
-                        .closest("#work-options, #editor-mobile-panel-toggle")
-                        .ok()
-                        .flatten()
-                        .is_some()
-                });
-                viewport_tier.set(next);
-                let principal = author_session.appearance_principal.get_untracked();
-                let restored_expanded = match next {
-                    EditorViewport::Desktop => {
-                        !crate::appearance::editor_options::session_collapsed(principal.as_deref())
-                            .unwrap_or_else(|| {
-                                principal
-                                    .as_deref()
-                                    .is_some_and(crate::appearance::editor_options::collapsed)
-                            })
-                    }
-                    EditorViewport::Tablet | EditorViewport::Mobile => false,
-                };
-                layout.update(|l| l.panel_expanded = restored_expanded);
-                if restore {
-                    let target = match next {
-                        EditorViewport::Mobile => "editor-mobile-panel-toggle",
-                        EditorViewport::Desktop if restored_expanded => "work-options-toggle",
-                        _ => "editor-rail-expand",
-                    };
-                    request_animation_frame(move || focus_element_by_id(target));
-                }
-            }
-        };
-        Effect::new(move |_| {
-            let principal = author_session.appearance_principal.get();
-            let width = window()
-                .inner_width()
-                .ok()
-                .and_then(|v| v.as_f64())
-                .unwrap_or(1280.0);
-            let tier = EditorViewport::from_width(width);
-            viewport_tier.set(tier);
-            is_compact_overlay.set(width < 760.0);
-            let tab = crate::appearance::editor_options::session_tab(principal.as_deref())
-                .map(EditorPanelTab::parse)
-                .unwrap_or(EditorPanelTab::Options);
-            let expanded = match tier {
-                EditorViewport::Desktop => {
-                    !crate::appearance::editor_options::session_collapsed(principal.as_deref())
-                        .unwrap_or_else(|| {
-                            principal
-                                .as_deref()
-                                .is_some_and(crate::appearance::editor_options::collapsed)
-                        })
-                }
-                EditorViewport::Tablet | EditorViewport::Mobile => false,
-            };
-            layout.update(|l| {
-                l.panel_tab = tab;
-                l.panel_expanded = expanded;
-            });
-        });
-        let resize_listener = window_event_listener(leptos::ev::resize, move |_| sync_viewport());
-        on_cleanup(move || resize_listener.remove());
-    }
     let heading_menu_open = RwSignal::new(false);
     let former_title = RwSignal::new(None::<(u64, String)>);
-    // Normal autosave stays quiet (#593 AC-12). An edit the timer will send hides the
-    // readout for a grace period; a send the timer started shows progress only once slow.
-    let quiet_wait = RwSignal::new(false);
-    let quiet_autosave = RwSignal::new(false);
-    #[cfg(feature = "browser")]
-    let quiet_send_timer: StoredValue<Option<TimeoutHandle>, LocalStorage> =
-        StoredValue::new_local(None);
-    let end_quiet_autosave = move || {
-        quiet_autosave.try_set(false);
-        #[cfg(feature = "browser")]
-        if let Some(Some(timer)) = quiet_send_timer.try_update_value(Option::take) {
-            timer.clear();
-        }
-    };
-    #[cfg(feature = "browser")]
-    on_cleanup(end_quiet_autosave);
-
-    // Leaves once every save the pending intent waits for has settled with nothing unconfirmed.
-    let settle_leave = move || {
-        let destination = leave
-            .try_update(|g| session.with_untracked(|s| g.save_settled(s)))
-            .flatten();
-        if let Some(destination) = destination {
-            leave_open.set(false);
-            restore_scroll(page_scroll);
-            if let Some(navigation) = navigation {
-                navigation.go(&destination);
-            }
-        }
-    };
-    // A text or tag ACK has settled the session: hand focus on from a vanished Save, and only
-    // then let a pending leave go. Success itself is silent (#593 AC-12).
-    #[cfg(feature = "browser")]
-    let after_ack = move |was_save_focused: bool| {
-        sync_save_slot_focus(was_save_focused, session, tag_load);
-        settle_leave();
-    };
-    let send_tags = move |ticket: TagTicket| {
-        let Some((request, readback)) = session.with_untracked(|s| {
-            let tags = s.tags.as_ref()?;
-            let selection = tags.submitted(ticket)?;
-            Some((
-                crate::contract::SaveDraftTagsRequest {
-                    expected_version: ticket.expected_version,
-                    form: selection.form.clone(),
-                    themes: selection.themes.clone(),
-                },
-                tags.needs_readback(),
-            ))
-        }) else {
-            return;
-        };
-        #[cfg(feature = "browser")]
-        {
-            let id = work_id.get_value();
-            let scope = tab.profile_scope.get_untracked();
-            leptos::task::spawn_local(async move {
-                use crate::tag_state::{Selection, TagRejection};
-                let current = || {
-                    scope.is_some() && tab.profile_scope.try_get_untracked() == Some(scope.clone())
-                };
-                let live = || {
-                    leave.try_with_untracked(LeaveGuard::released) == Some(false)
-                        && session.try_with_untracked(|s| s.in_flight().tags) == Some(Some(ticket))
-                };
-                if !live() {
-                    return;
-                }
-                if readback && current() {
-                    let result = crate::api::load_draft_tags(&id).await;
-                    if !live() {
-                        return;
-                    }
-                    let focused = active_element_id_is("save");
-                    let write = session.try_update(|s| {
-                        let Some(tags) = s.tags.as_mut() else {
-                            return false;
-                        };
-                        let reason = match result {
-                            _ if !current() => Failure::Unauthenticated,
-                            Ok(stored) if stored.work_id == id => {
-                                labels.update(|l| {
-                                    l.learn(stored.form.iter().chain(stored.themes.iter()))
-                                });
-                                return tags.reconcile(
-                                    ticket,
-                                    stored.version,
-                                    crate::ui::adapters::tag_selection(&stored),
-                                );
-                            }
-                            Ok(_) => Failure::Unexpected,
-                            Err(error) => failure(&error),
-                        };
-                        tags.read_failed(ticket, reason);
-                        false
-                    });
-                    if write != Some(true) {
-                        after_ack(focused);
-                        return;
-                    }
-                }
-                let outcome = if current() {
-                    crate::api::save_draft_tags(&id, &request).await
-                } else {
-                    Err(ApiError::Unauthenticated)
-                };
-                if !live() {
-                    return;
-                }
-                let outcome = if current() {
-                    outcome
-                } else {
-                    Err(ApiError::Unauthenticated)
-                };
-                let was_save_focused = active_element_id_is("save");
-                let applied = session.try_update(|s| {
-                    let Some(tags) = s.tags.as_mut() else {
-                        return;
-                    };
-                    match outcome {
-                        Ok(saved)
-                            if saved.work_id == id
-                                && ticket.expected_version.checked_add(1)
-                                    == Some(saved.version)
-                                && saved.form == request.form
-                                && saved.themes == request.themes =>
-                        {
-                            tags.save_succeeded(
-                                ticket,
-                                saved.version,
-                                Selection::new(saved.form, saved.themes),
-                            )
-                        }
-                        Ok(_) => {
-                            tags.save_rejected(ticket, TagRejection::Failed(Failure::Unexpected))
-                        }
-                        Err(ApiError::TagConflict {
-                            current_version,
-                            stored,
-                        }) => tags.save_rejected(
-                            ticket,
-                            TagRejection::Conflict {
-                                current_version,
-                                stored: Selection::new(stored.form, stored.themes),
-                            },
-                        ),
-                        Err(ApiError::TagRefused(refusal)) => {
-                            tags.save_rejected(ticket, TagRejection::Refused(refusal))
-                        }
-                        Err(error) => {
-                            tags.save_rejected(ticket, TagRejection::Failed(failure(&error)))
-                        }
-                    }
-                });
-                if applied.is_some() {
-                    after_ack(was_save_focused);
-                }
-            });
-        }
-        #[cfg(not(feature = "browser"))]
-        let _ = (request, readback, settle_leave);
-    };
-    // Sends the text as it is now. The ticket was taken in the same turn, so it covers exactly
-    // this text. The outcome settles the session first; only then may the leave intent go.
-    let send_text = move |ticket: SaveTicket, reconcile: bool, auto: bool| {
-        let request = save_request(ticket.expected_version, &body.snapshot());
-        if !vink_markdown_text::name::has_draft_text(&request.document.source) {
-            session.update(|s| {
-                s.text.skip_empty(ticket);
-                observe_body(s);
-            });
-            end_quiet_autosave();
-            settle_leave();
-            return;
-        }
-        #[cfg(feature = "browser")]
-        {
-            let sent = request.document.clone();
-            let id = work_id.get_value();
-            let scope = tab.profile_scope.get_untracked();
-            leptos::task::spawn_local(async move {
-                use crate::desk_state::SaveRejection;
-                let live = || {
-                    session.try_with_untracked(|s| s.text.in_flight()) == Some(Some(ticket))
-                        && leave.try_with_untracked(LeaveGuard::released) == Some(false)
-                };
-                let same_scope = || {
-                    scope.is_some() && tab.profile_scope.try_get_untracked() == Some(scope.clone())
-                };
-                if !live() {
-                    return;
-                }
-                // A failed GET must never turn the newer unsent buffer into evidence
-                // of a prior write. Remember only documents actually dispatched.
-                let mut put_started = false;
-                let outcome = async {
-                    if !same_scope() {
-                        return Err(ApiError::Unauthenticated);
-                    }
-                    let mut request = request;
-                    let creating = ticket.expected_version == 0;
-                    let previous = unconfirmed.get_value();
-                    let mut recovered = None;
-                    if (reconcile && !creating) || previous.is_some() {
-                        let result = crate::api::load_draft(id.clone()).await;
-                        if !live() || !same_scope() {
-                            return Err(ApiError::Unauthenticated);
-                        }
-                        match result {
-                            Ok(stored) if stored.work_id != id => {
-                                return Err(ApiError::Unexpected { status: 200 });
-                            }
-                            Ok(stored)
-                                if !creating && stored.version == ticket.expected_version =>
-                            {
-                                // The original version is still current. The conditional PUT is safe.
-                            }
-                            Ok(stored)
-                                if ticket.expected_version.checked_add(1)
-                                    == Some(stored.version)
-                                    && previous.as_ref() == Some(&stored.document) =>
-                            {
-                                recovered = Some(stored)
-                            }
-                            Ok(stored) => {
-                                return Err(ApiError::VersionConflict {
-                                    current_version: stored.version,
-                                });
-                            }
-                            Err(ApiError::NotFound) if creating => (),
-                            Err(error) => return Err(error),
-                        }
-                    }
-                    if creating && recovered.is_none() {
-                        let author = tab
-                            .principal
-                            .get_untracked()
-                            .ok_or(ApiError::Unauthenticated)?;
-                        let first = previous.unwrap_or_else(|| request.document.clone());
-                        unconfirmed.set_value(Some(first.clone()));
-                        let saved =
-                            crate::api::create_draft(id.clone(), author, first.clone()).await?;
-                        if !live() || !same_scope() {
-                            return Err(ApiError::Unauthenticated);
-                        }
-                        if saved.work_id != id || saved.version != 1 || saved.document != first {
-                            return Err(ApiError::Unexpected { status: 201 });
-                        }
-                        recovered = Some(saved);
-                    }
-                    if let Some(saved) = recovered {
-                        if creating {
-                            canonicalize.run(id.clone());
-                        }
-                        if saved.document == request.document {
-                            return Ok(crate::contract::SavedDraft {
-                                work_id: id.clone(),
-                                version: saved.version,
-                                updated_at: saved.updated_at,
-                                image_ids: saved
-                                    .images
-                                    .into_iter()
-                                    .map(|image| image.asset_id)
-                                    .collect(),
-                            });
-                        }
-                        confirmed.set_value(saved.document.source);
-                        session.update(|s| s.text.confirmed_before_retry(ticket, saved.version));
-                        request.expected_version = saved.version;
-                    }
-                    let expected = request.expected_version;
-                    put_started = true;
-                    let saved = crate::api::save_draft(id.clone(), request).await?;
-                    if saved.work_id != id || expected.checked_add(1) != Some(saved.version) {
-                        return Err(ApiError::Unexpected { status: 200 });
-                    }
-                    Ok(saved)
-                }
-                .await;
-                if !live() {
-                    return;
-                }
-                let outcome = if same_scope() {
-                    outcome
-                } else {
-                    Err(ApiError::Unauthenticated)
-                };
-                if !matches!(&outcome, Err(error) if crate::tag_state::uncertain(failure(error))) {
-                    unconfirmed.set_value(None);
-                }
-                let was_save_focused = active_element_id_is("save");
-                let refused = match &outcome {
-                    Err(ApiError::ImagesUnusable { asset_ids }) if asset_ids.is_empty() => {
-                        confirmed.with_value(|saved| malformed_additions(&sent.source, saved))
-                    }
-                    Err(ApiError::ImagesUnusable { asset_ids }) => asset_ids.clone(),
-                    _ => Vec::new(),
-                };
-                let created = ticket.expected_version == 0 && outcome.is_ok();
-                let applied = session.try_update(|s| match outcome {
-                    Ok(saved) if s.text.in_flight() == Some(ticket) => {
-                        let newer = s.text.has_pending_newer_edits();
-                        s.text.save_succeeded(ticket, saved.version);
-                        s.pictures.acknowledged(&saved.image_ids);
-                        confirmed.set_value(sent.source);
-                        if newer && !composing.get_untracked() {
-                            observe_body(s);
-                        }
-                    }
-                    Ok(_) => (),
-                    Err(ApiError::VersionConflict { current_version }) => s
-                        .text
-                        .save_rejected(ticket, SaveRejection::Conflict { current_version }),
-                    Err(ApiError::Invalid { field }) if field.as_deref() == Some("title") => s
-                        .text
-                        .save_rejected(ticket, SaveRejection::Failed(Failure::InvalidTitle)),
-                    Err(ApiError::ImagesUnusable { .. }) if refused.is_empty() => s
-                        .text
-                        .save_rejected(ticket, SaveRejection::Failed(Failure::Invalid)),
-                    Err(error) => {
-                        let reason = failure(&error);
-                        if put_started && crate::tag_state::uncertain(reason) {
-                            unconfirmed.set_value(Some(sent));
-                        }
-                        s.pictures.refused(&refused);
-                        s.text.save_rejected(ticket, SaveRejection::Failed(reason));
-                        // It may have left the text while the request was in flight.
-                        if !refused.is_empty() && !composing.get_untracked() {
-                            observe_body(s);
-                        }
-                    }
-                });
-                if applied.is_some() {
-                    if created
-                        && (!auto || leave.with_untracked(|g| g.pending().is_some()))
-                        && same_scope()
-                        && leave.try_with_untracked(LeaveGuard::released) == Some(false)
-                        && let Some(tags) = session.try_update(DraftSession::start_tags).flatten()
-                    {
-                        send_tags(tags);
-                    }
-                    if !refused.is_empty() {
-                        body.refuse_images(&refused);
-                    }
-                    after_ack(was_save_focused);
-                }
-            });
-        }
-        #[cfg(not(feature = "browser"))]
-        let _ = (request, work_id, reconcile, auto, settle_leave);
-    };
-    // After a manual create, flush the dependent selection immediately. For
-    // autosave the shared idle deadline also governs edits made during POST.
-    let send = move |ticket: DraftTicket, reconcile: bool, auto: bool| {
-        if let Some(text) = ticket.text {
-            send_text(text, reconcile, auto);
-        }
-        if let Some(tags) = ticket.tags {
-            send_tags(tags);
-        }
-    };
-    // After a failed attempt the server may hold the write: the next send reads back first.
-    let reconcile_after_failure =
-        move || session.with_untracked(|s| matches!(s.text.status(), SaveStatus::Failed(_)));
-    let save = move || {
-        end_quiet_autosave();
-        let reconcile = reconcile_after_failure();
-        if let Some(ticket) = session.try_update(DraftSession::begin_save) {
-            send(ticket, reconcile, false);
-        }
-    };
-    let save_manual = move || {
-        if composing.get_untracked() || body.is_composing() {
-            return;
-        }
-        if session.with_untracked(|s| {
-            s.text.acknowledged_version() == 0 && s.text.is_empty() && !s.text.has_unsaved_text()
-        }) {
-            empty_hint.set(true);
-            return;
-        }
-        end_quiet_autosave();
-        let reconcile = reconcile_after_failure();
-        if let Some(ticket) = session
-            .try_update(DraftSession::begin_manual_save)
-            .flatten()
-        {
-            send(ticket, reconcile, false);
-        } else if session.with_untracked(|s| {
-            matches!(s.text.status(), SaveStatus::Saved { version } if version > 0)
-                && matches!(s.tag_status(), Some(TagStatus::Saved { .. }))
-        }) {
-            confirm_saved();
-        }
-    };
-    #[cfg(feature = "browser")]
-    {
-        let params = use_params_map();
-        // A send the timer started stays quiet until slow. Focus on Save means the author is
-        // acting on it, so its pending state stays visible.
-        let quiet_send = move || {
-            end_quiet_autosave();
-            if active_element_id_is("save") {
-                return;
-            }
-            quiet_autosave.set(true);
-            let timer = set_timeout_with_handle(
-                move || {
-                    quiet_autosave.try_set(false);
-                },
-                QUIET_AUTOSAVE_SLOW,
-            );
-            quiet_send_timer.set_value(timer.ok());
-        };
-        let waiting_edit = Memo::new(move |_| session.with(DraftSession::autosave_key));
-        let candidate = Memo::new(move |_| {
-            let edit = waiting_edit.get()?;
-            let scope = tab.profile_scope.get()?;
-            let route = params.read().get("id");
-            let same_draft = route.as_deref() == Some(&work_id.get_value())
-                || (route.as_deref() == Some("new") && draft.version == 0);
-            // An edit may precede the first session answer. Re-read under the
-            // confirmed account, never under another scope or after disposal.
-            let (typed_as, needs_readback) = edit_scope.get_value();
-            (same_draft
-                && (needs_readback || typed_as.as_ref() == Some(&scope))
-                && !composing.get()
-                && leave.with(|g| g.pending().is_none() && !g.released())
-                && body.state.get() == BodyState::Ready)
-                .then_some((edit, scope, needs_readback))
-        });
-        // Expiry remains valid while an earlier request finishes. A reply
-        // unlocks its lane but cannot move the deadline or queue a duplicate.
-        let due = RwSignal::new(None);
-        Effect::new(move |_| {
-            due.set(None);
-            let Some(key) = candidate.get() else { return };
-            if let Ok(timer) = set_timeout_with_handle(
-                move || {
-                    due.try_set(Some(key));
-                },
-                std::time::Duration::from_secs(3),
-            ) {
-                on_cleanup(move || timer.clear());
-            }
-        });
-
-        let retry = retry_permit(session);
-        Effect::new(move |_| {
-            let Some(key) = due.get() else { return };
-            if candidate.get().as_ref() != Some(&key) || body.is_composing() {
-                return;
-            }
-            let permit = retry.get();
-            if session.with(|s| s.autosave_parts(permit)) == (false, false) {
-                return;
-            }
-            let reconcile = key.2 || reconcile_after_failure();
-            if let Some(ticket) = session.try_update(|s| s.begin_autosave(permit)) {
-                if permit {
-                    retry.set(false);
-                }
-                quiet_send();
-                send(ticket, reconcile, true);
-            }
-        });
-        // Each edit the timer will send restarts the grace. If the timer cannot send (open
-        // composition, leave dialog, unconfirmed account), “Chưa lưu” appears once it ends.
-        Effect::new(move |_| {
-            // The author may edit during a slow request. Its progress clock
-            // must not end the grace period for that newer edit.
-            let waiting = waiting_edit.get().is_some();
-            quiet_wait.set(waiting);
-            if !waiting {
-                return;
-            }
-            let timer = set_timeout_with_handle(
-                move || {
-                    quiet_wait.try_set(false);
-                },
-                QUIET_AUTOSAVE_GRACE,
-            );
-            if let Ok(timer) = timer {
-                on_cleanup(move || timer.clear());
-            }
-        });
-    }
     // One owner for the whole visit, also before the first save (#1435): the button at the top
     // and the options panel read the same audience choice and the same command.
-    let publication = Publication::new(Host {
+    let publication = Publication::new(publication::Host {
         work_id: work_id.get_value(),
         session,
-        confirmed,
+        confirmed: saving.confirmed,
         persisted,
         issues,
-        on_save: Callback::new(move |()| save()),
+        on_save: Callback::new(move |()| saving.save()),
         is_composing: Callback::new(move |()| body.is_composing()),
     });
     // A response refers to the captured revision. New text in the editor may already correct it;
@@ -2089,23 +1218,18 @@ fn Editor(draft: Draft) -> impl IntoView {
             });
         }
     });
-    let panel_shows_options = move || {
-        layout.with(|l| {
-            l.panel_expanded && !l.writing_focus && l.panel_tab == EditorPanelTab::Options
-        })
-    };
     // The press was made at the top of the page and its problem is explained in the panel. Bring
     // the panel once, unless the author is already writing on or asked for the paper alone; the
     // readout beside the button then says it. It is not the author's own panel choice.
     #[cfg(feature = "browser")]
     Effect::new(move |_| {
         if !publication.take_recovery()
-            || untrack(panel_shows_options)
+            || untrack(move || panel.shows_options())
             || writing_focus.get_untracked()
         {
             return;
         }
-        layout.update(|l| l.open_tab(EditorPanelTab::Options));
+        panel.open_options();
         // The sheet focuses its tab when it opens; the reason comes right after.
         request_animation_frame(move || {
             request_animation_frame(move || focus_element_by_id("publication-recovery"));
@@ -2116,46 +1240,22 @@ fn Editor(draft: Draft) -> impl IntoView {
         Field::Tags if writing_focus.get_untracked() => body.focus(),
         Field::Tags => {
             #[cfg(feature = "browser")]
-            {
-                let target = if !panel_expanded.get_untracked()
-                    || panel_tab.get_untracked() != EditorPanelTab::Options
-                {
-                    if viewport_tier.get_untracked() == EditorViewport::Mobile {
-                        "editor-mobile-panel-toggle"
-                    } else {
-                        "editor-rail-options"
-                    }
-                } else {
-                    crate::pages::work_info::QUERY_ID
-                };
-                focus_element_by_id(target);
-            }
+            focus_element_by_id(
+                panel
+                    .options_control()
+                    .unwrap_or(crate::pages::work_info::QUERY_ID),
+            );
         }
     };
     let stay = move || {
-        leave.update(LeaveGuard::stay);
-        leave_open.set(false);
+        saving.stay();
         restore_scroll(page_scroll);
         request_animation_frame(move || {
-            if leave_open.try_get_untracked() == Some(false) {
+            if saving.asking.try_get_untracked() == Some(false) {
                 focus_last_field();
                 restore_scroll(page_scroll);
             }
         });
-    };
-    let save_and_leave = move || {
-        if composing.get_untracked() || body.is_composing() {
-            return;
-        }
-        let reconcile = reconcile_after_failure();
-        let ticket = leave
-            .try_update(|g| session.try_update(|s| g.save_and_leave(s)))
-            .flatten()
-            .flatten();
-        if let Some(ticket) = ticket {
-            send(ticket, reconcile, false);
-        }
-        settle_leave();
     };
     // Only the toolbar's Bàn viết link flushes. Back/Forward, the rail and
     // other destinations keep their existing explicit choice.
@@ -2169,90 +1269,29 @@ fn Editor(draft: Draft) -> impl IntoView {
         {
             return;
         }
-        let held =
-            leave.try_update(|g| session.with_untracked(|s| g.request(s, &desk_return.href())));
-        if held == Some(true) {
+        // Before the answer: with everything saved it goes in this very turn.
+        remember_scroll(page_scroll);
+        if saving.flush_and_leave(&desk_return.href()) {
             event.prevent_default();
-            remember_scroll(page_scroll);
-            if session.with_untracked(DraftSession::can_flush)
-                && !composing.get_untracked()
-                && !body.is_composing()
-            {
-                end_quiet_autosave();
-                save_and_leave();
-            } else {
-                leave_open.set(true);
-            }
-        }
-    };
-    // If an older request was already in flight, its ACK may have
-    // unblocked the last edit. Drain it through the same leave guard.
-    Effect::new(move |_| {
-        if leave_open.get() {
-            return;
-        }
-        let Some(LeaveStage::Choosing {
-            notice: Some(notice),
-        }) = leave.with(|g| g.pending().map(|i| i.stage))
-        else {
-            return;
-        };
-        if notice == LeaveNotice::NewerEdits
-            && session.with_untracked(DraftSession::can_flush)
-            && !composing.get_untracked()
-            && !body.is_composing()
-        {
-            save_and_leave();
-        } else {
-            leave_open.set(true);
-        }
-    });
-    let discard_and_leave = move || {
-        if let Some(destination) = leave.try_update(LeaveGuard::discard).flatten() {
-            leave_open.set(false);
-            restore_scroll(page_scroll);
-            if let Some(navigation) = navigation {
-                navigation.go(&destination);
-            }
         }
     };
     if let Some(navigation) = navigation {
         let registration = navigation.register(move |destination| {
-            let held = leave
-                .try_update(|g| {
-                    session
-                        .try_with_untracked(|s| g.request(s, destination))
-                        .unwrap_or(false)
-                })
-                .unwrap_or(false);
-            if held {
-                if !leave_open.get_untracked() {
-                    remember_scroll(page_scroll);
-                }
-                leave_open.set(true);
+            let asking = saving.asking.try_get_untracked().unwrap_or(false);
+            let held = saving.hold(destination);
+            if held && !asking {
+                remember_scroll(page_scroll);
             }
             held
         });
         on_cleanup(move || navigation.unregister(registration));
     }
 
-    #[cfg(feature = "browser")]
-    {
-        let guard = window_event_listener(leptos::ev::beforeunload, move |event| {
-            let unsaved =
-                session.with_untracked(<DraftSession as crate::desk_state::Guarded>::has_unsaved);
-            if unsaved && !leave.with_untracked(LeaveGuard::released) {
-                event.prevent_default();
-            }
-        });
-        on_cleanup(move || guard.remove());
-    }
-
     let on_body_ready = Callback::new(move |()| {
         last_field.set_value(Field::Body);
         focus_last_field();
     });
-    let on_body_change = Callback::new(move |()| edited());
+    let on_body_change = Callback::new(move |()| saving.text_edited());
     #[cfg(feature = "browser")]
     let on_image = images
         .map(|images| Callback::new(move |(id, event): (u32, String)| images.heard(id, event)));
@@ -2311,14 +1350,14 @@ fn Editor(draft: Draft) -> impl IntoView {
             };
             if reveal_tags {
                 // Wait for the options to rejoin the layout before focusing their controls.
-                layout.update(|l| l.open_tab(EditorPanelTab::Options));
+                panel.open_options();
                 request_animation_frame(focus_target);
             } else {
                 focus_target();
             }
         }
         #[cfg(not(feature = "browser"))]
-        let _ = (target, layout, remember_panel_choice);
+        let _ = target;
     };
     let on_jump_recovery = Callback::new(jump_to_recovery);
 
@@ -2326,14 +1365,7 @@ fn Editor(draft: Draft) -> impl IntoView {
     // mutate the polite live region. The acknowledged version stays in optional detail.
     let slot_facts = Memo::new(move |_| {
         let tags_read = tag_load.get();
-        session.with(|s| {
-            let quiet = if s.in_flight().is_empty() {
-                quiet_wait.get()
-            } else {
-                quiet_autosave.get()
-            };
-            SaveSlotFacts::from_session(s, tags_read, quiet)
-        })
+        session.with(|s| SaveSlotFacts::from_session(s, tags_read, saving.is_quiet(s)))
     });
     let slot_view = Memo::new(move |_| {
         let mut view = project_save_slot(&slot_facts.get());
@@ -2342,14 +1374,14 @@ fn Editor(draft: Draft) -> impl IntoView {
                 view.status_text = "Chưa lưu · Hãy nhập tiêu đề hoặc nội dung".into();
             }
             view.action = SaveSlotAction::None;
-        } else if empty_hint.get() && view.status_text.is_empty() {
+        } else if saving.empty_hint.get() && view.status_text.is_empty() {
             view.status_text = "Chưa có nội dung để lưu.".into();
         } else if publication.working.get() && view.state == SaveSlotState::Saving {
             // The button started this save and reports it; a failure still shows here.
             view.status_text.clear();
         }
         if view.status_text.is_empty()
-            && !panel_shows_options()
+            && !panel.shows_options()
             && let Some(stopped) = publication.stopped_text()
         {
             view.status_text = stopped.into();
@@ -2359,7 +1391,6 @@ fn Editor(draft: Draft) -> impl IntoView {
     let work_save_details = Memo::new(move |_| project_work_save_details(&slot_facts.get()));
     let status = move || slot_facts.with(|f| f.text);
     let title_invalid = move || status() == SaveStatus::Failed(Failure::InvalidTitle);
-    let tag_status = Memo::new(move |_| slot_facts.with(|f| f.tags.clone()));
     let status_label = Memo::new(move |_| slot_view.with(|v| v.status_text.clone()));
     let slot_state = Memo::new(move |_| slot_view.with(|v| v.state));
     let slot_action = Memo::new(move |_| slot_view.with(|v| v.action));
@@ -2374,10 +1405,9 @@ fn Editor(draft: Draft) -> impl IntoView {
         shortcut_keys.set(keys);
         shortcut.set(format!("Lưu nháp ({keys})"));
     });
-    let stage = move || leave.with(|g| g.pending().map(|intent| intent.stage));
     // Reads as “Đã lưu” only while the server has confirmed everything on the page.
     let shows_saved = Memo::new(move |_| {
-        saved_hint.get()
+        saving.answers_saved()
             && slot_state.get() == SaveSlotState::Saved
             && session.with(|s| !s.pictures.has_unsaved())
     });
@@ -2394,31 +1424,31 @@ fn Editor(draft: Draft) -> impl IntoView {
     // Saving the draft never waits for anything about publication. Asking the server to change who
     // reads the work does: half a syllable, missing words and a waiting picture stop it here.
     let press_save = move || {
-        if composing.get_untracked() || body.is_composing() {
+        if saving.is_composing() {
             return;
         }
         let Some(button) = top_button.get_untracked() else {
             return;
         };
         match button.action {
-            Action::Draft => save_manual(),
+            Action::Draft => saving.save_manual(),
             Action::Submit => {
                 if session.with_untracked(|s| s.text.is_empty()) {
                     // Nothing to keep and nothing to send: the readout says what to do.
-                    save_manual();
+                    saving.save_manual();
                     body.focus();
                     return;
                 }
                 let missing = validate.run(());
                 if !missing.is_empty() {
-                    save_manual();
+                    saving.save_manual();
                     publication.missing_pressed();
                     show_issues.run(missing);
                     return;
                 }
                 issues.set(SubmissionIssues::default());
                 if session.with_untracked(|s| s.pictures.waiting() > 0) {
-                    save_manual();
+                    saving.save_manual();
                     on_show_pictures.run(());
                     return;
                 }
@@ -2428,7 +1458,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                 // Readers first: the withdrawal does not wait for the draft, nor for its problems.
                 publication.withdraw();
                 if session.with_untracked(DraftSession::needs_manual_save) {
-                    save_manual();
+                    saving.save_manual();
                 }
             }
             Action::Waiting | Action::Live => {}
@@ -2438,44 +1468,25 @@ fn Editor(draft: Draft) -> impl IntoView {
     let md_tools_disabled = move || body.state.get() != BodyState::Ready;
     let can_delete_work =
         Signal::derive(move || persisted.get() && author_session.profile_scope.get().is_some());
-    let close_overlay_panel = move || {
-        layout.update(|l| l.panel_expanded = false);
-        #[cfg(feature = "browser")]
-        {
-            let target = if viewport_tier.get_untracked() == EditorViewport::Mobile {
-                "editor-mobile-panel-toggle"
-            } else {
-                "editor-rail-expand"
-            };
-            request_animation_frame(move || focus_element_by_id(target));
-        }
-    };
-    let select_panel_tab = move |tab: EditorPanelTab, expand: bool| {
-        layout.update(|l| {
-            if expand {
-                l.open_tab(tab);
-            } else {
-                l.panel_tab = tab;
-            }
-        });
-        let expanded = layout.with_untracked(|l| l.panel_expanded);
-        remember_panel_choice(expanded, tab);
-    };
-    let collapse_panel = move || {
-        remember_panel_choice(false, layout.with_untracked(|l| l.panel_tab));
-        close_overlay_panel();
-    };
-    let docked = move || viewport_tier.get() == EditorViewport::Desktop;
     let on_outline_jump = Callback::new(move |()| {
-        if viewport_tier.get_untracked() != EditorViewport::Desktop {
-            #[cfg(feature = "browser")]
-            if let Some(panel) = drawer.get_untracked() {
-                panel.close();
-            }
-            layout.update(|l| l.panel_expanded = false);
-        }
+        panel.uncover_paper();
         body.focus();
     });
+    let leave_view = Memo::new(move |_| session.with(|s| LeaveView::of(s, saving.leaving())));
+    let options = view! {
+        <div on:focusin=move |_| last_field.set_value(Field::Tags)>
+            {view! {
+                <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
+                    on_save=Callback::new(move |()| saving.save()) on_edit=Callback::new(move |()| saving.touched()) tag_load=tag_load />
+            }.into_any()}
+        </div>
+        {view! {
+            <crate::pages::publication::PublicationPanel publication on_show_pictures />
+        }.into_any()}
+    }
+    .into_any();
+    let outline =
+        view! { <outline::OutlinePanel body on_jump=on_outline_jump former_title /> }.into_any();
 
     view! {
         <form
@@ -2483,17 +1494,14 @@ fn Editor(draft: Draft) -> impl IntoView {
             aria-labelledby="editor-heading"
             data-format="markdown"
             data-writing-focus=move || writing_focus.get().then_some("true")
-            data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
-            data-viewport=move || viewport_tier.get().as_str()
-            on:compositionstart=move |_| composing.set(true)
-            on:compositionend=move |_| {
-                composing.set(false);
-                session.update(observe_body);
-            }
+            data-panel-state=move || panel.state()
+            data-viewport=move || panel.viewport()
+            on:compositionstart=move |_| saving.composition_started()
+            on:compositionend=move |_| saving.composition_ended()
             // Enter in a field saves the draft at most; only the button itself can send.
             on:submit=move |event| {
                 event.prevent_default();
-                save_manual();
+                saving.save_manual();
             }
             on:keydown=move |event| {
                 let save_shortcut = (event.ctrl_key() || event.meta_key())
@@ -2502,7 +1510,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                     event.prevent_default();
                     // An IME still composing commits first; saving half a syllable helps no one.
                     if !event.is_composing() {
-                        save_manual();
+                        saving.save_manual();
                     }
                     return;
                 }
@@ -2511,25 +1519,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                     && !event.shift_key()
                     && event.key() == "\\";
                 if panel_shortcut {
-                    if event.is_composing() || composing.get_untracked() || body.is_composing()
-                        {
+                    if event.is_composing() || saving.is_composing() {
                         return;
                     }
                     event.prevent_default();
                     heading_menu_open.set(false);
-                    #[cfg(feature = "browser")]
-                    let in_panel = document().active_element().is_some_and(|active|
-                        active.closest("#work-options").ok().flatten().is_some());
-                    layout.update(EditorLayoutState::toggle_panel);
-                    #[cfg(feature = "browser")]
-                    if in_panel {
-                        let target = if panel_expanded.get_untracked() { "work-options-toggle" }
-                            else if viewport_tier.get_untracked() == EditorViewport::Mobile { "editor-mobile-panel-toggle" }
-                            else { "editor-rail-expand" };
-                        request_animation_frame(move || focus_element_by_id(target));
-                    }
-                    let (expanded, tab) = layout.with_untracked(|l| (l.panel_expanded, l.panel_tab));
-                    remember_panel_choice(expanded, tab);
+                    panel.toggle_by_key();
                     return;
                 }
                 if event.key() == "Escape" && !event.is_composing() {
@@ -2548,14 +1543,12 @@ fn Editor(draft: Draft) -> impl IntoView {
                         event.prevent_default();
                         heading_menu_open.set(false);
                         focus_element_by_id("md-heading-tool");
-                    } else if layout.with_untracked(|l| l.panel_expanded && !l.writing_focus)
-                        && viewport_tier.get_untracked() != EditorViewport::Desktop
-                    {
+                    } else if panel.is_sheet_open() {
                         event.prevent_default();
-                        close_overlay_panel();
+                        panel.close();
                     } else if writing_focus.get_untracked() {
                         event.prevent_default();
-                        layout.update(EditorLayoutState::toggle_focus);
+                        panel.toggle_focus();
                         focus_element_by_id("editor-focus-toggle");
                     }
                 }
@@ -2637,13 +1630,13 @@ fn Editor(draft: Draft) -> impl IntoView {
                             <Button
                                 id="editor-mobile-panel-toggle"
                                 variant=ButtonVariant::Tonal
-                                expanded=Signal::derive(move || panel_expanded.get())
+                                expanded=panel_expanded
                                 controls="editor-panel-content".to_owned()
                                 described_by="mobile-panel-tooltip"
                                 accessible_label=Signal::stored("Tùy chọn và mục lục bài viết".to_owned())
                                 on_press=move |_| {
                                     heading_menu_open.set(false);
-                                    layout.update(EditorLayoutState::toggle_panel);
+                                    panel.toggle();
                                 }
                             >
                                 {render_editor_icon(EditorIcon::Sliders)}
@@ -2670,11 +1663,11 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 }
                             })
                             on_press=move |_| {
-                                if composing.get_untracked() || body.is_composing() {
+                                if saving.is_composing() {
                                     return;
                                 }
                                 heading_menu_open.set(false);
-                                layout.update(EditorLayoutState::toggle_focus);
+                                panel.toggle_focus();
                                 if writing_focus.get_untracked() {
                                     focus_last_field();
                                 }
@@ -2693,10 +1686,10 @@ fn Editor(draft: Draft) -> impl IntoView {
                         details=Signal::derive(move || work_save_details.get())
                         can_delete=can_delete_work
                         is_mac=Signal::derive(move || is_mac.get())
-                        is_mobile=Signal::derive(move || is_compact_overlay.get())
+                        is_mobile=Signal::derive(move || panel.compact.get())
                         on_recover=move |action: RowRecoveryAction| match action {
                             RowRecoveryAction::RetryText | RowRecoveryAction::RetryTags => {
-                                save_manual();
+                                saving.save_manual();
                             }
                             RowRecoveryAction::FixTitle => {
                                 jump_to_recovery(RecoveryTarget::Title);
@@ -2840,7 +1833,7 @@ fn Editor(draft: Draft) -> impl IntoView {
                                 !missing.body_missing && !missing.title_missing
                             }>
                                 // The panel says this in words when it is open; otherwise it is said here.
-                                <Show when=move || !panel_shows_options()>
+                                <Show when=move || !panel.shows_options()>
                                     <p id="submission-paper-summary">{move || publication.missing()}</p>
                                 </Show>
                                 <Show when=move || issues.get().title_missing><p>{MISSING_H1}</p></Show>
@@ -2858,300 +1851,13 @@ fn Editor(draft: Draft) -> impl IntoView {
                         </div>
                     </div>
                 </article>
-                <aside
-                    id="work-options"
-                    class="vk-editor-panel"
-                    data-panel-state=move || layout.with(|l| l.effective_panel_state(viewport_tier.get()))
-                    data-viewport=move || viewport_tier.get().as_str()
-                    aria-label="Tùy chọn và mục lục bài viết"
-                >
-                    <div
-                        class="vk-editor-rail"
-                        hidden=move || panel_expanded.get() || writing_focus.get() || viewport_tier.get() == EditorViewport::Mobile
-                    >
-                        <PlainTooltip id="rail-expand-tooltip" text=Signal::derive(move || format!("Hiện bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" }))>
-                            <Button
-                                id="editor-rail-expand"
-                                variant=ButtonVariant::Tonal
-                                expanded=Signal::stored(false)
-                                controls="editor-panel-content".to_owned()
-                                described_by="rail-expand-tooltip"
-                                accessible_label=Signal::stored("Mở rộng bảng".to_owned())
-                                on_press=move |_| {
-                                    let tab = layout.with_untracked(|l| l.panel_tab);
-                                    select_panel_tab(tab, true);
-                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
-                                        request_animation_frame(move || {
-                                            focus_element_by_id("work-options-toggle");
-                                        });
-                                    }
-                                }
-                            >
-                                {render_editor_icon(EditorIcon::PanelRight)}
-                            </Button>
-                        </PlainTooltip>
-                        <PlainTooltip id="rail-options-tooltip" text=Signal::stored("Xem thông tin bài viết và tùy chọn xuất bản".to_owned())>
-                            <Button
-                                id="editor-rail-options"
-                                variant=ButtonVariant::Tonal
-                                described_by="rail-options-tooltip"
-                                accessible_label=Signal::stored("Mở tùy chọn bài viết".to_owned())
-                                on_press=move |_| {
-                                    select_panel_tab(EditorPanelTab::Options, true);
-                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
-                                        request_animation_frame(move || {
-                                            focus_element_by_id("editor-tab-options");
-                                        });
-                                    }
-                                }
-                            >
-                                {render_editor_icon(EditorIcon::Sliders)}
-                            </Button>
-                        </PlainTooltip>
-                        <PlainTooltip id="rail-outline-tooltip" text=Signal::stored("Xem các tiêu đề trong bài".to_owned())>
-                            <Button
-                                id="editor-rail-outline"
-                                variant=ButtonVariant::Tonal
-                                described_by="rail-outline-tooltip"
-                                accessible_label=Signal::stored("Mở mục lục bài viết".to_owned())
-                                on_press=move |_| {
-                                    select_panel_tab(EditorPanelTab::Outline, true);
-                                    if viewport_tier.get_untracked() == EditorViewport::Desktop {
-                                        request_animation_frame(move || {
-                                            focus_element_by_id("editor-tab-outline");
-                                        });
-                                    }
-                                }
-                            >
-                                {render_editor_icon(EditorIcon::OutlineList)}
-                            </Button>
-                        </PlainTooltip>
-                    </div>
-                    <dialog
-                        node_ref=drawer
-                        id="editor-panel-content"
-                        class="vk-editor-panel__drawer"
-                        aria-label="Tùy chọn và mục lục bài viết"
-                        role=move || (viewport_tier.get() == EditorViewport::Desktop).then_some("group")
-                        on:cancel=move |ev: leptos::ev::Event| {
-                            ev.prevent_default();
-                            close_overlay_panel();
-                        }
-                        on:click=move |ev: leptos::ev::MouseEvent| {
-                            #[cfg(feature = "browser")]
-                            if let Some(panel) = drawer.get_untracked()
-                                && viewport_tier.get_untracked() != EditorViewport::Desktop
-                                && ev.target().as_ref() == Some(panel.as_ref())
-                            {
-                                let r = panel.get_bounding_client_rect();
-                                let (x, y) = (f64::from(ev.client_x()), f64::from(ev.client_y()));
-                                if x < r.left() || x >= r.right() || y < r.top() || y >= r.bottom() {
-                                    close_overlay_panel();
-                                }
-                            }
-                            #[cfg(not(feature = "browser"))]
-                            let _ = ev;
-                        }
-                    >
-                        <div class="vk-editor-panel__header">
-                            <Tabs
-                                class="vk-editor-tabs"
-                                label="Mục bảng bài viết"
-                                items=vec![
-                                    TabItem::new(EditorPanelTab::Options, "editor-tab-options", "editor-panel-options", "Tùy chọn"),
-                                    TabItem::new(EditorPanelTab::Outline, "editor-tab-outline", "editor-panel-outline", "Mục lục"),
-                                ]
-                                selected=panel_tab
-                                on_select=move |tab| select_panel_tab(tab, false)
-                            />
-                            <PlainTooltip id="panel-collapse-tooltip" text=Signal::derive(move || if docked() {
-                                format!("Ẩn bảng bên ({}+\\)", if is_mac.get() { "⌘" } else { "Ctrl" })
-                            } else {
-                                "Đóng bảng".to_owned()
-                            })>
-                                <Button
-                                    id="work-options-toggle"
-                                    variant=ButtonVariant::Tonal
-                                    expanded=Signal::derive(move || panel_expanded.get())
-                                    controls="editor-panel-content".to_owned()
-                                    described_by="panel-collapse-tooltip"
-                                    accessible_label=Signal::derive(move || if docked() { "Ẩn bảng bên" } else { "Đóng bảng" }.to_owned())
-                                    on_press=move |_| collapse_panel()
-                                >
-                                    // A docked panel folds; a sheet over the page closes.
-                                    {move || if docked() {
-                                        render_editor_icon(EditorIcon::PanelRight)
-                                    } else {
-                                        view! { <vink_ui::Icon name=IconName::Close /> }.into_any()
-                                    }}
-                                </Button>
-                            </PlainTooltip>
-                        </div>
-                        <div class="vk-editor-panel__body">
-                            <div
-                                id="editor-panel-options"
-                                class="vk-work-options__body gap-vk-6 min-w-0"
-                                role="tabpanel"
-                                aria-labelledby="editor-tab-options"
-                                hidden=move || panel_tab.get() != EditorPanelTab::Options
-                            >
-                                <div on:focusin=move |_| last_field.set_value(Field::Tags)>
-                                    {view! {
-                                        <crate::pages::work_info::WorkInfo work_id=work_id.get_value() session labels
-                                            on_save=Callback::new(move |()| save()) on_edit=Callback::new(move |()| mark_edit()) tag_load=tag_load />
-                                    }.into_any()}
-                                </div>
-                                {view! {
-                                    <crate::pages::publication::PublicationPanel publication on_show_pictures />
-                                }.into_any()}
-                            </div>
-                            <div
-                                id="editor-panel-outline"
-                                class="vk-editor-outline"
-                                role="tabpanel"
-                                aria-labelledby="editor-tab-outline"
-                                hidden=move || panel_tab.get() != EditorPanelTab::Outline
-                            >
-                                <outline::OutlinePanel body on_jump=on_outline_jump former_title />
-                            </div>
-                        </div>
-                    </dialog>
-                </aside>
+                <SidePanel panel is_mac options outline />
             </div>
         </form>
-        {
-            let saving = move || matches!(stage(), Some(LeaveStage::Saving { .. }));
-            let conflict = move || {
-                matches!(status(), SaveStatus::Conflict { .. })
-                    || matches!(tag_status.get(), Some(TagStatus::Conflict { .. }))
-            };
-            // Saving cannot help when only pictures are unsaved, so it is not offered.
-            let only_pictures = Memo::new(move |_| session.with(<DraftSession as crate::desk_state::Guarded>::held_by_pictures));
-            let waiting = move || session.with(|s| s.pictures.waiting());
-            let tags_only = move || session.with(DraftSession::only_local_tags);
-            let stay_to_fix = move || tags_only() || empty_edit.get() || only_pictures.get()
-                || status() == SaveStatus::Failed(Failure::ImageUnusable);
-            let keeps_saved = move || {
-                empty_edit.get()
-                    && matches!(status(), SaveStatus::Unsaved)
-                    && !session.with(|s| {
-                        s.pictures.has_unsaved()
-                            || s.tags.as_ref().is_some_and(|t| t.has_unsaved())
-                    })
-            };
-            let leave_context = Signal::derive(move || {
-                if tags_only() {
-                    return "Bài chưa có chữ nên chưa tạo bản nháp. Rời đi sẽ mất lựa chọn trên trang này.".to_owned();
-                }
-                if only_pictures.get() {
-                    let count = session.with(|s| s.pictures.waiting() + s.pictures.unlinked());
-                    let saved = matches!(
-                        stage(),
-                        Some(LeaveStage::Choosing {
-                            notice: Some(LeaveNotice::Pictures)
-                        })
-                    );
-                    let lost = format!("Rời đi sẽ mất {count} ảnh chưa lưu.");
-                    return if saved {
-                        format!("Đã lưu chữ và thẻ. {lost}")
-                    } else {
-                        lost
-                    };
-                }
-                let also_pictures = match waiting() {
-                    0 => String::new(),
-                    count => format!(" Còn {count} ảnh chưa lưu; lưu chữ không giữ được ảnh này."),
-                };
-                if empty_edit.get() {
-                    let mut message = match status() {
-                        SaveStatus::Saving => "Bản nháp đang trống. Lần lưu trước vẫn đang diễn ra.".to_owned(),
-                        SaveStatus::Failed(reason) => format!("Vink không lưu bản nháp trống. {}", failure_reason(reason)),
-                        SaveStatus::Conflict { .. } => "Bản nháp đang trống. Bản mới trên máy chủ sẽ được giữ nguyên.".to_owned(),
-                        _ => "Nếu rời đi, Vink sẽ giữ nguyên bản đã lưu.".to_owned(),
-                    };
-                    if session.with(|s| s.tags.as_ref().is_some_and(|t| t.has_unsaved())) {
-                        message.push_str(" Bạn sẽ mất các thay đổi chưa lưu về thẻ.");
-                    }
-                    message.push_str(&also_pictures);
-                    return message;
-                }
-                let mut message = leave_message(
-                    stage(),
-                    status(),
-                    tag_status.get().as_ref(),
-                    session.with(|s| {
-                        (
-                            s.text.has_unsaved_text(),
-                            s.tags.as_ref().is_some_and(|t| t.has_unsaved()),
-                        )
-                    }),
-                );
-                message.push_str(&also_pictures);
-                message
-            });
-            // Save or discard; the tonal close button (and Escape) keeps the author writing.
-            view! {
-                <vink_ui::Dialog id="leave-editor" open=leave_open
-                    title=Signal::derive(move || if tags_only() {
-                        "Bỏ lựa chọn chưa lưu?".to_string()
-                    } else if only_pictures.get() {
-                        "Còn ảnh chưa lưu".to_string()
-                    } else if empty_edit.get() {
-                        "Bản nháp đang trống".to_string()
-                    } else {
-                        "Lưu trước khi rời đi?".to_string()
-                    })
-                    context=leave_context
-                    dismiss=vink_ui::DismissPolicy::EscapeOnly on_dismiss=move |_| stay()
-                    header_action=move || view! {
-                        <IconButton
-                            id="leave-close"
-                            label="Đóng và tiếp tục viết"
-                            icon=IconName::Close
-                            surface=ActionSurface::Tonal
-                            on_press=move |_| stay()
-                        />
-                    }
-                    actions=move || view! {
-                        <Button
-                            id="leave-discard"
-                            variant=Signal::derive(move || if keeps_saved() {
-                                ButtonVariant::Text
-                            } else {
-                                ButtonVariant::DangerText
-                            })
-                            on_press=move |_| discard_and_leave()
-                        >
-                            {move || if tags_only() {
-                                "Bỏ lựa chọn và rời đi"
-                            } else if only_pictures.get() {
-                                "Bỏ ảnh và rời đi"
-                            } else if keeps_saved() {
-                                "Giữ bản cũ và rời đi"
-                            } else {
-                                "Bỏ thay đổi"
-                            }}
-                        </Button>
-                        <Show when=stay_to_fix>
-                            <Button id="leave-stay" variant=ButtonVariant::Filled on_press=move |_| stay()>
-                                "Ở lại viết"
-                            </Button>
-                        </Show>
-                        <Show when=move || !stay_to_fix()>
-                            <Button
-                                variant=ButtonVariant::Filled
-                                id="leave-save"
-                                described_by="leave-editor-context"
-                                state=Signal::derive(move || blocked(saving() || conflict()))
-                                on_press=move |_| save_and_leave()
-                            >
-                                {move || if saving() { "Đang lưu…" } else { "Lưu và rời đi" }}
-                            </Button>
-                        </Show>
-                    }
-                    attr:data-testid="leave-editor" />
-            }
-        }
+        <LeaveDialog open=saving.asking view=leave_view
+            on_stay=Callback::new(move |()| stay())
+            on_save=Callback::new(move |()| saving.save_and_leave())
+            on_discard=Callback::new(move |()| saving.discard_and_leave()) />
         <DeleteWorkDialog deletion on_deleted />
         <vink_ui::Dialog id="editor-text-conflict"
             open=Signal::derive(move || conflict_open.get() && matches!(status(), SaveStatus::Conflict { .. }))
@@ -3166,188 +1872,13 @@ fn Editor(draft: Draft) -> impl IntoView {
                 <Button variant=ButtonVariant::Danger id="keep-mine"
                     on_press=move |_| {
                         conflict_open.set(false);
-                        session.update(|s| s.text.keep_local_text());
-                        save();
+                        saving.overwrite();
                     }>"Lưu đè bản của tôi"</Button>
             }
             attr:data-testid="conflict">
             <p>{move || text_detail(status(), false)}</p>
         </vink_ui::Dialog>
     }
-}
-
-fn outline_item_tier(level: u8, is_first_h1: bool) -> (&'static str, u8) {
-    if is_first_h1 {
-        ("vk-editor-outline__item vk-editor-outline__item--title", 0)
-    } else {
-        match level {
-            1 | 2 => ("vk-editor-outline__item vk-editor-outline__item--h2", 0),
-            3 => ("vk-editor-outline__item vk-editor-outline__item--sub", 1),
-            4 => ("vk-editor-outline__item vk-editor-outline__item--sub", 2),
-            _ => ("vk-editor-outline__item vk-editor-outline__item--sub", 3),
-        }
-    }
-}
-
-fn focus_element_by_id(id: &str) {
-    #[cfg(feature = "browser")]
-    crate::shell::focus_without_scroll(document().get_element_by_id(id));
-    #[cfg(not(feature = "browser"))]
-    let _ = id;
-}
-
-/// The keyboard shrinks the visual viewport only, so a sheet fixed to the layout viewport would
-/// stay behind it. Publishes the visible box as `--vk-sheet-height` and `--vk-sheet-bottom`, and
-/// brings the focused field, with room for what opens under it, into that box.
-#[cfg(feature = "browser")]
-fn keep_sheet_above_keyboard(sheet: NodeRef<html::Dialog>, open: Signal<bool>) {
-    use wasm_bindgen::{JsCast, closure::Closure};
-    Effect::new(move |_| {
-        if !open.get() {
-            return;
-        }
-        let (Some(sheet), Some(viewport)) = (sheet.get(), window().visual_viewport()) else {
-            return;
-        };
-        let sync = {
-            let (sheet, viewport) = (sheet.clone(), viewport.clone());
-            move || {
-                let layout = window()
-                    .inner_height()
-                    .ok()
-                    .and_then(|height| height.as_f64())
-                    .unwrap_or_default();
-                let covered = (layout - viewport.offset_top() - viewport.height()).max(0.0);
-                let style = web_sys::HtmlElement::style(&sheet);
-                let _ =
-                    style.set_property("--vk-sheet-height", &format!("{}px", viewport.height()));
-                let _ = style.set_property("--vk-sheet-bottom", &format!("{covered}px"));
-                if covered > 0.0
-                    && let Some(field) = document().active_element().and_then(|active| {
-                        active
-                            .closest(".vk-tag-combobox, .vk-editor-outline__footer")
-                            .ok()
-                            .flatten()
-                    })
-                    && sheet.contains(Some(&field))
-                {
-                    field.scroll_into_view_with_bool(true);
-                }
-            }
-        };
-        sync();
-        let listener = Closure::<dyn FnMut()>::new(sync);
-        for event in ["resize", "scroll"] {
-            let _ =
-                viewport.add_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
-        }
-        let held = send_wrapper::SendWrapper::new((viewport, listener));
-        on_cleanup(move || {
-            let (viewport, listener) = held.take();
-            for event in ["resize", "scroll"] {
-                let _ = viewport
-                    .remove_event_listener_with_callback(event, listener.as_ref().unchecked_ref());
-            }
-        });
-    });
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum EditorIcon {
-    FocusExpand,
-    FocusCollapse,
-    Link,
-    Image,
-    PanelRight,
-    Sliders,
-    OutlineList,
-    CloudCheck,
-    Cloud,
-    CloudAlert,
-    Tag,
-    Keyboard,
-}
-
-fn render_editor_icon(icon: EditorIcon) -> AnyView {
-    let paths: &[&str] = match icon {
-        EditorIcon::FocusExpand => &["M15 3h6v6", "M9 21H3v-6", "m21 3-7 7", "m3 21 7-7"],
-        EditorIcon::FocusCollapse => &["M4 14h6v6", "M20 10h-6V4", "m14 10 7-7", "m3 21 7-7"],
-        EditorIcon::Link => &[
-            "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71",
-            "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71",
-        ],
-        EditorIcon::Image => &[
-            "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-            "M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
-            "m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21",
-        ],
-        EditorIcon::PanelRight => &[
-            "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
-            "M15 3v18",
-        ],
-        EditorIcon::Sliders => &[
-            "M21 4h-7",
-            "M10 4H3",
-            "M21 12h-9",
-            "M8 12H3",
-            "M21 20h-5",
-            "M12 20H3",
-            "M14 2v4",
-            "M8 10v4",
-            "M16 18v4",
-        ],
-        EditorIcon::OutlineList => &[
-            "M8 6h13",
-            "M8 12h13",
-            "M8 18h13",
-            "M3 6h.01",
-            "M3 12h.01",
-            "M3 18h.01",
-        ],
-        EditorIcon::CloudCheck => &[
-            "M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242",
-            "m9 17 2 2 4-4",
-        ],
-        EditorIcon::Cloud => &["M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"],
-        EditorIcon::CloudAlert => &[
-            "M12 12v4",
-            "M12 20h.01",
-            "M17 18h.5a1 1 0 0 0 0-9h-1.79A7 7 0 1 0 7 17.708",
-        ],
-        EditorIcon::Tag => &[
-            "M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z",
-            "M7.5 7.5h.01",
-        ],
-        EditorIcon::Keyboard => &[
-            "M10 8h.01",
-            "M12 12h.01",
-            "M14 8h.01",
-            "M16 12h.01",
-            "M18 8h.01",
-            "M6 8h.01",
-            "M7 16h10",
-            "M8 12h.01",
-            "M2 6h20v12H2z",
-        ],
-    };
-    view! {
-        <svg
-            class="vk-editor-glyph"
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.9"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-            focusable="false"
-        >
-            {paths.iter().map(|d| view! { <path d=*d /> }).collect_view()}
-        </svg>
-    }
-    .into_any()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3407,14 +1938,6 @@ fn render_draft_action_icon(icon: DraftActionIcon) -> AnyView {
     .into_any()
 }
 
-fn save_request(expected_version: i64, source: &str) -> crate::contract::SaveDraftRequest {
-    crate::contract::SaveDraftRequest {
-        expected_version,
-        title: None,
-        document: crate::document::markdown_document(source),
-    }
-}
-
 fn remember_scroll(page_scroll: StoredValue<f64>) {
     #[cfg(feature = "browser")]
     page_scroll.set_value(window().scroll_y().unwrap_or_default());
@@ -3462,86 +1985,6 @@ fn failure_detail(failure: Failure) -> String {
         "{}{uncertainty} Nội dung còn trên trang này; chưa có bản khôi phục tự động.",
         failure_reason(failure)
     )
-}
-
-fn failure_short_label(failure: Failure) -> &'static str {
-    match failure {
-        Failure::Offline => "Mất kết nối",
-        Failure::Network | Failure::Unexpected => "Chưa rõ đã lưu",
-        Failure::Unavailable => "Máy chủ lỗi",
-        Failure::Unauthenticated => "Phiên hết hạn",
-        Failure::Forbidden | Failure::NotFound | Failure::Invalid => "Bị từ chối",
-        Failure::InvalidTitle => "Tiêu đề cần sửa",
-        Failure::ImageUnusable => "Ảnh cần bỏ",
-    }
-}
-
-pub(crate) fn failure_reason(failure: Failure) -> &'static str {
-    match failure {
-        Failure::Offline => "Trình duyệt báo mất kết nối.",
-        Failure::Network => "Mất phản hồi từ máy chủ; chưa rõ bản nháp đã được lưu hay chưa.",
-        Failure::Unavailable => "Máy chủ tạm không phục vụ.",
-        Failure::Unauthenticated => {
-            "Phiên đăng nhập đã hết nên chưa lưu được. Hãy đăng nhập lại ở mục Tôi trong một thẻ khác rồi lưu lại."
-        }
-        Failure::Forbidden => "Yêu cầu bị từ chối.",
-        Failure::NotFound => "Không tìm thấy bản nháp.",
-        Failure::Invalid => "Nội dung không hợp lệ.",
-        Failure::InvalidTitle => "Tiêu đề chưa hợp lệ.",
-        Failure::ImageUnusable => "Có ảnh không dùng được trong bài. Hãy bỏ ảnh được đánh dấu.",
-        Failure::Unexpected => "Phản hồi không xác định; chưa rõ bản nháp đã được lưu hay chưa.",
-    }
-}
-
-fn leave_message(
-    stage: Option<LeaveStage<DraftTicket>>,
-    status: SaveStatus,
-    tags: Option<&TagStatus>,
-    (text_unsaved, tags_unsaved): (bool, bool),
-) -> String {
-    let tags_not_saved = match tags {
-        Some(TagStatus::Conflict { .. }) => Some(
-            "Thẻ đã đổi ở nơi khác. Không thể lưu đè từ đây. Ở lại để chọn thẻ cần giữ."
-                .to_string(),
-        ),
-        Some(TagStatus::Refused(_)) => Some(
-            "Thẻ chưa lưu được: máy chủ từ chối một thẻ. Ở lại để bỏ hoặc thay thẻ đó.".to_string(),
-        ),
-        Some(TagStatus::Failed(failure)) => Some(format!(
-            "Thẻ chưa lưu được. {} Lựa chọn vẫn còn trên trang này.",
-            tag_failure_reason(*failure)
-        )),
-        _ => None,
-    };
-    let not_saved = match status {
-        SaveStatus::Conflict { .. } => {
-            "Có bản mới trên máy chủ. Ở lại để lưu đè hoặc xử lý xung đột.".into()
-        }
-        SaveStatus::Failed(failure) => format!(
-            "Chưa lưu được. {} Chữ vẫn còn trên trang này.",
-            failure_reason(failure)
-        ),
-        _ => tags_not_saved
-            .clone()
-            .unwrap_or_else(|| "Chữ vẫn còn trên trang này.".into()),
-    };
-    let blocked = matches!(status, SaveStatus::Failed(_) | SaveStatus::Conflict { .. })
-        || tags_not_saved.is_some();
-    match stage {
-        Some(LeaveStage::Saving { .. }) => {
-            "Đang lưu… Trang sẽ rời khi máy chủ xác nhận bản mới nhất.".into()
-        }
-        Some(LeaveStage::Choosing {
-            notice: Some(LeaveNotice::NewerEdits),
-        }) => "Đã lưu, nhưng còn thay đổi mới hơn chưa lưu. Lưu tiếp rồi rời, hoặc ở lại.".into(),
-        Some(LeaveStage::Choosing {
-            notice: Some(LeaveNotice::NotSaved),
-        }) => not_saved,
-        _ if blocked => not_saved,
-        _ if tags_unsaved && !text_unsaved => "Thẻ đã chọn chưa lưu.".into(),
-        _ if tags_unsaved => "Chữ và thẻ đã chọn chưa lưu.".into(),
-        _ => "Bạn có thay đổi chưa lưu.".into(),
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3662,60 +2105,6 @@ fn project_top_button(
     })
 }
 
-/// Two delayed retries per outage. An online event wakes the same scheduler
-/// (including its idle, composition, scope and leave guards). Typing does not
-/// buy another retry. A confirmed recovery clears the budget.
-#[cfg(feature = "browser")]
-fn retry_permit(session: RwSignal<DraftSession>) -> RwSignal<bool> {
-    let permit = RwSignal::new(false);
-    let attempts = StoredValue::new(0_usize);
-    let failed = Memo::new(move |_| session.with(DraftSession::needs_retry));
-    let idle = Memo::new(move |_| session.with(|s| s.in_flight().is_empty()));
-    let online = window_event_listener(leptos::ev::online, move |_| {
-        if failed.get_untracked() {
-            permit.set(true);
-        }
-    });
-    on_cleanup(move || online.remove());
-    Effect::new(move |_| {
-        if !failed.get() {
-            permit.set(false);
-            if idle.get() {
-                attempts.set_value(0);
-            }
-            return;
-        }
-        if permit.get() || !window().navigator().on_line() {
-            return;
-        }
-        if let Some(seconds) = [4, 12].get(attempts.get_value())
-            && let Ok(timer) = set_timeout_with_handle(
-                move || {
-                    if window().navigator().on_line() && failed.try_get_untracked() == Some(true) {
-                        attempts.update_value(|n| *n += 1);
-                        permit.try_set(true);
-                    }
-                },
-                std::time::Duration::from_secs(*seconds),
-            )
-        {
-            on_cleanup(move || timer.clear());
-        }
-    });
-    permit
-}
-
-/// How long after the last edit the autosave timer owns an unsaved change silently.
-#[cfg(feature = "browser")]
-const QUIET_AUTOSAVE_GRACE: std::time::Duration = std::time::Duration::from_millis(5000);
-/// An autosave send slower than this shows “Đang lưu”; quicker ones finish without a flash.
-#[cfg(feature = "browser")]
-const QUIET_AUTOSAVE_SLOW: std::time::Duration = std::time::Duration::from_millis(1200);
-
-/// How long “Đã lưu” answers a press that had nothing to send.
-#[cfg(feature = "browser")]
-const SAVED_HINT: std::time::Duration = std::time::Duration::from_millis(2000);
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SaveSlotFacts {
     text: SaveStatus,
@@ -3729,19 +2118,6 @@ struct SaveSlotFacts {
     quiet_autosave: bool,
     /// An image reference is in the text and no confirmed version links the image yet.
     unlinked_picture: bool,
-}
-
-/// A 422 without IDs rejects a newly malformed destination. A legacy reference
-/// already present in the confirmed draft must not block edits around it.
-#[cfg(any(feature = "browser", test))]
-fn malformed_additions(sent: &str, confirmed: &str) -> Vec<String> {
-    use vink_markdown_text::media::media_references;
-    let old = media_references(confirmed).malformed;
-    media_references(sent)
-        .malformed
-        .into_iter()
-        .filter(|target| !old.contains(target))
-        .collect()
 }
 
 const UNLINKED_PICTURE: &str = "Ảnh chưa được lưu vào bản nháp.";
@@ -3775,9 +2151,16 @@ impl SaveSlotFacts {
     }
 }
 
-#[cfg(feature = "browser")]
 fn active_element_id_is(id: &str) -> bool {
-    document().active_element().is_some_and(|el| el.id() == id)
+    #[cfg(feature = "browser")]
+    {
+        document().active_element().is_some_and(|el| el.id() == id)
+    }
+    #[cfg(not(feature = "browser"))]
+    {
+        let _ = id;
+        false
+    }
 }
 
 #[cfg(feature = "browser")]
@@ -3984,100 +2367,12 @@ fn project_save_slot(facts: &SaveSlotFacts) -> SaveSlotView {
     }
 }
 
-/// The short tag state shown in “Tùy chọn bài viết”; confirmed tags need no label (#593 AC-12).
-pub(crate) fn tag_status_label(status: &TagStatus) -> Option<&'static str> {
-    Some(match status {
-        TagStatus::Saved { .. } => return None,
-        TagStatus::Unsaved => "Chưa lưu thẻ",
-        TagStatus::Saving => "Đang lưu thẻ…",
-        TagStatus::Conflict { .. } => "Thẻ đã đổi ở nơi khác",
-        TagStatus::Failed(failure) if crate::tag_state::uncertain(*failure) => {
-            "Chưa xác nhận lưu thẻ"
-        }
-        TagStatus::Failed(_) | TagStatus::Refused(_) => "Thẻ chưa lưu được",
-    })
-}
-
-pub(crate) fn tag_status_detail(status: &TagStatus) -> String {
-    match status {
-        TagStatus::Saved { .. } => "Thẻ đã lưu.".into(),
-        TagStatus::Unsaved => "Thẻ có thay đổi chưa lưu.".into(),
-        TagStatus::Saving => "Đang chờ máy chủ xác nhận thẻ đã gửi.".into(),
-        TagStatus::Conflict { .. } => {
-            "Thẻ đã được lưu khác ở nơi khác; chưa ghi đè lựa chọn nào.".into()
-        }
-        TagStatus::Refused(refusal) => crate::ui::adapters::tag_refusal_text(refusal),
-        TagStatus::Failed(failure) => format!(
-            "{} Lựa chọn còn trên trang này.",
-            tag_failure_reason(*failure)
-        ),
-    }
-}
-
-pub(crate) fn tag_failure_reason(failure: Failure) -> &'static str {
-    match failure {
-        Failure::Network => "Mất phản hồi từ máy chủ; chưa rõ thẻ đã được lưu hay chưa.",
-        Failure::Unexpected => "Phản hồi không xác định; chưa rõ thẻ đã được lưu hay chưa.",
-        other => failure_reason(other),
-    }
-}
-
-#[cfg(feature = "browser")]
-pub(crate) fn failure(error: &ApiError) -> Failure {
-    match error {
-        ApiError::Network if !window().navigator().on_line() => Failure::Offline,
-        ApiError::Network => Failure::Network,
-        ApiError::Unavailable => Failure::Unavailable,
-        ApiError::Unauthenticated => Failure::Unauthenticated,
-        ApiError::Forbidden => Failure::Forbidden,
-        ApiError::NotFound => Failure::NotFound,
-        ApiError::Invalid { .. } | ApiError::InvalidSubmission { .. } => Failure::Invalid,
-        ApiError::ImagesUnusable { .. } => Failure::ImageUnusable,
-        // Draft routes never answer the discussion or endorsement codes; treat them like any
-        // unexpected reply.
-        ApiError::VersionConflict { .. }
-        | ApiError::CommentsClosed
-        | ApiError::TargetUnavailable
-        | ApiError::KeyReused
-        | ApiError::AuthorSuspended
-        | ApiError::CommentRemoved
-        | ApiError::SelfEndorsement
-        | ApiError::EndorsementNotPermitted
-        | ApiError::EndorsementConflict { .. }
-        | ApiError::RevisionChanged { .. }
-        | ApiError::TagConflict { .. }
-        | ApiError::TagRefused(_)
-        | ApiError::SnapshotConflict { .. }
-        | ApiError::GenerationConflict { .. }
-        | ApiError::RevisionRejected
-        | ApiError::UnknownRevision
-        | ApiError::WorkUnavailable
-        | ApiError::SelfFollow
-        | ApiError::RelationshipListPrivate
-        | ApiError::ProfileGone
-        | ApiError::FollowActorUnavailable
-        | ApiError::FollowConflict { .. }
-        | ApiError::FollowKeyReused
-        | ApiError::CollectionLimit
-        | ApiError::SavedWorksLimit
-        | ApiError::HandleRefused(_)
-        | ApiError::Unexpected { .. } => Failure::Unexpected,
-    }
-}
-
-/// The primitive uses aria-disabled and retains focus; the application still guards effects.
-fn blocked(disabled: bool) -> ActionState {
-    if disabled {
-        ActionState::Disabled { reason: None }
-    } else {
-        ActionState::Enabled
-    }
-}
-
 #[cfg(test)]
 mod editor_presentation_tests {
+    use super::leaving::leave_message;
     use super::*;
     use crate::desk_state::EditorSession;
+    use crate::pages::save_status::tag_status_label;
     use crate::tag_state::TagStatus;
 
     /// Facts with no newer edits pending, a ready tag read and a draft past its first send.
@@ -4464,82 +2759,6 @@ mod editor_presentation_tests {
         }
     }
 
-    #[test]
-    fn outline_item_tier_assigns_title_to_first_h1_and_caps_subheadings() {
-        assert_eq!(
-            outline_item_tier(1, true),
-            ("vk-editor-outline__item vk-editor-outline__item--title", 0)
-        );
-        assert_eq!(
-            outline_item_tier(2, false),
-            ("vk-editor-outline__item vk-editor-outline__item--h2", 0)
-        );
-        assert_eq!(
-            outline_item_tier(3, false),
-            ("vk-editor-outline__item vk-editor-outline__item--sub", 1)
-        );
-        assert_eq!(
-            outline_item_tier(4, false),
-            ("vk-editor-outline__item vk-editor-outline__item--sub", 2)
-        );
-        assert_eq!(
-            outline_item_tier(5, false),
-            ("vk-editor-outline__item vk-editor-outline__item--sub", 3)
-        );
-        assert_eq!(
-            outline_item_tier(6, false),
-            ("vk-editor-outline__item vk-editor-outline__item--sub", 3)
-        );
-    }
-
-    #[test]
-    fn the_leave_dialog_says_which_part_is_unsaved_or_blocked() {
-        let text = SaveStatus::Saved { version: 3 };
-        let saved = TagStatus::Saved { version: 1 };
-        assert!(
-            leave_message(None, text, Some(&TagStatus::Unsaved), (false, true))
-                .starts_with("Thẻ đã chọn")
-        );
-        assert!(
-            leave_message(
-                None,
-                SaveStatus::Unsaved,
-                Some(&TagStatus::Unsaved),
-                (true, true)
-            )
-            .starts_with("Chữ và thẻ")
-        );
-        assert!(
-            leave_message(None, SaveStatus::Unsaved, Some(&saved), (true, false))
-                .starts_with("Bạn có thay đổi chưa lưu")
-        );
-        let notice = Some(LeaveStage::Choosing {
-            notice: Some(LeaveNotice::NotSaved),
-        });
-        assert!(
-            leave_message(
-                notice,
-                text,
-                Some(&TagStatus::Failed(Failure::Unavailable)),
-                (false, true)
-            )
-            .starts_with("Thẻ chưa lưu được.")
-        );
-        let stored = crate::tag_state::Selection::default();
-        assert!(
-            leave_message(
-                None,
-                text,
-                Some(&TagStatus::Conflict {
-                    server_version: 4,
-                    stored
-                }),
-                (false, true)
-            )
-            .contains("Không thể lưu đè từ đây.")
-        );
-    }
-
     /// #593 AC-12: success is silent, but the state underneath stays truthful.
     #[test]
     fn clean_save_shows_no_readout_but_keeps_state_detail_and_focus_owner() {
@@ -4679,13 +2898,6 @@ mod editor_presentation_tests {
     }
 
     #[test]
-    fn a_refusal_without_ids_only_marks_new_malformed_references() {
-        let old = "Mưa ![cũ](vink-media:cu)";
-        let sent = format!("{old} ![mới](vink-media:sai) `![mã](vink-media:ma)`");
-        assert_eq!(malformed_additions(&sent, old), ["vink-media:sai"]);
-    }
-
-    #[test]
     fn saved_words_with_an_unlinked_picture_are_not_reported_as_saved() {
         let saved_tags = TagStatus::Saved { version: 1 };
         let unlinked = SaveSlotFacts {
@@ -4783,55 +2995,6 @@ mod editor_presentation_tests {
         );
         assert!(text_detail(conflict, false).contains("phiên bản 9"));
         assert!(text_detail(conflict, false).contains("chưa được lưu vào bản đó"));
-    }
-
-    #[test]
-    fn editor_layout_state_preserves_panel_state_across_focus_mode() {
-        let mut state = EditorLayoutState::desktop_default();
-        assert_eq!(
-            state.effective_panel_state(EditorViewport::Desktop),
-            "expanded"
-        );
-
-        // Collapse to rail, enter focus, exit focus -> rail is restored.
-        state.toggle_panel();
-        assert!(!state.panel_expanded);
-        assert_eq!(state.effective_panel_state(EditorViewport::Desktop), "rail");
-
-        state.toggle_focus();
-        assert!(state.writing_focus);
-        assert_eq!(
-            state.effective_panel_state(EditorViewport::Desktop),
-            "hidden"
-        );
-
-        state.toggle_focus();
-        assert!(!state.writing_focus);
-        assert!(!state.panel_expanded);
-        assert_eq!(state.effective_panel_state(EditorViewport::Desktop), "rail");
-
-        // Open Outline tab directly from rail.
-        state.open_tab(EditorPanelTab::Outline);
-        assert!(state.panel_expanded);
-        assert_eq!(state.panel_tab, EditorPanelTab::Outline);
-        assert_eq!(
-            state.effective_panel_state(EditorViewport::Desktop),
-            "expanded"
-        );
-
-        // Mobile hides rail when collapsed.
-        state.toggle_panel();
-        assert_eq!(
-            state.effective_panel_state(EditorViewport::Mobile),
-            "hidden"
-        );
-        assert_eq!(state.effective_panel_state(EditorViewport::Tablet), "rail");
-
-        assert_eq!(EditorPanelTab::parse("outline"), EditorPanelTab::Outline);
-        assert_eq!(EditorPanelTab::parse("other"), EditorPanelTab::Options);
-        assert_eq!(EditorViewport::from_width(1280.0), EditorViewport::Desktop);
-        assert_eq!(EditorViewport::from_width(800.0), EditorViewport::Tablet);
-        assert_eq!(EditorViewport::from_width(480.0), EditorViewport::Mobile);
     }
 
     #[test]
@@ -5012,67 +3175,5 @@ mod editor_presentation_tests {
         assert!(!mobile_html.contains("Phím tắt"), "{mobile_html}");
         assert!(!mobile_html.contains("editor-delete-work"), "{mobile_html}");
         assert!(mobile_html.contains("v2 · Đã lưu"), "{mobile_html}");
-    }
-
-    #[test]
-    fn the_way_back_to_the_desk_opens_the_last_tab_and_defaults_to_published() {
-        use crate::author_works::DeskTab;
-        let owner = Owner::new();
-        owner.with(|| {
-            assert_eq!(
-                DeskReturn::current().href(),
-                "/desk",
-                "no context: the default tab"
-            );
-            DeskReturn::provide();
-            let back = DeskReturn::current();
-            assert_eq!(back.href(), "/desk");
-            back.remember(DeskTab::Drafts);
-            assert_eq!(DeskReturn::current().href(), "/desk?tab=drafts");
-            back.remember(DeskTab::Published);
-            assert_eq!(back.href(), "/desk");
-        });
-    }
-
-    #[test]
-    fn a_place_in_the_desk_list_returns_once_and_only_to_the_scope_that_left_it() {
-        use crate::{
-            author_works::{DeskTab, StatusFilter},
-            draft_list::DraftSort,
-        };
-        let owner = Owner::new();
-        owner.with(|| {
-            DeskReturn::provide();
-            let desk = DeskReturn::current();
-            let place = DeskPlace {
-                scope: "a".into(),
-                name: "mưa".into(),
-                status: StatusFilter::OPTIONS[1],
-                sort: DraftSort::Title,
-                opened: None,
-            };
-            let row = OpenedRow {
-                tab: DeskTab::Published,
-                id: "draft-row-1".into(),
-                top: 120.0,
-                pages: 2,
-            };
-            desk.keep_place(place.clone());
-            desk.keep_opened(row.clone());
-            let back = DeskReturn::current().take_place("a");
-            assert_eq!(back.name, "mưa");
-            assert_eq!(back.status, StatusFilter::OPTIONS[1]);
-            assert_eq!(back.sort, DraftSort::Title);
-            assert_eq!(back.opened, Some(row));
-            assert!(desk.take_place("a").opened.is_none(), "used once");
-
-            desk.keep_place(place);
-            let other = desk.take_place("b");
-            assert!(other.name.is_empty() && other.status == StatusFilter::ALL);
-            assert!(
-                desk.take_place("a").name.is_empty(),
-                "dropped, not kept for later"
-            );
-        });
     }
 }

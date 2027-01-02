@@ -8,7 +8,8 @@ use leptos::prelude::*;
 use vink_ui::{Announce, Button, ButtonVariant, IconName, InlineNotice, TextInput, Tone};
 
 use crate::contract::TagSuggestion;
-use crate::desk_state::{DraftSession, Failure};
+use crate::desk_state::DraftSession;
+use crate::pages::save_status::{TagLoad, failure_reason, tag_status_detail, tag_status_label};
 use crate::tag_state::{QueryState, TagSession, TagStatus};
 use crate::ui::adapters::{self, TagLabels};
 use crate::ui::patterns::{CatalogFacts, TagSelector};
@@ -20,14 +21,6 @@ pub(crate) const RECOVERY_CLASS: &str = "vk-editor-recovery [&>.vk-ui-notice]:p-
 /// The theme query field; “Ở lại” returns focus here when the author was choosing tags.
 #[cfg_attr(not(feature = "browser"), allow(dead_code))]
 pub const QUERY_ID: &str = "work-tags-query";
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(feature = "browser"), allow(dead_code))]
-pub enum TagLoad {
-    Loading,
-    Ready,
-    Failed(Failure),
-}
 
 #[component]
 pub fn WorkInfo(
@@ -61,7 +54,7 @@ pub fn WorkInfo(
                     tag_load.try_set(TagLoad::Ready);
                 }
                 Err(error) => {
-                    tag_load.try_set(TagLoad::Failed(super::desk::failure(&error)));
+                    tag_load.try_set(TagLoad::Failed(super::save_status::failure(&error)));
                 }
             }
         });
@@ -182,8 +175,8 @@ pub fn WorkInfo(
             TagStatus::Failed(failure) => view! {
                 <section class=RECOVERY_CLASS data-tone="error" data-testid="tag-failed" aria-label="Phục hồi lưu thẻ">
                     <InlineNotice tone=Tone::Error announce=Announce::Off
-                        title=super::desk::tag_status_label(&TagStatus::Failed(failure)).unwrap_or_default()
-                        message=super::desk::tag_status_detail(&TagStatus::Failed(failure)) />
+                        title=tag_status_label(&TagStatus::Failed(failure)).unwrap_or_default()
+                        message=tag_status_detail(&TagStatus::Failed(failure)) />
                     <div class="vk-notice__actions">
                         <Button variant=ButtonVariant::Text id="tags-retry" leading=IconName::Refresh
                             on_press=move |_| on_save.run(())>"Thử lại"</Button>
@@ -209,7 +202,7 @@ pub fn WorkInfo(
                 TagLoad::Failed(failure) => view! {
                     <section class=RECOVERY_CLASS data-tone="error" data-testid="tags-unavailable" aria-label="Không tải được thẻ">
                         <InlineNotice tone=Tone::Error announce=Announce::Off title="Chưa tải được thẻ của bản nháp."
-                            message=format!("{} Chữ vẫn sửa và lưu được.", super::desk::failure_reason(failure)) />
+                            message=format!("{} Chữ vẫn sửa và lưu được.", failure_reason(failure)) />
                         <div class="vk-notice__actions">
                             <Button variant=ButtonVariant::Text id="tags-reload" leading=IconName::Refresh
                                 on_press=move |_| load_tags()>"Thử lại"</Button>
@@ -238,7 +231,7 @@ pub fn WorkInfo(
             // Confirmed tags are silent (#593 AC-12); unsaved, pending and problems stay visible.
             // Under the choices, so the field being typed in keeps its place (#1435).
             {move || status.get().filter(|_| !local.get()).and_then(|status| {
-                super::desk::tag_status_label(&status).map(|label| view! {
+                tag_status_label(&status).map(|label| view! {
                     <p
                         class="vk-work-info__status m-0 text-[length:var(--vk-type-label-size)] [font-weight:var(--vk-type-label-weight)]"
                         data-testid="tag-status"

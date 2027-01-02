@@ -1582,6 +1582,27 @@ fn pull_request_plan_runs_the_core_and_the_changed_area() {
             ],
         ),
         (
+            "apps/vink-web/src/pages/desk/panel.rs",
+            true,
+            &[
+                "editor-chrome",
+                "editor-first-draft",
+                "editor-format",
+                "restart",
+            ],
+        ),
+        (
+            "apps/vink-web/src/pages/desk/saving.rs",
+            true,
+            &[
+                "editor-chrome",
+                "editor-first-draft",
+                "editor-format",
+                "publication",
+                "restart",
+            ],
+        ),
+        (
             "apps/vink-web/src/account/forms/email.rs",
             true,
             &["auth", "google-sign-in", "password"],

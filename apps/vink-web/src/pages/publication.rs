@@ -1289,7 +1289,7 @@ pub(super) fn PublicationPanel(
                 <vink_ui::Link
                     variant=vink_ui::LinkVariant::Standalone
                     attr:id="editor-review-status"
-                    href=super::desk_review::work_review_href(&work.get_value())
+                    href=crate::routes::desk_review_href(&work.get_value())
                 >
                     "Xem kết quả kiểm duyệt"
                 </vink_ui::Link>

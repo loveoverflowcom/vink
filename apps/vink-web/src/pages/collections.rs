@@ -16,7 +16,6 @@ pub(super) const CURSOR: &str = "trang-bo-suu-tap";
 pub(super) const CANONICAL_CURSOR: &str = "collection-cursor";
 const CONTEXT: &str = "bo-suu-tap";
 const CANONICAL_CONTEXT: &str = "collection";
-pub(super) const DESK_PATH: &str = crate::routes::DESK_COLLECTIONS_PATH;
 
 #[component]
 pub fn CollectionPage() -> AnyView {

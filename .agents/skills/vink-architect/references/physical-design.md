@@ -106,6 +106,16 @@ Further judgment calls:
   Rejected: a concrete orchestrator in `vink-app` bound to `PgPool` and `ImageFiles`, which would split moderation
   orchestration from `Vink::unpublish_work` and `Vink::finish_work_image`, keep `approve_checked_case` public across
   crates, and prevent unit-testing the orchestration without PostgreSQL or `vink-media`.
+- **Editor in Product Web (`apps/vink-web/src/pages/desk`)** composes three owners that know neither it nor each
+  other (#1491). [`saving`](../../../../apps/vink-web/src/pages/desk/saving.rs) holds every ticket, timer and request
+  of the draft together with the leave guard: a held navigation waits for the same answers, so splitting them would
+  need two owners of one lifetime. It names no `vink_ui` and no page; focus and scroll come back through callbacks.
+  [`panel`](../../../../apps/vink-web/src/pages/desk/panel.rs) owns layout and the resize listeners and takes its
+  content as views. [`leaving`](../../../../apps/vink-web/src/pages/desk/leaving.rs) turns state into words and
+  choices. Words about a save ([`save_status`](../../../../apps/vink-web/src/pages/save_status.rs)) and the way back
+  ([`desk_return`](../../../../apps/vink-web/src/pages/desk_return.rs)) were demoted below the pages that share them.
+  The [`levels` test](../../../../apps/vink-web/src/pages/levels.rs) pins the edges and the one sender. Rejected: a
+  context with the whole editor state, which every control would then depend on, and a file per function.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

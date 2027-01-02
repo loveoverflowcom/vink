@@ -44,7 +44,7 @@ import { publicStorage, storageReopened } from './public-storage-smoke.mjs';
 import { deskReturn, draftPagination } from './draft-pagination-smoke.mjs';
 import { authorWorks } from './author-works-smoke.mjs';
 import { Wire } from './page-wire.mjs';
-import { editorAutosave, holdEditorDebounce } from './editor-autosave.mjs';
+import { editorAutosave, editorLifetime, holdEditorDebounce } from './editor-autosave.mjs';
 import { editorWriting } from './editor-writing-smoke.mjs';
 import { editorImages, firstDraftImages, imagesClosed } from './editor-images-smoke.mjs';
 import { pictureFaults, pictureJourney, picturesReadOnly } from './image-acceptance-smoke.mjs';
@@ -8201,6 +8201,7 @@ try {
   else if (args.phase === 'desk') await deskPhase(page);
   else if (args.phase === 'editor') {
     await editorPhase(page);
+    await editorLifetime(page, {base: args.base, check, SaveGate, sleep});
     await editorAutosave(page, {base: args.base, check, openPage: () => openPage(cdp), SaveGate, sleep});
   }
   else if (args.phase === 'editor-format') await editorFormatPhase(page);

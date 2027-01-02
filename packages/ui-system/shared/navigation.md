@@ -139,7 +139,7 @@ chuyển:
 | Nơi | Lý do |
 | --- | --- |
 | [Lớp phủ của shell](../../../apps/vink-web/src/shell.rs) | `OverlayLayer` và `NavigationGuard` điều phối một modal, lý do đóng gồm Back và đổi cỡ; nội dung là cả một bảng, không phải tiêu đề kèm hàng nút |
-| [Bảng bên của trang soạn thảo](../../../apps/vink-web/src/pages/desk.rs) | Là khung cố định trên màn lớn, chỉ thành modal trên màn hẹp, giữ nguyên node khi đổi cỡ |
+| [Bảng bên của trang soạn thảo](../../../apps/vink-web/src/pages/desk/panel.rs) | Là khung cố định trên màn lớn, chỉ thành modal trên màn hẹp, giữ nguyên node khi đổi cỡ |
 | [Đăng nhập trong trang đọc](../../../apps/vink-web/src/pages/discussion/auth.rs) | Chiếm cả màn hẹp, giữ vị trí cuộn của bài và chỉ trả focus sau khi phiên được xác nhận |
 
 ## Bảo toàn
