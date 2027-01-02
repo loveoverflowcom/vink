@@ -21,101 +21,35 @@ use vink_ui::{
 pub mod api;
 mod ask;
 mod ask_dialog;
+mod automation;
 mod drafts;
 mod feedback;
 mod identity;
+#[cfg(test)]
+mod levels;
+mod list_view;
 mod members;
 mod moderation;
+mod notice;
+mod page_nav;
 mod pages;
+mod queue;
 mod reauth;
+mod report_return;
 pub mod session;
 mod sign_in;
 mod subject;
 mod system;
 
+use page_nav::{
+    PRODUCT_ORIGIN, focus_first_target_or_main, focus_target, focus_target_or_main,
+    restore_scroll_and_focus, scroll_window_to_top,
+};
 use pages::GROUPS;
 use reauth::{Reauth, ReauthDialog};
+use report_return::ReportReturn;
 use session::{AdminSession, Gate};
 use sign_in::TwoStepSignIn;
-
-/// Where someone without a seat goes back to: the public product, never a Staff page.
-pub(crate) const PRODUCT_ORIGIN: &str = "https://vink.forum";
-
-/// The list region has no rows yet and waits for its first read.
-fn awaiting_rows(region: Signal<vink_ui::RegionState>) -> bool {
-    region
-        .get()
-        .layout()
-        .is_ok_and(|layout| layout.body == vink_ui::Body::Skeleton)
-}
-
-/// ContentRegion already announces loading, empty and failed panels. Only the row
-/// count belongs to the summary. Audit uses PageState instead and keeps its own status.
-fn has_list_rows(region: Signal<vink_ui::RegionState>) -> bool {
-    region
-        .get()
-        .layout()
-        .is_ok_and(|layout| layout.body == vink_ui::Body::Content)
-}
-
-/// When a list region may paint its waiting rows: the same delay and minimum as Product.
-fn waiting_rows_visible(region: Signal<vink_ui::RegionState>) -> Signal<bool> {
-    let waiting = Signal::derive(move || awaiting_rows(region));
-    vink_ui::use_loading_gate(waiting, vink_ui::Clock::Browser).visible
-}
-
-/// The next page of a list did not come. It stands over “Tải thêm”, which asks again and keeps
-/// the focus it had.
-#[component]
-fn MoreFailed(#[prop(into)] failed: Signal<bool>) -> impl IntoView {
-    // The line pushes the button down; keep it on screen for a person who is still on it.
-    #[cfg(target_arch = "wasm32")]
-    Effect::new(move |_| {
-        if failed.get() {
-            request_animation_frame(|| {
-                if let Some(button) = document().active_element()
-                    && matches!(button.closest(".vk-admin-more"), Ok(Some(_)))
-                {
-                    let options = web_sys::ScrollIntoViewOptions::new();
-                    options.set_block(web_sys::ScrollLogicalPosition::Nearest);
-                    button.scroll_into_view_with_scroll_into_view_options(&options);
-                }
-            });
-        }
-    });
-    const MESSAGE: &str = "Chưa tải thêm được. Bấm “Tải thêm” để thử lại.";
-    view! {
-        // Always mounted: a status that arrives together with its text may not be read.
-        <p class="vk-ui-visually-hidden" role="status">{move || failed.get().then_some(MESSAGE)}</p>
-        <Show when=move || failed.get()>
-            <vink_ui::InlineNotice
-                tone=vink_ui::Tone::Error
-                message=MESSAGE
-                announce=vink_ui::Announce::Off
-            />
-        </Show>
-    }
-}
-
-/// The shared back link to a list. A plain click runs `on_back`, which can restore the row and
-/// filters the person left; a modified click keeps the browser's own link behaviour.
-#[component]
-fn BackToList(
-    id: &'static str,
-    href: &'static str,
-    label: &'static str,
-    #[prop(into)] on_back: Callback<()>,
-) -> impl IntoView {
-    view! {
-        <vink_ui::BackLink href label attr:id=id
-            on:click=move |ev: leptos::ev::MouseEvent| {
-                if ev.button() == 0 && !(ev.ctrl_key() || ev.meta_key() || ev.shift_key() || ev.alt_key()) {
-                    ev.prevent_default();
-                    on_back.run(());
-                }
-            } />
-    }
-}
 
 /// The rail choice a person already made in this document (`:root[data-rail]`). CSS honors it
 /// over the window class, and it outlives a Shell remounted for another principal.
@@ -296,54 +230,6 @@ fn connection_lost(last_answer: Option<&str>) -> String {
     }
 }
 
-pub(crate) fn focus_target(id: impl Into<String>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let id = id.into();
-        request_animation_frame(move || {
-            use wasm_bindgen::JsCast;
-            if let Some(html) = document()
-                .get_element_by_id(&id)
-                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-            {
-                let _ = html.focus();
-            }
-        });
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = id.into();
-}
-
-fn focus_first_target_or_main(ids: &[&str]) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        let ids: Vec<String> = ids.iter().map(|id| (*id).to_owned()).collect();
-        request_animation_frame(move || {
-            use wasm_bindgen::JsCast;
-            let target = ids
-                .iter()
-                .find_map(|id| document().get_element_by_id(id))
-                // An unknown path may still share the prefix of a known route.
-                .or_else(|| {
-                    document()
-                        .query_selector("#not-found-page h1")
-                        .ok()
-                        .flatten()
-                })
-                .or_else(|| document().get_element_by_id("main"));
-            if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
-                let _ = html.focus();
-            }
-        });
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = ids;
-}
-
-fn focus_target_or_main(id: &str) {
-    focus_first_target_or_main(&[id]);
-}
-
 #[component]
 fn Centered(
     #[prop(optional)] sign_in: bool,
@@ -403,7 +289,7 @@ fn SessionEnded() -> impl IntoView {
         } else {
             view! {
                 <Centered>
-                    <pages::PageState icon=IconName::Lock title="Phiên quản trị đã hết" title_id="staff-expired-title">
+                    <notice::PageState icon=IconName::Lock title="Phiên quản trị đã hết" title_id="staff-expired-title">
                     {unsent.then(|| view! {
                         <div id="staff-expired-unsent">
                             <Text role=TypeRole::Body>"Chữ đang viết chưa được gửi."</Text>
@@ -414,7 +300,7 @@ fn SessionEnded() -> impl IntoView {
                             signing_in.set(true);
                             focus_target("staff-sign-in-email");
                         }>"Đăng nhập lại"</Button>
-                    </pages::PageState>
+                    </notice::PageState>
                 </Centered>
             }
             .into_any()
@@ -428,7 +314,7 @@ fn Ineligible() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <pages::PageState icon=IconName::Block title="Ghế Admin của bạn đã bị thu hồi" title_id="staff-ineligible-title">
+            <notice::PageState icon=IconName::Block title="Ghế Admin của bạn đã bị thu hồi" title_id="staff-ineligible-title">
             {move || session.last_seat_revoked.get().then(|| view! {
                 <div id="last-seat-revoked-notice">
                     <vink_ui::InlineNotice
@@ -447,7 +333,7 @@ fn Ineligible() -> impl IntoView {
                         let _ = session.sign_out().await;
                     });
                 }>"Đăng xuất"</Button>
-            </pages::PageState>
+            </notice::PageState>
         </Centered>
     }
 }
@@ -458,10 +344,10 @@ fn Unavailable() -> impl IntoView {
     focus_target("main");
     view! {
         <Centered>
-            <pages::PageState icon=IconName::Warning failed=true title="Chưa kiểm tra được phiên" title_id="staff-unavailable-title">
+            <notice::PageState icon=IconName::Warning failed=true title="Chưa kiểm tra được phiên" title_id="staff-unavailable-title">
                 <Button id="staff-read" variant=ButtonVariant::Tonal leading=IconName::Refresh
                     on_press=move |_| session.refresh()>"Thử lại"</Button>
-            </pages::PageState>
+            </notice::PageState>
         </Centered>
     }
 }
@@ -480,6 +366,7 @@ fn Shell() -> impl IntoView {
     let store = members::MembersStore::provide();
     let mod_store = moderation::ModerationStore::provide();
     let fb_store = feedback::FeedbackStore::provide();
+    let returning = ReportReturn::provide();
     system::AuditStore::provide();
     let location = use_location();
     let path = Memo::new(move |_| location.pathname.get());
@@ -488,6 +375,7 @@ fn Shell() -> impl IntoView {
         if previous.as_ref().is_some_and(|old| *old != next) {
             reauth.close();
         }
+        let back_at_report = returning.arrived(&next);
         if previous
             .as_ref()
             .is_some_and(|old| old.ends_with("/last-seat"))
@@ -498,20 +386,20 @@ fn Shell() -> impl IntoView {
         if next == "/members" {
             mod_store.clear_return_restore();
             fb_store.clear_return_restore();
-            if let Some((scroll_y, focus_pid)) = store.consume_return_restore() {
-                members::restore_members_scroll_and_focus(scroll_y, focus_pid);
+            if let Some((scroll_y, row)) = store.consume_return_restore() {
+                restore_scroll_and_focus(scroll_y, row, "members-heading");
             } else {
-                members::scroll_window_to_top();
+                scroll_window_to_top();
                 focus_target("main");
             }
         } else if next.starts_with("/members/") && next.ends_with("/last-seat") {
             mod_store.clear_return_restore();
             store.mark_entered_subpage();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             focus_target_or_main("last-seat-heading");
         } else if next.starts_with("/members/") {
             mod_store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             if previous
                 .as_ref()
                 .is_some_and(|old| old.ends_with("/last-seat"))
@@ -527,49 +415,49 @@ fn Shell() -> impl IntoView {
         } else if next == "/moderation" {
             store.clear_return_restore();
             fb_store.clear_return_restore();
-            if let Some((scroll_y, focus_id)) = mod_store.consume_return_restore() {
-                moderation::restore_hub_scroll_and_focus(scroll_y, focus_id);
+            if let Some((scroll_y, row)) = mod_store.consume_return_restore() {
+                restore_scroll_and_focus(scroll_y, row, "mod-heading");
             } else {
-                members::scroll_window_to_top();
+                scroll_window_to_top();
                 focus_target("main");
             }
         } else if next.starts_with("/moderation/cases/") {
             store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             focus_target_or_main("work-heading");
         } else if next.starts_with("/moderation/works/") {
             store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             focus_target_or_main("work-page-heading");
         } else if next.starts_with("/moderation/appeals/") {
             store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             focus_target_or_main("appeal-heading");
         } else if next.starts_with("/moderation/comments/") {
             store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             focus_target_or_main("comment-heading");
         } else if next == "/feedback" {
             store.clear_return_restore();
             mod_store.clear_return_restore();
-            if let Some((scroll_y, focus_id)) = fb_store.consume_return_restore() {
-                feedback::restore_inbox_scroll_and_focus(scroll_y, focus_id);
+            if let Some((scroll_y, row)) = fb_store.consume_return_restore() {
+                restore_scroll_and_focus(scroll_y, row, "feedback-heading");
             } else {
-                members::scroll_window_to_top();
+                scroll_window_to_top();
                 focus_target("main");
             }
         } else if next.starts_with("/feedback/") {
             store.clear_return_restore();
             mod_store.clear_return_restore();
-            members::scroll_window_to_top();
-            if !fb_store.is_returning_to_conclusion() {
+            scroll_window_to_top();
+            if !back_at_report {
                 focus_target_or_main("feedback-detail-heading");
             }
         } else {
             store.clear_return_restore();
             mod_store.clear_return_restore();
             fb_store.clear_return_restore();
-            members::scroll_window_to_top();
+            scroll_window_to_top();
             match next.as_str() {
                 "/system/audit-log" => focus_target_or_main("audit-heading"),
                 "/system" if previous.as_deref() == Some("/system/audit-log") => {
@@ -661,7 +549,7 @@ fn Shell() -> impl IntoView {
                     on_press=move |_| if !session.checking.get_untracked() { session.refresh() }>"Thử lại"</Button>
             })}
             <main id="main" class="vk-admin-main" tabindex="-1">
-                <Routes fallback=pages::NotFound>
+                <Routes fallback=notice::NotFound>
                     <Route path=path!("/") view=pages::Overview />
                     <Route path=path!("/members") view=members::MembersPage />
                     <Route path=path!("/members/:principal_id") view=members::ProfilePage />

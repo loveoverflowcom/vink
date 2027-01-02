@@ -7,10 +7,13 @@ use vink_ui::{
 };
 
 use crate::api::{self, WorkRejectionKind};
+use crate::ask::MAX_DECISION_REASON;
 use crate::identity::{BotLabel, avatar_image};
-use crate::moderation::shared::{ActionNotice, history_event_row};
+use crate::moderation::shared::history_event_row;
 use crate::moderation::snapshot::Review;
-use crate::moderation::state::{MAX_DECISION_REASON, bot_blocker, bot_level};
+use crate::moderation::state::{bot_blocker, bot_level};
+use crate::notice::ActionNotice;
+use crate::report_return::with_report_return;
 
 #[derive(Clone, Copy)]
 pub(super) struct Controls {
@@ -317,7 +320,7 @@ pub(super) fn page(
                         view! { <ul id="work-history-list" class="vk-admin-event-list">{rows}</ul> }.into_any()
                     }}
                 </details>
-                <a id="work-case-to-work" href=crate::feedback::state::with_report_return(
+                <a id="work-case-to-work" href=with_report_return(
                     &format!("/moderation/works/{}", case.work_id),
                     ui.return_report.get().as_deref(),
                 )>"Mở trang Tác phẩm"</a>

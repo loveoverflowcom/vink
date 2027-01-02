@@ -13,6 +13,8 @@ use vink_ui::{
 
 use super::state::{DayErrors, DayFilter, RecentDays, typed_day};
 
+use crate::page_nav::focus_target;
+
 /// `id` names the control, `{id}-panel` the panel, `{id}-any|today|week|month` its choices and
 /// `{id}-from`, `{id}-until` its fields.
 #[component]
@@ -41,7 +43,7 @@ pub fn DayPicker(
     };
     let close = move || {
         open.set(false);
-        crate::focus_target(id);
+        focus_target(id);
     };
     let root = NodeRef::<leptos::html::Div>::new();
     let pressed = window_event_listener(ev::pointerdown, move |event| {
@@ -103,9 +105,9 @@ pub fn DayPicker(
                             if found == DayErrors::default() {
                                 close();
                             } else if found.from.is_some() {
-                                crate::focus_target(format!("{id}-from"));
+                                focus_target(format!("{id}-from"));
                             } else {
-                                crate::focus_target(format!("{id}-until"));
+                                focus_target(format!("{id}-until"));
                             }
                         }
                     }>

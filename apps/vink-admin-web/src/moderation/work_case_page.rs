@@ -13,19 +13,19 @@ use vink_ui::{
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner, StaleNote,
-    WorkHistorySection,
+    AskDialog, LoadErrorView, LoadProblem, StaleBanner, StaleNote, WorkHistorySection,
 };
 use super::state::{
-    CaseConclusionError, MAX_DECISION_REASON, MAX_INTERNAL_NOTE, case_origin_label,
-    case_state_label, decision_request, group_work_history, internal_note_error,
+    CaseConclusionError, MAX_INTERNAL_NOTE, case_origin_label, case_state_label, decision_request,
+    group_work_history, internal_note_error,
 };
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CaseVerdict, Failure};
-use crate::ask::Ask;
+use crate::ask::{Ask, MAX_DECISION_REASON};
 use crate::drafts::{Drafts, dialog_key};
-use crate::feedback::FeedbackStore;
-use crate::feedback::state::with_report_return;
+use crate::notice::{ActionNotice, ActionNoticeView};
+use crate::page_nav::focus_target;
+use crate::report_return::{ReportReturn, report_return, with_report_return};
 use crate::session::Gate;
 use crate::subject::{Landed, SubjectPage};
 
@@ -75,11 +75,11 @@ async fn case_with_public_target(cid: &str) -> Result<(api::CaseDetail, bool), F
 #[component]
 pub fn WorkCasePage() -> impl IntoView {
     let store = ModerationStore::get();
-    let fb_store = FeedbackStore::get();
+    let returning = ReportReturn::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
     let case_id = Memo::new(move |_| params.with(|p| p.get("case_id").unwrap_or_default()));
-    let return_report = super::report_return();
+    let return_report = report_return();
 
     let detail = RwSignal::new(None::<api::CaseDetail>);
     let public_target = StoredValue::new(false);
@@ -190,7 +190,7 @@ pub fn WorkCasePage() -> impl IntoView {
             stale.set(false);
             loading.set(false);
             if bot && let Some(id) = focus {
-                crate::focus_target(id);
+                focus_target(id);
             }
             let reply = api::get_work_history(&work_id).await;
             if !page.read_current(&ticket) {
@@ -223,9 +223,14 @@ pub fn WorkCasePage() -> impl IntoView {
     });
 
     let go_back = move || {
-        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
-            navigate.with_value(|nav| nav(to, Default::default()));
-        });
+        navigate_back_from_moderation(
+            return_report.get_untracked(),
+            returning,
+            store,
+            &move |to| {
+                navigate.with_value(|nav| nav(to, Default::default()));
+            },
+        );
     };
 
     // Only for a write that landed on this page.
@@ -278,7 +283,7 @@ pub fn WorkCasePage() -> impl IntoView {
                     },
                     reconcile: uncertain,
                 }));
-                crate::focus_target("work-action-notice");
+                focus_target("work-action-notice");
             }
             Err(err) if err.write_outcome_uncertain() => {
                 stale.set(true);
@@ -416,13 +421,13 @@ pub fn WorkCasePage() -> impl IntoView {
                 }
                 Err(CaseConclusionError::NoKind) => {
                     kind_error.set(Some("Chọn loại lý do.".into()));
-                    crate::focus_target("work-reason-kind-policy");
+                    focus_target("work-reason-kind-policy");
                     return;
                 }
                 Err(CaseConclusionError::Reason(message)) => {
                     reason_error.set(Some(message.into()));
                     if case.author_kind.as_deref() == Some("bot") {
-                        crate::focus_target("work-author-message");
+                        focus_target("work-author-message");
                     }
                     return;
                 }

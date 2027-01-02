@@ -9,16 +9,15 @@ use vink_ui::{
     Radius, Space, Stack, Surface, SurfaceTone, Tone, TypeRole,
 };
 
-use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner,
-    WorkHistorySection,
-};
+use super::shared::{AskDialog, LoadErrorView, LoadProblem, StaleBanner, WorkHistorySection};
 use super::state::appeal_state_label;
 use super::{ModerationStore, back_to_queue_or};
 use crate::api::{self, AppealVerdict, Failure};
 use crate::ask::{APPEAL_MESSAGE, Ask};
 use crate::ask_dialog::AskField;
 use crate::drafts::Drafts;
+use crate::notice::{ActionNotice, ActionNoticeView};
+use crate::page_nav::{BackToList, focus_target};
 use crate::reauth::Reauth;
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
@@ -346,7 +345,7 @@ pub fn AppealPage() -> impl IntoView {
         }
         if let Some(error) = message.with_untracked(|text| APPEAL_MESSAGE.error(text)) {
             message_error.set(Some(error));
-            crate::focus_target("appeal-message");
+            focus_target("appeal-message");
             return;
         }
         pending_verdict.set_value(Some(verdict));
@@ -368,7 +367,7 @@ pub fn AppealPage() -> impl IntoView {
     view! {
         <section id="appeal-page" class="vk-admin-page" aria-labelledby="appeal-heading">
             <div class="vk-admin-backbar">
-                <crate::BackToList id="appeal-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
+                <BackToList id="appeal-back" href="/moderation" label="Kiểm duyệt & AI" on_back=move |()| go_back() />
                 <Button
                     id="appeal-reload"
                     variant=ButtonVariant::Tonal

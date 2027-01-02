@@ -17,8 +17,8 @@ pub use detail_page::ReportDetailPage;
 pub use inbox_page::FeedbackInboxPage;
 
 use crate::api::{self, ReportLane, StaffReportSummary};
-use crate::members::read_window_scroll_y;
-use crate::moderation::state::{QueuePageData, QueueReadTicket, QueueTabState, ReadOutcome};
+use crate::page_nav::read_window_scroll_y;
+use crate::queue::{PageRead, QueuePageData, QueueTabState, ReadIntent, ReadOutcome};
 use crate::session::AdminSession;
 use state::{InboxTab, StatusFilter, item_dom_id};
 
@@ -34,7 +34,6 @@ pub struct FeedbackStore {
     pub feedback: RwSignal<QueueTabState<StaffReportSummary>>,
     pub escalated: RwSignal<QueueTabState<StaffReportSummary>>,
     pub return_restore: RwSignal<bool>,
-    pub focus_conclusion_for: RwSignal<Option<String>>,
 }
 
 impl FeedbackStore {
@@ -47,7 +46,6 @@ impl FeedbackStore {
             feedback: RwSignal::new(QueueTabState::default()),
             escalated: RwSignal::new(QueueTabState::default()),
             return_restore: RwSignal::new(false),
-            focus_conclusion_for: RwSignal::new(None),
         };
         provide_context(store);
         store
@@ -100,11 +98,7 @@ impl FeedbackStore {
     }
 
     pub fn refresh(self, tab: InboxTab) {
-        let mut ticket = None;
-        self.queue(tab).update(|q| ticket = Some(q.begin_refresh()));
-        if let Some(ticket) = ticket {
-            self.dispatch(tab, ticket);
-        }
+        self.read(tab, ReadIntent::Refresh);
     }
 
     pub fn refresh_active(self) {
@@ -112,30 +106,19 @@ impl FeedbackStore {
     }
 
     pub fn load_more_active(self) {
-        let tab = self.active_tab.get_untracked();
-        let mut ticket = None;
-        self.queue(tab).update(|q| ticket = q.begin_more());
-        if let Some(ticket) = ticket {
-            self.dispatch(tab, ticket);
-        }
+        self.read(self.active_tab.get_untracked(), ReadIntent::More);
     }
 
     /// Retries the failed read at the same cursor: the first page, or the next page after the
     /// rows already loaded (which stay).
     pub fn retry_active(self) {
-        let tab = self.active_tab.get_untracked();
-        let mut ticket = None;
-        self.queue(tab).update(|q| ticket = q.retry());
-        if let Some(ticket) = ticket {
-            self.dispatch(tab, ticket);
-        }
+        self.read(self.active_tab.get_untracked(), ReadIntent::Retry);
     }
 
-    fn dispatch(self, tab: InboxTab, ticket: QueueReadTicket) {
-        let Some(scope) = self.session.scope() else {
+    fn read(self, tab: InboxTab, intent: ReadIntent) {
+        let Some(read) = PageRead::start(self.session, self.queue(tab), intent) else {
             return;
         };
-        let queue = self.queue(tab);
         let server = tab == InboxTab::Escalated && self.server_filter.get_untracked().is_some();
         let filter = if server {
             let filter = self.filter.get_untracked();
@@ -146,18 +129,7 @@ impl FeedbackStore {
         };
         leptos::task::spawn_local(async move {
             let status = (filter != StatusFilter::All).then(|| filter.key());
-            let reply =
-                api::list_staff_reports(tab.lane(), ticket.cursor.as_deref(), PAGE_SIZE, status)
-                    .await;
-            if queue.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
-            }
+            let reply = api::list_staff_reports(tab.lane(), read.cursor(), PAGE_SIZE, status).await;
             let supports_filter = reply.as_ref().ok().map(|page| page.supports_status_filter);
             let mapped = reply.map(|page| QueuePageData {
                 items: page.items,
@@ -165,9 +137,9 @@ impl FeedbackStore {
                 authority_key: None,
                 pending_total: None,
             });
-            let outcome = queue.try_update(|q| q.complete_page(&ticket, mapped, |r| &r.report_id));
+            let outcome = read.commit(mapped, |r| &r.report_id);
             if tab == InboxTab::Escalated
-                && outcome == Some(ReadOutcome::Applied)
+                && outcome == ReadOutcome::Applied
                 && let Some(supported) = supports_filter
             {
                 self.server_filter.set(supported.then_some(filter));
@@ -238,47 +210,4 @@ impl FeedbackStore {
     pub fn clear_return_restore(self) {
         self.return_restore.set(false);
     }
-
-    pub fn expect_return_to_conclusion(self, report_id: &str) {
-        self.focus_conclusion_for.set(Some(report_id.to_owned()));
-    }
-
-    pub fn is_returning_to_conclusion(self) -> bool {
-        self.focus_conclusion_for.with_untracked(Option::is_some)
-    }
-
-    pub fn take_return_to_conclusion(self, report_id: &str) -> bool {
-        let matched = self
-            .focus_conclusion_for
-            .with_untracked(|target| target.as_deref() == Some(report_id));
-        if self.focus_conclusion_for.with_untracked(Option::is_some) {
-            self.focus_conclusion_for.set(None);
-        }
-        matched
-    }
-}
-
-/// Restores the inbox scroll position and focuses the row that was opened (or the heading).
-pub fn restore_inbox_scroll_and_focus(scroll_y: f64, focus_element_id: Option<String>) {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        request_animation_frame(move || {
-            let target = focus_element_id
-                .as_deref()
-                .and_then(|id| document().get_element_by_id(id))
-                .or_else(|| document().get_element_by_id("feedback-heading"))
-                .or_else(|| document().get_element_by_id("main"));
-            if let Some(html) = target.and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok()) {
-                let options = web_sys::FocusOptions::new();
-                options.set_prevent_scroll(true);
-                let _ = html.focus_with_options(&options);
-            }
-            if let Some(window) = web_sys::window() {
-                window.scroll_to_with_x_and_y(0.0, scroll_y);
-            }
-        });
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = (scroll_y, focus_element_id);
 }

@@ -4,7 +4,11 @@
 //! A field is a message (“Lời nhắn gửi …”) only where the App shows that text to the person
 //! named. Everything else is an internal reason: the audit keeps it, nobody else reads it.
 
-use crate::moderation::state::{MAX_COMMENT_REASON, MAX_DECISION_REASON};
+/// Longest reason of a work or appeal decision, and of a report's conclusion (`DecisionReason`).
+pub const MAX_DECISION_REASON: usize = 240;
+
+/// Longest reason of a comment decision (`ModerationReason`).
+pub const MAX_COMMENT_REASON: usize = 500;
 
 /// Longest note of a member or seat change (`GrantNote` in `services/vink-app`).
 pub const MAX_GRANT_NOTE: usize = 200;
@@ -103,6 +107,22 @@ impl Field {
         }
         None
     }
+}
+
+/// The `DecisionReason::parse` rule of `services/vink-app` for a reason written on the page itself;
+/// a dialog says it through [`Field::error`].
+pub fn decision_reason_error(raw: &str) -> Option<&'static str> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Some("Nhập lý do để lưu vào lịch sử kiểm duyệt.");
+    }
+    if trimmed.chars().count() > MAX_DECISION_REASON {
+        return Some("Lý do tối đa 240 ký tự.");
+    }
+    if trimmed.chars().any(char::is_control) {
+        return Some("Lý do phải nằm trên một dòng và không chứa ký tự điều khiển.");
+    }
+    None
 }
 
 /// The message an appeal decision sends to the author, written on the page before confirming.

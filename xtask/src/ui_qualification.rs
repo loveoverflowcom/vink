@@ -310,7 +310,7 @@ const PRODUCT_SOURCES: [&str; 2] = ["apps/vink-web/src", "apps/vink-admin-web/sr
 /// The one control a product still draws itself, by file and tag. `OptionRow` lets several short
 /// names wrap together, which `RadioGroup` cannot; it leaves this list when vink-ui offers that.
 const NATIVE_CONTROL: (&str, &str) = (
-    "apps/vink-admin-web/src/moderation/shared.rs",
+    "apps/vink-admin-web/src/members/option_row.rs",
     "<input type=\"radio\" id=input.clone() name=id",
 );
 
@@ -1401,7 +1401,7 @@ mod tests {
             problems,
             [
                 "apps/vink-admin-web/src/a.rs:2: migrated app must use shared controls",
-                "apps/vink-admin-web/src/moderation/shared.rs:3: migrated app must use shared controls",
+                "apps/vink-admin-web/src/members/option_row.rs:3: migrated app must use shared controls",
                 "apps/vink-web/src/b.rs:2: use `Button` or `LinkButton`, not its class",
                 "apps/vink-web/src/z.rs:2: migrated app must use shared controls",
             ]

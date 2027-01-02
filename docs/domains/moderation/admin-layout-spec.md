@@ -272,7 +272,7 @@ Context: Admin đã qua Staff session; tác vụ phân biệt hai nguồn việc
 Intent: gỡ nội dung và đóng báo cáo là hai lệnh riêng; không bắt Admin đọc UUID hay số phiên bản nội bộ trên mặt chính; chỉ hiện nút kết luận
   mà trạng thái dữ liệu cho phép; giữ lý do viết dở trong bộ nhớ trang theo tài khoản (không ghi vào storage hay URL).
 Sources: apps/vink-admin-web/src/feedback/{state.rs,inbox_page.rs,detail_page.rs,mod.rs}, apps/vink-admin-web/src/moderation/{mod.rs,work_page.rs,work_case_page.rs,comment_page.rs},
-  apps/vink-admin-web/src/drafts.rs, apps/vink-admin-web/src/api.rs (`ReportTarget`), services/vink-app/src/persistence/reports.rs (`recorded_action`), #1443, #1459, #1460, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
+  apps/vink-admin-web/src/report_return.rs, apps/vink-admin-web/src/drafts.rs, apps/vink-admin-web/src/api.rs (`ReportTarget`), services/vink-app/src/persistence/reports.rs (`recorded_action`), #1443, #1459, #1460, #1462 (R4 Drive folder 18jhv6TbHi-Oeyz6HlFbJdL4NwtNbAVa9).
 References: R4 HTML prototype SHA-256 `46fd06715cc18a6a4e333a771d9b3803c6fdc96ba2c111f8342aa43510890a17` (`DESIGN_PROPOSED`, #1462).
 
 Screen #admin — trong vùng cuộn #main
@@ -378,7 +378,7 @@ r1 (#836, #882). Chủ sản phẩm duyệt ngày 27/12/2026 bằng câu “Duy�
 | [05 · Hộp thoại, xác thực, trạng thái](https://drive.google.com/drive/folders/1EP4atU1d_rm0nTUFSuTbkUjVvToBBj77) | `93bf5e7f11d677ae4283408c49757be0909975a61b127db08ef036dd8cba3564` |
 
 Caller: [`pages.rs`](../../../apps/vink-admin-web/src/pages.rs), [`members/profile_page.rs`](../../../apps/vink-admin-web/src/members/profile_page.rs),
-[`system/`](../../../apps/vink-admin-web/src/system/mod.rs), [`ask.rs`](../../../apps/vink-admin-web/src/ask.rs), [`ask_dialog.rs`](../../../apps/vink-admin-web/src/ask_dialog.rs), [`reauth.rs`](../../../apps/vink-admin-web/src/reauth.rs),
+[`system/`](../../../apps/vink-admin-web/src/system/mod.rs), [`automation/`](../../../apps/vink-admin-web/src/automation/mod.rs), [`ask.rs`](../../../apps/vink-admin-web/src/ask.rs), [`ask_dialog.rs`](../../../apps/vink-admin-web/src/ask_dialog.rs), [`reauth.rs`](../../../apps/vink-admin-web/src/reauth.rs),
 [`drafts.rs`](../../../apps/vink-admin-web/src/drafts.rs), [`lib.rs`](../../../apps/vink-admin-web/src/lib.rs).
 
 ```text

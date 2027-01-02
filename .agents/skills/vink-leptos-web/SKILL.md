@@ -24,6 +24,7 @@ fixtures live in `apps/vink-preview/leptos`
 | Reads, fetch, DTOs | `src/{api,server,contract}.rs` (reuse the fetch wrapper in `Resource`) |
 | Pure state lifecycles | `src/desk_state.rs` (`EditorSession`/`DraftSession`), `src/tag_state.rs`, `src/read_lifecycle.rs` (`PageChain`; `ReadOwner` from [`vink-read-lifecycle`](../../../packages/read-lifecycle/src/lib.rs)), `src/navigation.rs` |
 | Editor owners | `src/pages/desk/`: `saving.rs` sends and settles the draft, `panel.rs` lays out, `leaving.rs` words the leave choice; `src/pages/levels.rs` checks who may name whom |
+| Admin shared parts | `apps/vink-admin-web/src/`: `queue.rs` reads paged lists, `subject.rs` fences detail pages, `report_return.rs` carries the way back to a report; `levels.rs` checks who may name whom |
 | Auth mechanics vs Web projection | [`vink-web-auth`](../../../packages/web-auth/README.md) (no Leptos) → `src/{session,account}.rs` |
 | Document & CodeMirror 6 | `src/{document,editor}.rs` (`BodySource::snapshot`), `apps/vink-web/editor/` |
 | Primitives, patterns, tokens, time | `packages/ui-system/shared/tokens.json`, `vink-ui`, `vink-patterns`, `vink-intl` ([UI ownership](../../../packages/ui-system/README.md#ranh-giới-ui-định-dạng-và-nghiệp-vụ)); viewer zone and reactive clock come from the renderer |

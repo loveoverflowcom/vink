@@ -21,23 +21,8 @@ use super::state::{
 };
 use crate::api;
 use crate::identity::{BotLabel, avatar_image, short_id};
-
-fn focus_queue_control(id: &'static str) {
-    #[cfg(not(target_arch = "wasm32"))]
-    let _ = id;
-    #[cfg(target_arch = "wasm32")]
-    {
-        use wasm_bindgen::JsCast;
-        request_animation_frame(move || {
-            if let Some(el) = document()
-                .get_element_by_id(id)
-                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
-            {
-                let _ = el.focus();
-            }
-        });
-    }
-}
+use crate::list_view::{MoreFailed, awaiting_rows, has_list_rows, waiting_rows_visible};
+use crate::page_nav::focus_target;
 
 fn lookup_options() -> Vec<ChoiceOption> {
     vec![
@@ -58,7 +43,7 @@ pub fn ModerationHubPage() -> impl IntoView {
     let navigate = StoredValue::new_local(use_navigate());
 
     store.ensure_tab_loaded(store.active_tab.get_untracked());
-    let desk = crate::system::AutomationDesk::open();
+    let desk = crate::automation::AutomationDesk::open();
 
     let lookup_kind = RwSignal::new(Some("work".to_string()));
     let lookup_id = RwSignal::new(String::new());
@@ -262,10 +247,10 @@ pub fn ModerationHubPage() -> impl IntoView {
             {
                 store.clear_work_filters();
                 filter.set(String::new());
-                focus_queue_control("mod-filter-level-admin");
+                focus_target("mod-filter-level-admin");
             } else {
                 filter.set(String::new());
-                focus_queue_control("mod-q");
+                focus_target("mod-q");
             }
         }
         _ => {}
@@ -362,7 +347,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                 />
             </header>
 
-            <crate::system::AutomationPanel desk />
+            <crate::automation::AutomationPanel desk />
 
             <section id="mod-queue-section" class="vk-admin-page" aria-labelledby="mod-queue-title">
                 <h2 id="mod-queue-title" class="vk-admin-sr-only">"Hàng chờ xử lý theo nguồn"</h2>
@@ -425,8 +410,8 @@ pub fn ModerationHubPage() -> impl IntoView {
                 </div>
 
                 <p id="mod-summary" class="vk-admin-queue-count"
-                    role=move || crate::has_list_rows(region_state).then_some("status")
-                    data-waiting=move || crate::awaiting_rows(region_state).then_some("true")
+                    role=move || has_list_rows(region_state).then_some("status")
+                    data-waiting=move || awaiting_rows(region_state).then_some("true")
                     hidden=move || summary_text.with(String::is_empty)>
                     {move || summary_text.get()}
                 </p>
@@ -440,7 +425,7 @@ pub fn ModerationHubPage() -> impl IntoView {
                         first_use_icon=Signal::derive(move || Some(active_tab.get().icon()))
                         skeleton=SkeletonShape::Byline
                         rows=SkeletonShape::Byline.list_rows()
-                        indicator_visible=crate::waiting_rows_visible(region_state)
+                        indicator_visible=waiting_rows_visible(region_state)
                         heading=HeadingLevel::H3
                         on_recover=on_recover
                     >
@@ -478,11 +463,11 @@ pub fn ModerationHubPage() -> impl IntoView {
                         </ul>
                     </ContentRegion>
                     <div id="mod-more" class="vk-admin-more">
-                        <crate::MoreFailed failed=more_failed />
+                        <MoreFailed failed=more_failed />
                         <Show
                             when=move || has_more.get()
                             fallback=move || view! {
-                                <Show when=move || loaded.get() && crate::has_list_rows(region_state)>
+                                <Show when=move || loaded.get() && has_list_rows(region_state)>
                                     <ListEnd label="Đã hết danh sách" />
                                 </Show>
                             }

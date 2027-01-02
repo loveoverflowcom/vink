@@ -116,6 +116,14 @@ Further judgment calls:
   ([`desk_return`](../../../../apps/vink-web/src/pages/desk_return.rs)) were demoted below the pages that share them.
   The [`levels` test](../../../../apps/vink-web/src/pages/levels.rs) pins the edges and the one sender. Rejected: a
   context with the whole editor state, which every control would then depend on, and a file per function.
+- **Vink Admin (`apps/vink-admin-web/src`)** has five features that do not name each other (#1492). What two of them
+  borrowed from a third was demoted below all: the paged list with its session check
+  ([`queue`](../../../../apps/vink-admin-web/src/queue.rs)), scroll, focus and history (`page_nav`), notices, and the
+  way back to a report ([`report_return`](../../../../apps/vink-admin-web/src/report_return.rs)), which carries one
+  report ID instead of the feedback store. The automation panel has no single page, so it is a module that three pages
+  compose. Each feature keeps its endpoints, filters and refusal rules; the member list keeps its own state because a
+  refusal empties it. The [`levels` test](../../../../apps/vink-admin-web/src/levels.rs) pins every edge. Rejected:
+  routing the return through callbacks in the shell, which adds wiring for one ID, and a shared crate with Product.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

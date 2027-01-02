@@ -10,17 +10,16 @@ use vink_ui::{
 };
 
 use super::shared::{
-    ActionNotice, ActionNoticeView, AskDialog, LoadErrorView, LoadProblem, StaleBanner, StaleNote,
-    WorkHistorySection,
+    AskDialog, LoadErrorView, LoadProblem, StaleBanner, StaleNote, WorkHistorySection,
 };
 use super::state::{group_work_history, outcome_label};
 use super::{ModerationBackLink, ModerationStore, navigate_back_from_moderation};
 use crate::api::{self, CorrectionVerdict, Failure};
 use crate::ask::Ask;
 use crate::drafts::{Drafts, dialog_key};
-use crate::feedback::FeedbackStore;
-use crate::feedback::state::with_report_return;
+use crate::notice::{ActionNotice, ActionNoticeView};
 use crate::reauth::Reauth;
+use crate::report_return::{ReportReturn, report_return, with_report_return};
 use crate::subject::{Landed, SubjectPage, SubjectWrite};
 
 #[derive(Clone)]
@@ -60,12 +59,12 @@ fn corrected(result: api::WorkCorrection) -> String {
 #[component]
 pub fn WorkPage() -> impl IntoView {
     let store = ModerationStore::get();
-    let fb_store = FeedbackStore::get();
+    let returning = ReportReturn::get();
     let reauth = Reauth::get();
     let navigate = StoredValue::new_local(use_navigate());
     let params = use_params_map();
     let work_id = Memo::new(move |_| params.with(|p| p.get("work_id").unwrap_or_default()));
-    let return_report = super::report_return();
+    let return_report = report_return();
 
     let history = RwSignal::new(None::<api::ModerationHistory>);
     let post_review = RwSignal::new(None::<Result<api::WorkPostReview, Failure>>);
@@ -135,9 +134,14 @@ pub fn WorkPage() -> impl IntoView {
     });
 
     let go_back = move || {
-        navigate_back_from_moderation(return_report.get_untracked(), fb_store, store, &move |to| {
-            navigate.with_value(|nav| nav(to, Default::default()));
-        });
+        navigate_back_from_moderation(
+            return_report.get_untracked(),
+            returning,
+            store,
+            &move |to| {
+                navigate.with_value(|nav| nav(to, Default::default()));
+            },
+        );
     };
 
     // Closes the write. Its page shows the outcome; a page left meanwhile only loses what was sent.

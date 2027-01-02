@@ -1,7 +1,7 @@
 //! Hệ thống (`/system`, `/system/audit-log`, #882; `/system/analytics`, #1030): the Staff
 //! session, the operational facts the App lets an Admin see (`GET /staff/system/status`), the
 //! cross-case audit (`GET /staff/system/audit`) and the site-wide figures of Thống kê
-//! (`GET /staff/analytics/overview`). Plus [`AutomationPanel`], which `/moderation` shows.
+//! (`GET /staff/analytics/overview`).
 //!
 //! The audit store lives inside the signed-in shell, so ending the session, losing the seat or
 //! a session change drops every loaded row with it. Audit rows hold identifiers, kinds and
@@ -10,7 +10,6 @@
 pub mod analytics;
 pub mod analytics_page;
 pub mod audit_page;
-pub mod automation;
 mod day_picker;
 mod people_picker;
 pub mod state;
@@ -20,13 +19,10 @@ use leptos::prelude::*;
 
 pub use analytics_page::AnalyticsPage;
 pub use audit_page::AuditLogPage;
-pub use automation::{
-    AutomationDesk, AutomationDialog, AutomationNotice, AutomationPanel, PausedBanner,
-};
 pub use status_page::SystemPage;
 
 use crate::api;
-use crate::moderation::state::{QueuePageData, QueueReadTicket, QueueTabState};
+use crate::queue::{PageRead, QueuePageData, QueueTabState, ReadIntent};
 use crate::session::AdminSession;
 use state::{AuditFilter, AuditQuery, AuditRow, audit_rows};
 
@@ -79,58 +75,34 @@ impl AuditStore {
     }
 
     pub fn refresh(self) {
-        let mut ticket = None;
-        self.list.update(|l| ticket = Some(l.begin_refresh()));
-        if let Some(ticket) = ticket {
-            self.dispatch(ticket);
-        }
+        self.read(ReadIntent::Refresh);
     }
 
     pub fn load_more(self) {
-        let mut ticket = None;
-        self.list.update(|l| ticket = l.begin_more());
-        if let Some(ticket) = ticket {
-            self.dispatch(ticket);
-        }
+        self.read(ReadIntent::More);
     }
 
     pub fn retry(self) {
-        let mut ticket = None;
-        self.list.update(|l| ticket = l.retry());
-        if let Some(ticket) = ticket {
-            self.dispatch(ticket);
-        }
+        self.read(ReadIntent::Retry);
     }
 
-    fn dispatch(self, ticket: QueueReadTicket) {
-        let Some(scope) = self.session.scope() else {
+    fn read(self, intent: ReadIntent) {
+        let Some(read) = PageRead::start(self.session, self.list, intent) else {
             return;
         };
-        let path = self
-            .applied
-            .with_untracked(|q| q.path_query(ticket.cursor.as_deref()));
-        let list = self.list;
+        let path = self.applied.with_untracked(|q| q.path_query(read.cursor()));
+        // Row keys count on from the rows already shown; nothing else adds rows meanwhile.
+        let offset = self.list.with_untracked(|l| l.items.len());
         leptos::task::spawn_local(async move {
-            let reply = api::list_system_audit(&path).await;
-            if list.is_disposed() || self.session.scope().as_ref() != Some(&scope) {
-                return;
-            }
-            if let Err(ref err) = reply
-                && err.ends_session()
-            {
-                self.session.refused(err);
-                return;
-            }
-            list.update(|l| {
-                let offset = l.items.len();
-                let mapped = reply.map(|page| QueuePageData {
+            let reply = api::list_system_audit(&path)
+                .await
+                .map(|page| QueuePageData {
                     items: audit_rows(offset, page.items),
                     next_cursor: page.next_cursor,
                     authority_key: None,
                     pending_total: None,
                 });
-                l.complete_page(&ticket, mapped, |row| &row.key);
-            });
+            read.commit(reply, |row| &row.key);
         });
     }
 }

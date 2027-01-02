@@ -163,6 +163,14 @@ impl ListState {
         ReadOutcome::Applied
     }
 
+    /// No answer will settle this read: the session that asked is gone. The person can ask again,
+    /// where leaving the read open would block every next one.
+    pub fn abandon(&mut self, ticket: &ReadTicket) {
+        if self.reads.finish(ticket) {
+            self.failed = Some(ProblemKind::Unknown);
+        }
+    }
+
     pub fn patch(&mut self, member: &api::Member) {
         if let Some(row) = self
             .items
@@ -787,6 +795,31 @@ mod tests {
         );
         assert_eq!(list.items().len(), 1);
         assert_eq!(list.items()[0].principal_id, "4");
+    }
+
+    /// The session changed while a page was on its way: the list must not wait for it for ever.
+    #[test]
+    fn a_read_of_an_earlier_session_closes_and_can_be_asked_again() {
+        let mut list = ListState::default();
+        let first = list.begin_search("").unwrap();
+        list.abandon(&first);
+        assert!(!list.reading() && !list.loaded());
+        assert_eq!(
+            list.complete(&first, page(&["of the old session"], None)),
+            ReadOutcome::Stale
+        );
+        let again = list.retry().expect("the first page again");
+        list.complete(&again, page(&["1"], Some("c1")));
+        let more = list.begin_more().unwrap();
+        list.abandon(&more);
+        assert!(list.more_failed() && list.items().len() == 1);
+        let retry = list.begin_more().expect("the same page again");
+        assert_eq!(retry.cursor.as_deref(), Some("c1"));
+        list.abandon(&more);
+        assert!(
+            list.reading(),
+            "an old read does not close the one after it"
+        );
     }
 
     fn page(ids: &[&str], next: Option<&str>) -> Result<api::MemberPage, Failure> {
