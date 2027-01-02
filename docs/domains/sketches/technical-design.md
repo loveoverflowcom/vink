@@ -6,9 +6,9 @@ Trang này đề xuất **nơi lưu, mô hình nội dung, thẻ, API, quyền v
 
 | Chiều | Trạng thái |
 | --- | --- |
-| Kiến trúc | `DESIGN_PROPOSED`. App áp dụng NET-TD-01, 02, 03 và 05. NET-TD-04 chờ Web |
+| Kiến trúc | `DESIGN_PROPOSED`. App áp dụng NET-TD-01, 02, 03 và 05. Web áp dụng NET-TD-04 |
 | Sản phẩm | [VDR-SKETCHES@r3](../../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) đã [ký](../../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml) ngày 02/01/2027. Bản này chốt danh mục thẻ riêng (C5), 1–4 thẻ mỗi bài (C6), đoạn có vai trò (C7) và lời mời cuối là trường riêng (C8) |
-| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web đọc liền ở `/sketches/:id/:slug`. Thẻ mở `/sketches?tag=…`. Tab `/sketches` và trang đọc cùng dùng API danh sách. Viết thử mở `/desk/new?sketch=<UUID>`. Web chỉ đọc `ending` sau khi xác nhận phiên |
+| Triển khai | App có CLI, PostgreSQL và hai API đọc. Web đọc liền ở `/sketches/:id/:slug`. Thẻ mở `/sketches?tag=…`. Tab `/sketches` và trang đọc cùng dùng API danh sách. Viết thử mở `/desk/new?sketch=<UUID>`. Trang viết mới chỉ tải đề bài từ `ending` sau khi xác nhận phiên |
 | Bằng chứng | [Test PostgreSQL](../../../services/vink-app/tests/postgres/sketches.rs) và [kiểm thuần](../../../services/vink-app/src/domain/sketches/tests.rs). Kết quả theo SHA ở [#1518](https://github.com/loveoverflowcom/vink/issues/1518). Trang đọc Product dùng dữ liệu tổng hợp ([#1519](https://github.com/loveoverflowcom/vink/issues/1519)). Chưa kiểm nội dung thật |
 
 ## Các lựa chọn
@@ -27,13 +27,15 @@ Mũi tên chỉ chiều được phép gọi tên. Không có chiều ngược l
 
 ```text
 services/vink-app
-  http/sketches ──► application/sketches ──► domain/sketches
-  cli/sketch ─────►        ▲                └─► domain/taxonomy (chỉ chữ của thẻ)
-                     persistence/sketches ──► error, moderation_directory, principal
+  http/sketches, cli/sketch ──► application/sketches ──► domain/sketches
+                                          │
+                                          └─► domain/taxonomy (TagLabel)
+  persistence/sketches ──► application/sketches, error, moderation_directory, principal
 
 apps/vink-web
-  pages/sketches, pages/sketch ──► sketches (kiểu, lọc, chia khung: thuần) ──► contract
-           └────────────────────► vink-ui, vink-patterns
+  pages/sketch_list, pages/sketch ──► sketches ──► contract
+           └────────────────────────► api/sketches, vink-ui
+  pages/desk/sketch_prompt ──► api/sketches
 
 apps/vink-preview/leptos ──► vink-ui, vink-patterns
 ```
@@ -41,8 +43,8 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
 | Câu hỏi của [thiết kế vật lý](../../../.agents/skills/vink-architect/references/physical-design.md) | Trả lời |
 | --- | --- |
 | Ai đang biết quá nhiều | Nếu nhét Nét vào `works`, mọi truy vấn tác phẩm, Thấm, Lưu, Ấn và xếp hạng phải biết loại trừ Nét. Nếu nhét thẻ Nét vào `tags`, bảy nơi đọc thẻ phải biết phạm vi của thẻ |
-| Phần nào bị cắt bỏ | Nét không đọc `works`, `tags`, `publications`. Văn đàn, Bàn viết và Reader không nhập module nào của Nét |
-| Kiểm được gì riêng | Kiểm tài liệu, quyết định đăng và rút, lọc thẻ, chia khung đều là hàm thuần, không cần PostgreSQL hay trình duyệt |
+| Phần nào bị cắt bỏ | Nét không đọc `works`, `tags`, `publications`. Văn đàn, Reader và danh sách Bàn viết không đọc Nét. Chỉ [hộp đề bài](../../../apps/vink-web/src/pages/desk/sketch_prompt.rs) ở trang viết mới cần bản công khai theo ID |
+| Kiểm được gì riêng | Kiểm cấu trúc tài liệu, quyết định đăng, đếm và sắp xếp thẻ bằng hàm thuần. Kiểm giao dịch rút bằng PostgreSQL |
 | Chi phí mới | Sáu bảng, một view và một port SketchStore để application không biết SQL. Không thêm crate hay service |
 
 - `domain/sketches` kiểm cấu trúc và quyết định đăng bằng các giá trị thuần. Chỉ phần quản lý thẻ dùng `TagLabel`, slug và khóa tìm kiếm. Không gọi luật phân loại tác phẩm.
@@ -52,8 +54,7 @@ apps/vink-preview/leptos ──► vink-ui, vink-patterns
   hàng `sketches` chỉ gọi `contract`, và `contract` không gọi lại `sketches`.
 - [#1532](https://github.com/loveoverflowcom/vink/pull/1532) đã dời phần đọc công khai của Web sang các module mới. [Trang đọc](../../../apps/vink-web/src/pages/sketch.rs) dùng
   [resource theo ID](../../../apps/vink-web/src/api/sketches.rs) bên ngoài cache tác phẩm. SSR lấy bản đang công khai và hai Nét khác trong cùng một truy vấn, dùng kết quả đó để quyết định chuyển hướng và dựng HTML. Khi chuyển bài trong trình duyệt, Web gọi API chi tiết rồi đọc danh sách cho mục Nét khác. Lỗi danh sách vẫn cho đọc bài.
-- Thẻ hiển thị dùng chung chỉ chuyển sang `vink-patterns` khi Product có nơi gọi thật, ở #1519 và #1522. Trước đó chúng
-  nằm trong Preview.
+- [Danh sách](../../../apps/vink-web/src/pages/sketch_list.rs) và [trang đọc](../../../apps/vink-web/src/pages/sketch.rs) dùng chung [hàm tạo link thẻ](../../../apps/vink-web/src/sketches.rs). Product không nhập thành phần của Preview.
 
 ## Mô hình nội dung
 
