@@ -1764,6 +1764,55 @@ async function searchRefresh(page, { args, check }) {
   check(await page.eval(`document.activeElement.id === 'public-query' && document.activeElement.value === 'gõ tiếp'
     && new URL(location.href).searchParams.get('q') === 'mua'`), '#1250 new data leaves the unsent draft and focus in place');
   await page.eval("delete document.documentElement.dataset.text; delete document.documentElement.dataset.theme");
+  // #1495 AC-03/04: same-scope out-of-order responses — A is held while B completes, then A arrives late.
+  const rare = 'ben hiem sau trang dau';
+  const expectedB = await (await fetch(args.base + '/api/v1/works?q=' + encodeURIComponent(rare))).json();
+  const expectedBIds = expectedB.works.map(work => work.work_id);
+  check(expectedBIds.length === 1 && !!expectedBIds[0], '#1495 unique work from the App corpus');
+  const rowIds = "[...document.querySelectorAll('.vk-public-row')].map(row => row.dataset.workId)";
+  const rareSettled = `new URL(location.href).searchParams.get('q') === ${JSON.stringify(rare)}
+    && JSON.stringify(${rowIds}) === ${JSON.stringify(JSON.stringify(expectedBIds))}
+    && document.querySelector('#search-results')?.getAttribute('aria-busy') === 'false'
+    && !document.querySelector('#search-results [inert]')`;
+  const outOfOrderA = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'kiem');
+  let disposition;
+  try {
+    await submit('kiem');
+    check(await outOfOrderA.held() === 200, '#1495 older same-scope keyword A reached App');
+    await submit(rare);
+    await page.waitFor(rareSettled, '#1495 newer keyword B shows the exact App row while A is held');
+  } finally {
+    disposition = await outOfOrderA.finish(false, true);
+  }
+  console.log('#1495 older search network disposition', disposition);
+  const afterLateA = await page.eval(`({
+    q: new URL(location.href).searchParams.get('q'),
+    scope: new URL(location.href).searchParams.get('search'),
+    ids: ${rowIds},
+    inert: !!document.querySelector('#search-results [inert]'),
+    busy: document.querySelector('#search-results')?.getAttribute('aria-busy'),
+  })`);
+  check(afterLateA.q === rare && afterLateA.scope === 'works'
+    && JSON.stringify(afterLateA.ids) === JSON.stringify(expectedBIds) && !afterLateA.inert && afterLateA.busy === 'false',
+    '#1495 late same-scope A cannot overwrite B rows, order or URL ' + JSON.stringify({ expectedBIds, afterLateA }));
+
+  // A → B → A must mount a new read even when A can be served from the public cache.
+  await page.eval(`window.firstRareLink = ${link}`);
+  const middle = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'kiem thu 12');
+  try {
+    await submit('kiem thu 12');
+    check(await middle.held() === 200, '#1495 intermediate keyword reached the App');
+    await page.waitFor("window.firstRareLink.isConnected && window.firstRareLink.closest('[inert][aria-busy=true]')",
+      '#1495 first read is retained while the intermediate keyword waits');
+    await submit(rare);
+    await page.waitFor(`!window.firstRareLink.isConnected && ${rareSettled}`,
+      '#1495 revisiting the first keyword replaces its original view');
+  } finally {
+    await middle.finish(false, true);
+    await page.eval('delete window.firstRareLink');
+  }
+  check(await page.eval(rareSettled), '#1495 intermediate answer cannot replace the remounted read');
+
   const failed = await holdAnswer(page, 'GET', '/api/v1/works', url => url.searchParams.get('q') === 'mưa');
   await submit('mưa');
   check(await failed.held() === 200, '#1250 Works error fixture starts from a real answer');

@@ -416,7 +416,7 @@ fn SubmittedContent(revision: SubmittedRevision) -> impl IntoView {
             {body}
             {(!tags.is_empty()).then(|| view! {
                 <footer class=super::READER_FOOTER_CLASS>
-                    <super::discovery::PublicTags tags />
+                    <super::public_tags::PublicTags tags />
                 </footer>
             })}
         </article>

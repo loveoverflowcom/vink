@@ -108,7 +108,7 @@ theo [UX quality](../../.agents/skills/vink-ui-design/references/ux-quality.md).
 | --- | --- | --- |
 | Font | `apps/vink-web/assets/fonts`, `tokens.json` `fonts` | Thêm `be-vietnam-pro-500.woff2` (Medium, cùng commit pin và lệnh subset) và bản TTF Desktop; provenance, README font, Compose preview và `FontTest` |
 | Token | `packages/ui-system/shared/tokens.json` | `type.display/headline/title` Literata 500, tracking 0; `type.label` 14/500; nhịp dòng body 1.65, caption 1.5; thêm `type.section`, `type.excerpt`; `field.container` → `surface-container-high` kèm hai cặp tương phản |
-| Khám phá | `pages/discovery.rs` `ResultRow`, `style/vink.css` | Hàng phẳng, khoảng cách 40 px (32 px dưới 760 px); thể loại ở trên nhan đề, trích đoạn Literata, byline cuối có avatar 36 px và @handle hiện rõ; bỏ chevron |
+| Khám phá | `pages/discovery/results.rs` `ResultRow`, `pages/discovery/work_row.rs` `WorkCardRow`, `style/vink.css` | Hàng phẳng, khoảng cách 40 px (32 px dưới 760 px); thể loại ở trên nhan đề, trích đoạn Literata, byline cuối có avatar 36 px và @handle hiện rõ; bỏ chevron |
 | Hồ sơ công khai | `pages/handle.rs`, `style/vink.css` | Bỏ ảnh banner; cụm nhận diện avatar + tên + handle chữ phụ; “Chỉnh hồ sơ” tonal cạnh tên khi đủ rộng; Bio và danh sách nhan đề nằm trên nền trang, có đường kẻ và chevron vẽ bằng CSS |
 | Chỉnh hồ sơ | `pages/profile/browser.rs`, `style/vink.css` | Tiêu đề tác vụ sans 600; fieldset không viền; hàng quyền nhãn trái, select phải, xuống dòng khi hẹp/chữ lớn; quyền đã khóa hiện ổ khóa + “Chỉ mình tôi” dạng đọc; hàng Địa chỉ tác giả có handle |
 | Reader, nhận xét | token | Nhận weight/nhịp dòng mới; cấu trúc không đổi |

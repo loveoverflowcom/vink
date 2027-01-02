@@ -158,6 +158,28 @@ Further judgment calls:
   negative controls. Rejected: a runtime DI container or dynamic `Box<dyn ...>` host registry in production browser
   WASM (only one browser host exists; SSR never touches `Coordinator`), and keeping `works_resource`/`reader_resource`
   in `api` while routing `fetch_public_typed` through callbacks.
+- **Discovery in Product Web (`apps/vink-web/src/pages/discovery`)** separates filter state, URL/mode navigation,
+  pure pagination/rebuild transitions, return-position tracking, shared work rows, public results, following feed and
+  same-scope search into an acyclic graph below [`discovery.rs`](../../../../apps/vink-web/src/pages/discovery.rs)
+  without adding a crate or a second query/cache store (#1495). Two shared leaves were demoted out of `pages/discovery.rs`
+  so peer pages no longer reach back into Discovery: [`highlighted_text`](../../../../apps/vink-web/src/ui/mod.rs) moved
+  to `ui` (breaking `author_discovery ↔ discovery`) and [`PublicTags`](../../../../apps/vink-web/src/pages/public_tags.rs)
+  moved to its own page leaf (breaking `submitted_revision → discovery` and shattering the 9-node page cycle in
+  [`pages/levels.rs`](../../../../apps/vink-web/src/pages/levels.rs)). Inside `pages/discovery/`,
+  [`navigation`](../../../../apps/vink-web/src/pages/discovery/navigation.rs),
+  [`paging`](../../../../apps/vink-web/src/pages/discovery/paging.rs) (zero Leptos/DOM/transport),
+  [`return_position`](../../../../apps/vink-web/src/pages/discovery/return_position.rs) and
+  [`filters`](../../../../apps/vink-web/src/pages/discovery/filters.rs) (single page caller of `api::tag_sheet_resource`)
+  stand at Level 0; [`work_row`](../../../../apps/vink-web/src/pages/discovery/work_row.rs) stands
+  at Level 1 below both [`results`](../../../../apps/vink-web/src/pages/discovery/results.rs) (single page caller of
+  `public_reads::{works_resource, follow_works, continuation}`, preserving the 2-observer READ-02 budget and zero `api`
+  imports) and [`feed`](../../../../apps/vink-web/src/pages/discovery/feed.rs); [`search`](../../../../apps/vink-web/src/pages/discovery/search.rs)
+  stands at Level 3 above `results` and `author_discovery` without `use super::*`; and `discovery.rs` stays a route/shell
+  composer at Level 4. Both [`levels.rs`](../../../../apps/vink-web/src/levels.rs) (pinning `discovery`, `public_list`,
+  `search`, `routes`, `session` strictly below UI/pages/transport) and `pages/levels.rs` enforce every edge and single
+  read owner with negative controls. Rejected: a global second query/results store beside `src/discovery.rs` and
+  `src/public_reads.rs` (would duplicate READ-02 freshness/fencing), and a component-only split that left append,
+  rebuild, filter-choice and search-retention transitions coupled to browser-only reactive closures.
 - **[Work views](../../../../packages/work-view-policy/src/lib.rs)** and
   **[read lifecycle](../../../../packages/read-lifecycle/src/lib.rs)** stay dependency-free crates because
   consumers that may not depend on each other share one rule. Their crate docs own the split of

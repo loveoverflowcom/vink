@@ -1,7 +1,14 @@
 //! Keep a mounted search group only while the next keyword is pending. Every
 //! URL owns fresh resources, even A → B → A. A late response can only update
 //! its own read and never moves the current request backwards.
-use super::*;
+use super::results::{WorkResults, work_header, works_for};
+use crate::contract::WorkList;
+use crate::discovery::{ExploreContext, ExploreMode, ExploreQuery, SearchScope};
+use crate::freshness::LoadError;
+use crate::pages::PublicHead;
+use crate::pages::author_discovery::{AuthorSearch, AuthorSearchRead};
+use leptos::prelude::*;
+use leptos_meta::Title;
 
 pub(super) fn panel_key(context: &ExploreContext) -> (bool, String) {
     let mut key = context.clone();
@@ -15,6 +22,18 @@ pub(super) fn panel_key(context: &ExploreContext) -> (bool, String) {
         key.query.q.clear();
     }
     (search, key.href(None))
+}
+
+/// Pure retention rule for a mounted search group: retain the outgoing group only while the
+/// audience/session/page-fence is unchanged, the requested read is still pending (`None`), and
+/// the currently displayed read succeeded with at least one row (`Some(true)`).
+fn retain_previous_read(
+    audience_settled: bool,
+    same_audience: bool,
+    next_has_rows: Option<bool>,
+    shown_has_rows: Option<bool>,
+) -> bool {
+    audience_settled && same_audience && next_has_rows.is_none() && shown_has_rows == Some(true)
 }
 
 type Works = Resource<(ExploreQuery, Result<WorkList, LoadError>)>;
@@ -76,8 +95,8 @@ fn panel(
     let displayed = RwSignal::new(requested.get_untracked());
     #[cfg(feature = "browser")]
     let audience = {
-        let session = Session::current();
-        let pages = public_reads::page_fence();
+        let session = crate::account::Session::current();
+        let pages = crate::public_reads::page_fence();
         move || {
             let authority = session.settled_authority();
             let epoch = session.cookie_epoch().get();
@@ -93,10 +112,12 @@ fn panel(
         let current = audience();
         let next = requested.get();
         if displayed.with_untracked(|shown| shown.id != next.id) {
-            let keep = current.is_some()
-                && previous.as_ref() == Some(&current)
-                && group.has_rows(&next).is_none()
-                && displayed.with_untracked(|shown| group.has_rows(shown) == Some(true));
+            let keep = retain_previous_read(
+                current.is_some(),
+                previous.as_ref() == Some(&current),
+                group.has_rows(&next),
+                displayed.with_untracked(|shown| group.has_rows(shown)),
+            );
             if !keep {
                 displayed.set(next);
             }
@@ -154,7 +175,7 @@ pub(super) fn SearchResults(
                     view! {
                         {combined.then(|| view! {
                             <Title text="Tìm kiếm · Vink" />
-                            <super::super::PublicHead title="Tìm kiếm".to_string() description="Tìm tác phẩm và tác giả trên Vink.".to_string()
+                            <PublicHead title="Tìm kiếm".to_string() description="Tìm tác phẩm và tác giả trên Vink.".to_string()
                                 canonical=crate::canonical_url(&context.href(None)) />
                         })}
                         {heading.map(|heading| view! { <Suspense fallback=|| ()>{heading}</Suspense> })}
@@ -208,5 +229,21 @@ mod tests {
             first.scope = None;
             assert_eq!(panel_key(&first) == key, scope == SearchScope::Works);
         }
+    }
+
+    #[test]
+    fn retention_keeps_rows_only_while_pending_with_unchanged_audience_and_drops_on_settlement_or_fence()
+     {
+        // Same settled audience + shown read has rows + next read pending -> retain & mark busy.
+        assert!(retain_previous_read(true, true, None, Some(true)));
+        // Negative control 1: next read settled (rows, empty, or error) -> swap immediately.
+        assert!(!retain_previous_read(true, true, Some(true), Some(true)));
+        assert!(!retain_previous_read(true, true, Some(false), Some(true)));
+        // Negative control 2: previous read had no rows (empty/error) or was pending -> never retain.
+        assert!(!retain_previous_read(true, true, None, Some(false)));
+        assert!(!retain_previous_read(true, true, None, None));
+        // Negative control 3: audience unsettled or changed (logout/cookie/page_fence) -> drop immediately.
+        assert!(!retain_previous_read(false, true, None, Some(true)));
+        assert!(!retain_previous_read(true, false, None, Some(true)));
     }
 }

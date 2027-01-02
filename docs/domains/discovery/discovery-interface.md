@@ -18,10 +18,12 @@ Oracle picker của #603 kiểm cả link GET đơn thẻ và các phần tử `
 `verify static repo` ở base nhận nhầm hai literal bên trong assertion là markup production.
 Assertion tạo tên tag từ danh sách hai phần tử, vẫn kiểm đủ hai loại. Guard dùng chung giữ phạm vi.
 
-## Bộ lọc Web #603
+## Bộ lọc Web #603 và #738
 
 [LayoutSpec hiện hành](../../design-system/application-layout.md#4-khám-phá) thay picker nhiều thẻ
-của #225/#260/#308/#404/#406. Chọn một link trong catalog thay toàn bộ điều kiện thẻ. Escape,
+của #225/#260/#308/#404/#406. [Bộ lọc hai cấp](tag-discovery-design.md#738--lọc-thẻ-hai-cấp-reader-footer)
+giữ Dạng bài và nhánh chủ đề độc lập. Chọn con thay cha trên URL, đổi Dạng bài giữ nhánh.
+Mỗi lần chọn giữ từ khóa và bỏ cursor. Escape,
 Back và Đóng trả focus về nút mở. Hàng chip lấy nhãn từ kết quả cùng query. Cache, API và URL
 cũ vẫn giữ đủ tập AND. Catalog lỗi cho phép thử lại, catalog rỗng vẫn giữ lối gỡ thẻ đang áp dụng.
 Trang thẻ xếp BackLink tới Khám phá, H1, SearchBar “Tìm trong thẻ” rồi kết quả. Ở trang đầu
@@ -63,7 +65,7 @@ landmark; list refresh không lấy lại focus. Chạy `verify web --scenario r
 ## HOW / WHY / TEACH
 
 Native GET ghi q, các tag lặp và cursor opaque vào URL. App giữ riêng buffer đang gõ và URL
-đã áp dụng. Chọn thẻ điều hướng ngay tới URL một thẻ. Trang dùng TagChip, SearchBar và Dialog. Thẻ tác phẩm lấy nhan đề làm tên truy cập của liên kết. Từ [#293](https://github.com/loveoverflowcom/vink/issues/293), thẻ có hai đích ngang cấp, không lồng nhau: liên kết nhan đề phủ cả thẻ để mở Reader, và bút danh có Handle do App cấp mở `/@handle`. DOM đặt heading trước dòng tác giả nên Tab đi nhan đề → bút danh, còn CSS hiển thị dòng tác giả phía trên như r1. Bút danh chưa đối chiếu trong cache hiện nhãn trung tính, không có link. Catalog gọi public read no-store.
+đã áp dụng. Chọn thẻ điều hướng ngay tới URL của bộ lọc mới. Trang dùng TagChip, SearchBar và Dialog. Thẻ tác phẩm lấy nhan đề làm tên truy cập của liên kết. Từ [#293](https://github.com/loveoverflowcom/vink/issues/293), thẻ có hai đích ngang cấp, không lồng nhau: liên kết nhan đề phủ cả thẻ để mở Reader, và bút danh có Handle do App cấp mở `/@handle`. DOM đặt heading trước dòng tác giả nên Tab đi nhan đề → bút danh, còn CSS hiển thị dòng tác giả phía trên như r1. Bút danh chưa đối chiếu trong cache hiện nhãn trung tính, không có link. Catalog gọi public read no-store.
 
 SSR gọi PublicReadsAdapter → Vink::discover_works/catalog_tags trong tiến trình, cùng DTO API,
 không HTTP tới chính mình hoặc Identity. Trình duyệt gọi /api/v1/works; READ-02 cache key mang
@@ -86,7 +88,10 @@ dòng trạng thái chỉ đếm tác phẩm trên trang.
 ## Owner và kiểm chứng
 
 - [URL/query](../../../apps/vink-web/src/discovery.rs): serialization once, safe local return, reset cursor.
-- [Page glue](../../../apps/vink-web/src/pages/discovery.rs): GET một thẻ, states, picker/focus.
+- [Page glue](../../../apps/vink-web/src/pages/discovery.rs),
+  [bộ lọc thẻ](../../../apps/vink-web/src/pages/discovery/filters.rs),
+  [kết quả](../../../apps/vink-web/src/pages/discovery/results.rs) và
+  [phân trang](../../../apps/vink-web/src/pages/discovery/paging.rs) xử lý liên kết GET, trạng thái chờ, lỗi và focus.
 - [SSR adapter](../../../services/vink-app/src/http/ssr.rs): public use cases trong tiến trình.
 - [Cache](../../../apps/vink-web/src/public_reads.rs), [store](../../../apps/vink-web/src/freshness.rs):
   scoped snapshots và authority-removal fence.
@@ -137,7 +142,7 @@ Trong Tất cả, `WorkResults` sở hữu Suspense của public list. Trong Đa
 
 | Vùng và caller Product Web | Loại pending | Áp dụng |
 | --- | --- | --- |
-| Tất cả, trang thẻ · `pages/discovery.rs` | Initial, retained refresh, catalog trong sheet | FIX · PendingRead + RefreshProgress. Catalog đóng giữ thông báo phi thị giác. Phân trang công khai qua GET. |
+| Tất cả, trang thẻ · `pages/discovery/{results,filters}.rs` | Initial, retained refresh, catalog trong sheet | FIX · PendingRead + RefreshProgress. Catalog đóng giữ thông báo phi thị giác. Phân trang công khai qua GET. |
 | Đang theo dõi · `discovery/feed{,/browser}.rs` | Kiểm phiên, initial, refresh, append | FIX · PendingRead cho hai read độc lập, EdgeProgress khi refresh. ALREADY_CORRECT · nút tải thêm dùng ActionState, ReadOwner kiểm ticket và PageChain kiểm cursor. |
 | Tác giả · `pages/author_discovery.rs` | Tìm, đề xuất, tải thêm | FIX · PendingRead theo vùng. Liên kết GET tải thêm giữ đích SSR, owner chặn request trùng. Danh sách phẳng theo #622. |
 | Hồ sơ, quan hệ · `pages/handle.rs`, `profile{,/browser}.rs`, `follow.rs` | Đọc công khai, đọc hồ sơ của mình, danh sách quan hệ | FIX · chỉ báo tại fallback, số đếm quan hệ, lần đọc trạng thái Follow và địa chỉ tác giả. ALREADY_CORRECT · action Follow và retry giữ trạng thái do caller cấp. |

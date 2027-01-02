@@ -5,12 +5,14 @@ use vink_ui::{
     ActionState, Button, ButtonVariant, Heading, HeadingLevel, IconName, Link as UiLink, LinkButton,
 };
 
+use super::super::return_position::{ExploreRestore, FeedReturnScope};
+use super::super::work_row::{EXPLORE_WORK_LIST_CLASS, WorkCardRow};
 use crate::{
     account::Session,
     api,
     contract::{ApiError, AuthorProjection, FeedResponse, WorkCard},
     discovery::{ExploreContext, author_search_href, encode},
-    pages::ExploreRestore,
+    profile_return::{feed_return_scope, profile_return_work},
     read_lifecycle::{Intent, PageChain, ReadOwner, ReadTicket},
     ui::empty_state::{EmptyArtwork, EmptyState},
 };
@@ -18,22 +20,8 @@ use crate::{
 const CHECK_LIMIT: usize = 48;
 const FEED_STATE_CLASS: &str = "vk-feed-state my-vk-6 grid justify-items-start gap-vk-3 [--vk-ui-control-radius:var(--vk-radius-control-56)]";
 
-use crate::profile_return::{feed_return_scope, remember_feed_return};
-
-#[derive(Clone, Copy)]
-pub(in crate::pages::discovery) struct ReturnScope(Signal<Option<String>>);
-
-impl ReturnScope {
-    pub(in crate::pages::discovery) fn remember(self, work: &str) {
-        if let Some(scope) = self.0.try_get_untracked().flatten() {
-            let _ = remember_feed_return(work, &scope);
-        }
-    }
-}
-
 fn return_hint(hash: &str) -> Option<(String, String)> {
-    let work = crate::pages::profile_return_work()
-        .or_else(|| hash.strip_prefix("#work-").map(str::to_owned))?;
+    let work = profile_return_work().or_else(|| hash.strip_prefix("#work-").map(str::to_owned))?;
     let scope = feed_return_scope(&work)?;
     Some((work, scope))
 }
@@ -187,7 +175,7 @@ pub(super) fn ActiveFeed(
         origin: None,
         return_scope: None,
     });
-    provide_context(ReturnScope(Signal::derive(move || {
+    provide_context(FeedReturnScope::new(Signal::derive(move || {
         (session.profile_scope.get() == Some(scope.get_value()))
             .then(|| feed.with(|state| state.return_scope.clone()))
             .flatten()
@@ -224,7 +212,7 @@ pub(super) fn ActiveFeed(
             && !return_completed.get_untracked()
             && (hash == "#community-stream"
                 || hash.starts_with("#work-")
-                || crate::pages::profile_return_work().is_some());
+                || profile_return_work().is_some());
         if returning {
             restore.set(None);
         }
@@ -547,7 +535,7 @@ pub(super) fn ActiveFeed(
                 }
             }}
             <Show when=move || !ids.with(Vec::is_empty)>
-                <ul class=super::super::EXPLORE_WORK_LIST_CLASS id="following-cards" role="list">
+                <ul class=EXPLORE_WORK_LIST_CLASS id="following-cards" role="list">
                     <For each=move || ids.get() key=Clone::clone children={
                         let context = context.get_value();
                         move |id| {
@@ -555,7 +543,7 @@ pub(super) fn ActiveFeed(
                             let work = Memo::new(move |_| feed.with(|state| {
                                 state.works.iter().find(|work| work.work_id == row).cloned()
                             }));
-                            view! { <super::super::WorkCardRow work_id=id work context=context.clone()
+                            view! { <WorkCardRow work_id=id work context=context.clone()
                                 cached_unverified=Signal::stored(false) /> }
                         }
                     } />

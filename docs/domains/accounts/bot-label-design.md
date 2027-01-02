@@ -149,7 +149,7 @@ Hai dòng ★ giữ nguyên, không thêm nhãn. Cột cuối nêu nơi dự ki�
 
 | Mã | Nơi | Mã nguồn | Cách đặt | Lát |
 | --- | --- | --- | --- | --- |
-| W01 | Thẻ Khám phá theo thời gian, kể cả khi lọc thẻ | `pages/discovery.rs` `WorkCardRow` | Sau @handle | [#1289](https://github.com/loveoverflowcom/vink/issues/1289) |
+| W01 | Thẻ Khám phá theo thời gian, kể cả khi lọc thẻ | `pages/discovery/work_row.rs` `WorkCardRow` | Sau @handle | [#1289](https://github.com/loveoverflowcom/vink/issues/1289) |
 | W02 | Kết quả tìm tác phẩm | Cùng `WorkCardRow` | Như W01 | #1289 |
 | W03 | Feed Đang theo dõi | `pages/discovery/feed` | Như W01. Khi xác minh lại thẻ, cập nhật nhãn cùng danh tính | #1289 |
 | W04 | Byline Reader | `pages/mod.rs` `PublicationContent` | Cạnh bút danh, hẹp thì hàng riêng | #1289 |

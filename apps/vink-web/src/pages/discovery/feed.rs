@@ -8,8 +8,6 @@ use crate::account::Session;
 
 #[cfg(feature = "browser")]
 mod browser;
-#[cfg(feature = "browser")]
-pub(super) use browser::ReturnScope;
 
 /// Mounted only for a member (#704): guests, missing pen names and suspended sessions get the
 /// public Tất cả instead, so this region has no sign-in invitation of its own.
@@ -19,12 +17,12 @@ pub(super) fn FollowingFeed(context: crate::discovery::ExploreContext) -> impl I
     #[cfg(feature = "browser")]
     let session = Session::current();
     #[cfg(feature = "browser")]
-    let restore = RwSignal::new(None::<super::super::ExploreRestore>);
+    let restore = RwSignal::new(None::<super::return_position::ExploreRestore>);
     #[cfg(feature = "browser")]
     let return_completed = RwSignal::new(false);
     #[cfg(feature = "browser")]
     {
-        use super::super::ExploreRestore;
+        use super::return_position::{ExploreRestore, restore_explore_position};
 
         let ready = Signal::derive(move || {
             if return_completed.get() {
@@ -36,7 +34,7 @@ pub(super) fn FollowingFeed(context: crate::discovery::ExploreContext) -> impl I
                 _ => false,
             })
         });
-        super::super::restore_explore_position(
+        restore_explore_position(
             stream,
             ready,
             Some(("following-feed-heading", return_completed)),

@@ -22,8 +22,6 @@ use leptos::prelude::*;
 use crate::contract::{ReaderResponse, WorkList};
 use crate::discovery::ExploreQuery;
 use crate::freshness::{LoadError, Rejection};
-#[cfg(feature = "browser")]
-pub(crate) use crate::public_snapshot::clear_card_attribution;
 pub use crate::public_snapshot::{PublicKey, READ_CACHE_BUDGET, Snapshot, snapshot_weight_bytes};
 use crate::public_snapshot::{reader_snapshot, snapshot_reader};
 

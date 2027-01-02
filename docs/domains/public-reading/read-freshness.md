@@ -43,7 +43,7 @@ Giữ GET Reader khi người đọc kích hoạt liên kết. Ở bài ngắn, 
 | Device snapshot | [`public_persistence`](../../../apps/vink-web/src/public_persistence.rs) → [`indexeddb.js`](../../../apps/vink-web/public-cache/indexeddb.js) dưới coordinator hiện hữu | Adapter đã có, `ENABLED=false`; 32 rows/4 MiB logical UTF-8, envelope ≤512 KiB, queue 8 pending + 1 executing. Không là giới hạn process RAM/GPU; không cold offline launch |
 | Chữ/thẻ chưa ACK | [`EditorSession`/`DraftSession`](../../../apps/vink-web/src/desk_state.rs), [`TagSession`](../../../apps/vink-web/src/tag_state.rs), CodeMirror [`BodySource`](../../../apps/vink-web/src/editor.rs) | Feature editor + session scope; tự lưu chữ từ lần gõ đầu, chủ động lưu thẻ, mỗi phần có ticket/version riêng; [save slot #217](../writing/unified-save-design.md) đã merge, không có durable local recovery |
 | Comment command / composer | [`DiscussionController`](../../../apps/vink-web/src/discussion_state.rs), `Submission`, typed ACK | Snapshot/key và edit generation bất biến khi gửi; Uncertain dùng exact-key/payload reconcile cùng scope; ACK không xóa chữ mới; collapse khác dispose, không bảo đảm giữ qua rời route/restart |
-| Vị trí Khám phá | `remember_public_position` / `restore_public_position` trong [`pages/mod.rs`](../../../apps/vink-web/src/pages/mod.rs), URL `ExploreContext` | [#236](../discovery/return-position-design.md): đồng bộ row anchor/query/cursor qua router, chờ scope settle và giữ focus người dùng đã chọn; fallback vùng kết quả nếu thiếu hàng. Không có offset snapshot hay retained public view |
+| Vị trí Khám phá | `remember_public_position` / `restore_public_position` trong [`discovery/return_position.rs`](../../../apps/vink-web/src/pages/discovery/return_position.rs), URL `ExploreContext` | [#236](../discovery/return-position-design.md): đồng bộ row anchor/query/cursor qua router, chờ scope settle và giữ focus người dùng đã chọn; fallback vùng kết quả nếu thiếu hàng. Không có offset snapshot hay retained public view |
 
 ### Hiện trạng sau chuỗi `#233`–`#239`
 
@@ -103,7 +103,9 @@ Hydrate            Resource lấy dữ liệu hydration ─┐
             → HTTP cache trình duyệt gửi If-None-Match (ETag READ-01) → 304 được merge thành 200
 ```
 
-View (`PublicResults` trong `pages/discovery.rs`, `ReaderLoaded` trong `pages/mod.rs`) render `Live { data,
+[`PublicPaging`](../../../apps/vink-web/src/pages/discovery/paging.rs) giữ vé tải tiếp hoặc dựng lại cho danh sách đang hiển thị. Khi trang đầu được kiểm lại hoặc phiên đọc đổi, chỉ vé hiện hành được kết thúc lượt bận. Phản hồi cũ không được ghi hàng hay kết thúc lượt thử lại cùng cursor.
+
+View (`PublicResults` trong `pages/discovery/results.rs`, `ReaderLoaded` trong `pages/mod.rs`) render `Live { data,
 cached_unverified, refreshing, failed, removed, rejected, key }` và gửi ý định “Thử lại” / “Xem bản mới” / “Thử từ trang đầu” / “Bỏ toàn bộ bộ lọc”.
 
 ## Quyết định chọn owner và thư viện (mốc pilot ban đầu)
