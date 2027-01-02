@@ -74,7 +74,7 @@ export async function readerAuthClosed(page, { args, check }) {
     await page.eval(`document.documentElement.dataset.theme='${theme}'; document.documentElement.style.fontSize='100%'; window.scrollTo(0,0)`);
     await page.waitFor(`${quiet} && ${enabled('#endorse-work')} && ${enabled('#save-work')} && ${enabled(ROOT_SEND)}`, 'Reader actions ready');
     const nav = width < 600 ? '#bottom-navigation' : '#navigation';
-    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=explore]') &&
+    check(await page.eval(`!!document.querySelector('${nav} [data-destination=explore][aria-current=page] svg[data-icon=auto-stories]') &&
       !!document.querySelector('${nav} [data-destination=desk]:not([aria-current]) svg[data-icon=edit-outline]')`),
       'only the current destination is filled at ' + width);
     await page.capture(`809-reader-${width}-${theme}`, {boundary:'real-app-closed-guest', requestedScene:{width,height,theme,scale:100}});

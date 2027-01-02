@@ -159,6 +159,8 @@ async function responsive(page, args, label) {
 
 
 async function rankingVisuals(page, args, check, view) {
+  check(await page.eval(`!document.querySelector('main a[href^="/sketches"], main .vk-sketches')`),
+    '#1522 Author ranking contains no editorial entries');
   await page.eval('document.activeElement.blur()');
   for (const [width, theme, scale] of [
     [1440, 'dark', '100'],

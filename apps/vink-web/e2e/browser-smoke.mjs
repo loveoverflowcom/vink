@@ -343,7 +343,7 @@ async function bottomNavigationAnatomy(page, route, scenario, hasAccountAvatar =
   `${scenario}: route order and exactly one matching aria-current`);
   check(items.every(item => item.flatTarget), `${scenario}: selected background must not cover the whole destination`);
   const isolated = items.every(item => item.fill === item.expectedFill && item.leadingInside && item.labelOutside) && items.find(item => item.href === '/me')?.avatar === hasAccountAvatar;
-  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/me"]', true, scenario);
+  if (hasAccountAvatar) await accountNavigationGeometry(page, '#bottom-navigation a[href="/me"]', scenario);
   check(isolated, `${scenario}: selected Lavender indicator contains only the icon/avatar; labels sit below` +
     (isolated ? '' : ` (${JSON.stringify(items)})`));
 }
@@ -2607,7 +2607,7 @@ async function shellFragmentHistory(page) {
   await page.viewport(1440);
 }
 
-async function accountNavigationGeometry(page, selector, labelVisible, scenario) {
+async function accountNavigationGeometry(page, selector, scenario) {
   const account = await page.eval(`(() => {
     const link = document.querySelector(${JSON.stringify(selector)});
     const avatar = link.querySelector('[data-kind="account"]');
@@ -2622,8 +2622,8 @@ async function accountNavigationGeometry(page, selector, labelVisible, scenario)
   })()`);
   const expected = await accountExpectation(page, 'Cá nhân');
   check(account.width === 32 && account.height === 32 && account.radius >= 16 &&
-    account.label === expected.visible && account.labelVisible === labelVisible && account.href === '/me' &&
-    (!labelVisible || account.fits),
+    account.label === expected.visible && account.labelVisible && account.href === '/me' &&
+    account.fits,
   `${scenario}: 32px circular account avatar and expected /me label (${JSON.stringify(account)})`);
 }
 
@@ -2688,7 +2688,7 @@ async function railReview(page) {
     await assertExploreHeader(page, name);
     await page.waitFor(APPEARANCE_SETTLED, `${name}: rail state-layer transitions settle`);
     await page.waitFor(`document.querySelector(${JSON.stringify(RAIL_ME + ' [data-kind="account"]')})`, `${name}: account ready`);
-    await accountNavigationGeometry(page, RAIL_ME, true, name);
+    await accountNavigationGeometry(page, RAIL_ME, name);
     await assertNavIcons(page, '#navigation', 'explore', { guest: false, label: name });
     const railNav = await page.eval(buildNavInspectionScript('#navigation'));
     check(railNav.present && railNav.items.filter(item => item.href).length === 4 &&
@@ -2752,8 +2752,13 @@ async function railReview(page) {
         document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest('button') === toggle;
     })()`), `${name}: toggle is first, icon axes align, target is reachable and words fit`);
     if (height === 360) {
-      await page.eval(`document.querySelector('.vk-ui-skip-link').focus()`);
+      // The preceding short viewport scrolled to the last link. Finish that
+      // scroll before checking the tooltip, which dismisses on rail scroll.
+      await page.eval(`document.querySelector('#navigation').scrollTop = 0;
+        document.querySelector('.vk-ui-skip-link').focus({preventScroll:true});
+        new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
       await page.key('Tab');
+      await page.eval('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
       check(await page.eval(`(() => {
         const tip = document.querySelector('#navigation-tooltip');
         const r = tip.getBoundingClientRect(), toggle = document.querySelector('#navigation-toggle').getBoundingClientRect();
@@ -2770,7 +2775,7 @@ async function railReview(page) {
         requiredTargets: ['#navigation', '#navigation-tooltip'],
       });
       await page.key('Escape');
-      for (let i = 0; i < 3; i++) await page.key('Tab');
+      for (const _route of publicBottomRoutes) await page.key('Tab');
       check(await page.eval(`(() => {
         const link = document.querySelector(${JSON.stringify(RAIL_ME)}), r = link.getBoundingClientRect();
         return document.activeElement === link && r.top >= 0 && r.bottom <= innerHeight;
@@ -2818,7 +2823,7 @@ async function mediumRail(page) {
       window.__mediumRailMain === document.querySelector('#noi-dung');
   })()`), 'Medium rail renders a scrim, traps focus, omits Giao diện and retains the same main element');
   const modalAccount = '#navigation-expanded a[href="/me"]';
-  await accountNavigationGeometry(page, modalAccount, true, 'Medium modal');
+  await accountNavigationGeometry(page, modalAccount, 'Medium modal');
   await assertNavIcons(page, '#navigation-expanded', 'explore', { guest: false, label: 'Medium modal' });
   const modalAx = evaluateAccessibleElement(await collectElementAccessibility(page, modalAccount),
     { role: 'link', name: (await accountExpectation(page, 'Cá nhân')).name, excludeSubstrings: ['TT', '•'] });
@@ -3050,7 +3055,7 @@ async function adaptiveShell(page) {
       document.activeElement === account && account.matches(':focus-visible') &&
       getComputedStyle(account).outlineStyle !== 'none';
   })()`), 'compact account link keeps its selected pill and visible Tab focus');
-  await accountNavigationGeometry(page, RAIL_ME, true, 'selected compact rail');
+  await accountNavigationGeometry(page, RAIL_ME, 'selected compact rail');
   await page.capture('1440-account-compact-active-focus');
   await page.click('#navigation-toggle');
   await page.waitFor(`${RAIL_WIDTH} === 220`, 'restore expanded active account rail');
@@ -3062,7 +3067,7 @@ async function adaptiveShell(page) {
   await page.waitFor(`!${RAIL_MODAL_OPEN}`, 'resize closes modal rail');
   check(await page.eval(`location.pathname === '/desk' && document.activeElement?.id === 'noi-dung'`), 'resize retains host route and focuses visible main');
   const mobileAccount = (await accountExpectation(page, 'Cá nhân')).visible;
-  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === ${JSON.stringify(`Văn đàn|Nét|Bàn viết|${mobileAccount}`)}`), 'mobile destination order is Khám phá, Bàn viết, then the account (member name)');
+  check(await page.eval(`[...document.querySelectorAll('.vk-ui-bottom-nav a')].map(a => a.querySelector('.vk-ui-nav-item__label').textContent).join('|') === ${JSON.stringify(`Văn đàn|Nét|Bàn viết|${mobileAccount}`)}`), 'mobile destination order is Văn đàn, Nét, Bàn viết and Cá nhân');
   await page.click('.vk-ui-bottom-nav a[href="/me"]');
   await page.waitFor(`location.pathname === '/me' && document.querySelector('#settings-link')`, 'compact Tôi goes to canonical route');
 
@@ -3126,7 +3131,7 @@ async function adaptiveShell(page) {
         await page.eval(`scrollTo(0, 0)`);
         await bottomNavigationAlignment(page, `shell ${width}px/${scale}%/${theme}`);
         if (width >= 760) {
-          await accountNavigationGeometry(page, RAIL_ME, width >= 1100, `shell ${width}px/${scale}%/${theme}`);
+          await accountNavigationGeometry(page, RAIL_ME, `shell ${width}px/${scale}%/${theme}`);
         }
         // Layout can update before glyphs repaint after a root-text change. The
         // generic capture helper also serves actual no-JS pages, so wait only here.
@@ -3187,8 +3192,10 @@ async function adaptiveShell(page) {
   await page.eval(`document.documentElement.style.fontSize = '200%'; scrollTo(0, 0)`);
   const compactWords = await page.eval(`(() => {
     const labels = [...document.querySelectorAll('#navigation .vk-ui-nav-item__label')].filter((el) => el.textContent === 'Văn đàn');
-    return { count: labels.length, intact: labels.every((el) => [[0,4],[5,8]].every(([a,b]) => {
-      const range = document.createRange(); range.setStart(el.firstChild,a); range.setEnd(el.firstChild,b);
+    return { count: labels.length, intact: labels.every(el => [...el.textContent.matchAll(/\\S+/g)].every(word => {
+      const range = document.createRange();
+      range.setStart(el.firstChild, word.index);
+      range.setEnd(el.firstChild, word.index + word[0].length);
       return range.getClientRects().length === 1;
     })) };
   })()`);

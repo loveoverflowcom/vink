@@ -326,6 +326,8 @@ export async function followingFeed(control, other, {base, openPage, check, hold
   await page.send('Page.bringToFront');
   await page.eval("window.dispatchEvent(new Event('focus'))");
   await page.waitFor(`${ROWS}===12 && ${q('#feed-load-more')}`, 'fresh Feed shows the bounded first page');
+  check(await page.eval(`!document.querySelector('main a[href^="/sketches"], main .vk-sketches')`),
+    '#1522 Following contains no editorial entries');
   const ssr = await page.eval(`fetch(${JSON.stringify(FEED)}).then(async response => ({
     cache: response.headers.get('cache-control'), html: await response.text()
   }))`);
