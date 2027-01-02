@@ -1,0 +1,74 @@
+version = 1
+id = "VDR-SKETCHES"
+revision = 3
+
+[base]
+revision = 2
+sha256 = "9e1c5bad48267d8db903d46d15b282e181ef181da6323473111f6df18ceb7016"
+
+[content]
+kind = "product"
+domain = "sketches"
+title = "Nét: nội dung văn học do Vink biên tập, một dòng duy nhất, phân loại bằng thẻ mở"
+resolution = """
+Revision này thay toàn bộ r2. Nó mở rộng nội dung của Nét theo định hướng chủ sản phẩm viết ngày 02/01/2027, và giữ nguyên quyền, vòng đời, cách lật, cách đo đã ký ở r2. Phần A ghi điều chủ sản phẩm đã nói. Phần B là điểm đã ký ở r2, giữ nguyên. Phần C là đề xuất mới hoặc đổi so với r2. Ký revision này là đồng ý cả ba phần. Muốn khác một điểm thì viết revision mới trước khi ký.
+
+A. Chủ sản phẩm đã nói
+A1. Tên tiếng Việt là Nét, tên tiếng Anh là Sketches. Nét là tab chính độc lập. Thứ tự là Văn đàn, Nét, Bàn viết, Cá nhân, giữ điều kiện phiên và quyền đang có.
+A2. Văn đàn là tác phẩm do thành viên viết. Nét là nội dung văn học do đội ngũ Vink nghiên cứu, biên soạn hoặc sáng tạo. Nét được coi trọng vì chất lượng, chiều sâu, độ chính xác, tính sáng tạo và trải nghiệm đọc.
+A3. Nội dung mở: tác giả, tác phẩm, giải thưởng, phân tích, phê bình, kỹ thuật, lý luận, tiểu sử, giai thoại, dịch thuật, thi pháp, sáng tác ngẫu hứng và các chủ đề khác. Thẻ cũng có thể là tên tác giả, tác phẩm, giải thưởng hay trào lưu. Danh sách này không khóa trong mã.
+A4. Nét là một dòng duy nhất. Không có tab con cố định, không có cây chuyên mục. Một bài mang nhiều thẻ, một thẻ dùng cho nhiều bài.
+A5. Tên thẻ không quyết định mẫu giao diện, hành vi trình đọc, cấu trúc hay luồng nghiệp vụ. Thêm thẻ không cần sửa mã.
+A6. Thẻ tạo riêng cho Nét không tự xuất hiện trong danh sách chủ đề của Bàn viết. Được viết Nét không có nghĩa là được quản trị thẻ.
+A7. Admin và Moderator soạn. Chỉ Admin duyệt và đăng. Moderator rút khẩn cấp. Khách và thành viên đọc.
+A8. Bản thử có tối đa 6 Nét, ưu tiên chữ. Không có âm thanh, tự chuyển khung, lướt vô hạn, nhận xét, bài do cộng đồng hoặc bot tự đăng, CMS đầy đủ hay ứng dụng di động. Nét không nằm trong dòng Văn đàn.
+A9. Nét phải đẹp khi chỉ có chữ. Không gán mỗi loại nội dung một màu, không phụ thuộc vào ảnh.
+A10. Bộ lọc thẻ chỉ hiện khi có ít nhất hai thẻ có bài công khai, không biến thành hàng tab, dễ bỏ lọc và không có thẻ rỗng.
+
+B. Giữ nguyên từ r2
+B1. Quyền và vòng đời: A2–A4, B5, B6 và B9 của r2, gồm quyền Admin tạm thời tự duyệt bài của mình.
+B2. Tác phẩm đặt trong Nét sau khi kiểm quyền, và link chia sẻ hiện đúng nhan đề, mô tả: A5 và A6 của r2.
+B3. Xấp giấy mỏng, lật bằng nút, phím, chạm hai lần và vuốt, mỗi thao tác một khung: A8 và B10 của r2.
+B4. Ba số tổng theo ngày và điều kiện của buổi thử 8 người: B1 và B2 của r2.
+B5. Nét không phải tác phẩm, tuyển tập hay Tạp Chí. Không có Thấm, nhận xét, Lưu bài, Ấn hay xếp hạng. USER-10 và ED-02 vẫn hoãn: B3 của r2.
+B6. Mọi Nét trong bản thử kết bằng Viết thử và chưa dẫn tới bài của thành viên: B4 của r2.
+B7. Tin tức chưa nằm trong bản thử: B7 của r2. Thẻ Tin tức chỉ dùng khi có quy trình cập nhật và đính chính theo thời hạn.
+B8. Ghi nguồn, nguồn ảnh, Ban biên tập Vink, phần AI hỗ trợ, lối báo sai sót và quyền dùng ảnh: B8 và B13 của r2.
+B9. Mục cuối của thanh điều hướng, bề rộng danh sách và khung đọc: B11 và B12 của r2.
+
+C. Đề xuất, mới hoặc đổi so với r2
+C1. Đổi dòng phụ từ “Bài đọc ngắn về nghề viết” thành “Chuyện văn chương do Vink biên tập”.
+C2. Ảnh chuyển từ thành phần chính thành tùy chọn. Chỗ A9 của r2 ghi “Nét dùng thẻ có màu và ảnh” đổi thành: trang có một bài mở đầu trên nền màu, các bài còn lại là hàng chữ. Không có ảnh thì câu mở đầu của bài đứng vào chỗ đó. Màu suy từ bài, không theo thẻ.
+C3. Danh sách dùng phương án Bài mở đầu. Hai phương án Mục lục và Lưới thẻ đã dựng để so, không chọn.
+C4. Mỗi lần lọc một thẻ. Đường dẫn giữ thẻ đang lọc. Trên một hàng hiện tối đa hai thẻ. Trong trang đọc, thẻ nằm sau khi bài kết thúc.
+C5. Nét có danh mục thẻ riêng, độc lập với Thể loại và Chủ đề của tác phẩm. Cùng tên ở hai nơi vẫn là hai thẻ. Trong bản thử, chỉ Admin tạo, đổi nhãn hoặc ngừng dùng thẻ. Chưa có bí danh, gộp thẻ hay nhóm thẻ.
+C6. Mỗi bài có từ 1 đến 4 thẻ. Thẻ thuộc bản nội dung được duyệt, nên đổi thẻ của bài đã đăng cũng cần Admin duyệt lại. Đổi nhãn của một thẻ thì mọi bài hiện nhãn mới ngay.
+C7. Bỏ việc chọn mẫu khung cho bài. Mỗi khung là các đoạn chữ, mỗi đoạn ghi rõ là lời tác phẩm kèm nguồn hay lời ban biên tập. Trình đọc chỉ dựa vào đó.
+C8. Lời mời cuối là một trường riêng của bài. Bản thử chỉ nhận loại Viết thử. Sau bản thử có thể thêm loại khác mà không suy từ thẻ.
+C9. Sáu bài của bản thử nên trải trên ít nhất ba hướng nội dung ở A3, để buổi thử trả lời cho Nét theo định vị mới chứ không chỉ cho bài về thủ pháp viết.
+"""
+rationale = """
+r2 mô tả Nét như bài đọc về nghề viết. Định hướng mới rộng hơn: văn học nói chung, do Vink chịu trách nhiệm. Dòng phụ, tiêu chí chọn bài và cách nhìn danh sách phải đổi theo, còn quyền và vòng đời không đổi.
+Một dòng với thẻ mở cho phép thêm hướng nội dung mà không đổi giao diện. Đánh đổi: người đọc không có mục lục theo chuyên mục, nên bộ lọc phải dễ thấy khi kho bài lớn lên.
+Danh mục thẻ riêng giữ hai bên không lẫn nhau. Danh mục của tác phẩm chỉ nhận Thể loại và Chủ đề, và bảy chỗ đang đọc nó sẽ phải thêm điều kiện phạm vi nếu dùng chung. Quên một chỗ là thẻ của Nét hiện ở Bàn viết hoặc ở sơ đồ trang. Đánh đổi: thêm hai bảng nhỏ, và chưa nối được “Thơ” của Nét với “Thơ” của Văn đàn.
+Bài mở đầu chỉ cần chữ, đứng được khi trang mới có một bài, và phần dưới dài ra được. Lưới thẻ cần màu hoặc ảnh để có dáng, sáu ô màu cạnh nhau tranh nhau. Mục lục yên và rõ nhất nhưng giống danh sách Văn đàn.
+Giữ Viết thử ở mọi bài vì r2 đã ký và buổi thử cần một số bấm tiếp so được giữa các bài. Điểm yếu: bài tiểu sử hay giải thưởng dễ bị ép thành bài tập. Đề bài phải sinh ra từ chính bài đó, và nếu sau bản thử số bấm tiếp của nhóm bài này thấp rõ thì mở thêm loại lời mời cuối.
+"""
+requires = ["ADM-01@r3"]
+related_ids = [
+    "ED-01",
+    "ED-02",
+    "MOD-11",
+    "MOD-13",
+    "SKT-01",
+    "SKT-02",
+    "SKT-03",
+    "SKT-04",
+    "SKT-05",
+    "SKT-06",
+    "SKT-07",
+    "SKT-08",
+    "SKT-09",
+    "TAG-FR-01",
+    "USER-10",
+]

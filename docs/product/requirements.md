@@ -434,10 +434,10 @@ Yêu cầu và điều kiện liên quan: [Thống kê quản trị (ANL-01…AN
 
 ## 21. Nét (Sketches)
 
-[EPIC #1510](https://github.com/loveoverflowcom/vink/issues/1510) · Nét là bài đọc ngắn theo từng khung do Vink biên tập. Mỗi bài giúp người đọc nhận ra một thủ pháp văn chương rồi mời họ viết thử. Admin và Moderator tạo, chỉ Admin duyệt và đăng, mọi người đều đọc được. Nét không phải tác phẩm của thành viên và không thay Tạp Chí đang hoãn.
+[EPIC #1510](https://github.com/loveoverflowcom/vink/issues/1510) · Nét là nội dung văn học do Vink biên tập, đọc theo từng khung ngắn. Admin và Moderator tạo, chỉ Admin duyệt và đăng, mọi người đều đọc được. Nét không phải tác phẩm của thành viên và không thay Tạp Chí đang hoãn.
 
-Các câu trả lời của chủ sản phẩm ngày 01/01/2027 được ghi trong [VDR-SKETCHES@r1](../decisions/proposals/sketches/VDR-SKETCHES.r1.toml) (`PENDING` tới khi chủ sản phẩm ký đúng revision). Chưa có mã. Mốc đầu tiên là thử 6 bản chữ.
+Nét có tab riêng ngay từ bản thử, trong thanh điều hướng Văn đàn, Nét, Bàn viết, Cá nhân. Các câu trả lời của chủ sản phẩm ngày 01 và 02/01/2027 được ghi trong [VDR-SKETCHES@r3](../decisions/proposals/sketches/VDR-SKETCHES.r3.toml) (`PRODUCT_CONFIRMED`, [signoff 02/01/2027](../decisions/signoffs/sketches/VDR-SKETCHES.r3.toml)). Chưa có mã. Mốc đầu tiên là thử 6 bản chữ.
 
-Yêu cầu và điều kiện liên quan: [Nét (SKT-01…SKT-08)](../domains/sketches/README.md#skt-01) · [đặc tả bản thử](../domains/sketches/specification.md).
+Yêu cầu và điều kiện liên quan: [Nét (SKT-01…SKT-09)](../domains/sketches/README.md#skt-01) · [đặc tả bản thử](../domains/sketches/specification.md) · [LayoutSpec R2](../domains/sketches/layout.md) · [thiết kế kỹ thuật](../domains/sketches/technical-design.md).
 
-**Ngoài bản thử:** tin tức, tab riêng, lướt vô hạn, tự chuyển khung, âm thanh, ứng dụng di động và dẫn tới bài của thành viên.
+**Ngoài bản thử:** tin tức, khối Nét trong Văn đàn, lướt vô hạn, tự chuyển khung, âm thanh, ứng dụng di động và dẫn tới bài của thành viên.

@@ -9,7 +9,7 @@ hay credential, và không đi cùng bản build Product. Quyết định nằm 
 
 | Host | Nguồn | Build và kiểm | Output |
 | --- | --- | --- | --- |
-| Leptos | [`leptos/`](leptos): crate `vink-ui-preview` (workspace member), `index.html`, `style/preview.css`, `examples/*_hydration.rs`, `e2e/` (Chrome smoke, capture), `expressions/` (dotLottie, npm lock riêng) | `cargo xtask build preview`, `cargo xtask dev preview`, `cargo xtask verify preview` (tương đương `ui-preview leptos build\|run\|verify`) | `target/ui-preview/leptos` |
+| Leptos | [`leptos/`](leptos): crate `vink-ui-preview` (workspace member), `index.html`, `sketches.html` (mẫu danh sách, lọc và trang đọc của Nét, [#1516](https://github.com/loveoverflowcom/vink/issues/1516)), `style/preview.css`, `examples/*_hydration.rs`, `e2e/` (Chrome smoke, capture), `expressions/` (dotLottie, npm lock riêng) | `cargo xtask build preview`, `cargo xtask dev preview`, `cargo xtask verify preview` (tương đương `ui-preview leptos build\|run\|verify`) | `target/ui-preview/leptos` |
 | CMP Desktop | [`cmp/`](cmp): Gradle project `:preview` (Compose Desktop window, font TTF, capture test) | `cargo xtask ui-preview cmp build\|run\|verify` từ build Gradle `packages/ui-system/cmp`, nơi `settings.gradle.kts` map `projectDir` | `apps/vink-preview/cmp/build/{captures,test-results}` |
 
 Lệnh và yêu cầu công cụ: [docs/engineering](../../docs/engineering/README.md).

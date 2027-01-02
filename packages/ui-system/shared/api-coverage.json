@@ -1703,6 +1703,21 @@
         "families": ".vkp-screen-grid"
       },
       {
+        "owner": "apps/vink-preview/leptos/src/sketches.rs",
+        "reason": "Mẫu danh sách, lọc và trang đọc của Nét trong Preview (#1516).",
+        "families": ".vkp-bench .vkp-bench__body .vkp-sketches"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/sketches/list.rs",
+        "reason": "Mẫu danh sách, lọc và trang đọc của Nét trong Preview (#1516).",
+        "families": ".is-inherited .vkp-sketch-edge .vkp-sketch-entry .vkp-sketch-grid .vkp-sketch-head .vkp-sketch-index .vkp-sketch-lead .vkp-sketch-lead__art .vkp-sketch-link .vkp-sketch-meta .vkp-sketch-opening .vkp-sketch-rows .vkp-sketch-stack .vkp-sketch-tag .vkp-sketch-tag__count .vkp-sketch-tags .vkp-sketch-thumb .vkp-sketch-tile .vkp-sketch-tile__art .vkp-sketch-tile__words .vkp-sketch-wait"
+      },
+      {
+        "owner": "apps/vink-preview/leptos/src/sketches/reader.rs",
+        "reason": "Mẫu danh sách, lọc và trang đọc của Nét trong Preview (#1516).",
+        "families": ".has-art .is-editor .is-ending .is-opening .vkp-sketch-after .vkp-sketch-credits .vkp-sketch-inline .vkp-sketch-linear .vkp-sketch-linear__art .vkp-sketch-more .vkp-sketch-page .vkp-sketch-prompt .vkp-sketch-quote .vkp-sketch-read .vkp-sketch-say .vkp-sketch-sheet .vkp-sketch-sheet__art .vkp-sketch-sheet__name .vkp-sketch-sheet__words .vkp-sketch-turn .vkp-sketch-turn__slot .vkp-verse-line @vkp-sketch-turn"
+      },
+      {
         "owner": "apps/vink-preview/leptos/src/states.rs",
         "reason": "Khung fixture và biến thể mô phỏng kích thước trong Preview.",
         "families": ".vkp-edge .vkp-playground-bar .vkp-works"
